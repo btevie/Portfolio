@@ -3,12 +3,12 @@ import { scaled } from "../currency-scale";
 import type { Invoice } from "../../types";
 import { D, Decimal, formatMoney, round2, str2, sum } from "../money";
 import type { Rule } from "../types";
-import { makeFinding, taxFactor, weightedTaxFactor, withTax } from "./util";
+import { makeFinding, roundingAllowance, taxFactor, weightedTaxFactor, withTax } from "./util";
 
 const m = (v: Decimal.Value, inv: Invoice) => formatMoney(v, inv.currency);
 
 export const arithmeticRule: Rule = (inv, ctx) => {
-  const tol = D(ctx.config.roundingTolerance);
+  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency);
   const out: AuditFinding[] = [];
 
   // 1. quantity × unit price = line total

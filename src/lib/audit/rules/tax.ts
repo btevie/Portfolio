@@ -3,7 +3,7 @@ import { scaled } from "../currency-scale";
 import { priorInvoices } from "../history";
 import { D, formatMoney, str2, sum } from "../money";
 import type { Rule } from "../types";
-import { makeFinding } from "./util";
+import { makeFinding, roundingAllowance } from "./util";
 
 const REDUCED_VAT_9_PATTERNS = [
   /\b(lunch|broodjes|catering|bakkerij|voedingsmiddelen|boodschappen|supermarkt|groceries|food|non-alcoholic|frisdrank|koffie|thee)\b/i,
@@ -41,7 +41,7 @@ export const taxRule: Rule = (inv, ctx) => {
     expected = expected.plus(tax);
     parts.push(`${rate}% on ${str2(taxable)} = ${str2(tax)}`);
   }
-  const tol = D(ctx.config.roundingTolerance).times(groups.size + 1);
+  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency, groups.size + 1);
   const diff = D(inv.taxAmount).minus(expected);
   const m = (v: Parameters<typeof D>[0]) => formatMoney(D(v), inv.currency);
 

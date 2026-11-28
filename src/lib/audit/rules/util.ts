@@ -30,3 +30,15 @@ export function weightedTaxFactor(lines: InvoiceLineItem[], fallbackRate?: strin
 
 export const withTax = (amount: ReturnType<typeof D>, factor: number): string =>
   str2(amount.times(1 + factor));
+
+/**
+ * Rounding allowance for comparing a stated amount with an exact one. Never smaller than the configured tolerance, and never smaller
+ * than half of the currency's own smallest unit per rounded figure: a yen bill cannot show 0.22, so ¥50 against an exact 50.22 is rounding.
+ */
+export function roundingAllowance(configured: string, currency: string, roundedFigures = 1): ReturnType<typeof D> {
+  let dp = 2;
+  try { dp = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2; } catch { /* unknown code: assume cents */ }
+  const half = D(10).pow(-dp).div(2).times(roundedFigures);
+  const base = D(configured).times(roundedFigures);
+  return half.gt(base) ? half : base;
+}

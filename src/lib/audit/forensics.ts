@@ -27,8 +27,8 @@ export interface VendorForensicProfile {
   anomalyLabel: "Consistent" | "Moderate variance" | "High forensic variance";
 }
 
-function leadingDigit(val: Decimal): number | null {
-  const s = val.abs().toFixed(2).replace(/^0+|\./g, "");
+export function leadingDigit(val: Decimal): number | null {
+  const s = val.abs().toFixed(2).replace(".", "").replace(/^0+/, "");
   const d = Number(s[0]);
   return d >= 1 && d <= 9 ? d : null;
 }
