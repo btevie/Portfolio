@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { CalendarPlus, Check, ClipboardCopy, MailPlus, Printer } from "lucide-react";
 import { celebrate } from "@/lib/celebrate";
+import { D } from "@/lib/audit/money";
 import { useAudited } from "@/lib/data/hooks";
 import { actions } from "@/lib/data/store";
 import { today } from "@/lib/data/selectors";
@@ -79,7 +80,9 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   }
 
   function logDisputed() {
+    if (logged) return;
     for (const f of inScope) {
+      if (D(f.amountAtRisk).isZero()) continue; // nothing to recover: nothing to track
       const existing = state.recovery.find((r) => r.findingId === f.id);
       // "contacted" moves a flagged case to disputed (never backwards) and sets a 7-day follow-up reminder.
       const rec = existing ?? actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" });
@@ -187,7 +190,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
       {step === 3 && (
         <div role="status" className="space-y-3">
-          <p className="flex items-center gap-2 text-base font-semibold text-ok"><Check className="size-5" aria-hidden />Done. This bill is now in Disputes.</p>
+          <p className="flex items-center gap-2 text-base font-semibold text-ok"><Check className="size-5" aria-hidden />{inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
           <p className="text-sm text-muted-foreground">We&apos;ll remind you in 7 days if the vendor hasn&apos;t replied.</p>
           <div className="flex flex-wrap gap-2"><a href="/recovery" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
         </div>

@@ -27,7 +27,7 @@ export function GlobalDrop() {
     const onOver = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
     const onDrop = (e: DragEvent) => {
       depth = 0; setOver(false);
-      if (!hasFiles(e)) return;
+      if (e.defaultPrevented || !hasFiles(e)) return; // the upload page's own dropzone already took it
       e.preventDefault();
       const files = Array.from(e.dataTransfer?.files ?? []);
       if (files.length) send(files, "");

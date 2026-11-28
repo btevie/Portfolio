@@ -41,7 +41,7 @@ function Pairing({ onFile }: { onFile: (f: File) => void }) {
 
   useEffect(() => {
     let dead = false;
-    const peer = newPeer(); peer.addEventListener('iceconnectionstatechange', () => console.log('DBG', 'laptop', peer.iceConnectionState, peer.connectionState)); peer.addEventListener('icecandidateerror', (e) => console.log('DBG err', (e as RTCPeerConnectionIceErrorEvent).errorText));
+    const peer = newPeer();
     pc.current = peer;
     const ch = peer.createDataChannel("overbill");
     ch.binaryType = "arraybuffer";
