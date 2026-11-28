@@ -10,6 +10,7 @@ import { CURRENCIES, currencyName } from "@/lib/currencies";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { EncryptedBackup } from "@/components/encrypted-backup";
 import { LockSettings } from "@/components/lock-settings";
+import { LocalAiHelp } from "@/components/local-ai-help";
 
 const CURRENCY_OPTIONS = CURRENCIES.map((c) => ({ value: c, label: `${currencyName(c)} (${c})` }));
 import { Avatar } from "@/components/avatar";
@@ -42,11 +43,12 @@ function LocalAiSection() {
   const [status, setStatus] = useState("");
   const change = async (v: boolean) => { setLocalAi(v); setStatus(v ? "Checking…" : ""); if (v) setStatus((await localAiStatus()).message); };
   return (
-    <Section title="Local AI reader (optional)">
+    <Section title="Extra help reading messy bills (optional)">
       <Card className="px-5">
-        <Toggle id="local-ai" checked={on} onChange={change} label="Use a local AI model when a bill can't be read"
-          description="Off by default. Uses Ollama running on this computer, so nothing leaves it. Medical documents are never sent to the AI reader." />
-        {on && <p role="status" className="border-t border-line py-3 text-sm text-muted-foreground">{status || "On. Needs Ollama with llama3.2 (ollama pull llama3.2). Only works when Overbill is opened on this computer."}</p>}
+        <Toggle id="local-ai" checked={on} onChange={change} label="Let an AI helper on this computer try bills Overbill can't read"
+          description="Off by default, and most people never need it. Nothing leaves your computer, and medical documents are never given to it." />
+        {on && <p role="status" className="border-t border-line py-3 text-sm text-muted-foreground">{status || "On. It only works if the helper is installed (see the steps below). If it isn't, Overbill simply carries on without it."}</p>}
+        <LocalAiHelp />
       </Card>
     </Section>
   );

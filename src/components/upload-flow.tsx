@@ -296,6 +296,7 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
           </div>
           {job.state === "ready" && <p className="text-sm text-muted-foreground">Ready to check</p>}
           {(job.state === "invalid" || job.state === "failed") && <p role="alert" className="mt-1 flex items-start gap-1.5 text-sm text-bad"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{job.error}</p>}
+          {job.state === "failed" && <p className="mt-1.5 text-sm text-muted-foreground">You can still add this bill without any AI or extra software: paste its text (use the Paste text tab above) or upload it as a CSV.</p>}
           {(job.state === "running" || job.state === "review") && (
             <div className="mt-2">
               <div className="mb-1 flex justify-between text-xs text-muted-foreground"><span aria-live="polite">{job.stage}…</span><span className="num">{job.progress}%</span></div>

@@ -23,27 +23,33 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
   const [error, setError] = useState<string | null>(null);
   const [findings, setFindings] = useState<AiFinding[] | null>(null);
 
+  const [preview, setPreview] = useState(false);
+  const payload = {
+    invoice_id: invoice.number,
+    vendor: invoice.vendorName,
+    currency: invoice.currency,
+    subtotal: invoice.subtotal,
+    tax: invoice.taxAmount,
+    total: invoice.total,
+    lines: invoice.lineItems.map((l) => ({
+      desc: l.description,
+      qty: l.quantity,
+      unit: l.unitPrice,
+      amount: l.total,
+      taxRate: l.taxRate ?? invoice.taxRate,
+    })),
+  };
+  let host = "";
+  try { host = new URL(endpoint.trim()).hostname; } catch { /* invalid URL: the preview is blocked below */ }
+  const isLocalHost = /^(localhost|127\.0\.0\.1|\[?::1\]?)$/i.test(host);
+
   async function runAiReview() {
     if (invoice.medical) { setError("Medical bills are never sent to an AI endpoint, to keep health information on this device."); return; } // enforced here as well as in the UI
+    setPreview(false);
     setLoading(true);
     setError(null);
     setFindings(null);
     try {
-      const payload = {
-        invoice_id: invoice.number,
-        vendor: invoice.vendorName,
-        currency: invoice.currency,
-        subtotal: invoice.subtotal,
-        tax: invoice.taxAmount,
-        total: invoice.total,
-        lines: invoice.lineItems.map((l) => ({
-          desc: l.description,
-          qty: l.quantity,
-          unit: l.unitPrice,
-          amount: l.total,
-          taxRate: l.taxRate ?? invoice.taxRate,
-        })),
-      };
 
       const res = await fetch(endpoint.trim(), {
         method: "POST",
@@ -79,8 +85,8 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
     } catch (e) {
       setError(
         e instanceof Error
-          ? `${e.message}. Make sure local Ollama is running (OLLAMA_ORIGINS="${window.location.origin}" ollama serve) or check your API key/endpoint.`
-          : "Could not reach AI endpoint."
+          ? `${e.message}. Check that your AI service is running and that the address and key above are right. This is optional: your bill was already checked without it.`
+          : "Could not reach the AI service. This is optional: your bill was already checked without it."
       );
     } finally {
       setLoading(false);
@@ -91,14 +97,14 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
     <details className="group mt-6 rounded-2xl border border-line bg-card shadow-xs">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4">
         <div>
-          <p className="text-sm font-semibold">AI second opinion (optional · Local Ollama or BYOK)</p>
-          <p className="text-xs text-muted-foreground">Send structured line items to your own local Ollama model or OpenAI-compatible API</p>
+          <p className="text-sm font-semibold">Optional: ask an AI for a second opinion</p>
+          <p className="text-xs text-muted-foreground">Advanced, and most people can skip it. Your bill is already checked without AI.</p>
         </div>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       <div className="space-y-4 border-t border-line px-5 py-4">
         <p className="text-xs text-muted-foreground">
-          Overbill’s main audit runs 100% locally in your browser without AI. Use this optional check if you want a language model (such as local Ollama or your fine-tuned Overbill model) to inspect unusual wording.
+          Overbill’s checks above already ran on your device without AI, so you can ignore this box. It is only for people who run their own AI service (for example Ollama on this computer, or an AI account of their own) and want it to look at unusual wording. The line items of this bill are sent to the address you enter below.
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-xs font-medium">
@@ -132,12 +138,24 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" variant="secondary" size="sm" onClick={runAiReview} disabled={loading}>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setPreview((p) => !p)} disabled={loading || !host}>
             <Sparkles className="mr-1.5 size-3.5" aria-hidden />
-            {loading ? "Analyzing invoice…" : "Run AI second opinion"}
+            {loading ? "Analyzing invoice…" : "Review what will be sent"}
           </Button>
           {error && <p role="alert" className="text-xs text-bad">{error}</p>}
         </div>
+
+        {preview && (
+          <div className="space-y-2 rounded-xl border border-line bg-canvas p-4" data-testid="ai-payload-preview">
+            <p className="text-xs font-medium">Nothing has been sent yet. Pressing Send will post this to <span className="num">{host}</span>:</p>
+            {!isLocalHost && <p role="alert" className="text-xs font-medium text-bad">{host} is not on this computer. The vendor name, invoice number and every line below will leave your device and be handled under that service&apos;s own terms.</p>}
+            <pre className="max-h-48 overflow-auto rounded-lg bg-card p-3 text-xs">{JSON.stringify(payload, null, 2)}</pre>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" onClick={runAiReview}>Send to {host}</Button>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setPreview(false)}>Cancel</Button>
+            </div>
+          </div>
+        )}
 
         {findings !== null && (
           <div className="rounded-xl border border-line bg-canvas p-4">
