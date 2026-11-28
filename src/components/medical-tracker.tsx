@@ -7,8 +7,10 @@ import { today } from "@/lib/data/selectors";
 import { actions, useAppState } from "@/lib/data/store";
 import { deadlinesCalendar } from "@/lib/calendar";
 import { fmtDate } from "@/lib/format";
+import { eigenRisicoQuestions, EIGEN_RISICO, planFromRemaining } from "@/lib/eigen-risico";
 import { buildMedicalRequest, CHECKS, CODE_CHECKS_ASOF, CODE_CHECKS_SOURCE, codeChecks, compareStatementLines, deadlineState, deadlineWhen, emptyMedical, GLOSSARY, insurerGap, needsChecks, nextStep, planQuestions, visitKey, visitSummary, type RequestKind } from "@/lib/medical-tracking";
 import type { Invoice, MedicalBill } from "@/lib/types";
+import { UnfilledNotice } from "@/components/unfilled";
 import { Button, Disclosure, Field, fieldClass, Modal } from "@/components/ui";
 
 function download(name: string, text: string, type: string) {
@@ -32,6 +34,7 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
   const [stmtDate, setStmtDate] = useState(m.statementDate ?? "");
   const [figureError, setFigureError] = useState("");
   const [person, setPerson] = useState(m.forPerson ?? "");
+  const [account, setAccount] = useState("");
   const [draft, setDraft] = useState<{ kind: RequestKind; text: string; notes: string[]; subject: string } | null>(null);
   const [copied, setCopied] = useState<"ok" | "fail" | null>(null);
   const [withFigure, setWithFigure] = useState(false);
@@ -43,7 +46,7 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
 
   function open(kind: RequestKind, includeFigure = withFigure) {
     const r = buildMedicalRequest(kind, inv, m, state.user.name, { includeStatementFigure: includeFigure });
-    setDraft({ kind, text: `Subject: ${r.subject}\n\n${r.message}`, notes: r.notes, subject: r.subject }); setCopied(null);
+    setDraft({ kind, text: `Subject: ${r.subject}\n\n${r.message}`, notes: r.notes, subject: r.subject }); setCopied(null); setAccount("");
   }
   function saveFigure() {
     const e = actions.updateMedical(inv.id, { patientResponsibility: figure.trim(), statementDate: stmtDate });
@@ -160,8 +163,18 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
           <div className="space-y-3">
             <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{draft.notes.map((n) => <li key={n}>{n}</li>)}</ul>
             {m.patientResponsibility && <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={withFigure} onChange={(e) => { setWithFigure(e.target.checked); open(draft.kind, e.target.checked); }} />Mention what my insurer&apos;s statement says I owe ({money(m.patientResponsibility)})</label>}
+            <Field label="Your account number (optional)" htmlFor="med-account" hint="Fills in [account number] below. It stays in this draft and is not saved.">
+              <input id="med-account" className={fieldClass} value={account} autoComplete="off" onChange={(e) => {
+                const next = e.target.value;
+                // Swap the previous value (or the blank) for the new one, so editing it again keeps working.
+                const from = account.trim() ? account : "[account number]";
+                setAccount(next);
+                setDraft({ ...draft, text: draft.text.split(from).join(next.trim() ? next : "[account number]") });
+              }} />
+            </Field>
             <label htmlFor="med-draft" className="sr-only">Draft request</label>
             <textarea id="med-draft" rows={14} className={`${fieldClass} h-auto font-mono text-sm leading-relaxed`} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+            <UnfilledNotice text={draft.text} />
             <div className="flex flex-wrap items-center gap-3">
               <Button variant="primary" className="min-h-11" onClick={async () => { try { await navigator.clipboard.writeText(draft.text); setCopied("ok"); } catch { setCopied("fail"); } }}><Copy className="size-4" aria-hidden />Copy</Button>
               <Button className="min-h-11" onClick={() => setDraft(null)}>Close</Button>
@@ -235,17 +248,31 @@ function PlanCard({ inv, m }: { inv: Invoice; m: MedicalBill }) {
   const plan = state.medicalPlan;
   const [f, setF] = useState({ deductible: plan?.deductible ?? "", deductibleMet: plan?.deductibleMet ?? "", outOfPocketMax: plan?.outOfPocketMax ?? "", outOfPocketMet: plan?.outOfPocketMet ?? "" });
   const [error, setError] = useState("");
-  const q = planQuestions(inv, m, plan, today());
+  const [remaining, setRemaining] = useState("");
+  const q = [...planQuestions(inv, m, plan, today()), ...eigenRisicoQuestions(inv, state.invoices, plan)];
   function save() {
     const clean = Object.fromEntries(Object.entries(f).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, v.trim()]));
     const err = actions.setMedicalPlan(Object.keys(clean).length ? { year: new Date().getFullYear(), currency: inv.currency, asOf: today(), ...clean } : null);
     setError(err ?? "");
+  }
+  function saveRemaining() {
+    const p = planFromRemaining(remaining.trim(), today(), new Date().getFullYear());
+    if (!p) return setError(`Enter what is left of your eigen risico, between 0 and ${EIGEN_RISICO}.`);
+    setError(actions.setMedicalPlan(p) ?? "");
+    setF({ deductible: p.deductible ?? "", deductibleMet: p.deductibleMet ?? "", outOfPocketMax: f.outOfPocketMax, outOfPocketMet: f.outOfPocketMet });
   }
   const field = (k: keyof typeof f, label: string) => <Field label={label} htmlFor={`plan-${k}-${inv.id}`}><input id={`plan-${k}-${inv.id}`} inputMode="decimal" className={fieldClass} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} placeholder="0.00" /></Field>;
   return (
     <Disclosure title="Your plan year" subtitle={plan ? `Deductible and out-of-pocket figures from ${fmtDate(plan.asOf ?? today())}` : "Optional: deductible and out-of-pocket maximum"}>
       <div className="space-y-3 px-5 py-4">
         <p className="text-xs text-muted-foreground">Copy these from your insurer&apos;s statement or plan summary ({inv.currency}). They are saved once for all your medical bills, and only used to raise questions.</p>
+        {inv.currency === "EUR" && (
+          <div className="rounded-lg bg-muted/60 p-3">
+            <p className="text-sm font-medium">Dutch eigen risico (€{EIGEN_RISICO})</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Type what is left of your verplicht eigen risico (see Mijn Zorgverzekeraar). Overbill then checks each zorgnota against it, and warns about double counting and huisarts care that should not count.</p>
+            <div className="mt-2 flex flex-wrap items-end gap-2"><div className="w-40"><Field label="Eigen risico left" htmlFor={`er-left-${inv.id}`}><input id={`er-left-${inv.id}`} inputMode="decimal" className={fieldClass} value={remaining} onChange={(e) => setRemaining(e.target.value)} placeholder={EIGEN_RISICO} /></Field></div><Button size="sm" onClick={saveRemaining}>Save</Button></div>
+          </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">{field("deductible", "Deductible this year")}{field("deductibleMet", "Deductible paid so far")}{field("outOfPocketMax", "Out-of-pocket maximum")}{field("outOfPocketMet", "Out-of-pocket paid so far")}</div>
         <div className="flex items-center gap-3"><Button size="sm" onClick={save}>Save plan figures</Button>{error && <p role="alert" className="text-sm text-bad">{error}</p>}</div>
         {q.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-warn" role="status">{q.map((t) => <li key={t}>{t}</li>)}</ul>}

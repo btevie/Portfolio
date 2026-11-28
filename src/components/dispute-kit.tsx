@@ -1,16 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, ClipboardCopy, MailPlus, Printer } from "lucide-react";
+import { CalendarPlus, Check, ClipboardCopy, MailPlus, Printer } from "lucide-react";
 import { celebrate } from "@/lib/celebrate";
 import { D } from "@/lib/audit/money";
 import { useAudited } from "@/lib/data/hooks";
 import { actions } from "@/lib/data/store";
 import { draftNote } from "@/lib/dispute";
+import { followUpCalendar } from "@/lib/calendar";
+import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegReason } from "@/lib/opzegbrief";
 import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, type DisputeRequest } from "@/lib/dispute-kit";
 import { cn } from "@/lib/cn";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Textarea } from "@/components/ui/textarea";
+import { UnfilledNotice } from "@/components/unfilled";
 import { Button, Disclosure } from "@/components/ui";
 
 const ALL = "all";
@@ -28,9 +31,14 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const request: DisputeRequest = finding ? (requests[finding.id] && availableRequests(finding).includes(requests[finding.id]) ? requests[finding.id] : defaultRequest(finding)) : "explain";
   // Edits are remembered per finding and per ask, so switching around never throws away what you typed.
   const [edits, setEdits] = useState<Record<string, string>>({});
-  const key = `${scope}|${finding ? request : ""}`;
+  // Price went up: offer the Dutch penalty-free cancellation letter (opzegbrief) next to the dispute note.
+  const rise = (finding ? [finding] : findings).find(isPriceRise);
+  const [letter, setLetter] = useState<OpzegReason | null>(null);
+  const activeLetter = rise ? letter : null;
+  const key = activeLetter ? `opzeg|${activeLetter}` : `${scope}|${finding ? request : ""}`;
   const kit = useMemo(() => (finding ? buildDisputeKit(inv, finding, state.decisions[finding.id], sender, request) : null), [inv, finding, state.decisions, sender, request]);
-  const generated = kit ? kit.message : draftNote(inv, findings, state.decisions, sender);
+  const opzeg = useMemo(() => (activeLetter ? draftOpzegbrief(inv, rise, sender, activeLetter) : null), [activeLetter, inv, rise, sender]);
+  const generated = opzeg ? opzegbriefText(opzeg) : kit ? kit.message : draftNote(inv, findings, state.decisions, sender);
   const text = edits[key] ?? generated;
   const dirty = edits[key] !== undefined && edits[key] !== generated;
 
@@ -39,7 +47,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const inScope = finding ? [finding] : findings;
 
   // Most mail apps cap the link length, so a long note is trimmed here; "Copy to clipboard" always has the full text.
-  const mailto = `mailto:?subject=${encodeURIComponent(kit?.subject ?? `Invoice ${inv.number}: query about charges`)}&body=${encodeURIComponent(text.length > 1800 ? `${text.slice(0, 1800)}\n…` : text)}`;
+  const mailto = `mailto:?subject=${encodeURIComponent(opzeg?.subject ?? kit?.subject ?? `Invoice ${inv.number}: query about charges`)}&body=${encodeURIComponent(text.length > 1800 ? `${text.slice(0, 1800)}\n…` : text)}`;
 
   async function copyText(value: string, ok: "ok" | "evidence") {
     try {
@@ -53,6 +61,13 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       try { setCopied(document.execCommand("copy") ? ok : "fail"); } catch { setCopied("fail"); }
       ta.remove();
     }
+  }
+
+  function addFollowUp() {
+    const ics = followUpCalendar({ uid: `followup-${inv.id}-${Date.now()}`, title: `Follow up: ${inv.vendorName} ${activeLetter ? "cancellation" : "invoice query"} (${inv.number})`, description: `Check whether ${inv.vendorName} has replied or refunded. Overbill never sends anything for you.` });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" })); a.download = `overbill-follow-up-${inv.number}.ics`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   }
 
   function printPack() {
@@ -89,7 +104,18 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         </div>
       )}
 
-      {finding && (
+      {rise && (
+        <div role="group" aria-label="Letter type" className="mb-3">
+          <p className="mb-1.5 text-sm font-medium">Price went up? You may be able to leave</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={!activeLetter} onClick={() => { setLetter(null); setCopied("idle"); }} className={chip(!activeLetter)}>Dispute note</button>
+            {(Object.keys(OPZEG_LABEL) as OpzegReason[]).map((r) => <button key={r} type="button" aria-pressed={activeLetter === r} onClick={() => { setLetter(r); setCopied("idle"); }} className={chip(activeLetter === r)}>Opzegbrief: {OPZEG_LABEL[r]}</button>)}
+          </div>
+          {activeLetter && <p className="mt-2 text-xs text-muted-foreground">Dutch draft. Whether you can cancel without a penalty depends on your contract and sector (telecom, energy, other), so check your terms or ask the Consumentenbond or ACM ConsuWijzer before you send it. Not legal advice.</p>}
+        </div>
+      )}
+
+      {finding && !activeLetter && (
         <div role="radiogroup" aria-label="What are you asking for?" className="mb-3">
           <p className="mb-1.5 text-sm font-medium">What are you asking for?</p>
           <div className="flex flex-wrap gap-2">
@@ -102,6 +128,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
       <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">· edited</span>}</label>
       <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={finding ? 13 : 16} className="font-mono text-sm leading-relaxed" />
+      <div className="mt-2"><UnfilledNotice text={text} /></div>
       {dirty && <button type="button" onClick={() => setEdits((m) => { const { [key]: _drop, ...rest } = m; void _drop; return rest; })} className="mt-1 min-h-9 cursor-pointer text-xs font-medium text-primary hover:underline">Reset to the suggested wording</button>}
       <p role="status" className="mt-2 min-h-5 text-sm">
         {copied === "ok" && <span className="text-ok">Copied to clipboard.</span>}
@@ -138,7 +165,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
       <div className="mt-4 flex flex-wrap justify-between gap-2">
         <Button onClick={logDisputed} disabled={logged || inScope.every((f) => D(f.amountAtRisk).isZero())}>I sent it, log as disputed</Button>
-        <div className="flex flex-wrap gap-2"><Button onClick={onDone}>Close</Button><a href={mailto} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-input px-3 text-sm font-medium hover:bg-muted"><MailPlus className="size-4" aria-hidden />Open in email app</a><Button variant="primary" onClick={() => copyText(text, "ok")}>{copied === "ok" ? <Check className="size-4" aria-hidden /> : <ClipboardCopy className="size-4" aria-hidden />}{copied === "ok" ? "Copied" : "Copy to clipboard"}</Button></div>
+        <div className="flex flex-wrap gap-2"><Button onClick={onDone}>Close</Button><Button onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add 14-day follow-up</Button><a href={mailto} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-input px-3 text-sm font-medium hover:bg-muted"><MailPlus className="size-4" aria-hidden />Open in email app</a><Button variant="primary" onClick={() => copyText(text, "ok")}>{copied === "ok" ? <Check className="size-4" aria-hidden /> : <ClipboardCopy className="size-4" aria-hidden />}{copied === "ok" ? "Copied" : "Copy to clipboard"}</Button></div>
       </div>
     </div>
   );

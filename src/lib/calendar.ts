@@ -46,3 +46,20 @@ export function deadlinesCalendar(items: CalendarDeadline[], stamp = new Date())
   ]);
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Overbill//Deadlines//EN", "CALSCALE:GREGORIAN", ...events, "END:VCALENDAR"].join("\r\n") + "\r\n";
 }
+
+/** A single all-day reminder `days` after `from`, for "did they reply or refund?". Nothing is sent anywhere. */
+export function followUpCalendar(opts: { uid: string; title: string; description: string; from?: Date; days?: number; stamp?: Date }): string {
+  const stamp = opts.stamp ?? new Date();
+  const from = opts.from ?? stamp;
+  const due = new Date(Date.UTC(from.getFullYear(), from.getMonth(), from.getDate() + (opts.days ?? 14)));
+  const iso = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
+  const dtstamp = stamp.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  return [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Overbill//Follow-up//EN", "CALSCALE:GREGORIAN",
+    "BEGIN:VEVENT", `UID:${opts.uid}@overbill.local`, `DTSTAMP:${dtstamp}`,
+    `DTSTART;VALUE=DATE:${iso(due)}`, `DTEND;VALUE=DATE:${iso(new Date(due.getTime() + 86_400_000))}`,
+    fold(`SUMMARY:${esc(opts.title)}`), fold(`DESCRIPTION:${esc(opts.description)}`),
+    "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:PT9H", fold(`DESCRIPTION:${esc(opts.title)}`), "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR",
+  ].join("\r\n") + "\r\n";
+}

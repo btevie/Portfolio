@@ -9,6 +9,7 @@ import {
   applyCorrections, CONVENTION_LABEL, findDuplicatePayments, parseStatement, STRENGTH_LABEL, statementSignature,
   type DuplicatePayment, type ParsedStatement, type SignConvention,
 } from "@/lib/payments/match";
+import { findSubscriptions } from "@/lib/payments/subscriptions";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Button, Pill } from "@/components/ui";
@@ -68,6 +69,8 @@ export function PaymentsCheck() {
   const parsed: ParsedStatement | null = useMemo(() => (file ? parseStatement(file.text, { convention }) : null), [file, convention]);
   const dups = useMemo(() => (parsed && !parsed.error && !parsed.ambiguous ? findDuplicatePayments(parsed.txs, state.invoices) : []), [parsed, state.invoices]);
   const { shown, dismissed: hidden } = useMemo(() => applyCorrections(dups, { dismissed, removed, relinked }), [dups, dismissed, removed, relinked]);
+
+  const subs = useMemo(() => (parsed && !parsed.error && !parsed.ambiguous ? findSubscriptions(parsed.txs) : []), [parsed]);
 
   const upload = useRef(0); // the newest selection wins: a slow read of an earlier file must not replace it
   async function onFiles(files: File[]) {
@@ -142,6 +145,21 @@ export function PaymentsCheck() {
               {parsed.convention !== "split-columns" && <button type="button" className="min-h-11 cursor-pointer font-semibold text-primary hover:underline" onClick={() => { const next = parsed.convention === "negative-out" ? "positive-out" : "negative-out"; if (file) rememberConvention(file.text, next); setConvention(next); }}>That&apos;s wrong, switch</button>}</p>}
             <p className="mt-1 text-xs">Statement currency isn&apos;t read: amounts are compared with invoice totals as written, so check the currency matches.</p>
           </div>
+
+          {subs.length > 0 && (
+            <div className="rounded-2xl bg-card p-4 ring-1 ring-border" data-testid="subscription-leaks">
+              <h2 className="text-base font-semibold">Recurring charges ({subs.length})</h2>
+              <p className="mt-1 text-xs text-muted-foreground">Payees charged most months. Rises and double charges are suggestions: check them against your bank app. {subs.reduce((t, x) => t + x.leaks.filter((l) => l.kind === "price_rise").length, 0) > 0 && "Price rises sent without any invoice are easy to miss."}</p>
+              <ul className="mt-2 divide-y divide-line text-sm">
+                {subs.map((x) => (
+                  <li key={x.key} className="py-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-medium">{x.name}</span><span className="num text-muted-foreground">{x.latest.toFixed(2)} / month · {x.perYear.toFixed(2)} / year · {x.months} months</span></div>
+                    {x.leaks.map((l, i) => <p key={i} className="mt-1 flex items-start gap-1.5 text-warn"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{l.kind === "price_rise" ? "Price rise" : "Charged twice"}: {l.detail} {l.kind === "price_rise" ? `About ${l.impact.toFixed(2)} more per year.` : `Possibly ${l.impact.toFixed(2)} too much.`}</span></p>)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {shown.length === 0 ? (
             <div className="flex items-start gap-2 rounded-2xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line"><CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /><p className="text-sm font-medium">No possible double payments found. That only covers payments that name a vendor or invoice number we have on file, so it isn&apos;t proof nothing was paid twice.</p></div>

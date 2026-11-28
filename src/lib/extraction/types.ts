@@ -43,7 +43,7 @@ export interface InvoiceExtractor {
 }
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-export const MAX_FILES = 10;
+export const MAX_FILES = 50;
 export const MAX_TEXT_CHARS = 50_000;
 export const MAX_LINES = 500;
 export const MAX_VENDOR_CHARS = 120;
