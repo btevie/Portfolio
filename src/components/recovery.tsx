@@ -194,7 +194,7 @@ function CaseCard({ r, onOpen, showStage }: { r: RecoveryRecord; onOpen: () => v
         <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md bg-accent text-xs font-semibold text-accent-foreground">{initials(r.vendorName)}</span>
         <span className="text-xs text-muted-foreground">{r.vendorName}</span>
       </div>
-      <button type="button" onClick={onOpen} className="mt-1.5 block w-full cursor-pointer text-left text-sm leading-snug font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{r.title}</button>
+      <button type="button" onClick={onOpen} className="mt-0.5 block min-h-11 w-full cursor-pointer py-2 text-left text-sm leading-snug font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{r.title}</button>
       <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2"><span className="num text-base font-semibold">{formatMoney(r.amount, r.currency)}</span><span className="text-xs text-muted-foreground">{showStage ? `${STATUS_LABEL[r.status]} · ` : ""}updated {ago(r.updatedAt)}</span></p>
       {act && <p className={`mt-1.5 text-xs leading-snug ${act.tone === "bad" ? "font-medium text-bad" : "text-muted-foreground"}`}>{act.label}</p>}
       {next && <Button size="sm" variant="secondary" className="mt-2.5 min-h-11 w-full justify-between px-3.5" onClick={() => actions.updateRecovery(r.id, { status: next.to })}>{next.label}<ArrowRight className="size-3.5" aria-hidden /></Button>}

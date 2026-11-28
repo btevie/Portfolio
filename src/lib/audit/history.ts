@@ -28,7 +28,24 @@ export function isEarlier(other: Invoice, inv: Invoice): boolean {
 }
 
 /** Prior invoices from the same vendor *in the same currency* (amounts are never compared across currencies), oldest → newest, with re-sent duplicates counted once. */
+const priorCache = new WeakMap<Invoice[], Map<string, { inv: Invoice; out: Invoice[] }>>();
+
+/**
+ * Every detector asks for this, so one audit pass would otherwise rescan and re-normalise the whole history a dozen times
+ * per invoice. The answer only depends on `inv` and the invoice list, so it is kept per list (a new list means new data)
+ * and each caller gets its own copy.
+ */
 export function priorInvoices(inv: Invoice, ctx: AuditContext): Invoice[] {
+  let perList = priorCache.get(ctx.invoices);
+  if (!perList) { perList = new Map(); priorCache.set(ctx.invoices, perList); }
+  const hit = perList.get(inv.id);
+  if (hit && hit.inv === inv) return [...hit.out];
+  const out = computePrior(inv, ctx);
+  perList.set(inv.id, { inv, out });
+  return [...out];
+}
+
+function computePrior(inv: Invoice, ctx: AuditContext): Invoice[] {
   const vendor = normalizeVendor(inv.vendorName);
   const seen = new Map<string, Invoice[]>();
   const out: Invoice[] = [];

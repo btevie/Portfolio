@@ -93,7 +93,7 @@ export function PayRun() {
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Pay run</h1>
         <p className="mt-1 text-sm text-muted-foreground">Before you pay this batch: what is clear, and what to hold.</p>
         <p className="mt-2 text-sm"><Link href="/payments" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check a bank statement for double payments</Link></p>
-        <p className="mt-1 text-sm"><button type="button" onClick={exportCalendar} className="cursor-pointer font-medium text-primary hover:underline">Add due dates to your calendar (.ics)</button></p>
+        <p className="mt-1 text-sm"><button type="button" onClick={exportCalendar} className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary hover:underline">Add due dates to your calendar (.ics)</button></p>
       </header>
 
       <section aria-label="Summary" className="mb-4 grid grid-cols-2 gap-3">

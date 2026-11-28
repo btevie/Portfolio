@@ -3,6 +3,7 @@ import { celebrate } from "@/lib/celebrate";
 import { useSearchParams } from "next/navigation";
 import { PastePreview } from "@/components/paste-preview";
 import { splitBills } from "@/lib/extraction/split";
+import { shrinkIfHuge } from "@/lib/extraction/shrink-image";
 import { applyVendorMemory } from "@/lib/extraction/vendor-memory";
 import Link from "next/link";
 import { useCallback, useState, useEffect } from "react";
@@ -91,11 +92,15 @@ export function UploadFlow() {
     const room = MAX_FILES - jobs.length;
     if (incoming.length > room) setNotice(`You can check up to ${MAX_FILES} files at once; ${incoming.length - Math.max(room, 0)} were skipped.`); else setNotice("");
     // Cheap checks on the browser-reported name/type/size first, then the file's real leading bytes.
-    const next: Job[] = await Promise.all(incoming.slice(0, Math.max(room, 0)).map(async (f) => {
+    let shrunk = 0;
+    const next: Job[] = await Promise.all(incoming.slice(0, Math.max(room, 0)).map(async (orig) => {
+      const f = await shrinkIfHuge(orig); // a photo over the size limit is made smaller on this device instead of refused
+      if (f !== orig) shrunk++;
       const error = validateFile(f) ?? (await sniffFile(f));
       return { id: newId(), name: f.name, size: f.size, type: f.type, file: f, state: error ? "invalid" : "ready", progress: 0, stage: "", error: error ?? undefined } as Job;
     }));
     setJobs((js) => [...js, ...next]);
+    if (shrunk) setNotice(`${shrunk} large photo${shrunk === 1 ? " was" : "s were"} made smaller on this device so it can be read. Nothing was uploaded.`);
   }
 
   function remove(id: string) { setJobs((js) => js.filter((j) => j.id !== id)); }
@@ -196,9 +201,9 @@ export function UploadFlow() {
             ))}
           </ol>
           <Tabs value={tab} onValueChange={(v) => setTab(v as "files" | "text")}>
-            <TabsList aria-label="Input method">
-              <TabsTrigger value="files">Upload files</TabsTrigger>
-              <TabsTrigger value="text">Paste text</TabsTrigger>
+            <TabsList aria-label="Input method" className="h-11">
+              <TabsTrigger value="files" className="min-h-11">Upload files</TabsTrigger>
+              <TabsTrigger value="text" className="min-h-11">Paste text</TabsTrigger>
             </TabsList>
           </Tabs>
 
@@ -212,7 +217,7 @@ export function UploadFlow() {
                 <Camera className="size-5" aria-hidden />Scan with camera
                 <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of an invoice" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
-              <p role="note" className="text-xs leading-relaxed text-muted-foreground">CSV, pasted text, text PDFs and saved emails are read directly. Photos and scans are read with on-device text recognition (OCR), which can misread a digit, so you confirm every field first. Nothing is uploaded. <a className="font-medium text-foreground underline underline-offset-2" href="#privacy-demo-limits">Privacy &amp; demo limits</a></p>
+              <p role="note" className="text-xs leading-relaxed text-muted-foreground">CSV, pasted text, text PDFs and saved emails are read directly. Photos and scans are read with on-device text recognition (OCR), which can misread a digit, so you confirm every field first. Nothing is uploaded. <a className="-my-3 inline-block py-3 font-medium text-foreground underline underline-offset-2" href="#privacy-demo-limits">Privacy &amp; demo limits</a></p>
             </>
           ) : (
             <Card className="p-4">

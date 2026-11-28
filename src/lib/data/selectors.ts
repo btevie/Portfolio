@@ -24,7 +24,22 @@ export function paymentStatusAt(invoice: Invoice, asOf = today()): Invoice["paym
 
 export type Audits = Record<string, AuditResult>;
 
+let lastAudit: { invoices: AppState["invoices"]; rates: AppState["contractRates"]; vendors: AppState["vendors"]; settings: string; day: string; result: Audits } | null = null;
+
+/**
+ * Audits every invoice. Decisions, recovery cases, medical checks and the like never change what the checks see, so while the
+ * invoices, vendors, agreed rates and settings are the same objects as last time (state is only ever replaced, never edited),
+ * the previous result is reused instead of re-running every check on every change.
+ */
 export function auditAll(state: AppState): Audits {
+  const settings = JSON.stringify(state.settings), day = today();
+  if (lastAudit && lastAudit.invoices === state.invoices && lastAudit.rates === state.contractRates && lastAudit.vendors === state.vendors && lastAudit.settings === settings && lastAudit.day === day) return lastAudit.result;
+  const result = auditAllUncached(state);
+  lastAudit = { invoices: state.invoices, rates: state.contractRates, vendors: state.vendors, settings, day, result };
+  return result;
+}
+
+function auditAllUncached(state: AppState): Audits {
   const config = configFromSettings(state.settings);
   const asOf = today();
   const out: Audits = {};

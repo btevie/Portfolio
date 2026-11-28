@@ -118,3 +118,13 @@ describe("correcting a mistaken amount", () => {
     expect(validateEvent(r0, { kind: "correct", field: "received", amount: "61", text: "x" }, "2026-11-20")).toMatch(/more than the promised/);
   });
 });
+
+
+describe("next action once everything promised has arrived", () => {
+  it("points at the rest of the claim instead of asking to record something that already happened", () => {
+    let r = run(base({ status: "vendor_responded", amount: "338.80" }), { kind: "promise", amount: "100" });
+    r = run(r, { kind: "received", date: "2026-11-20", amount: "100" });
+    expect(r.status).toBe("vendor_responded");
+    expect(nextAction(r, "2026-11-20")!.label).toMatch(/Ask the vendor about 238\.80 still claimed/);
+  });
+});

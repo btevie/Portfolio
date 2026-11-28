@@ -176,3 +176,14 @@ describe("amount thresholds follow the invoice currency", () => {
     expect(sev("JPY", "100000.00")).toBe("medium");
   });
 });
+
+describe("audit reuse", () => {
+  it("reuses the result when only things the checks never see change, and recomputes when an invoice changes", () => {
+    const s = createSeedState();
+    const a = auditAll(s);
+    expect(auditAll({ ...s, decisions: { ...s.decisions, x: "dismissed" }, recovery: [] })).toBe(a);
+    const changed = { ...s, invoices: s.invoices.map((i, n) => (n === 0 ? { ...i, total: "999.00" } : i)) };
+    expect(auditAll(changed)).not.toBe(a);
+    expect(auditAll({ ...changed, settings: { ...s.settings, tolerance: "5.00" } })).not.toBe(auditAll(changed));
+  });
+});

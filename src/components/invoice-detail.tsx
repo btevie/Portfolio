@@ -14,7 +14,7 @@ import { effectiveClassification, invoiceExposure, isOpen, paymentStatusAt, toda
 import { actions } from "@/lib/data/store";
 import { fmtDate, STATUS_LABEL } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { extractionInfo, findingGuide, isSimulated, uncertainFieldLabels } from "@/lib/evidence";
+import { extractionInfo, findingBasis, findingGuide, isSimulated, uncertainFieldLabels } from "@/lib/evidence";
 import { MEDICAL_CHECKLIST, MEDICAL_INTRO, MEDICAL_TITLE } from "@/lib/medical";
 import { ruleCoverage } from "@/lib/coverage";
 import type { AuditFinding, FindingDecision, Invoice } from "@/lib/types";
@@ -240,7 +240,7 @@ function FindingCard({ f, inv, onNote, first, simulated }: { f: AuditFinding; in
     <Card className={cn("overflow-hidden rounded-xl", dismissed && "opacity-70")}>
       <div className="p-3 sm:p-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          {simulated && <Pill tone="bad">Simulated, not your bill</Pill>}<ClassBadge value={f.classification} size="sm" /><SeverityPill value={f.severity} />
+          {simulated && <Pill tone="bad">Simulated, not your bill</Pill>}<ClassBadge value={f.classification} size="sm" /><SeverityPill value={f.severity} />{(() => { const b = findingBasis(f); return <span title={b.detail}><Pill tone={b.kind === "estimate" ? "warn" : "info"}>{b.label}</Pill></span>; })()}
           {decision === "confirmed" ? <Pill tone="bad">Confirmed error</Pill> : decision === "dismissed" ? <Pill>Dismissed</Pill> : null}
         </div>
         <div className="flex items-start justify-between gap-3"><div><h3 className="display text-sm font-semibold text-ink sm:text-base">{f.title}</h3><p className="mt-1 text-xs text-muted-foreground">Difference: <span className="font-semibold text-warn">{f.difference}</span></p></div><span className="num shrink-0 text-sm font-semibold text-ink">{D(f.amountAtRisk).gt(0) ? formatMoney(f.amountAtRisk, inv.currency) : ""}</span></div>
@@ -270,6 +270,7 @@ function FindingCard({ f, inv, onNote, first, simulated }: { f: AuditFinding; in
                   type="button"
                   variant="secondary"
                   size="sm"
+                  className="min-h-11 sm:min-h-8"
                   onClick={async () => {
                     const kit = buildDisputeKit(inv, f, decision, "");
                     try { await navigator.clipboard.writeText(`Subject: ${kit.subject}\n\n${kit.message}`); setCopied("ok"); } catch { setCopied("fail"); }
@@ -296,7 +297,7 @@ function FindingCard({ f, inv, onNote, first, simulated }: { f: AuditFinding; in
             </div>
           )}
           <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 sm:flex sm:flex-wrap sm:pt-4 [&>*]:max-sm:min-h-11 [&>*]:max-sm:text-xs">
-            {decision !== "confirmed" && <Button size="sm" onClick={() => decide("confirmed", "Marked as confirmed")}>I agree: confirm this is an error</Button>}
+            {decision !== "confirmed" && <Button size="sm" className="max-sm:col-span-2" onClick={() => decide("confirmed", "Marked as confirmed")}>I agree: confirm this is an error</Button>}
             {(f.ruleId === "price_history" || f.ruleId === "unexpected_fee") && !state.settings.exceptions.some((e) => e.vendorId === inv.vendorId && e.ruleId === f.ruleId) && <Button size="sm" onClick={() => { actions.addVendorException(inv.vendorId, f.ruleId as "price_history" | "unexpected_fee", `Expected from invoice ${inv.number}`); }}>Expected: don&apos;t flag this for {inv.vendorName}</Button>}
             {decision !== "dismissed" ? <Button size="sm" onClick={() => setAsking(true)} aria-expanded={asking}>Dismiss: this is expected</Button> : <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
             <Button size="sm" onClick={onNote}><MailPlus className="size-3.5" aria-hidden />Draft note</Button>

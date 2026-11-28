@@ -8,7 +8,16 @@ const NON_ALNUM = /[^\p{L}\p{N}]+/gu;
  */
 const keyOr = (key: string, original: string) => key || original.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
 
+const vendorCache = new Map<string, string>();
 export function normalizeVendor(name: string): string {
+  const cached = vendorCache.get(name);
+  if (cached !== undefined) return cached;
+  const out = computeVendor(name);
+  if (vendorCache.size > 5000) vendorCache.clear();
+  vendorCache.set(name, out);
+  return out;
+}
+function computeVendor(name: string): string {
   const key = name
     .normalize("NFKC")
     .toLowerCase()
@@ -22,7 +31,16 @@ export function normalizeVendor(name: string): string {
 }
 
 /** "INV-0042", "inv 42", "#0042" and "Invoice No. 42" all normalise to "42". */
+const numberCache = new Map<string, string>();
 export function normalizeInvoiceNumber(n: string): string {
+  const cached = numberCache.get(n);
+  if (cached !== undefined) return cached;
+  const out = computeNumber(n);
+  if (numberCache.size > 5000) numberCache.clear();
+  numberCache.set(n, out);
+  return out;
+}
+function computeNumber(n: string): string {
   const source = n.normalize("NFKC").trim().toLowerCase();
   if (/^(?:[-–—]+|n\s*\/\s*a|none|null|unknown|not\s+available|not\s+applicable)$/i.test(source)) return "";
   // Strip common printed labels only at the start. Removing these strings

@@ -1,7 +1,9 @@
 "use client";
 import { markBackedUp } from "@/lib/backup";
 import { Download, FileSpreadsheet, Lock, RotateCcw, Trash2, Upload } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+
+const noopSubscribe = () => () => {};
 import { chooseBackupFile, currentBackupFile, fileBackupSupported, reconnectBackupFile, stopBackupFile } from "@/lib/file-backup";
 import { actions, hasOwnData, useAppState } from "@/lib/data/store";
 import { parseStoredState } from "@/lib/data/validate-state";
@@ -32,7 +34,15 @@ export function DataView() {
   const [unlockWith, setUnlockWith] = useState("");
 
   const [autoFile, setAutoFile] = useState<{ name: string; ready: boolean } | null>(null);
+  // Whether the browser can keep a backup file is only known in the browser, so it is read after the page loads (reading it while rendering made the server and browser lists differ).
+  const canFileBackup = useSyncExternalStore(noopSubscribe, fileBackupSupported, () => false);
   useEffect(() => { void currentBackupFile().then(setAutoFile).catch(() => setAutoFile(null)); }, []);
+  // Measured after the page loads: the server only knows the sample set, so measuring during render made the two disagree.
+  const inBrowser = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const measured = useMemo(() => new Blob([JSON.stringify(s)]).size, [s]);
+  const usedBytes = inBrowser ? measured : null;
+  const QUOTA = 5 * 1024 * 1024; // typical localStorage limit; the IndexedDB copy has far more room
+  const usedPct = usedBytes === null ? 0 : Math.min(100, Math.round((usedBytes / QUOTA) * 100));
   const stateJson = () => JSON.stringify({ ...s, exportedAt: new Date().toISOString() }, null, 2);
   async function autoBackupOn() {
     try { const name = await chooseBackupFile(stateJson()); setAutoFile({ name, ready: true }); setMsg({ ok: true, text: `Saving to ${name} after every change.` }); }
@@ -103,7 +113,7 @@ export function DataView() {
     { icon: Lock, title: "Download an encrypted backup", text: "Locked with a passphrase you choose, in your browser. Overbill cannot recover a forgotten passphrase.", action: (
       <div className="flex w-full flex-col gap-2 sm:w-64"><label htmlFor="bk-pass" className="sr-only">Passphrase for the encrypted backup</label><input id="bk-pass" type="password" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder={`Passphrase (${MIN_PASSPHRASE}+ characters)`} className="h-11 rounded-xl border bg-card px-3 text-sm" /><Button onClick={backupEncrypted}>Download encrypted backup</Button></div>) },
     { icon: FileSpreadsheet, title: "Export findings for your accountant", text: "A CSV of every finding with its figures and your decisions, plus a manifest with the file's hash. Findings are possible problems, not confirmed errors. Medical bills are left out unless you tick the box.", action: <div className="flex flex-col gap-2"><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={includeMedical} onChange={(e) => setIncludeMedical(e.target.checked)} />Include medical bills (health information)</label><Button onClick={accountantPack}>Export findings (CSV)</Button></div> },
-    ...(fileBackupSupported() ? [{ icon: Download, title: "Keep a backup file up to date", text: autoFile ? `Saving to ${autoFile.name} after every change${autoFile.ready ? "." : ", but your browser needs your permission again."}` : "Pick a file once and Overbill rewrites it after every change, so clearing browser data cannot erase your invoices. The file is not encrypted: keep it somewhere private. Not available while the app lock is on.", action: autoFile ? <div className="flex flex-wrap gap-2">{!autoFile.ready && <Button variant="primary" onClick={autoBackupReconnect}>Allow again</Button>}<Button onClick={autoBackupOff}>Turn off</Button></div> : <Button variant="primary" onClick={autoBackupOn}>Choose backup file</Button> }] : []),
+    ...(canFileBackup ? [{ icon: Download, title: "Keep a backup file up to date", text: autoFile ? `Saving to ${autoFile.name} after every change${autoFile.ready ? "." : ", but your browser needs your permission again."}` : "Pick a file once and Overbill rewrites it after every change, so clearing browser data cannot erase your invoices. The file is not encrypted: keep it somewhere private. Not available while the app lock is on.", action: autoFile ? <div className="flex flex-wrap gap-2">{!autoFile.ready && <Button variant="primary" onClick={autoBackupReconnect}>Allow again</Button>}<Button onClick={autoBackupOff}>Turn off</Button></div> : <Button variant="primary" onClick={autoBackupOn}>Choose backup file</Button> }] : []),
     { icon: Upload, title: "Restore from a backup", text: "Replaces what is here with the file you choose.", action: <Button onClick={() => file.current?.click()}>Choose backup file</Button> },
     { icon: RotateCcw, title: "Load sample data", text: "Fictional vendors and invoices, so you can look around. This replaces what is here now, so you will be asked first if you have your own data.", action: <Button onClick={() => { if (hasOwnData(s)) setConfirmSample(true); else { actions.resetDemo(); setMsg({ ok: true, text: "Sample data loaded." }); } }}>Load sample data</Button> },
     { icon: Trash2, title: "Erase everything", text: "Removes every invoice, vendor and case, and blanks your profile.", action: <Button variant="danger" onClick={() => setConfirm(true)}>Erase all data</Button> },
@@ -113,6 +123,10 @@ export function DataView() {
     <div className="space-y-4">
       <p className="text-base text-muted-foreground sm:text-lg">
         Right now: <strong className="text-foreground">{s.invoices.length}</strong> invoices, <strong className="text-foreground">{s.vendors.length}</strong> vendors and <strong className="text-foreground">{s.recovery.length}</strong> recovery cases. Saved details in this browser are not encrypted; backups can be.
+      </p>
+      <p className="text-sm text-muted-foreground" data-testid="storage-use">
+        Browser storage: <strong className="text-foreground">{usedBytes === null ? "…" : `${(usedBytes / 1024).toFixed(0)} KB`}</strong> of about 5 MB{usedBytes === null ? "" : ` (${usedPct}%)`}.
+        {usedPct >= 70 && <span className="text-warn"> Getting full: download a backup and archive old invoices. A second copy is kept in IndexedDB, which has more room.</span>}
       </p>
       <input ref={file} type="file" accept="application/json,.json" aria-label="Choose backup file" className="sr-only" onChange={(e) => restore(e.target.files?.[0])} />
       <div className="divide-y rounded-2xl border">

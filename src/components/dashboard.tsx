@@ -38,14 +38,14 @@ function GetStarted({ steps }: { steps: { label: string; done: boolean; href: st
   );
 }
 
-const URGENCY = {
+export const URGENCY = {
   overdue: { label: "Overdue", cls: "bg-bad-bg text-bad ring-bad-line" },
   soon: { label: "Due soon", cls: "bg-warn-bg text-warn ring-warn-line" },
   later: { label: "Not due yet", cls: "bg-muted text-muted-foreground ring-line" },
   paid: { label: "Already paid", cls: "bg-muted text-muted-foreground ring-line" },
 } as const;
 
-function whenText(a: NextAction) {
+export function whenText(a: NextAction) {
   if (a.days === null) return "No due date";
   if (a.kind === "followup") return a.dated ? (a.days! < 0 ? `Date in ${-a.days!} day${a.days === -1 ? "" : "s"}` : a.days === 0 ? "Date is today" : `Follow-up ${a.days} day${a.days === 1 ? "" : "s"} overdue`) : `Quiet for ${a.days} days`;
   if (a.urgency === "paid") return "Paid";
@@ -69,7 +69,7 @@ function NextActions({ actions }: { actions: NextAction[] }) {
     <section aria-labelledby="attn-h" className="grid gap-3" data-testid="next-actions">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="attn-h" className="text-sm font-semibold tracking-[-0.01em]">Start here: what to do next</h2>
-        <span className="text-xs text-muted-foreground">{actions.length} to look at</span>
+        <Link href="/todo" className="-my-3 inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline">See all {actions.length}</Link>
       </div>
       <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr] lg:gap-0 lg:overflow-hidden lg:rounded-2xl lg:bg-card lg:ring-1 lg:ring-line">
         <article className="flex flex-col gap-3 self-start rounded-2xl bg-card p-4 ring-1 ring-line sm:gap-4 sm:p-6 lg:h-full lg:self-stretch lg:rounded-none lg:ring-0">

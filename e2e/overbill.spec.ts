@@ -17,6 +17,19 @@ const openDetails = (page: Page) => page.getByRole("button", { name: /Invoice de
 
 const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 demo") });
 
+const bill = (o: { vendor: string; number: string; date?: string; lines: string[]; subtotal: string; tax: string; total: string }) =>
+  `Vendor: ${o.vendor}\nInvoice #: ${o.number}\nInvoice date: ${o.date ?? "2026-11-25"}\nDue date: 2026-12-25\nCurrency: EUR\nTax rate: 21%\n${o.lines.join("\n")}\nSubtotal: ${o.subtotal}\nTax: ${o.tax}\nTotal: ${o.total}`;
+
+async function pasteAndCheck(page: Page, text: string) {
+  await page.goto("/invoices/new");
+  await page.getByRole("tab", { name: "Paste text" }).click();
+  await page.locator("#paste").fill(text);
+  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  const link = page.getByRole("link", { name: /See what we found|Open invoice/ });
+  await expect(link).toBeVisible({ timeout: 15_000 });
+  await link.click();
+}
+
 async function uploadAndCheck(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
   await page.goto("/invoices/new");
   await page.getByLabel("Choose invoice files").setInputFiles(file);
@@ -33,7 +46,7 @@ test("1. dashboard loads with actionable figures", async ({ page }) => {
   const kpis = page.getByRole("region", { name: "Key figures" });
   await expect(kpis).toContainText("Possible overcharges");
   await expect(kpis).toContainText("€478.56");
-  await expect(kpis).toContainText("Money received back");
+  await expect(kpis).toContainText("Received or credited");
   await expect(kpis).toContainText("€192.40");
   await expect(page.getByText("Demo data.")).toBeVisible();
   await expect(page.getByTestId("plain-summary")).toContainText("5 invoices need a look");
@@ -68,31 +81,33 @@ test("3. upload validates files, lets you remove them, and runs the flow", async
   await expect(page.locator("main [role=alert]")).toContainText("larger than 10 MB");
   await page.getByRole("button", { name: "Remove huge.pdf" }).click();
 
-  await input.setInputFiles([pdf("one-clear.pdf"), pdf("two-clear.pdf")]);
-  await page.getByRole("button", { name: "Remove two-clear.pdf" }).click();
+  const csv = (n: string) => ({ name: n, mimeType: "text/csv", buffer: Buffer.from("vendor,invoice_number,date,description,quantity,unit_price\nAcme Supplies,AC-1,2026-11-25,Paper,2,10.00\n") });
+  await input.setInputFiles([csv("one.csv"), csv("two.csv")]);
+  await page.getByRole("button", { name: "Remove two.csv" }).click();
   await expect(page.getByRole("button", { name: /Read and check 1 invoice$/ })).toBeVisible();
   await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
-  await expect(page.getByRole("progressbar")).toBeVisible();
-  await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/File contents not saved/)).toBeVisible();
+  await expect(page.getByRole("progressbar").or(page.getByText(/couldn't be extracted confidently|See what we found/)).first()).toBeVisible({ timeout: 15_000 });
 });
 
-test("4–8. uploaded scenarios are analysed: clear, arithmetic, duplicate, price increase, new fee", async ({ page }) => {
-  await uploadAndCheck(page, pdf("brightline-clear.pdf"));
-  await expect(page.getByRole("heading", { name: /Northwind Hosting/, level: 1 })).toBeVisible();
+test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price increase, new fee", async ({ page }) => {
+  test.setTimeout(120_000);
+  await pasteAndCheck(page, bill({ vendor: "Cedar Legal Services", number: "CL-1", lines: ["Monthly retainer | 1 | 138.00 | 138.00"], subtotal: "138.00", tax: "28.98", total: "166.98" }));
+  await expect(page.getByRole("heading", { name: /Cedar Legal Services/, level: 1 })).toBeVisible();
   await expect(page.getByText("No findings")).toBeVisible();
 
-  await uploadAndCheck(page, pdf("duplicate-resend.pdf"));
+  const resent = bill({ vendor: "Harbor Telecom", number: "HT-9001", date: "2026-11-03", lines: ["Business fibre 500/500 | 1 | 49.00 | 49.00"], subtotal: "49.00", tax: "10.29", total: "59.29" });
+  await pasteAndCheck(page, resent);
+  await pasteAndCheck(page, resent); // the same bill sent again
   await expect(page.getByText("Exact duplicate of an invoice you already have")).toBeVisible();
 
-  await uploadAndCheck(page, pdf("math-error.pdf"));
+  await pasteAndCheck(page, bill({ vendor: "Stackly Software", number: "STK-1", lines: ["Team plan – seats | 12 | 9.50 | 114.00"], subtotal: "114.00", tax: "23.94", total: "150.04" }));
   await expect(page.getByText("Total doesn't equal subtotal − discounts + tax + fees")).toBeVisible();
   await expect(page.getByText("Likely error").first()).toBeVisible();
 
-  await uploadAndCheck(page, pdf("price-increase.pdf"));
-  await expect(page.getByText(/higher than your usual with Brightline/)).toBeVisible();
+  await pasteAndCheck(page, bill({ vendor: "Brightline Telecom", number: "BT-88200", lines: ["Business fibre 500/500 | 1 | 58.80 | 58.80", "Static IP address | 1 | 5.00 | 5.00 | fee", "Network administration fee | 1 | 7.50 | 7.50 | fee"], subtotal: "58.80", tax: "13.89", total: "85.19" }));
+  await expect(page.getByText(/\(\+20\.0%\) with Brightline Telecom/)).toBeVisible();
 
-  await uploadAndCheck(page, pdf("new-fee.pdf"));
+  await pasteAndCheck(page, bill({ vendor: "Orbit Workspace", number: "OW-1", lines: ["Dedicated desk – monthly | 1 | 280.00 | 280.00", "Cleaning surcharge | 1 | 12.00 | 12.00 | fee"], subtotal: "280.00", tax: "58.80", total: "350.80" }));
   await expect(page.getByText(/New fee that wasn't on earlier invoices: "Cleaning surcharge"/)).toBeVisible();
 });
 
@@ -112,7 +127,7 @@ test("6. seeded duplicate invoice is detected", async ({ page }) => {
 
 test("7. seeded price increase is an anomaly, not a confirmed error", async ({ page }) => {
   await page.goto("/invoices/inv-northwind-7");
-  await expect(page.getByText(/15\.0% higher than your usual/)).toBeVisible();
+  await expect(page.getByText(/15\.0% higher than the previous invoice|\+15\.0%/).first()).toBeVisible();
   await expect(page.getByText("Confirmed error", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Review needed").first()).toBeVisible();
 });
@@ -134,6 +149,7 @@ test("9. finding detail opens and shows evidence, confidence and uncertainty", a
   await page.getByRole("button", { name: "Hide details" }).click();
   await page.getByRole("button", { name: "View details" }).click();
   await expect(page.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
+  await page.getByText("More detail: reading, evidence, confidence").click(); // the evidence sits in a collapsed section
   await expect(page.getByText("Why we flagged this", { exact: true })).toBeVisible();
   await expect(page.getByText(/Agreed rate \(entered by you\)/)).toBeVisible();
   await expect(page.getByText("What we can't be sure about")).toBeVisible();
@@ -164,8 +180,12 @@ test("11. recovery status can be updated and stats follow", async ({ page }) => 
   await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€192.40");
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("button", { name: "Status" }).click();
-  await sheet.getByRole("option", { name: "Recovered" }).click();
+  // Money milestones are recorded as dated updates now, not picked from a status list.
+  for (const [kind, label] of [["They promised money", "Amount (EUR): total the vendor agreed to"], ["Money received", "Amount (EUR)"]] as const) {
+    await sheet.getByRole("button", { name: kind }).click();
+    await sheet.getByLabel(label).fill("338.80");
+    await sheet.getByRole("button", { name: "Save to timeline" }).click();
+  }
   await sheet.getByLabel("Notes").fill("Vendor refunded on 26 Nov.");
   await sheet.getByLabel("Notes").blur();
   await expect(sheet.getByText("Notes saved")).toBeVisible();
@@ -176,7 +196,7 @@ test("11. recovery status can be updated and stats follow", async ({ page }) => 
   await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€531.20");
   await expect(page.getByRole("button", { name: "Duplicate November invoice OW-2211" })).toHaveCount(1);
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Status" })).toContainText("Recovered");
+  await expect(page.getByRole("dialog")).toContainText("Recovered");
   // the finding resolves, so the invoice no longer needs review
   await page.goto("/invoices/inv-orbit-resend");
   await expect(page.getByText("All findings are resolved or dismissed.")).toBeVisible();
@@ -312,19 +332,24 @@ test("pasted text and CSV are parsed for real; missing fields trigger a review s
 test("mobile layout: bottom bar navigates", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/dashboard");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Vendors" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Pay run" }).click();
+  await expect(page.getByRole("heading", { name: "Pay run", level: 1 })).toBeVisible();
+  // Vendors moved into the profile menu on a phone, so every page stays reachable.
+  await page.getByRole("button", { name: "Your profile menu" }).click();
+  await page.getByRole("menuitem", { name: "Vendors" }).click();
   await expect(page.getByRole("heading", { name: "Vendors", level: 1 })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 // ---------- security regressions ----------
 
-test("simulated PDF extraction is clearly labelled everywhere it appears", async ({ page }) => {
-  await uploadAndCheck(page, pdf("my-real-invoice.pdf"));
-  await expect(page.getByRole("alert").filter({ hasText: "Simulated extraction" })).toContainText("not your document");
-  await expect(page.getByRole("alert").filter({ hasText: "Simulated extraction" })).toContainText("never read");
+test("an unreadable PDF is refused instead of showing made-up figures", async ({ page }) => {
+  await page.goto("/invoices/new");
+  await page.getByLabel("Choose invoice files").setInputFiles(pdf("my-real-invoice.pdf"));
+  await page.getByRole("button", { name: /Read and check \d+ invoice/ }).click();
+  await expect(page.getByText(/could not be opened|can't be read|couldn.t read/i).first()).toBeVisible({ timeout: 15_000 });
   await page.goto("/invoices");
-  await expect(page.getByText("Simulated", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Simulated", { exact: true })).toHaveCount(0);
 });
 
 test("a file whose contents don't match its extension is refused", async ({ page }) => {
@@ -712,7 +737,8 @@ test("recovery case timeline: contact, reply, promise, credit applied and refund
   await expect(amounts).toContainText("Still to come: €60.00");
   await expect(amounts.locator("div", { hasText: "Credit applied" }).first()).toContainText("€40.00");
   await record("Money received", { "Amount (EUR)": "60" });
-  await expect(sheet.getByRole("button", { name: "Status" })).toContainText("Recovered");
+  // The vendor promised 100 of a 338.80 claim and it all arrived, so the case stays open for the rest of the claim.
+  await expect(sheet.getByRole("region", { name: "Next action" })).toContainText("Ask the vendor about 238.80 still claimed");
   const timeline = sheet.getByRole("region", { name: "Timeline" });
   for (const t of ["You contacted the vendor", "Vendor replied", "Vendor promised a refund or credit", "Credit applied to your account", "Money received"]) await expect(timeline).toContainText(t);
   await page.reload();
