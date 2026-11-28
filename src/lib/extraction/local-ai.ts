@@ -11,7 +11,9 @@ const KEY = "overbill:local-ai";
 const listeners = new Set<() => void>();
 
 export { isMedicalText };
-export const isLocalAiOn = (): boolean => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
+/** "localhost" only means this computer when the page itself is opened on it. A hosted copy would send the bill to that server. */
+const onLoopback = () => typeof location !== "undefined" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+export const isLocalAiOn = (): boolean => { try { return onLoopback() && localStorage.getItem(KEY) === "1"; } catch { return false; } };
 export function setLocalAi(on: boolean) { try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* storage blocked: stays off */ } listeners.forEach((l) => l()); }
 export const useLocalAi = (): boolean => useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, isLocalAiOn, () => false);
 
@@ -26,6 +28,7 @@ export async function localAiStatus(): Promise<{ ok: boolean; message: string }>
 export class LocalAiSkipped extends Error {}
 
 export async function localAiExtract(text: string): Promise<ExtractedInvoice> {
+  if (!onLoopback()) throw new LocalAiSkipped("The local AI reader only works when Overbill is opened on this computer.");
   if (isMedicalText(text)) throw new LocalAiSkipped("This looks like a medical document, so it was not sent to the AI reader. Paste the lines in the format “description | quantity | unit price | total” or use a CSV.");
   const r = await fetch("/api/ai-audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text.slice(0, MAX_TEXT_CHARS), fileType: "text" }) });
   const j = (await r.json().catch(() => ({}))) as ExtractedInvoice & { error?: string };

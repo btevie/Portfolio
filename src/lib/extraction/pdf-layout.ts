@@ -9,8 +9,10 @@ import { D, sum } from "../audit/money";
 import { splitLabelled } from "./split-labelled";
 
 const MONEY =/^[-(]?[€$£¥]?\d[\d.,]*\)?$/;
-const KEYWORD = /^(sub\s*-?\s*total|total(?:\s+due)?|amount\s+due|balance\s+due|grand\s+total|tax|vat|gst|discount|shipping|payment|invoice|date|due|currency|bill\s+to|ship\s+to|page)\b/i;
+const KEYWORD = /^(sub\s*-?\s*total|total(?:\s+due)?|amount\s+due|balance\s+due|grand\s+total|tax|vat|gst|discount|shipping|payment|invoice|date|due|currency|bill\s+to|ship\s+to|page|subtotaal|totaal|te\s+betalen|btw|korting|factuur\w*|vervaldatum|datum|zwischensumme|gesamt\w*|mwst|rechnung\w*|rabatt)\b/i;
 
+/** Dutch and German bills write day-month-year: "03-11-2026" is 3 November. Only used where a Dutch/German label proves the convention. */
+const dayFirst = (v: string) => { const m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(v.trim()); return m && +m[1] <= 31 && +m[2] <= 12 ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : v; };
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 const stripMoney = (s: string) => s.replace(/\b[A-Z]{3}\b/g, "").replace(/[€$£¥]/g, "").replace(/\s+/g, "");
 /** "9,00", "1.234,56" and "1,234.56" as numbers. Only used to add up several tax lines; single values pass through as written. */
@@ -34,6 +36,15 @@ function splitTrailingNumbers(line: string): [string, string[]] {
 }
 
 const LABELS: [RegExp, string][] = [
+  // Dutch and German bills (Overbill is used in the Netherlands): the same fields under their own names.
+  [/^(?:factuur|rechnung)\s*(?:nummer|nr\.?|no\.?|#)\s*[:#]?\s*(.+)$/i, "Invoice #"],
+  [/^(?:factuur|rechnungs)\s*datum\s*[:]?\s*(.+)$/i, "Invoice date NL"],
+  [/^(?:vervaldatum|betaal\s*voor|uiterlijk|fällig(?:keit)?(?:sdatum)?|zahlbar\s+bis)\s*[:]?\s*(.+)$/i, "Due date NL"],
+  [/^(?:datum)\s*[:]?\s*(.+)$/i, "Invoice date NL"],
+  [/^(?:sub\s*totaal|subtotaal|zwischensumme)\s*[:]?\s*(.+)$/i, "Subtotal"],
+  [/^(?:totaal\s+(?:excl\w*\.?|ex\.?)\s*(?:btw)?)\s*[:]?\s*(\d.*)$/i, "Subtotal"],
+  [/^(?:korting|rabatt)\s*[:]?\s*-?\s*(.+)$/i, "Discount"],
+  [/^(?:totaal\s+te\s+betalen|te\s+betalen|totaalbedrag|totaal\s+incl\w*(?:\s+btw)?|gesamt(?:betrag|summe)?|endbetrag|zu\s+zahlen|totaal)\s*[:]?\s*(.+)$/i, "Total"],
   [/^invoice\s*(?:no\.?|number|num|#)\s*[:#]?\s*(.+)$/i, "Invoice #"],
   [/^invoice\s*date\s*[:]?\s*(.+)$/i, "Invoice date"],
   [/^(?:date\s*of\s*issue|issue\s*date|date)\s*[:]?\s*(.+)$/i, "Invoice date"],
@@ -60,12 +71,14 @@ export function pdfLinesToText(rawLines: string[]): string {
 
   for (const l of lines) {
     // Tax line first: "Tax (21%) 11.34" / "VAT 21% 11.34" / "VAT: 11.34"
-    const tax = /^(?:tax|vat|gst)\b(?:\s+rate)?[^\dA-Za-z%-]*?(?:\(?(\d{1,2}(?:[.,]\d+)?)\s*%\)?)?[\s:]*([€$£¥]?\s*[\d.,]*\d)?\s*$/i.exec(l);
+    const tax = /^(?:tax|vat|gst|btw|mwst|ust)\b(?:\s+rate)?[^\dA-Za-z%-]*?(?:\(?(\d{1,2}(?:[.,]\d+)?)\s*%\)?)?[\s:]*([€$£¥]?\s*[\d.,]*\d)?\s*$/i.exec(l);
     if (tax && (tax[1] || tax[2])) {
       if (tax[1]) taxRates.push(tax[1].replace(",", "."));
       if (tax[2]) taxAmounts.push(stripMoney(tax[2]));
       continue;
     }
+    const receipt = /^(?:bon|kassabon|receipt)\s*(?:no\.?|nr\.?|#)?\s*[:#]?\s*(\d[\w-]*)(?:\s+(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}))?\s*$/i.exec(l);
+    if (receipt) { put("Invoice #", receipt[1]); if (receipt[2]) put("Invoice date", /^receipt/i.test(l) ? receipt[2] : dayFirst(receipt[2])); continue; }
     let matched = false;
     for (const [re, key] of LABELS) {
       const m = re.exec(l);
@@ -80,14 +93,16 @@ export function pdfLinesToText(rawLines: string[]): string {
         if (!amount || !isMoney(amount[1].replace(/[ \u00a0]/g, ""))) continue;
         v = stripMoney(amount[1]);
         // "Total EUR 65.34": remember the currency if the document states it. Only real ISO codes count: "Total incl. VAT" must not become currency "VAT".
-        const cur = (m[1].match(/\b[A-Z]{3}\b/g) ?? []).find(isCurrency);
+        const cur = (m[1].match(/\b[A-Z]{3}\b/g) ?? []).find(isCurrency) ?? (/€/.test(m[1]) ? "EUR" : /£/.test(m[1]) ? "GBP" : undefined);
         if (cur) put("Currency", cur);
       }
-      put(key, v);
+      if (key.endsWith(" NL")) put(key.slice(0, -3), dayFirst(v)); else put(key, v);
       matched = true;
       break;
     }
     if (matched) continue;
+    const times = /^(.*?[A-Za-z].*?)\s+(\d+(?:[.,]\d+)?)\s*[x×]\s*([€$£]?\d[\d.,]*)\s+([€$£]?\d[\d.,]*)$/i.exec(l);
+    if (times) { out.push(`${times[1]} | ${times[2]} | ${stripMoney(times[3])} | ${stripMoney(times[4])}`); continue; }
     // Item row: description then 3 numbers (qty, unit, total), or 2 equal numbers (qty 1).
     const [desc, nums] = splitTrailingNumbers(l);
     // "Shipping 1 5.00 5.00" is a real charge, not a header; only skip keyword rows that are not shaped like items.

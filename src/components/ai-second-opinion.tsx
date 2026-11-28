@@ -4,6 +4,8 @@ import { useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Invoice } from "@/lib/types";
+import { AiBlocked, assertAiAllowed, cleanAiText, loopbackOllamaUrl } from "@/lib/extraction/ai-guard";
+import { safeJsonParse } from "@/lib/safe-json";
 
 interface AiFinding {
   code?: string;
@@ -39,20 +41,25 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
       taxRate: l.taxRate ?? invoice.taxRate,
     })),
   };
-  let host = "";
-  try { host = new URL(endpoint.trim()).hostname; } catch { /* invalid URL: the preview is blocked below */ }
-  const isLocalHost = /^(localhost|127\.0\.0\.1|\[?::1\]?)$/i.test(host);
+  // Only Ollama on this computer is accepted: any other host, port or scheme is refused, so a bill can never be sent elsewhere.
+  const target = loopbackOllamaUrl(endpoint);
+  const host = target?.host ?? "";
+  const endpointError = endpoint.trim() && !target ? "Only Ollama on this computer is allowed: http://localhost:11434 or http://127.0.0.1:11434." : null;
 
   async function runAiReview() {
-    if (invoice.medical) { setError("Medical bills are never sent to an AI endpoint, to keep health information on this device."); return; } // enforced here as well as in the UI
+    try { assertAiAllowed({ medical: invoice.medical }); } catch (e) { setError(e instanceof AiBlocked ? e.message : "Blocked."); return; } // enforced here as well as in the UI
+    if (!target) { setError(endpointError ?? "Enter the address of Ollama on this computer."); return; }
     setPreview(false);
     setLoading(true);
     setError(null);
     setFindings(null);
     try {
 
-      const res = await fetch(endpoint.trim(), {
+      const res = await fetch(target.href, {
         method: "POST",
+        redirect: "error",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
         headers: {
           "Content-Type": "application/json",
           ...(apiKey.trim() ? { Authorization: `Bearer ${apiKey.trim()}` } : {}),
@@ -72,14 +79,14 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
       const data = await res.json();
       const raw = data?.choices?.[0]?.message?.content;
       if (typeof raw !== "string") throw new Error("The endpoint did not return a message");
-      const parsed: unknown = JSON.parse(raw);
+      const parsed: unknown = safeJsonParse(raw);
       // An answer that is not the expected shape is an error, never "no anomalies". Each finding must be an object with a text reason.
       const obj = parsed && typeof parsed === "object" ? (parsed as { findings?: unknown; clean?: unknown }) : undefined;
       const list = obj?.findings;
       if (!Array.isArray(list) || typeof obj?.clean !== "boolean") throw new Error("The model's answer was not in the expected format");
       if (list.length === 0 && obj.clean === false) throw new Error("The model did not give a clear answer (no findings, but it did not say the invoice is clean)");
       const clean: AiFinding[] = list.filter((f): f is Record<string, unknown> => f !== null && typeof f === "object" && typeof (f as { reason?: unknown }).reason === "string")
-        .map((f) => ({ code: typeof f.code === "string" ? f.code : undefined, overcharge: typeof f.overcharge === "number" || typeof f.overcharge === "string" ? f.overcharge : undefined, reason: f.reason as string, action: typeof f.action === "string" ? f.action : undefined }));
+        .map((f) => ({ code: typeof f.code === "string" ? cleanAiText(f.code, 60) : undefined, overcharge: typeof f.overcharge === "number" || typeof f.overcharge === "string" ? cleanAiText(String(f.overcharge), 30) : undefined, reason: cleanAiText(f.reason as string, 500), action: typeof f.action === "string" ? cleanAiText(f.action, 300) : undefined }));
       if (clean.length < list.length) throw new Error("Some of the model's findings were not in the expected format");
       setFindings(clean);
     } catch (e) {
@@ -122,12 +129,12 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               type="text"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder="qwen2.5:7b or ft:gpt-4o-mini..."
+              placeholder="qwen2.5:7b"
               className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
             />
           </label>
           <label className="text-xs font-medium">
-            API key (optional for Ollama)
+            API key (not needed for Ollama)
             <input
               type="password"
               value={apiKey}
@@ -142,13 +149,12 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
             <Sparkles className="mr-1.5 size-3.5" aria-hidden />
             {loading ? "Analyzing invoice…" : "Review what will be sent"}
           </Button>
-          {error && <p role="alert" className="text-xs text-bad">{error}</p>}
+          {(error ?? endpointError) && <p role="alert" className="text-xs text-bad">{error ?? endpointError}</p>}
         </div>
 
         {preview && (
           <div className="space-y-2 rounded-xl border border-line bg-canvas p-4" data-testid="ai-payload-preview">
             <p className="text-xs font-medium">Nothing has been sent yet. Pressing Send will post this to <span className="num">{host}</span>:</p>
-            {!isLocalHost && <p role="alert" className="text-xs font-medium text-bad">{host} is not on this computer. The vendor name, invoice number and every line below will leave your device and be handled under that service&apos;s own terms.</p>}
             <pre className="max-h-48 overflow-auto rounded-lg bg-card p-3 text-xs">{JSON.stringify(payload, null, 2)}</pre>
             <div className="flex gap-2">
               <Button type="button" size="sm" onClick={runAiReview}>Send to {host}</Button>

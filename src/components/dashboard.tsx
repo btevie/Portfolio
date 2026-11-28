@@ -152,7 +152,7 @@ export function Dashboard() {
         <section aria-label="Try a messy example" className="mt-4">
           <h2 className="mb-2 text-sm font-semibold">Or see it work on something messy</h2>
           <ul className="grid gap-2 sm:grid-cols-3">
-            {MESSY_EXAMPLES.map((x, i) => <li key={x.label}><Link href={`/invoices/new?example=${i}`} className="flex min-h-14 items-center rounded-2xl bg-card px-4 py-3 text-sm font-medium ring-1 ring-border transition-transform active:scale-[0.98] hover:bg-muted">{x.label}</Link></li>)}
+            {MESSY_EXAMPLES.map((x, i) => <li key={x.label}><Link href={`/invoices/new?example=${i}`} className="flex min-h-14 flex-col justify-center rounded-2xl bg-card px-4 py-3 text-sm font-medium ring-1 ring-border transition-transform active:scale-[0.98] hover:bg-muted">{x.label}<span className="mt-0.5 text-xs font-normal text-muted-foreground">{x.hint}</span></Link></li>)}
           </ul>
         </section>
       </>

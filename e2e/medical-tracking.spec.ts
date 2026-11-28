@@ -64,7 +64,13 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
   await page.getByRole("button", { name: "Request a hold (not a legal stay)" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("not a legal stay");
-  await expect(dialog.getByRole("textbox")).toHaveValue(/\[account number\]/);
+  await expect(dialog.locator("#med-draft")).toHaveValue(/\[account number\]/);
+  await expect(dialog.getByTestId("unfilled-notice")).toContainText("[account number]");
+  await dialog.getByLabel(/Your account number/).fill("AC-12345");
+  await expect(dialog.locator("#med-draft")).toHaveValue(/account reference is AC-12345\./);
+  await expect(dialog.getByTestId("unfilled-notice")).not.toContainText("[account number]");
+  await dialog.getByLabel(/Your account number/).fill("");
+  await expect(dialog.locator("#med-draft")).toHaveValue(/\[account number\]/);
   await dialog.getByRole("button", { name: "Copy" }).click();
   await expect(dialog).toContainText("Nothing was sent");
   await dialog.getByRole("button", { name: "Close", exact: true }).first().click();
@@ -104,6 +110,7 @@ test("medical bill: statement lines, plan year questions and visit grouping", as
   await tracker.getByRole("button", { name: /Your plan year/ }).click();
   await tracker.getByLabel("Out-of-pocket maximum").fill("100.00");
   await tracker.getByLabel("Out-of-pocket paid so far").fill("90.00");
+  await expect(tracker.getByLabel("Out-of-pocket maximum")).toHaveValue("100.00");
   await tracker.getByRole("button", { name: "Save plan figures" }).click();
   await expect(tracker).toContainText(/left before your out-of-pocket maximum/);
 
@@ -134,4 +141,13 @@ test("local AI helper: says it is not needed, explains Ollama in plain words, an
   await expect(help.getByLabel("Copy: download the AI model")).toBeVisible();
   await help.getByRole("button", { name: "Check that it's ready" }).click();
   await expect(help.getByRole("status")).toContainText(/Ready|Not found yet. That's fine/);
+});
+
+test("a bill wrongly marked medical can be changed back", async ({ page }) => {
+  await page.goto("/invoices/inv-lumen-7");
+  await page.getByRole("button", { name: "Mark it as medical" }).click();
+  await expect(page.getByRole("button", { name: /Your medical checks/ })).toBeVisible();
+  await page.getByRole("button", { name: "Remove the medical label" }).click();
+  await expect(page.getByRole("button", { name: /Your medical checks/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mark it as medical" })).toBeVisible();
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMedicalRequest, deadlineState, emptyMedical, insurerGap, needsChecks, nextStep, validateDeadline, validateMedicalPatch } from "./medical-tracking";
+import { buildMedicalRequest, deadlineState,insurerGap, needsChecks, nextStep, validateDeadline, validateMedicalPatch } from "./medical-tracking";
 import { deadlinesCalendar } from "./calendar";
 import { createSeedState } from "./data/seed";
 import { parseStoredState } from "./data/validate-state";

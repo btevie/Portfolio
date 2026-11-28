@@ -11,3 +11,10 @@ describe("local AI medical exclusion", () => {
     expect(isMedicalText("Northwind Hosting\nDedicated server 149.00\nTotal 192.38")).toBe(false);
   });
 });
+
+describe("more health documents", () => {
+  it("blocks lab and pharmacy text", () => {
+    expect(isMedicalText("HbA1c: 8.2%; metformin 500 mg; amount due $125")).toBe(true);
+    expect(isMedicalText("Apotheek de Linde recept 123 total 12,50")).toBe(true);
+  });
+});

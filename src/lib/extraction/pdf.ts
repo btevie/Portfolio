@@ -12,7 +12,7 @@ export async function pdfToText(data: ArrayBuffer): Promise<string> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   // pdf.js hands the bytes to its worker, which takes ownership. Give it a copy so the caller's buffer survives for scan recovery.
-  const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), useSystemFonts: false });
+  const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), useSystemFonts: false, maxImageSize: 16_000_000 });
   const doc = await task.promise;
   try {
     if (doc.numPages > MAX_PDF_PAGES) throw new PdfPageLimitError(`This PDF has more than ${MAX_PDF_PAGES} pages. Export it as a CSV or paste the invoice text so no line items are missed.`);
@@ -38,7 +38,7 @@ const MAX_CANVAS_PIXELS = 16_000_000;
 export async function pdfToImages(data: ArrayBuffer, maxPages = MAX_PDF_PAGES): Promise<Blob[]> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-  const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), useSystemFonts: false });
+  const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), useSystemFonts: false, maxImageSize: 16_000_000 });
   const doc = await task.promise;
   try {
     if (doc.numPages > MAX_PDF_PAGES) throw new PdfPageLimitError(`This PDF has more than ${MAX_PDF_PAGES} pages. Export it as a CSV or paste the invoice text so no line items are missed.`);

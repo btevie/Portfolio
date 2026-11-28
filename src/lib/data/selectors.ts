@@ -81,6 +81,7 @@ function dismissedFeeSignatures(state: AppState, audits?: Audits): Set<string> {
 
 /** A finding is "open" until the user dismisses it, its recovery record is resolved, or the user already dismissed the exact same fee pattern for this vendor. */
 export function isOpen(state: AppState, f: AuditFinding, audits?: Audits): boolean {
+  if (f.informational) return false; // a notice about the document, not something to resolve
   if (state.decisions[f.id] === "dismissed") return false;
   const rec = state.recovery.find((r) => r.findingId === f.id);
   if (rec && RESOLVED.has(rec.status)) return false;

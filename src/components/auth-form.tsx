@@ -10,8 +10,9 @@ import { Avatar } from "@/components/avatar";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Modal } from "@/components/ui";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { hasPassword, setPassword as savePassword, verifyPassword, waitSeconds } from "@/lib/local-auth";
 
-/** Log in / sign up for a browser-only app: the "account" is the profile saved on this device. No passwords are collected. */
+/** Log in / sign up for a browser-only app: the "account" is the profile saved on this device. The password is stored only as a salted hash and gates this profile; the Lock feature encrypts the data. */
 export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   const router = useRouter();
   const appState = useAppState();
@@ -30,17 +31,22 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   // On the log-in page, recognise the saved profile as soon as its email is typed and greet them with their picture.
   const recognised = !up && email.trim() !== "" && email.trim().toLowerCase() === user.email.toLowerCase();
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     const clean = email.trim();
     if (!clean || !password) { setError("Enter both your email and a password."); return; }
     if (!/^\S+@\S+\.\S+$/.test(clean)) { setError("Enter a valid email address."); return; }
     if (up) {
       if (!name.trim()) { setError("Enter your name."); return; }
+      if (password.length < 8) { setError("Use a password of at least 8 characters."); return; }
+      await savePassword(password);
       actions.updateUser({ name: name.trim(), email: clean, company: user.company });
-    } else if (clean.toLowerCase() !== user.email.toLowerCase()) {
-      setError("No profile with that email on this device. Sign up to set one up.");
-      return;
+    } else {
+      if (clean.toLowerCase() !== user.email.toLowerCase()) { setError("Email or password is incorrect."); return; }
+      const w = waitSeconds();
+      if (w > 0) { setError(`Too many attempts. Try again in ${w} seconds.`); return; }
+      if (hasPassword()) { if (!(await verifyPassword(password))) { setError("Email or password is incorrect."); return; } }
+      else { if (password.length < 8) { setError("Choose a password of at least 8 characters to protect this profile."); return; } await savePassword(password); }
     }
     finish();
   }
@@ -74,7 +80,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
             </button>
           ) : undefined}
           title={recognised ? `Welcome back, ${user.name.split(" ")[0] || "there"}` : up ? "Set up your profile" : "Welcome back"}
-          subtitle={up ? "Your profile is saved on this device only. The password is not stored or checked, and this does not lock your data." : "Use the email saved on this device. The password is not checked and does not lock your data."}
+          subtitle={up ? "Your profile is saved on this device only. The password protects this profile (stored as a hash). Use Lock in Settings to encrypt your data." : "Use the email and password saved on this device."}
           notice={notice}
           fields={[
             ...(up ? [{ id: "a-name", label: "Name", autoComplete: "name", value: name, icon: "user" as const, onChange: (v: string) => { setName(v); setError(""); } }] : []),
@@ -82,7 +88,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
             { id: "a-password", label: "Password", type: "password", autoComplete: up ? "new-password" : "current-password", value: password, icon: "lock" as const, onChange: (v: string) => { setPassword(v); setError(""); } },
           ]}
           error={error}
-          onForgot={() => { setError(""); setNotice("There is no password to reset in this demo. Your profile is saved on this device."); }}
+          onForgot={() => { setError(""); setNotice("There is no reset because nothing leaves this device. Sign up again to set a new password."); }}
           onGoogle={GOOGLE_CLIENT_ID ? onGoogle : undefined}
           submitLabel={up ? "Sign up" : "Log in"}
           onSubmit={submit}

@@ -20,7 +20,7 @@ export function PageShell({ title, intro, children }: { title: string; intro?: s
     <div className="flex min-h-screen flex-col bg-white text-foreground dark:bg-background [font-family:var(--font-display),system-ui,sans-serif]">
       <header className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 px-5 py-5">
         <Link href="/" className="flex min-h-11 items-center gap-2.5" aria-label="Overbill home">
-          <svg viewBox="0 0 28 28" className="size-9" aria-hidden><rect width="28" height="28" rx="8" className="fill-green-700" /><circle cx="14" cy="14" r="6.5" fill="none" stroke="white" strokeWidth="3" /><path d="M17.5 5.5 22 10" stroke="white" strokeOpacity="0.65" strokeWidth="3" strokeLinecap="round" /></svg>
+          <img src="/logo.jpg" alt="" className="size-9 rounded-lg object-cover" />
           <span className="text-xl font-semibold tracking-tight">Overbill</span>
         </Link>
         <div className="flex items-center gap-1.5">

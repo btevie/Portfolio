@@ -25,6 +25,7 @@
     "papaparse": "^5.7.1",
     "pdf-parse": "^2.4.5",
     "pdfjs-dist": "^6.5.438",
+    "qrcode-generator": "^2.0.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "recharts": "^3.11.1",

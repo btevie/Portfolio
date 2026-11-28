@@ -9,7 +9,7 @@ import { actions } from "@/lib/data/store";
 import { draftNote } from "@/lib/dispute";
 import { followUpCalendar } from "@/lib/calendar";
 import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegReason } from "@/lib/opzegbrief";
-import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, type DisputeRequest } from "@/lib/dispute-kit";
+import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, safeMailto, type DisputeRequest } from "@/lib/dispute-kit";
 import { cn } from "@/lib/cn";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Textarea } from "@/components/ui/textarea";
@@ -47,7 +47,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const inScope = finding ? [finding] : findings;
 
   // Most mail apps cap the link length, so a long note is trimmed here; "Copy to clipboard" always has the full text.
-  const mailto = `mailto:?subject=${encodeURIComponent(opzeg?.subject ?? kit?.subject ?? `Invoice ${inv.number}: query about charges`)}&body=${encodeURIComponent(text.length > 1800 ? `${text.slice(0, 1800)}\n…` : text)}`;
+  const mailto = safeMailto(opzeg?.subject ?? kit?.subject ?? `Invoice ${inv.number}: query about charges`, text);
 
   async function copyText(value: string, ok: "ok" | "evidence") {
     try {
@@ -66,7 +66,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   function addFollowUp() {
     const ics = followUpCalendar({ uid: `followup-${inv.id}-${Date.now()}`, title: `Follow up: ${inv.vendorName} ${activeLetter ? "cancellation" : "invoice query"} (${inv.number})`, description: `Check whether ${inv.vendorName} has replied or refunded. Overbill never sends anything for you.` });
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" })); a.download = `overbill-follow-up-${inv.number}.ics`; a.click();
+    a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" })); a.download = `overbill-follow-up-${inv.number.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.ics`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   }
 

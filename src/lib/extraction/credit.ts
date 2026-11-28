@@ -2,7 +2,7 @@
  * Credit notes. The vendor owes the customer money, so every amount on the document is naturally positive (or shown
  * negative). Overbill keeps them positive and flags the invoice `isCredit`: it is tracked, never audited as a bill.
  */
-const TYPE_LINE = /^\s*(?:document\s*type|type)\s*[:=]\s*credit[\s_-]*(?:note|memo)\b/im;
+const TYPE_LINE = /^\s*(?:document\s*type|type)\s*[:=]\s*credit[\s_-]*(?:note|memo|invoice)\b/im;
 const HEADING = /^\s*(?:credit[\s_-]*(?:note|memo)|credit\s*invoice)\s*$/im;
 
 /** Quote-aware records, so a quoted cell containing a line break doesn't split a row. */

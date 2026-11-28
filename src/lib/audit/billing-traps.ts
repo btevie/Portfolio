@@ -136,6 +136,33 @@ export const BILLING_TRAP_RULES: TrapRule[] = [
     action: "If you canceled on time, forward your timestamped cancellation message and request a credit note."
   },
   {
+    code: "ERR_UNJUSTIFIED_EVENING_SURCHARGE",
+    category: "Medical Billing (NZa / DBC)",
+    label: "Evening / emergency surcharge without urgent indication",
+    confidence: "high",
+    patterns: [/avondtoeslag/i, /spoedtoeslag/i, /toeslag-avond/i, /zonder spoedindicatie/i],
+    reason: "Under Dutch NZa healthcare rules, evening or emergency surcharges are only permitted for genuine urgent care, not standard scheduled outpatient visits.",
+    action: "Contact the hospital billing department (Debiteurenbeheer) to remove the surcharge and submit a corrected DBC claim."
+  },
+  {
+    code: "ERR_DIGITAL_ADMIN_FEE",
+    category: "Unlawful / Junk Admin Fee",
+    label: "Digital invoice or payment administration fee",
+    confidence: "high",
+    patterns: [/administratiekosten/i, /factuurkosten/i, /paperless billing/i, /adm-fee/i],
+    reason: "Under Dutch/EU consumer rules (ACM), providers generally cannot charge extra administration fees for sending a standard digital invoice.",
+    action: "Request removal of the administration fee under ACM consumer billing guidelines."
+  },
+  {
+    code: "ERR_DISGUISED_REGULATORY_FEE",
+    category: "Disguised Carrier Surcharge",
+    label: "Disguised network or regulatory recovery surcharge",
+    confidence: "medium",
+    patterns: [/reguleringstoeslag/i, /regulatory cost recovery/i, /reg-rec/i, /netwerktoeslag/i],
+    reason: "Providers often label internal overhead as a regulatory fee to make it look like a mandatory government tax.",
+    action: "Ask the vendor to specify the exact statutory tax or remove this discretionary company surcharge."
+  },
+  {
     code: "ERR_PREMATURE_COLLECTION",
     category: "Collection Rule (WIK)",
     label: "Reminder / collection fee (check 14-day WIK notice)",

@@ -180,3 +180,17 @@ export function findingGuide(f: AuditFinding, inv: Invoice): FindingGuide {
     : [...(info.kind === "pdf" || info.kind === "ocr" || info.kind === "text" ? ["Confirm that the figures in “Invoice says” match what is printed on your bill."] : []), ...k.verify];
   return { checked: k.checked, ruleName: meta?.name ?? f.ruleId, compared, verify: inv.medical && info.kind !== "simulated" ? [MEDICAL_VERIFY_FIRST, ...verify] : verify, readingNotes };
 }
+
+export type FindingBasis = "exact" | "contract" | "estimate";
+
+/** How a finding was reached, so people can tell a proven slip from a guess. Presentation only; never changes what the rules find. */
+export function findingBasis(f: Pick<AuditFinding, "ruleId">): { kind: FindingBasis; label: string; detail: string } {
+  switch (f.ruleId) {
+    case "arithmetic": case "tax": case "duplicate_invoice": case "duplicate_line": case "dates":
+      return { kind: "exact", label: "Exact check", detail: "Worked out from the bill's own figures or an identical earlier bill." };
+    case "contract_rate":
+      return { kind: "contract", label: "Matches your contract", detail: "Compared with a rate you entered. Only as right as that rate." };
+    default:
+      return { kind: "estimate", label: "Pattern or estimate", detail: "Based on history or a statistical pattern. It may be legitimate, so verify before disputing." };
+  }
+}

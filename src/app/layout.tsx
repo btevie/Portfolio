@@ -5,7 +5,9 @@ import { AppShell } from "@/components/app-shell";
 import { PwaRegister } from "@/components/pwa-register";
 import { MirrorRestore } from "@/components/mirror-restore";
 import { LockGate } from "@/components/lock-gate";
+import { StorageGate } from "@/components/storage-gate";
 import { cn } from "@/lib/utils";
+import { headers } from "next/headers";
 
 const firaSans = Fira_Sans({ subsets: ["latin"], weight: ["300", "400", "500", "600", "700"], variable: "--font-fira-sans" });
 const manrope = Manrope({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-display" });
@@ -21,15 +23,19 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#eef1f8" }, { media: "(prefers-color-scheme: dark)", color: "#020617" }], colorScheme: "dark light" };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined; // per-request CSP nonce set in proxy.ts (also makes pages render per request)
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning className={cn("h-full", "antialiased", "font-sans", firaSans.variable, firaCode.variable, manrope.variable)}>
-      <head suppressHydrationWarning><script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem("overbill:theme");if(!t)t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=t}catch(e){}` }} /></head>
+      <head suppressHydrationWarning>{/* Blocking on purpose: sets the theme before first paint. Same-origin file, nonce-checked by the CSP. */}{/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script nonce={nonce} src="/theme-init.js" suppressHydrationWarning /></head>
       <body className="min-h-full">
         <LockGate>
-          <AppShell>{children}</AppShell>
-          <PwaRegister />
-          <MirrorRestore />
+          <StorageGate>
+            <AppShell>{children}</AppShell>
+            <PwaRegister />
+            <MirrorRestore />
+          </StorageGate>
         </LockGate>
       </body>
     </html>

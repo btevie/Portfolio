@@ -4,7 +4,7 @@ import { Download, LockKeyhole } from "lucide-react";
 import { markBackedUp } from "@/lib/backup";
 import { getSnapshotState } from "@/lib/data/store";
 import { disableVault, enableVault, idleMinutes, setIdleMinutes, subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
-import { encryptBackup, MIN_PASSPHRASE } from "@/lib/vault";
+import { encryptBackup, MIN_PASSPHRASE, passphraseProblem } from "@/lib/vault";
 import { Button, fieldClass } from "@/components/ui";
 import { lockNow } from "@/components/lock-gate";
 
@@ -18,7 +18,8 @@ export function LockSettings() {
   const [understood, setUnderstood] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const ready = pass.length >= MIN_PASSPHRASE && pass === again;
+  const weak = pass ? passphraseProblem(pass) : null;
+  const ready = !weak && pass === again;
 
   async function backup() {
     setBusy(true); setMsg(null);
@@ -63,6 +64,7 @@ export function LockSettings() {
             <div className="mt-3 space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm font-medium" htmlFor="lock-pass">Passphrase ({MIN_PASSPHRASE}+ characters)<input id="lock-pass" type="password" autoComplete="new-password" className={`${fieldClass} mt-1.5`} value={pass} onChange={(e) => { setPass(e.target.value); setSaved(false); }} /></label>
+              {weak && <p role="alert" className="text-sm text-bad">{weak}</p>}
                 <label className="text-sm font-medium" htmlFor="lock-again">Type it again<input id="lock-again" type="password" autoComplete="new-password" className={`${fieldClass} mt-1.5`} value={again} onChange={(e) => setAgain(e.target.value)} /></label>
               </div>
               <div className="flex flex-wrap items-center gap-3"><Button className="min-h-11" disabled={!ready || busy} onClick={backup}><Download className="size-4" aria-hidden />1. Download a backup with this passphrase</Button>{saved && <span role="status" className="text-sm text-ok">Backup downloaded. Keep it somewhere safe.</span>}</div>

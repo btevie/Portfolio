@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { LockKeyhole } from "lucide-react";
-import { actions, setRepository } from "@/lib/data/store";
+import { actions, getSnapshotState, setRepository } from "@/lib/data/store";
 import { localRepository } from "@/lib/data/repository";
 import { announceUnlocked, eraseVault, flushSeal, idleMinutes, isLocked, lockVault, subscribeLock, unlockVault, vaultEnabled } from "@/lib/data/vault-session";
 import { Button, fieldClass, Modal } from "@/components/ui";
@@ -19,7 +19,8 @@ function useAutoLock(active: boolean) {
     if (!active) return;
     let idle: ReturnType<typeof setTimeout>;
     let hiddenAt = 0;
-    const arm = () => { clearTimeout(idle); idle = setTimeout(() => void lockNow(), idleMinutes() * 60_000); };
+    // Health data (medical bills present) locks sooner.
+    const arm = () => { clearTimeout(idle); idle = setTimeout(() => void lockNow(), (getSnapshotState().invoices.some((i) => i.medical) ? Math.min(idleMinutes(), 2) : idleMinutes()) * 60_000); };
     const onVisibility = () => {
       if (document.hidden) { hiddenAt = Date.now(); void flushSeal(); }
       else if (hiddenAt && Date.now() - hiddenAt > 60_000) void lockNow();

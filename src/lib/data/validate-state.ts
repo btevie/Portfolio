@@ -4,6 +4,7 @@ import { isValidDecimal, MAX_INT_DIGITS } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import type { AppState, ContractRate, CreditEvent, CreditRecord, FindingDecision, Invoice, InvoiceLineItem, MedicalBill, MedicalPlan, MedicalVisitStatement, RecoveryRecord, UserSettings, Vendor } from "../types";
 import { createSeedState } from "./seed";
+import { safeJsonParse } from "../safe-json";
 
 /**
  * localStorage is user- (and extension-, and same-origin-script-) writable, so stored state is untrusted input.
@@ -155,11 +156,11 @@ function list<T extends { id: string }>(x: unknown, ok: (v: unknown) => v is T, 
 }
 
 /** A profile picture is either a small image data URL or a plain https address. Anything else is dropped. */
-export const validPicture = (v: string) => (v.length <= 400_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) || (v.length <= 2000 && /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\/[^\s"'<>]*$/i.test(v));
+export const validPicture = (v: string) => (v.length <= 400_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) || (v.length <= 2000 && /^https:\/\/lh3\.googleusercontent\.com\/[^\s"'<>]*$/i.test(v));
 
 export function parseStoredState(raw: string): { state: AppState; dropped: number } | null {
   let x: unknown;
-  try { x = JSON.parse(raw); } catch { return null; }
+  try { x = safeJsonParse(raw); } catch { return null; }
   if (!isObj(x) || x.version !== 1) return null;
   const inv = list(x.invoices, invoice, MAX_RECORDS.invoices), ven = list(x.vendors, vendor, MAX_RECORDS.vendors), rt = list(x.contractRates, rate, MAX_RECORDS.contractRates), rec = list(x.recovery, recovery, MAX_RECORDS.recovery);
   if (!inv || !ven || !rt || !rec) return null;

@@ -1,3 +1,4 @@
+import { quantOutlierFindings } from "./quant-outlier";
 import { paymentArbitrageFindings } from "./payment-arbitrage";
 import { roundingBiasFindings } from "./rounding-bias";
 import { wkiStaircaseFindings } from "./wki-staircase";
@@ -48,14 +49,15 @@ export function findingNamesLine(findingId: string, lineId: string): boolean {
 }
 
 export function classify(findings: AuditFinding[]): Classification {
-  if (findings.some((f) => f.classification === "LIKELY_ERROR")) return "LIKELY_ERROR";
-  return findings.length ? "REVIEW_NEEDED" : "CLEAR";
+  const real = findings.filter((f) => !f.informational);
+  if (real.some((f) => f.classification === "LIKELY_ERROR")) return "LIKELY_ERROR";
+  return real.length ? "REVIEW_NEEDED" : "CLEAR";
 }
 
 /** Pure, deterministic audit. No I/O, no LLM, no floating point money. */
 export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
   const active = RULES.filter((r) => !ctx.config.disabledRules.includes(r.id as RuleId));
-  const forensic = [...forensicAuditFindings(invoice, ctx), ...inflationIndexFindings(invoice, ctx), ...forecastAnomalyFindings(invoice, ctx), ...vendorGraphFindings(invoice, ctx), ...reconcileMathFindings(invoice), ...unitDecompositionFindings(invoice, ctx), ...holtSeasonalFindings(invoice, ctx), ...paymentGuardFindings(invoice, ctx), ...semanticNoveltyFindings(invoice, ctx), ...wkiStaircaseFindings(invoice, ctx), ...roundingBiasFindings(invoice, ctx), ...paymentArbitrageFindings(invoice)].filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
+  const forensic = [...forensicAuditFindings(invoice, ctx), ...inflationIndexFindings(invoice, ctx), ...forecastAnomalyFindings(invoice, ctx), ...vendorGraphFindings(invoice, ctx), ...reconcileMathFindings(invoice), ...quantOutlierFindings(invoice, ctx), ...unitDecompositionFindings(invoice, ctx), ...holtSeasonalFindings(invoice, ctx), ...paymentGuardFindings(invoice, ctx), ...semanticNoveltyFindings(invoice, ctx), ...wkiStaircaseFindings(invoice, ctx), ...roundingBiasFindings(invoice, ctx), ...paymentArbitrageFindings(invoice)].filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
   const core = active.flatMap((r) => r.run(invoice, ctx));
   // The statistical price detectors (CUSUM, forecasting, inflation index, ...) are for increases the core rules miss. When a core
   // price or contract-rate finding already explains this invoice they would report, and add to the amount at stake, the same money again.

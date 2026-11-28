@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { aiExtractInvoice } from "@/billAuditor";
 import { isMedicalText } from "@/lib/extraction/medical-text";
+import { safeJsonParse } from "@/lib/safe-json";
 import { MAX_TEXT_CHARS } from "@/lib/extraction/types";
 
 /**
@@ -9,8 +10,37 @@ import { MAX_TEXT_CHARS } from "@/lib/extraction/types";
  * the app itself is being opened on localhost.
  */
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
-const isLocal = (req: NextRequest) => LOCAL_HOST.test(req.headers.get("host") ?? "");
+/** A forged Host header must not be enough: also off in production unless the owner opts in, and never behind a proxy. */
+const ENABLED = process.env.NODE_ENV !== "production" || process.env.OVERBILL_LOCAL_AI === "1";
+const MAX_BODY_BYTES = 200_000;
+const isLocal = (req: NextRequest) => {
+  if (!ENABLED || !LOCAL_HOST.test(req.headers.get("host") ?? "")) return false;
+  // Next's own dev server adds loopback forwarding headers; anything else means a proxy or a remote caller.
+  const fwdFor = req.headers.get("x-forwarded-for"), fwdHost = req.headers.get("x-forwarded-host");
+  if (fwdFor && !/^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(fwdFor.trim())) return false;
+  if (fwdHost && !LOCAL_HOST.test(fwdHost)) return false;
+  if (req.headers.get("forwarded")) return false;
+  // Block cross-site requests (CSRF): a browser always sends Origin on cross-origin POSTs, and Fetch-Metadata says if it is cross-site.
+  const origin = req.headers.get("origin");
+  if (origin) { try { if (!LOCAL_HOST.test(new URL(origin).host)) return false; } catch { return false; } }
+  const site = req.headers.get("sec-fetch-site");
+  return !site || site === "same-origin" || site === "none";
+};
 const refuse = () => NextResponse.json({ ok: false, error: "The local AI reader only works when Overbill is opened on this computer (localhost).", message: "Only available when Overbill runs on this computer." }, { status: 403 });
+
+async function readCapped(req: NextRequest, max: number): Promise<string | null> {
+  const reader = req.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = []; let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel(); return null; }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
 
 export async function GET(req: NextRequest) {
   if (!isLocal(req)) return refuse();
@@ -26,8 +56,14 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   if (!isLocal(req)) return refuse();
+  if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return NextResponse.json({ error: "Unsupported content type." }, { status: 415 });
+  // Refuse a huge body before reading it: req.json() would buffer all of it first.
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return NextResponse.json({ error: "That request is too large for the AI reader." }, { status: 413 });
   try {
-    const { content } = (await req.json()) as { content?: unknown };
+    // The Content-Length header can be absent or false, so the limit is enforced while the body is read.
+    const raw = await readCapped(req, MAX_BODY_BYTES);
+    if (raw === null) return NextResponse.json({ error: "That request is too large for the AI reader." }, { status: 413 });
+    const { content } = safeJsonParse(raw) as { content?: unknown };
     if (typeof content !== "string" || !content.trim()) return NextResponse.json({ error: "No bill content provided." }, { status: 400 });
     if (content.length > MAX_TEXT_CHARS) return NextResponse.json({ error: "That text is too long for the AI reader." }, { status: 413 });
     // Health documents are excluded until a GDPR/HIPAA review is done: checked again here so no caller can bypass the page.
@@ -37,7 +73,7 @@ export async function POST(req: NextRequest) {
     if (extracted.medical) return NextResponse.json({ error: "That looks like a medical document, so the AI result was discarded." }, { status: 422 });
     return NextResponse.json(extracted);
   } catch (err) {
-    console.error("AI extraction failed", err);
+    console.error("AI extraction failed", err instanceof Error ? err.name : "error");
     return NextResponse.json({ error: "Couldn't reach the local AI (Ollama). Is it running with the llama3.2 model?" }, { status: 502 });
   }
 }

@@ -3,6 +3,7 @@ import { createSeedState } from "./seed";
 import { mirrorClear, mirrorSave } from "./idb-mirror";
 import { isLocked, sealSoon, vaultEnabled } from "./vault-session";
 import { parseStoredState } from "./validate-state";
+import { entityClear, entityKnows, entityLoad, entitySave } from "./entity-store";
 
 /**
  * Persistence boundary. The UI only talks to the store, and the store only talks to a Repository.
@@ -17,9 +18,39 @@ export interface Repository {
 }
 
 const KEY = "overbill:v1";
+/** Set when the data has outgrown localStorage and lives in IndexedDB (one record per invoice, vendor, case...). */
+const BIG_KEY = "overbill:big";
+const limit = (): number => { try { const n = Number(window.localStorage.getItem("overbill:big-limit")); return n > 0 ? n : 1_500_000; } catch { return 1_500_000; } };
+const isBig = () => { try { return window.localStorage.getItem(BIG_KEY) === "1"; } catch { return false; } };
+let hydrated = false;
+const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("overbill-big") : null;
+let backupTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** After a big save: tell other tabs to reload from IndexedDB, and refresh the backup file if the person chose one. */
+function afterBigSave(state: AppState) {
+  channel?.postMessage("saved");
+  if (backupTimer) clearTimeout(backupTimer);
+  backupTimer = setTimeout(() => { backupTimer = null; void import("../file-backup").then((m) => m.writeBackupFile(JSON.stringify(state))).catch(() => {}); }, 2000);
+}
+/** Another tab saved big data: run `fn` so this tab adopts it instead of overwriting it later. */
+export function onBigDataChanged(fn: () => void) { channel?.addEventListener("message", fn); return () => channel?.removeEventListener("message", fn); }
+
+/** True while big data is still in IndexedDB and not yet loaded: the app must wait, and nothing may be saved. */
+export const needsHydration = () => typeof window !== "undefined" && isBig() && !hydrated;
+
+/** Loads big data from IndexedDB, validates it like any stored state, and returns it. Null if there is none. */
+export async function hydrateBig(): Promise<{ state: AppState; dropped: number } | null> {
+  const raw = await entityLoad();
+  hydrated = true;
+  if (!raw) return null;
+  const parsed = parseStoredState(JSON.stringify(raw));
+  if (parsed) entityKnows(parsed.state);
+  return parsed;
+}
 
 export const localRepository: Repository = {
   load() {
+    if (isBig()) return null; // the store waits for hydrateBig()
     try {
       const raw = window.localStorage.getItem(KEY);
       if (!raw) return null;
@@ -31,18 +62,29 @@ export const localRepository: Repository = {
   save(state) {
     // With the lock on, data is only ever written sealed, and never while locked (a locked app must not overwrite what it cannot read).
     if (vaultEnabled()) { if (!isLocked()) sealSoon(JSON.stringify(state)); return true; }
+    if (needsHydration()) return true; // never overwrite big data that has not been read yet
+    if (isBig()) { void entitySave(state).then(() => afterBigSave(state)); return true; }
     const json = JSON.stringify(state);
+    if (json.length > limit() && typeof indexedDB !== "undefined") {
+      // Outgrew localStorage: move to IndexedDB. The marker is set only after everything has been written there.
+      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep the old copy */ } void mirrorClear(); afterBigSave(state); });
+      return true;
+    }
     mirrorSave(json); // second copy in IndexedDB, written even when localStorage is full
     try {
       window.localStorage.setItem(KEY, json);
       return true;
     } catch {
-      return false; // storage full or blocked: the store surfaces this to the user
+      // localStorage is full: IndexedDB has far more room, so move there instead of losing the save.
+      if (typeof indexedDB === "undefined") return false; // the store surfaces this to the user
+      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep going */ } void mirrorClear(); });
+      return true;
     }
   },
   clear() {
-    try { window.localStorage.removeItem(KEY); } catch { /* ignore */ }
+    try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(BIG_KEY); } catch { /* ignore */ }
     void mirrorClear();
+    void entityClear();
   },
 };
 

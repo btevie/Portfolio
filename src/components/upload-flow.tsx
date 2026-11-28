@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { PastePreview } from "@/components/paste-preview";
 import { splitBills } from "@/lib/extraction/split";
 import { shrinkIfHuge } from "@/lib/extraction/shrink-image";
+import { PhoneLink } from "@/components/phone-link";
 import { applyVendorMemory } from "@/lib/extraction/vendor-memory";
 import Link from "next/link";
 import { useCallback, useState, useEffect } from "react";
@@ -201,9 +202,9 @@ export function UploadFlow() {
             ))}
           </ol>
           <Tabs value={tab} onValueChange={(v) => setTab(v as "files" | "text")}>
-            <TabsList aria-label="Input method" className="h-11">
-              <TabsTrigger value="files" className="min-h-11">Upload files</TabsTrigger>
-              <TabsTrigger value="text" className="min-h-11">Paste text</TabsTrigger>
+            <TabsList variant="line" aria-label="Input method" className="h-11 gap-4 border-b border-line">
+              <TabsTrigger value="files" className="min-h-11 flex-none px-1 data-active:bg-transparent data-active:shadow-none dark:data-active:bg-transparent focus-visible:ring-0">Upload files</TabsTrigger>
+              <TabsTrigger value="text" className="min-h-11 flex-none px-1 data-active:bg-transparent data-active:shadow-none dark:data-active:bg-transparent focus-visible:ring-0">Paste text</TabsTrigger>
             </TabsList>
           </Tabs>
 
@@ -217,6 +218,7 @@ export function UploadFlow() {
                 <Camera className="size-5" aria-hidden />Scan with camera
                 <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of an invoice" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
+              <div className="pointer-fine:block hidden"><PhoneLink onFile={(f) => void addFiles([f])} /></div>
               <p role="note" className="text-xs leading-relaxed text-muted-foreground">CSV, pasted text, text PDFs and saved emails are read directly. Photos and scans are read with on-device text recognition (OCR), which can misread a digit, so you confirm every field first. Nothing is uploaded. <a className="-my-3 inline-block py-3 font-medium text-foreground underline underline-offset-2" href="#privacy-demo-limits">Privacy &amp; demo limits</a></p>
             </>
           ) : (
@@ -278,7 +280,7 @@ function ResultChip({ id }: { id: string }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       {invoice?.isCredit ? <Pill tone="info">Credit note</Pill> : invoice && isSimulated(invoice) ? <Pill tone="bad">Simulated: not your bill</Pill> : <ClassBadge value={c} size="sm" />}
-      <span className="text-sm text-muted-foreground">{invoice?.isCredit ? "Tracked separately · not audited or payable" : invoice && isSimulated(invoice) ? "Your file was not read. This is a demo example, not an audit." : a.findings.length ? `${a.findings.length} finding${a.findings.length === 1 ? "" : "s"}` : "Nothing flagged by our checks (not a guarantee)"}</span>
+      <span className="text-sm text-muted-foreground">{invoice?.isCredit ? "Tracked separately · not audited or payable" : invoice && isSimulated(invoice) ? "Your file was not read. This is a demo example, not an audit." : a.findings.some((f) => !f.informational) ? `${a.findings.filter((f) => !f.informational).length} finding${a.findings.filter((f) => !f.informational).length === 1 ? "" : "s"}` : a.findings.length ? "Nothing flagged. One check could not run (see the notice)" : "Nothing flagged by our checks (not a guarantee)"}</span>
       <Link href={`/invoices/${id}`} className="inline-flex min-h-11 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">{a.findings.length ? "See what we found" : "Open invoice"}</Link>
     </div>
   );

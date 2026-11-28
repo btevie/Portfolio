@@ -196,7 +196,7 @@ export function looseRead(text: string, preferred?: string): LooseRead {
     const lastAmount = nums[nums.length - 1];
     const after = trimDesc(trimDesc(desc.slice(lastAmount.index + lastAmount.text.length)).replace(AFTER_FILLER, ""));
     const description = (before.length >= 3 ? before : after.length >= 2 ? after : before || trimDesc(label)) || "Item";
-    if (lines.length >= MAX_LINES) break;
+    if (lines.length > MAX_LINES) break;
     lines.push({ description, quantity, unitPrice: unit ?? unitOf(total, quantity), total, kind: FEE.test(description) ? "fee" : "item" });
   }
 
@@ -212,7 +212,7 @@ export function looseRead(text: string, preferred?: string): LooseRead {
       return /\p{L}{2}/u.test(t) && t.length <= MAX_VENDOR_CHARS && !CHATTER.test(t) && !money(scrub(t)).some((a) => a.hasDecimals || a.hasSymbol) && !NOISE.test(t)
         && !/^(?:invoice|receipt|bill|factuur|rechnung|statement|tax invoice|order|date|datum|due)\b/i.test(t) && !/[:=]/.test(t) && t.split(/\s+/).length <= 8;
     });
-    if (first) vendorName = titleCase(trimDesc(first.replace(/^[#*\-\s]+/, "")));
+    if (first) { const raw = first.replace(/^[#*\-\s]+/, "").trim(); vendorName = titleCase(trimDesc(raw)) + (/\b[A-Za-z]\.[A-Za-z]\.$/.test(raw) ? "." : ""); }
   } else vendorName = titleCase(vendorName.slice(0, MAX_VENDOR_CHARS));
 
   const best = totals.sort((a, b) => a.prio - b.prio).at(-1)?.value;

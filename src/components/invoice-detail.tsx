@@ -51,7 +51,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       <p className="-mt-2 mb-4 text-sm"><Link href="/invoices" className="inline-flex min-h-8 items-center gap-0.5 rounded-full bg-card pr-3 pl-2 text-xs text-foreground ring-1 ring-border transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"><ChevronLeft className="size-3.5" aria-hidden />Invoices</Link></p>
       <PageHeader
         title={<>{inv.vendorName}<span className="sr-only"> · </span><span className="mt-0.5 block text-base font-normal text-muted-foreground sm:ml-2 sm:inline sm:text-2xl">{inv.number}</span></>}
-        description={inv.isCredit ? "Credit note · money owed to you · not a bill to pay" : cls === "CLEAR" ? (audit.findings.length ? "All findings are resolved or dismissed." : "Everything looks consistent with the checks we ran. That is not a guarantee.") : undefined}
+        description={inv.isCredit ? "Credit note · money owed to you · not a bill to pay" : cls === "CLEAR" ? (audit.findings.some((f) => !f.informational) ? "All findings are resolved or dismissed." : audit.findings.length ? "Nothing wrong found. One check could not run: see the notice below."  : "Everything looks consistent with the checks we ran. That is not a guarantee.") : undefined}
         actions={<>
           <span className="max-sm:hidden">{inv.isCredit ? <Pill tone="info">Credit note</Pill> : isSimulated(inv) ? <Pill tone="bad">Simulated, not your bill</Pill> : <ClassBadge value={cls} />}</span>
           <Button variant="secondary" className="text-bad" onClick={() => setConfirmDelete(true)} aria-label="Delete invoice"><Trash2 className="size-4" aria-hidden /></Button>
@@ -60,6 +60,7 @@ export function InvoiceDetail({ id }: { id: string }) {
 
       {!inv.isCredit && inv.medical && <MedicalNotice inv={inv} />}
       {!inv.isCredit && inv.medical && !isSimulated(inv) && <Disclosure className="mb-3" title="Your medical checks" subtitle="Itemised bill, insurer's statement, dates to remember"><MedicalTracker inv={inv} /></Disclosure>}
+      {!inv.isCredit && inv.medical && !isSimulated(inv) && <p className="-mt-2 mb-4 text-xs text-muted-foreground">Not a medical bill? <button type="button" onClick={() => actions.setMedical(inv.id, false)} className="min-h-9 cursor-pointer font-medium text-foreground underline underline-offset-2">Remove the medical label</button>. Your notes are kept if you mark it again.</p>}
       {!inv.isCredit && <SourceNotice inv={inv} />}
       {!inv.isCredit && !inv.medical && !isSimulated(inv) && <p className="-mt-2 mb-4 text-xs text-muted-foreground">Is this a medical bill? <button type="button" onClick={() => actions.setMedical(inv.id, true)} className="min-h-9 cursor-pointer font-medium text-foreground underline underline-offset-2">Mark it as medical</button> for extra checks.</p>}
       {inv.isCredit && <div role="status" className="mb-4 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-primary"><strong>Credit note.</strong> This records money owed to you. It is not a bill to pay and is not audited as an invoice.</div>}
@@ -237,11 +238,11 @@ function FindingCard({ f, inv, onNote, first, simulated }: { f: AuditFinding; in
   const panel = `finding-${f.id.replace(/[^a-z0-9]/gi, "-")}`;
 
   return (
-    <Card className={cn("overflow-hidden rounded-xl", dismissed && "opacity-70")}>
+    <Card className={cn("overflow-hidden rounded-xl", dismissed && !f.informational && "opacity-70")}>
       <div className="p-3 sm:p-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           {simulated && <Pill tone="bad">Simulated, not your bill</Pill>}<ClassBadge value={f.classification} size="sm" /><SeverityPill value={f.severity} />{(() => { const b = findingBasis(f); return <span title={b.detail}><Pill tone={b.kind === "estimate" ? "warn" : "info"}>{b.label}</Pill></span>; })()}
-          {decision === "confirmed" ? <Pill tone="bad">Confirmed error</Pill> : decision === "dismissed" ? <Pill>Dismissed</Pill> : null}
+          {f.informational ? <Pill tone="info">Notice, not an error</Pill> : decision === "confirmed" ? <Pill tone="bad">Confirmed error</Pill> : decision === "dismissed" ? <Pill>Dismissed</Pill> : null}
         </div>
         <div className="flex items-start justify-between gap-3"><div><h3 className="display text-sm font-semibold text-ink sm:text-base">{f.title}</h3><p className="mt-1 text-xs text-muted-foreground">Difference: <span className="font-semibold text-warn">{f.difference}</span></p></div><span className="num shrink-0 text-sm font-semibold text-ink">{D(f.amountAtRisk).gt(0) ? formatMoney(f.amountAtRisk, inv.currency) : ""}</span></div>
         {expanded && <div className="mt-3 space-y-3"><p className="text-sm text-muted-foreground">{f.explanation}</p></div>}

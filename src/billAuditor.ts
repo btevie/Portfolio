@@ -3,11 +3,18 @@ import { zodResponseFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import Papa from "papaparse";
 import type { ExtractedInvoice } from "./lib/extraction/types";
+import { looseAmount } from "./lib/extraction/loose";
+import { AiInvoiceSchema, GUARD_SYSTEM_RULES, assertAiAllowed, cleanAiText, loopbackOllamaUrl, wrapBillText } from "./lib/extraction/ai-guard";
 
-const openai = new OpenAI({
-  baseURL: "http://localhost:11434/v1",
-  apiKey: "ollama",
-});
+/** Locale-safe amount: "14,50" is 14.50 (parseFloat would silently read it as 14). */
+const amt = (v: string | undefined): number => Number(looseAmount((v ?? "").replace(/^-/, "")) ?? 0);
+const SUMMARY_LINE = /^\s*(?:sub\s*-?\s*total|total|te betalen|totaal|amount due|balance|btw|vat|tax|gst)\b/i;
+const MODEL = process.env.OVERBILL_LOCAL_MODEL || "llama3.2";
+
+// Fixed to this computer. Never built from user input, so a setting or a document cannot redirect bills elsewhere.
+const OLLAMA_BASE = "http://localhost:11434/v1";
+if (!loopbackOllamaUrl(OLLAMA_BASE)) throw new Error("The AI endpoint must be Ollama on this computer.");
+const openai = new OpenAI({ baseURL: OLLAMA_BASE, apiKey: "ollama", maxRetries: 0, timeout: 120_000 });
 
 const ExtractedInvoiceZodSchema = z.object({
   vendorName: z.string().describe("Company, hospital, utility, or vendor name"),
@@ -24,12 +31,10 @@ const ExtractedInvoiceZodSchema = z.object({
       quantity: z.string().describe("Numeric string e.g. '1'"),
       unitPrice: z.string().describe("Numeric string with 2 decimals e.g. '79.99'"),
       amount: z.string().describe("Numeric string with 2 decimals e.g. '79.99'"),
-      category: z.string().describe("e.g. Service, Admin Fee, Equipment Rental, Collection Fee, Tax"),
+      isFee: z.boolean().describe("True if this line is a surcharge, admin fee, collection fee (incassokosten), or regulatory fee"),
     })
   ),
-  subtotal: z.string(),
   discounts: z.string(),
-  fees: z.string(),
   taxAmount: z.string(),
   total: z.string(),
   notes: z
@@ -55,11 +60,14 @@ export async function aiExtractInvoice(
   input: string,
   fileType: "text" | "csv" = "text"
 ): Promise<ExtractedInvoice | null> {
+  // Hard stop, before anything is built or sent: health documents never reach a model.
+  assertAiAllowed({ text: input });
   const cleanText = await extractBillText(input, fileType);
+  assertAiAllowed({ text: cleanText });
   const today = new Date().toISOString().slice(0, 10);
 
   const completion = await openai.chat.completions.parse({
-    model: "llama3.2",
+    model: MODEL,
     temperature: 0.1,
     messages: [
       {
@@ -68,49 +76,63 @@ export async function aiExtractInvoice(
 
 Your job:
 1. Extract the vendor, invoice number, dates (default today: ${today}), currency, and every real line item (ignore blank lines).
-2. Expand EVERY obscure code, acronym, or billing abbreviation inside each line's description into plain everyday language (in the same language as the bill) so the audit engine and user immediately see what it actually is.
-3. Add concise forensic warnings in 'notes' if you spot duplicate charges, disguised company surcharges, vague admin fees, or premature collection fees.`,
+2. Expand EVERY obscure code, acronym, or billing abbreviation inside each line's description into clear everyday language (in the same language as the bill) so the audit engine and user immediately see what it actually is.
+3. Mark 'isFee = true' on any admin fees, regulatory surcharges, payment fees, or collection fees (incassokosten/aanmaningskosten).
+4. Add concise forensic warnings in 'notes' if you spot duplicate charges, disguised company surcharges, vague admin fees, or premature collection fees.
+
+${GUARD_SYSTEM_RULES}`,
       },
       {
         role: "user",
-        content: `Parse and decode this bill:\n\n${cleanText}`,
+        content: `Parse and decode this bill:\n\n${wrapBillText(cleanText)}`,
       },
     ],
     response_format: zodResponseFormat(ExtractedInvoiceZodSchema, "extracted_invoice"),
   });
 
-  const parsed = completion.choices[0].message.parsed;
-  if (!parsed) return null;
+  const modelOut = completion.choices[0]?.message.parsed;
+  if (!modelOut) return null;
+  // The model's answer is untrusted too: lengths are capped, markup and links are stripped, anything off-schema is refused.
+  const checked = AiInvoiceSchema.safeParse(modelOut);
+  if (!checked.success) return null;
+  const parsed = checked.data;
+  if (parsed.medical) assertAiAllowed({ medical: true });
 
-  // Filter out empty/zero lines and ensure clean numeric formatting for the deterministic engine
   const validLines = parsed.lines
-    .filter((l) => parseFloat(l.amount) > 0)
+    .filter((l) => amt(l.amount) > 0 && !SUMMARY_LINE.test(l.description))
     .map((l) => ({
-      description: l.description.slice(0, 200),
-      quantity: String(parseFloat(l.quantity) || 1),
-      unitPrice: (parseFloat(l.unitPrice) || parseFloat(l.amount) || 0).toFixed(2),
-      total: (parseFloat(l.amount) || 0).toFixed(2),
-      kind: /fee|surcharge|admin|collection|late/i.test(`${l.category} ${l.description}`) ? ("fee" as const) : ("item" as const),
+      description: l.description,
+      quantity: String(amt(l.quantity) || 1),
+      unitPrice: (amt(l.unitPrice) || amt(l.amount)).toFixed(2),
+      total: amt(l.amount).toFixed(2),
+      kind: l.isFee ? ("fee" as const) : ("item" as const),
     }));
 
-  const calculatedTotal = validLines.reduce((sum, l) => sum + parseFloat(l.total), 0).toFixed(2);
+  // Calculate exact subtotal (non-fee items) and fees in TypeScript so Overbill's arithmetic engine never flags a false mismatch
+  const itemSum = validLines
+    .filter((l) => l.kind !== "fee")
+    .reduce((sum, l) => sum + Number(l.total), 0);
+  const feeSum = validLines
+    .filter((l) => l.kind === "fee")
+    .reduce((sum, l) => sum + Number(l.total), 0);
+  const totalSum = itemSum + feeSum;
 
   return {
     vendorName: parsed.vendorName || "Unknown Vendor",
     number: parsed.number || "INV-AI",
     date: /^\d{4}-\d{2}-\d{2}$/.test(parsed.date) ? parsed.date : today,
-    dueDate: /^\d{4}-\d{2}-\d{2}$/.test(parsed.dueDate) ? parsed.dueDate : "",
+    dueDate: /^\d{4}-\d{2}-\d{2}$/.test(parsed.dueDate) && parsed.dueDate !== parsed.date ? parsed.dueDate : "",
     currency: parsed.currency,
     medical: parsed.medical,
     lines: validLines,
-    subtotal: parsed.subtotal || calculatedTotal,
-    discounts: parsed.discounts || "0.00",
-    fees: parsed.fees || "0.00",
-    taxAmount: parsed.taxAmount || "0.00",
-    total: parsed.total || calculatedTotal,
-    // A language model can invent or misread a figure, so every field is confirmed by the person before the audit runs.
+    subtotal: itemSum.toFixed(2),
+    discounts: amt(parsed.discounts).toFixed(2),
+    fees: feeSum.toFixed(2),
+    taxAmount: amt(parsed.taxAmount).toFixed(2),
+    total: (amt(parsed.total) || totalSum).toFixed(2),
+    // A language model can misread a figure, so the person confirms every field before the audit runs.
     lowConfidence: ["vendorName", "number", "date", "dueDate", "total"],
-    notes: ["Read by the local AI model on this computer (Ollama). It can misread figures, so check every field against the bill.", ...parsed.notes],
+    notes: ["Read by the local AI model on this computer (Ollama). It can misread figures, so check every field against the bill.", ...parsed.notes.map((n) => cleanAiText(n, 300))],
     method: fileType === "csv" ? "csv" : "text",
   };
 }

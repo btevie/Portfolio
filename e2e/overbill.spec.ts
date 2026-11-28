@@ -30,16 +30,6 @@ async function pasteAndCheck(page: Page, text: string) {
   await link.click();
 }
 
-async function uploadAndCheck(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
-  await page.goto("/invoices/new");
-  await page.getByLabel("Choose invoice files").setInputFiles(file);
-  await expect(page.locator("[data-state]").filter({ hasText: file.name })).toBeVisible();
-  await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
-  const link = page.getByRole("link", { name: /See what we found|Open invoice/ });
-  await expect(link).toBeVisible({ timeout: 15_000 });
-  await link.click();
-}
-
 test("1. dashboard loads with actionable figures", async ({ page }) => {
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
@@ -490,11 +480,11 @@ test("home page offers log in and sign up, and sign up saves a local profile", a
 test("log in checks the email saved on this device", async ({ page }) => {
   await page.goto("/log-in");
   await page.getByLabel("Email").fill("nobody@example.com");
-  await page.getByLabel("Password").fill("x");
+  await page.getByLabel("Password").fill("demo-pass");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
-  await expect(page.getByText("No profile with that email")).toBeVisible();
+  await expect(page.getByText("Email or password is incorrect")).toBeVisible();
   await page.getByLabel("Email").fill("demo@overbill.example");
-  await page.getByLabel("Password").fill("x");
+  await page.getByLabel("Password").fill("demo-pass");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Use sample data" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
@@ -626,7 +616,7 @@ test("a signed-in person can load sample data from the profile menu, with a warn
   await page.goto("/sign-up");
   await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
-  await page.getByLabel("Password").fill("x");
+  await page.getByLabel("Password").fill("demo-pass");
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Start empty" }).click();
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
@@ -641,7 +631,7 @@ test("signing up asks about sample data instead of showing it; starting empty ke
   await page.goto("/sign-up");
   await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
-  await page.getByLabel("Password").fill("x");
+  await page.getByLabel("Password").fill("demo-pass");
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Start with sample data?" })).toBeVisible();
   await expect(page).toHaveURL(/\/sign-up/); // nothing happens until they choose
@@ -676,7 +666,7 @@ test("the Get started checklist appears after the first sign up, not before, and
   await page.goto("/sign-up");
   await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
-  await page.getByLabel("Password").fill("x");
+  await page.getByLabel("Password").fill("demo-pass");
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Use sample data" }).click();
   const gs = page.getByRole("region", { name: "Get started" });
@@ -695,7 +685,7 @@ test("the Get started checklist fits a phone", async ({ page }) => {
   await page.goto("/sign-up");
   await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
-  await page.getByLabel("Password").fill("x");
+  await page.getByLabel("Password").fill("demo-pass");
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Use sample data" }).click();
   await expect(page.getByRole("region", { name: "Get started" })).toBeVisible({ timeout: 20_000 });
@@ -871,4 +861,18 @@ test("the pay run shows what is due and when, and a vendor shows its scorecard",
   await expect(page.getByTestId("cash-flow")).toContainText("Overdue");
   await page.goto("/vendors/v-brightline");
   await expect(page.getByLabel("Vendor scorecard")).toContainText("not confirmed errors");
+});
+
+test("after the fields are confirmed, a bill with nothing wrong is not left on Review needed", async ({ page }) => {
+  await page.goto("/invoices/new");
+  await page.getByRole("tab", { name: "Paste text" }).click();
+  await page.locator("#paste").fill("Corner Bakery\nReceipt 2291\n12 Nov 2026\nTotal due: 12.70");
+  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  await expect(page.getByText("What Overbill read")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("checkbox", { name: /I checked/ }).check();
+  await page.getByRole("button", { name: "Confirm and run audit" }).click();
+  await page.getByRole("link", { name: /See what we found|Open invoice/ }).click({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: /Corner Bakery/, level: 1 })).toBeVisible();
+  await expect(page.getByText("Review needed")).toHaveCount(0);
+  await expect(page.getByText("Nothing flagged").first()).toBeVisible();
 });

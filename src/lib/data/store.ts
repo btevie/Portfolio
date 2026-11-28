@@ -8,7 +8,7 @@ import { emptyMedical, validateDeadline, validateEobLine, validateMedicalPatch, 
 import { celebrate } from "../celebrate";
 import { D, formatMoney } from "../audit/money";
 import { applyEvent, caseFigures, MAX_EVENTS, validateEvent, type EventInput } from "../recovery";
-import { localRepository, type Repository } from "./repository";
+import { hydrateBig, localRepository, needsHydration, onBigDataChanged, type Repository } from "./repository";
 import { parseStoredState } from "./validate-state";
 import { createSeedState, recovery as seedRecovery } from "./seed";
 import { addCreditNote, linkCredit, pruneCredits, recordSettlement, reverseSettlement, type CreditResult, type SettlementInput } from "../credits";
@@ -78,6 +78,20 @@ if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
     if (e.key === "overbill:v1") { state = null; listeners.forEach((l) => l()); }
   });
+}
+
+/** Loads data that outgrew localStorage from IndexedDB, then tells the app. Call once, before the app is shown. */
+export async function hydrateStore(): Promise<void> {
+  const loaded = await hydrateBig();
+  state = loaded?.state ?? createSeedState();
+  status = { ...status, dropped: loaded?.dropped ?? 0 };
+  statusListeners.forEach((l) => l());
+  listeners.forEach((l) => l());
+}
+
+if (typeof window !== "undefined") {
+  // Another tab saved big data (kept in IndexedDB): reload it here, unless this tab is still opening or has no big data.
+  onBigDataChanged(() => { if (!needsHydration() && window.localStorage.getItem("overbill:big") === "1") void hydrateStore(); });
 }
 
 export function useAppState(): AppState {

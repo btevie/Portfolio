@@ -4,6 +4,7 @@
  * The result only fills in the local profile (name and email). Overbill has no server, so nothing is verified server-side
  * and the Google account does not protect your data: anyone using this browser profile can still open it.
  */
+import { safeJsonParse } from "./safe-json";
 
 export const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
 
@@ -35,7 +36,7 @@ function decode(jwt: string): Record<string, unknown> | null {
   try {
     const part = jwt.split(".")[1];
     const json = decodeURIComponent(atob(part.replace(/-/g, "+").replace(/_/g, "/")).split("").map((c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0")).join(""));
-    return JSON.parse(json);
+    return safeJsonParse(json) as Record<string, unknown>;
   } catch { return null; }
 }
 

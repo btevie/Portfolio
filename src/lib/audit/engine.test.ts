@@ -280,3 +280,38 @@ describe("findingNamesLine", () => {
     expect(findingNamesLine("inv:arithmetic:subtotal", "inv-l1")).toBe(false);
   });
 });
+
+describe("missing subtotal", () => {
+  const base = () => ({ ...createSeedState().invoices[0], subtotal: "0.00", taxAmount: "0.00", fees: "0.00", discounts: "0.00" });
+  const run = (inv: ReturnType<typeof base>) => auditInvoice(inv, { today: "2026-11-28", invoices: [], contractRates: [], config: DEFAULT_CONFIG }).findings.filter((f) => f.ruleId === "arithmetic");
+
+  it("a total with no breakdown is an informational notice, not a high-severity error", () => {
+    const f = run({ ...base(), lineItems: [], total: "12.70" });
+    expect(f).toHaveLength(1);
+    expect(f[0]).toMatchObject({ severity: "low", classification: "REVIEW_NEEDED", amountAtRisk: "0.00" });
+    expect(f[0].title).toMatch(/Couldn't verify the math/);
+  });
+  it("a missing subtotal is rebuilt from the line items", () => {
+    const inv = base();
+    const line = { ...inv.lineItems[0], kind: "item" as const, quantity: "1", unitPrice: "10.00", total: "10.00", taxRate: "0" };
+    expect(run({ ...inv, lineItems: [line], total: "10.00" })).toHaveLength(0);
+    expect(run({ ...inv, lineItems: [line], total: "15.00" }).some((x) => x.title.includes("Total doesn't equal"))).toBe(true);
+  });
+});
+
+describe("confirmed figures and notices", () => {
+  const base = () => ({ ...createSeedState().invoices[0], subtotal: "0.00", taxAmount: "0.00", fees: "0.00", discounts: "0.00", lineItems: [] as Invoice["lineItems"], total: "12.70" });
+  const ctx = { today: "2026-11-28", invoices: [], contractRates: [], config: DEFAULT_CONFIG };
+
+  it("a total-only bill is CLEAR: the notice does not leave it stuck on Review needed", () => {
+    const r = auditInvoice(base(), ctx);
+    expect(r.findings.some((f) => f.informational)).toBe(true);
+    expect(r.classification).toBe("CLEAR");
+  });
+  it("the audit uses the figures as confirmed: correcting the total clears the arithmetic error", () => {
+    const line = { ...createSeedState().invoices[0].lineItems[0], kind: "item" as const, quantity: "1", unitPrice: "10.00", total: "10.00", taxRate: "0" };
+    const wrong = { ...base(), lineItems: [line], subtotal: "10.00", total: "99.00" };
+    expect(auditInvoice(wrong, ctx).classification).toBe("LIKELY_ERROR");
+    expect(auditInvoice({ ...wrong, total: "10.00" }, ctx).findings.filter((f) => f.ruleId === "arithmetic")).toHaveLength(0);
+  });
+});

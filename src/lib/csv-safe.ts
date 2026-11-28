@@ -8,7 +8,8 @@ const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
 
 export function safeCsvCell(value: string | number | null | undefined): string {
   let s = value === null || value === undefined ? "" : String(value);
-  if (!PLAIN_NUMBER.test(s) && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  // Leading spaces/control characters and full-width look-alikes (＝ ＋ － ＠) are also read as formulas by some spreadsheets.
+  if (!PLAIN_NUMBER.test(s) && /^[\s\u0000-\u001f\u200b-\u200f\ufeff]*[=+\-@\uff1d\uff0b\uff0d\uff20\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

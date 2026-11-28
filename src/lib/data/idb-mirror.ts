@@ -31,6 +31,11 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
   } finally { db.close(); }
 }
 
+/** Small side values kept beside the mirror (such as the chosen backup file). Never used for invoice data. */
+export const kvGet = async <T,>(key: string): Promise<T | undefined> => { try { return (await tx("readonly", (s) => s.get(key))) as T | undefined; } catch { return undefined; } };
+export const kvSet = (key: string, value: unknown) => tx("readwrite", (s) => s.put(value, key));
+export const kvDelete = (key: string) => tx("readwrite", (s) => s.delete(key));
+
 export const mirrorSupported = () => typeof indexedDB !== "undefined";
 
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -47,6 +52,7 @@ export function mirrorSave(json: string): void {
   timer = setTimeout(() => {
     timer = null;
     writeNewest(json, mine).catch(() => { /* best effort */ });
+    void import("../file-backup").then((m) => m.writeBackupFile(json)).catch(() => { /* best effort */ });
     if (!askedPersist) { askedPersist = true; navigator.storage?.persist?.().catch(() => { /* best effort */ }); }
   }, 600);
 }

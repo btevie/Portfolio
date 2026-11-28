@@ -18,7 +18,9 @@ function stretch(gray: Uint8ClampedArray): number {
   const hist = new Uint32Array(256);
   for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
   const at = (p: number) => { let n = 0; const goal = gray.length * p; for (let v = 0; v < 256; v++) { n += hist[v]; if (n >= goal) return v; } return 255; };
-  const lo = at(0.02), hi = at(0.98), span = Math.max(1, hi - lo);
+  const lo = at(0.002), hi = at(0.998), span = hi - lo;
+  // A mostly-white page with sparse text has almost no dark pixels: stretching on a near-zero range would turn it solid black.
+  if (span < 24) return span;
   for (let i = 0; i < gray.length; i++) gray[i] = Math.max(0, Math.min(255, ((gray[i] - lo) * 255) / span));
   return hi - lo;
 }

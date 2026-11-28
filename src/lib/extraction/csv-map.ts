@@ -1,4 +1,5 @@
 import { detectDelimiter, splitCsv } from "./parsers";
+import { safeJsonParse } from "../safe-json";
 
 /**
  * Lets a CSV with other column names (qty, price, supplier...) be read. Nothing is guessed silently: a header that is
@@ -47,7 +48,7 @@ export interface CsvAnalysis {
 }
 
 const KEY = "overbill:csv-maps";
-const readSaved = (): Record<string, Record<string, string>> => { try { return JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {}; } catch { return {}; } };
+const readSaved = (): Record<string, Record<string, string>> => { try { return (safeJsonParse(localStorage.getItem(KEY) ?? "{}") as Record<string, Record<string, string>> | null) ?? {}; } catch { return {}; } };
 
 export function rememberMapping(a: Pick<CsvAnalysis, "signature" | "headers">, map: CsvMap) {
   try {

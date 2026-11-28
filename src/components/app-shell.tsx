@@ -10,7 +10,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { TopBar } from "@/components/top-bar";
 import { NotificationBell } from "@/components/notification-bell";
 import { UserMenu } from "@/components/user-menu";
-import { FileText, LayoutDashboard, PiggyBank, Settings, ShieldCheck, Store, Upload, Wallet } from "lucide-react";
+import { FileText, LayoutDashboard, ListChecks, PiggyBank, Settings, ShieldCheck, Store, Upload, Wallet } from "lucide-react";
 import { MotionConfig, motion } from "framer-motion";
 import { actions, usePersistStatus, useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
@@ -18,18 +18,15 @@ import { Sidebar, SidebarFooter, SidebarHeader, SidebarItem, SidebarNav, Sidebar
 
 function Mark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 28 28" className={className} aria-hidden>
-      <rect width="28" height="28" rx="8" className="fill-primary" />
-      <circle cx="14" cy="14" r="6.5" fill="none" className="stroke-primary-foreground" strokeWidth="3" />
-      <path d="M17.5 5.5 22 10" className="stroke-primary-foreground" strokeOpacity="0.6" strokeWidth="3" strokeLinecap="round" />
-    </svg>
+    <img src="/logo.jpg" alt="" className={cn("rounded-lg object-cover", className)} />
   );
 }
 
-const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo"]);
+const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone"]);
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/todo", label: "To do", icon: ListChecks },
   { href: "/invoices", label: "Invoices", icon: FileText },
   { href: "/vendors", label: "Vendors", icon: Store },
   { href: "/recovery", label: "Recovery", icon: PiggyBank },
@@ -155,7 +152,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <UndoToast />
           <CommandPalette />
           <nav aria-label="Main" data-typing={typing} className="fixed inset-x-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between rounded-full transition-transform duration-200 data-[typing=true]:translate-y-[200%] bg-card/95 p-1.5 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.35)] ring-1 ring-border backdrop-blur lg:hidden">
-            {[NAV[0], NAV[1], { href: "/invoices/new", label: "Check", icon: Upload }, NAV[4], NAV[3]].map((n) => {
+            {[NAV[0], NAV[2], { href: "/invoices/new", label: "Check", icon: Upload }, NAV[5], NAV[4]].map((n) => {
               const active = n.href === "/invoices/new" ? path === n.href : n.href === "/invoices" ? path.startsWith("/invoices") && path !== "/invoices/new" : path.startsWith(n.href);
               return (
                 <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", active ? "text-white" : "text-muted-foreground active:bg-muted")}>

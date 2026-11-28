@@ -10,6 +10,9 @@ export default function Privacy() {
       <Section title="Where your data lives">
         <p>Your invoices, vendors, recovery cases and profile are saved in this browser&apos;s local storage. Overbill does not receive them and cannot see them.</p>
       </Section>
+      <Section title="Optional local AI reader">
+        <p>Off by default. If you switch it on in Settings, text of a bill the normal reader could not understand is sent to an AI model (Ollama) running on this same computer, through this app&apos;s own local address. It never goes to the internet or to Overbill, only works when the app is opened on your own computer, and is never used for medical documents.</p>
+      </Section>
       <Section title="What is saved, and what is not">
         <ul>
           <li><strong>Saved:</strong> the details read from an invoice (vendor, number, dates, lines, amounts), your decisions, your notes and your settings.</li>

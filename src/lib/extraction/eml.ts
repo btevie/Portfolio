@@ -33,6 +33,8 @@ function decodeBody(body: string, encoding: string | undefined): Uint8Array {
 
 const stripHtml = (h: string) => h.replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/[ \t]+/g, " ");
 
+const MAX_PARTS = 60, MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024, MAX_ATTACHMENTS = 10, MAX_TEXT = 200_000;
+
 function walk(raw: string, out: EmlContent, depth = 0): void {
   if (depth > 6) return;
   const { headers, body } = splitHeaders(raw);
@@ -40,7 +42,7 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
   const boundary = param(headers["content-type"], "boundary");
   if (type.startsWith("multipart/") && boundary) {
     const parts: string[] = [];
-    for (const part of body.split(`--${boundary}`).slice(1)) { if (part.startsWith("--")) break; parts.push(part.replace(/^\r?\n/, "")); }
+    for (const part of body.split(`--${boundary}`).slice(1, MAX_PARTS + 1)) { if (part.startsWith("--")) break; parts.push(part.replace(/^\r?\n/, "")); }
     if (type.startsWith("multipart/alternative")) {
       // Alternatives are the same message in several formats: read one (plain text preferred), never both, or every line doubles.
       const subs = parts.map((p) => { const sub: EmlContent = { subject: "", from: "", text: "", pdfs: [] }; walk(p, sub, depth + 1); return { sub, html: /html/i.test(splitHeaders(p).headers["content-type"] ?? "") }; });
@@ -55,7 +57,7 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
   const bytes = decodeBody(body, headers["content-transfer-encoding"]);
   const name = param(headers["content-disposition"], "filename") ?? param(headers["content-type"], "name") ?? "";
   if (type.includes("application/pdf") || /\.pdf$/i.test(name)) {
-    if (bytes.length) out.pdfs.push({ name: name || "attachment.pdf", data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer });
+    if (bytes.length && bytes.length <= MAX_ATTACHMENT_BYTES && out.pdfs.length < MAX_ATTACHMENTS) out.pdfs.push({ name: name || "attachment.pdf", data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer });
     return;
   }
   if (type.startsWith("text/")) {
@@ -63,7 +65,7 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
     let decoded: string;
     try { decoded = new TextDecoder(charset).decode(bytes); } catch { decoded = latin1(bytes); }
     const text = type.includes("html") ? stripHtml(decoded) : decoded;
-    out.text += (out.text ? "\n" : "") + text;
+    if (out.text.length < MAX_TEXT) out.text += (out.text ? "\n" : "") + text.slice(0, MAX_TEXT);
   }
 }
 

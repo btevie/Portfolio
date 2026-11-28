@@ -87,3 +87,19 @@ describe("messy pasted bills are read instead of rejected", () => {
     expect(e.lines).toHaveLength(1);
   });
 });
+
+describe("own-format lines with missing header lines", () => {
+  it("fills the vendor, number and date from the text around the lines, and asks to confirm them", () => {
+    const e = parseText("Mercy Valley Medical Center\nInvoice: INV-2026-90001\nDate: 2026-11-28\nVisit (CPT 99214) | 1 | 243.50 | 243.50\nTotal: 243.50", "EUR");
+    expect(e.vendorName).toBe("Mercy Valley Medical Center");
+    expect(e.number).toBe("INV-2026-90001");
+    expect(e.date).toBe("2026-11-28");
+    expect(e.lowConfidence).toContain("vendorName");
+    expect(e.medical).toBe(true);
+  });
+  it("leaves a fully labelled paste unchanged", () => {
+    const e = parseText("Vendor: Acme\nInvoice: X-1\nDate: 2026-11-01\nDue date: 2026-11-30\nWidget | 1 | 5.00 | 5.00\nTotal: 5.00", "EUR");
+    expect(e.lowConfidence).not.toContain("vendorName");
+    expect(e.vendorName).toBe("Acme");
+  });
+});

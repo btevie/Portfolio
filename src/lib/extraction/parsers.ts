@@ -207,17 +207,25 @@ export function parseText(text: string, defaultCurrency: Currency, method: "text
     // Not in Overbill's own format (receipts, notes, other languages, tab-separated tables): read it loosely, and say what was assumed.
     loose = looseRead(text, defaultCurrency);
     if (!loose.lines.length) throw new Error("Couldn't find any line items or a total in that text. Paste the lines of the bill with their amounts, or use: description | quantity | unit price | total");
+    if (loose.lines.length > MAX_LINES) throw new Error(`More than ${MAX_LINES} line items. Split it into smaller invoices.`);
     for (const l of loose.lines) lines.push(line(l.description, l.quantity, l.unitPrice, l.total, l.kind));
   }
   const L = loose; // values the person wrote as "Key: value" win; the loose read only fills gaps
+  const ownVendor = kv["vendor"] ?? kv["from"] ?? kv["supplier"];
+  const ownNumber = kv["invoice"] ?? kv["invoice#"] ?? kv["invoiceno"] ?? kv["invoicenumber"] ?? kv["no"];
+  const ownDate = kv["invoicedate"] ?? kv["date"], ownDue = kv["duedate"] ?? kv["due"];
+  // Own format but with header lines missing: read the text around the lines for them, and ask the person to confirm what was guessed.
+  const H = !L && (!ownVendor || !ownNumber || !ownDate || !ownDue) ? looseRead(text, defaultCurrency) : undefined;
+  const guessed: FieldKey[] = [];
+  if (H) { if (!ownVendor && H.vendorName) guessed.push("vendorName"); if (!ownNumber && H.number) guessed.push("number"); if (!ownDate && H.date) guessed.push("date"); if (!ownDue && H.dueDate) guessed.push("dueDate"); }
   const result = finalize({
-    vendorName: kv["vendor"] ?? kv["from"] ?? kv["supplier"] ?? L?.vendorName, number: kv["invoice"] ?? kv["invoice#"] ?? kv["invoiceno"] ?? kv["invoicenumber"] ?? kv["no"] ?? L?.number,
-    date: iso(kv["invoicedate"] ?? kv["date"] ?? L?.date), dueDate: iso(kv["duedate"] ?? kv["due"] ?? L?.dueDate), currency: kv["currency"] ?? L?.currency, taxRate: taxRate ?? L?.taxRate, lines,
+    vendorName: ownVendor ?? L?.vendorName ?? H?.vendorName, number: ownNumber ?? L?.number ?? H?.number,
+    date: iso(ownDate ?? L?.date ?? H?.date), dueDate: iso(ownDue ?? L?.dueDate ?? H?.dueDate), currency: kv["currency"] ?? L?.currency ?? H?.currency, taxRate: taxRate ?? L?.taxRate, lines,
     subtotal: optionalNumber(kv["subtotal"] ?? L?.subtotal, "Subtotal"), discounts: optionalNumber(kv["discount"] ?? kv["discounts"] ?? L?.discounts, "Discounts"),
     taxAmount: optionalNumber(kv["tax"] ?? (vatIsRate ? undefined : kv["vat"]) ?? L?.taxAmount, "Tax amount"),
     total: optionalNumber(kv["total"] ?? kv["amountdue"] ?? L?.total, "Invoice total"), method, defaultCurrency,
   });
-  if (!L) return result;
+  if (!L) return guessed.length ? { ...result, lowConfidence: [...new Set([...result.lowConfidence, ...guessed])] } : result;
   // Everything the loose read guessed must be confirmed by the person before the audit runs.
   const low = new Set(result.lowConfidence);
   low.add("total");
@@ -226,10 +234,10 @@ export function parseText(text: string, defaultCurrency: Currency, method: "text
 }
 
 /** Messy but realistic pastes, so people can see that "just paste whatever you have" works. */
-export const MESSY_EXAMPLES: { label: string; text: string }[] = [
-  { label: "A café receipt", text: "Bean There Coffee Co\nReceipt #4471  12 Nov 2026\n2x Flat white  7.00\n1x Croissant 3.50\nSubtotal 10.50\nVAT 21% 2.20\nTotal due: €12.70" },
-  { label: "A note to myself", text: "hey here's the bill from northwind hosting\nthey charged me 166.98 this month for the server\nplus 9.99 backup addon\ntotal 176.97 thanks" },
-  { label: "A Dutch utility bill", text: "ENERGIE NV\nFactuur nr: 2026-8812\nDatum 03-11-2026 Vervaldatum 17-11-2026\nStroom verbruik 312 kWh x 0,28 = 87,36\nVaste kosten 12,50\nBTW 21% 21,03\nTotaal te betalen 120,89 EUR" },
+export const MESSY_EXAMPLES: { label: string; hint: string; text: string }[] = [
+  { label: "A café receipt", hint: "Check the VAT and the total", text: "Bean There Coffee Co\nReceipt #4471  12 Nov 2026\n2x Flat white  7.00\n1x Croissant 3.50\nSubtotal 10.50\nVAT 21% 2.20\nTotal due: €12.70" },
+  { label: "A note to myself", hint: "Spot a surprise add-on fee", text: "hey here's the bill from northwind hosting\nthey charged me 166.98 this month for the server\nplus 9.99 backup addon\ntotal 176.97 thanks" },
+  { label: "A Dutch utility bill", hint: "Read Dutch and check the fixed costs", text: "ENERGIE NV\nFactuur nr: 2026-8812\nDatum 03-11-2026 Vervaldatum 17-11-2026\nStroom verbruik 312 kWh x 0,28 = 87,36\nVaste kosten 12,50\nBTW 21% 21,03\nTotaal te betalen 120,89 EUR" },
 ];
 
 /** A ready-to-fill CSV in the format `parseCsv` reads. Header + one example row per kind. */

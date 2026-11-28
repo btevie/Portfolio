@@ -156,6 +156,8 @@ export interface AuditFinding {
   recommendedAction: string;
   /** Decimal string, same currency as the invoice. "0.00" when no money is implicated. */
   amountAtRisk: string;
+  /** A limit of the document (nothing to check), not a problem with the bill. Never makes an invoice "Review needed". */
+  informational?: true;
 }
 
 /** User decision on a finding. Engine output is always an *anomaly*; only the user can confirm. */
