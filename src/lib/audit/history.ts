@@ -61,8 +61,12 @@ function computePrior(inv: Invoice, ctx: AuditContext): Invoice[] {
   const vendor = normalizeVendor(inv.vendorName);
   const seen = new Map<string, Invoice[]>();
   const out: Invoice[] = [];
+  // Baseline hygiene: an invoice the user confirmed as an overcharge (or dismissed as a one-off spike) must not become the new
+  // normal, and a bill later reversed by a credit note counts only for what was really kept.
+  const policy = ctx.baseline;
   const candidates = (vendorIndex(ctx.invoices).get(vendor) ?? [])
-    .filter((o) => o.id !== inv.id && o.currency === inv.currency && isEarlier(o, inv))
+    .filter((o) => o.id !== inv.id && !policy?.exclude.has(o.id) && o.currency === inv.currency && isEarlier(o, inv))
+    .map((o) => policy?.adjusted.get(o.id) ?? o)
     .sort((a, b) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   for (const o of candidates) {
     const number = normalizeInvoiceNumber(o.number);

@@ -77,3 +77,35 @@ describe("accuracy: leading digit used by the Benford check", () => {
     expect(leadingDigit(new Decimal("0"))).toBeNull();
   });
 });
+
+describe("accuracy: credit notes and confirmed overcharges never distort spend or baselines", () => {
+  const mk = (id: string, month: string, total: string, extra: Partial<(typeof invoices)[number]> = {}) => ({
+    ...invoices[0], id, vendorId: "v-acc", vendorName: "Accuracy Vendor", number: `ACC-${id}`, date: `2026-${month}-01`, dueDate: `2026-${month}-28`, createdAt: Number(month),
+    lineItems: [{ id: `${id}-l`, description: "Plan", quantity: "1", unitPrice: total, total, kind: "item" as const }], subtotal: total, discounts: "0.00", fees: "0.00", taxAmount: "0.00", total, isCredit: false, extraction: "text" as const, source: "upload" as const, ...extra,
+  });
+  const vendor = { ...state.vendors[0], id: "v-acc", name: "Accuracy Vendor", billing: "fixed" as const };
+  const withBills = (list: ReturnType<typeof mk>[], extra: Partial<typeof state> = {}) => ({ ...state, vendors: [vendor], invoices: list, recovery: [], credits: [], decisions: {}, ...extra });
+
+  it("a bill reversed by an equal credit note adds nothing to the vendor average", async () => {
+    const { vendorStats } = await import("./data/selectors");
+    const bills = [mk("a1", "01", "100.00"), mk("a2", "02", "200.00"), mk("a3", "03", "100.00"), mk("a4", "04", "100.00")];
+    const credit = mk("a5", "02", "200.00", { isCredit: true, number: "CN-1", createdAt: 20 });
+    const plain = withBills(bills), netted = withBills([...bills, credit]);
+    expect(vendorStats(plain, auditAll(plain))[0].average?.toFixed(2)).toBe("133.33");
+    expect(vendorStats(netted, auditAll(netted))[0].average?.toFixed(2)).toBe("100.00");
+  });
+  it("a confirmed overcharge does not become the vendor's new normal", async () => {
+    const { vendorStats } = await import("./data/selectors");
+    const bills = [mk("b1", "01", "100.00"), mk("b2", "02", "100.00"), mk("b3", "03", "400.00"), mk("b4", "04", "100.00")];
+    const open = withBills(bills), confirmed = withBills(bills, { decisions: { "b3:price_history": "confirmed" } });
+    expect(vendorStats(open, auditAll(open))[0].average?.toFixed(2)).toBe("200.00");
+    expect(vendorStats(confirmed, auditAll(confirmed))[0].average?.toFixed(2)).toBe("100.00");
+  });
+  it("monthly spend counts a credited bill only for what was kept", async () => {
+    const bills = [mk("c1", "04", "200.00"), mk("c2", "04", "50.00")];
+    const credit = mk("c3", "04", "200.00", { isCredit: true, number: "CN-2", createdAt: 30 });
+    const s = withBills([...bills, credit]);
+    const april = dashboardMetrics(s, auditAll(s)).monthly.reduce((a, m) => a + m.total, 0);
+    expect(april).toBe(50);
+  });
+});

@@ -153,7 +153,7 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
 
   const lines: LooseLine[] = [];
   const totals: { value: string; prio: number }[] = [];
-  let subtotal: string | undefined, discounts: string | undefined, taxAmount: string | undefined, taxRate: string | undefined;
+  let subtotal: string | undefined, discounts: string | undefined, taxRate: string | undefined;
   // One BTW line per rate (9% and 21% on the same receipt) add up; a repeated line for the same rate is the same tax, and a "Totaal BTW" line settles it.
   const taxByRate = new Map<string, string>();
   let taxTotalLine: string | undefined;
@@ -229,7 +229,7 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
     lines.push({ description, quantity, unitPrice: unit ?? unitOf(total, quantity), total, kind: FEE.test(description) ? "fee" : "item" });
   }
 
-  taxAmount = taxTotalLine ?? (taxByRate.size ? [...taxByRate.values()].reduce((a, v) => a.plus(D(v)), D(0)).toFixed(2) : undefined);
+  const taxAmount = taxTotalLine ?? (taxByRate.size ? [...taxByRate.values()].reduce((a, v) => a.plus(D(v)), D(0)).toFixed(2) : undefined);
 
   // ---- dates → invoice / due ----
   const invoiceDate = dates.find((d) => d.role === "invoice") ?? dates.find((d) => d.role === "none");
