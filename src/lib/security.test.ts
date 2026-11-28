@@ -516,3 +516,26 @@ describe("R8 sensitive text stays out of the address bar", () => {
     }
   });
 });
+
+describe("R9 headers, CSP and build flags fail closed", () => {
+  const cfg = readFileSync("next.config.ts", "utf8"), proxy = readFileSync("src/proxy.ts", "utf8");
+  it.each([["X-Frame-Options", "DENY"], ["X-Content-Type-Options", "nosniff"], ["Referrer-Policy", "no-referrer"], ["Cross-Origin-Opener-Policy", "same-origin"], ["Cross-Origin-Resource-Policy", "same-origin"]])("%s: %s", (k, v) => {
+    expect(cfg).toContain(`key: "${k}", value: "${v}"`);
+  });
+  it("hides the framework banner and ships no source maps", () => {
+    expect(cfg).toMatch(/poweredByHeader: false/);
+    expect(cfg).toMatch(/productionBrowserSourceMaps: false/);
+  });
+  it.each(["default-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'", "'nonce-"])("CSP has %s", (d) => expect(proxy).toContain(d));
+  it("CSP allows no wildcard script source and no unsafe-inline scripts", () => {
+    const script = /`script-src ([^`]*)`/.exec(proxy)![1];
+    expect(script).not.toMatch(/\*|'unsafe-inline'/);
+  });
+  it("no window message listener exists without an origin check", () => {
+    const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = `${d}/${n}`; return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(p) && !/\.test\./.test(p) ? [p] : []; });
+    for (const f of walk("src")) {
+      const src = readFileSync(f, "utf8");
+      if (/addEventListener\(\s*["']message["']/.test(src) && /window\.addEventListener\(\s*["']message["']/.test(src)) expect(src, f).toMatch(/\.origin\s*[!=]==/);
+    }
+  });
+});
