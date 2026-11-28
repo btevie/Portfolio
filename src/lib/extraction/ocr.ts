@@ -2,6 +2,10 @@ import { pdfLinesToText } from "./pdf-layout";
 import { keepCreditSignal } from "./credit";
 import { cleanOcrLines, diagnoseOcr, scoreOcr } from "./ocr-clean";
 import { prepareImage } from "./image-prep";
+import { columnRows, type OcrWord } from "./ocr-layout";
+
+/** Reading rows (columns kept apart) from the most recent photo or scan, for statement-style bills the line reader cannot use. */
+export let lastOcrRows: string[] = [];
 
 export class OcrError extends Error {}
 
@@ -43,19 +47,23 @@ async function ocrCore(images: Blob[]): Promise<string> {
     },
   }).catch((e: unknown) => { console.error("OCR start failed", e); throw new OcrError("The text reader couldn't start in this browser (it may be low on memory). Close other tabs and try again, or use a PDF with selectable text, a CSV, or paste the text."); });
 
+  let lastWords: OcrWord[] = [];
   const read = async (img: Blob, psm: string) => {
     await worker.setParameters({ tessedit_pageseg_mode: psm as never, preserve_interword_spaces: "1" });
-    const { data } = await worker.recognize(img);
+    const { data } = await worker.recognize(img, {}, { blocks: true });
+    lastWords = (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words.map((w) => ({ text: w.text, x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1, conf: w.confidence })))));
     return data.text;
   };
 
   report(0.12, "Preparing the image");
   try {
     const pages: string[] = [];
+    const pageRows: string[] = [];
+    lastOcrRows = [];
     let dims: { width: number; height: number; contrast: number } | undefined;
     for (const original of images) {
-      let best = { text: "", score: -1 };
-      const consider = (text: string) => { const score = scoreOcr(text); if (score > best.score) best = { text, score }; };
+      let best = { text: "", score: -1, words: [] as OcrWord[] };
+      const consider = (text: string) => { const score = scoreOcr(text); if (score > best.score) best = { text, score, words: lastWords }; };
       let variants = await prepareImage(original, 0).catch(() => null);
       if (!variants) { consider(await read(original, PSM.AUTO)); }
       else {
@@ -74,8 +82,10 @@ async function ocrCore(images: Blob[]): Promise<string> {
         }
       }
       pages.push(best.text);
+      pageRows.push(...columnRows(best.words));
     }
     const lines = cleanOcrLines(pages.join("\n").split(/\r?\n/));
+    lastOcrRows = pageRows;
     const verdict = diagnoseOcr(lines.join("\n"), dims);
     if (!verdict.ok) throw new OcrError(verdict.message);
     return keepCreditSignal(lines.join("\n"), pdfLinesToText(lines));

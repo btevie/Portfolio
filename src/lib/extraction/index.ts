@@ -1,15 +1,13 @@
 import type { Currency } from "../types";
 import { parseCsv, parseText } from "./parsers";
-import { mockExtract } from "./mock";
 import { absoluteAmounts, isCreditDocument } from "./credit";
 import { parseEml } from "./eml";
 import { pdfLinesToText } from "./pdf-layout";
 import { NoTextLayerError, PdfPageLimitError, pdfToImages, pdfToText } from "./pdf";
-import { ocrToText } from "./ocr";
+import { ocrToText, lastOcrRows } from "./ocr";
+import { statementToText } from "./statement";
 import { isLocalAiOn, localAiExtract, LocalAiSkipped } from "./local-ai";
 import { MAX_TEXT_CHARS, type ExtractedInvoice, type ExtractionInput } from "./types";
-
-let seq = 0;
 
 /** Credit notes are read like invoices with positive amounts, then flagged so they are tracked instead of audited. */
 let lastText = "";
@@ -29,6 +27,9 @@ function parseOcr(text: string, cur: Currency): ExtractedInvoice {
     return confirmAll(withCredit(text, (t) => parseText(t, cur, "ocr")));
   } catch (e) {
     if (!(e instanceof Error) || !/line items or a total/.test(e.message)) throw e;
+    // Statements (utility bills and the like): read them by column position, accepted only when the charges add up to the stated total.
+    const st = statementToText(lastOcrRows);
+    if (st) { try { const r = confirmAll(parseText(st.text, cur, "ocr")); return { ...r, notes: [...(r.notes ?? []), ...st.notes] }; } catch { /* fall through to the plain message */ } }
     throw new Error("The photo was read, but no amounts could be matched to a bill (read: \"" + text.replace(/\s+/g, " ").trim().slice(0, 80) + "…\"). Try a straighter, closer photo of the page with the figures, or paste the text.");
   }
 }
@@ -43,16 +44,28 @@ async function extractPdf(data: ArrayBuffer, cur: Currency): Promise<ExtractedIn
   }
 }
 
-/** Default extractor: real parsing for CSV, pasted text and PDFs with a text layer; scripted demo for photos and unreadable files. */
-export async function extractInvoice(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
+/** Default extractor: real parsing for CSV, pasted text and PDFs with a text layer; anything else is refused. It never invents figures. */
+/** One extraction at a time: `lastText` is shared state, so overlapping calls could hand one bill's text to another's fallback. */
+let queue: Promise<unknown> = Promise.resolve();
+export function extractInvoice(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
+  const run = queue.then(() => extractOne(input, ctx));
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
   lastText = "";
   try {
     return await extractCore(input, ctx);
   } catch (e) {
     // Opt-in only (Settings): when the on-device reader fails on text it did read, a local AI model on this computer gets one try.
-    if (!isLocalAiOn() || !lastText.trim()) throw e;
-    try { return await localAiExtract(lastText); }
-    catch (ai) { throw ai instanceof LocalAiSkipped ? ai : e; }
+    const text = lastText;
+    if (!isLocalAiOn() || !text.trim()) throw e;
+    try {
+      const ai = await localAiExtract(text);
+      // Keep what the on-device read already established: a credit note stays a credit note.
+      return isCreditDocument(text) ? { ...ai, isCredit: true } : ai;
+    } catch (err) { throw err instanceof LocalAiSkipped ? err : e; }
   }
 }
 
@@ -89,8 +102,9 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
         const scanned = await ocrToText(await pdfToImages(input.data));
         return parseOcr(scanned, ctx.defaultCurrency);
       }
-      // Known limitation: a PDF pdf.js cannot open at all (encrypted/corrupt) gets scripted demo figures, always labelled "Simulated".
       if (e instanceof PdfPageLimitError) throw e;
+      // A PDF pdf.js cannot open at all (encrypted or corrupt) is refused. Overbill never shows made-up figures for a real file.
+      throw new Error("This PDF could not be opened (it may be password-protected or damaged). Remove the password and try again, or paste the text or use a CSV.");
     }
     // The file opened: anything wrong with its contents is the user's to fix, so it must never be replaced by demo data.
     if (text !== null) return withCredit(text, (t) => parseText(t, ctx.defaultCurrency, "pdf"));
@@ -100,7 +114,7 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     const text = await ocrToText([new Blob([input.data], { type })]);
     return parseOcr(text, ctx.defaultCurrency);
   }
-  return mockExtract(input.name, ++seq + (Date.now() % 9000));
+  throw new Error("This file type can't be read. Use a PDF, photo, CSV or saved email, or paste the text.");
 }
 
 export type { ExtractedInvoice } from "./types";
