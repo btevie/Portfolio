@@ -1,6 +1,6 @@
 /* Overbill service worker: lets the app open offline. It only caches pages and static files from this same origin,
  * never anything you typed or uploaded (that lives in the browser's own storage, not in these caches). */
-const VERSION = "overbill-v1";
+const VERSION = "overbill-v2"; // bumped so every older cache is deleted on activate
 const PAGES = `${VERSION}-pages`;
 const STATIC = `${VERSION}-static`;
 
