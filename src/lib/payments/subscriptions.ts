@@ -44,7 +44,8 @@ export function findSubscriptions(txs: BankTx[]): Subscription[] {
     const byMonth = new Map<string, number[]>();
     for (const t of list) {
       const m = t.date.slice(0, 7);
-      if (/^\d{4}-\d{2}$/.test(m)) byMonth.set(m, [...(byMonth.get(m) ?? []), Math.abs(Number(t.amount))]);
+      const amt = Math.abs(Number(t.amount));
+      if (/^\d{4}-\d{2}$/.test(m) && Number.isFinite(amt) && amt > 0) byMonth.set(m, [...(byMonth.get(m) ?? []), amt]);
     }
     const months = [...byMonth.keys()].sort();
     if (months.length < 3) continue;

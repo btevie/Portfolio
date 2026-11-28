@@ -17,6 +17,7 @@ export async function packDescription(d: { type: string; sdp: string }): Promise
 
 export async function unpackDescription(code: string): Promise<RTCSessionDescriptionInit> {
   const clean = code.trim().replace(/^(?:.*[#&])?[oa]=/, "").replace(/\s+/g, "");
+  if (clean.length > 12_000) throw new Error("That code is too long to be a pairing code.");
   const raw = JSON.parse(new TextDecoder().decode(await pipe(unb64(clean), new DecompressionStream("gzip")))) as { t: string; s: string };
   if ((raw.t !== "o" && raw.t !== "a") || typeof raw.s !== "string" || !raw.s.startsWith("v=0") || raw.s.length > 20_000) throw new Error("That code is not a valid pairing code.");
   return { type: raw.t === "o" ? "offer" : "answer", sdp: raw.s };

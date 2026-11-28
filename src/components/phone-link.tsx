@@ -36,6 +36,8 @@ function Pairing({ onFile }: { onFile: (f: File) => void }) {
   const [scanning, setScanning] = useState(false);
   const pc = useRef<RTCPeerConnection | null>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const onFileRef = useRef(onFile);
   useEffect(() => { onFileRef.current = onFile; });
 
@@ -79,14 +81,14 @@ function Pairing({ onFile }: { onFile: (f: File) => void }) {
       await new Promise((r) => setTimeout(r, 50));
       const v = video.current!; v.srcObject = stream; await v.play();
       const det = new Ctor({ formats: ["qr_code"] });
-      for (let i = 0; i < 300; i++) {
+      for (let i = 0; i < 300 && alive.current; i++) {
         const hit = (await det.detect(v))[0];
         if (hit) { await accept(hit.rawValue); break; }
         await new Promise((r) => setTimeout(r, 200));
       }
     } catch { setMsg("The camera could not be used. Paste the code from your phone instead."); }
     stream?.getTracks().forEach((t) => t.stop());
-    setScanning(false);
+    if (alive.current) setScanning(false);
   }
 
   if (step === "error") return <p role="alert" className="text-sm text-bad">{msg}</p>;

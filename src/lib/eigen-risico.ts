@@ -14,6 +14,8 @@ export function eigenRisicoCharged(inv: Invoice): number {
 }
 
 const isMedicalEur = (i: Invoice) => i.medical === true && i.currency === "EUR" && !i.isCredit;
+/** The same bill uploaded twice must not count twice. */
+const dedupe = (list: Invoice[]) => [...new Map(list.map((i) => [`${i.vendorName.toLowerCase()}|${i.number.toLowerCase()}`, i])).values()];
 
 /**
  * Questions to ask about the eigen risico on one zorgnota or declaratieoverzicht. Nothing is decided: every line is a prompt
@@ -28,13 +30,13 @@ export function eigenRisicoQuestions(inv: Invoice, all: Invoice[], plan: Medical
   const left = plan?.deductible && plan.currency === "EUR" ? Math.max(0, limit - Number(plan.deductibleMet || 0)) : null;
 
   if (charged > 0 && left !== null) {
-    if (charged - left > 0.005) out.push(`This bill takes ${m(charged.toFixed(2))} as eigen risico, but by your figures only ${m(left.toFixed(2))} was left. Ask the insurer why ${m((charged - left).toFixed(2))} more was applied.`);
+    if (charged - left > 0.005) out.push(`This bill takes ${m(charged.toFixed(2))} as eigen risico, but by your figures only ${m(left.toFixed(2))} was left (if you entered them before this bill arrived). Ask the insurer why ${m((charged - left).toFixed(2))} more was applied.`);
     else out.push(`Eigen risico on this bill: ${m(charged.toFixed(2))}. After it, about ${m((left - charged).toFixed(2))} of your ${m(limit)} should be left.`);
   }
 
   // Several bills in the same year together asking for more than the yearly maximum = counted twice somewhere.
   const year = inv.date.slice(0, 4);
-  const sameYear = all.filter((i) => isMedicalEur(i) && i.date.startsWith(year));
+  const sameYear = dedupe(all.filter((i) => isMedicalEur(i) && i.date.startsWith(year)));
   const sum = sameYear.reduce((t, i) => t + eigenRisicoCharged(i), 0);
   if (sum - limit > 0.005 && charged > 0) {
     const who = sameYear.filter((i) => eigenRisicoCharged(i) > 0).map((i) => `${i.vendorName} ${m(eigenRisicoCharged(i).toFixed(2))}`).join(", ");

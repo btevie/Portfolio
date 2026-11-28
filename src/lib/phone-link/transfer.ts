@@ -6,10 +6,12 @@ const ALLOWED = /^image\/(png|jpe?g|webp)$/;
 export interface ChannelLike { readyState: string; bufferedAmount: number; bufferedAmountLowThreshold: number; send(d: string | ArrayBuffer): void; addEventListener(t: string, cb: () => void): void }
 
 export async function sendFile(ch: ChannelLike, file: Blob, name: string): Promise<void> {
+  if (ch.readyState !== "open") throw new Error("The connection is not open.");
   ch.bufferedAmountLowThreshold = CHUNK * 8;
   ch.send(JSON.stringify({ k: "file", name, type: file.type, size: file.size }));
   for (let o = 0; o < file.size; o += CHUNK) {
-    if (ch.bufferedAmount > CHUNK * 32) await new Promise<void>((r) => ch.addEventListener("bufferedamountlow", () => r()));
+    if (ch.readyState !== "open") throw new Error("The connection closed while sending.");
+    if (ch.bufferedAmount > CHUNK * 32) await new Promise<void>((r) => { ch.addEventListener("bufferedamountlow", () => r()); ch.addEventListener("close", () => r()); });
     ch.send(await file.slice(o, o + CHUNK).arrayBuffer());
   }
   ch.send(JSON.stringify({ k: "end" }));
