@@ -1,4 +1,5 @@
 "use client";
+import { setSearch, useSearch } from "@/lib/search-intent";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -66,7 +67,7 @@ function SortMenu({ value, onChange }: { value: keyof typeof SORTS; onChange: (v
       <AnimatePresence>
         {open && (
           <motion.ul role="listbox" aria-label="Sort invoices" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }} transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
-            className="absolute top-full right-0 z-30 mt-2 w-44 origin-top-right overflow-hidden rounded-2xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-border">
+            className="absolute top-full right-0 z-30 mt-2 w-44 origin-top-right overflow-hidden rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-border">
             {Object.entries(SORTS).map(([key, label]) => (
               <li key={key} role="option" aria-selected={key === value}>
                 <button type="button" onClick={() => { onChange(key); setOpen(false); }}
@@ -86,10 +87,7 @@ export function InvoiceList() {
   const { state, audits } = useAudited();
   const sp = useSearchParams();
   const router = useRouter();
-  const [q, setQState] = useState(() => sp.get("q") ?? ""); // local mirror so typing never lags behind the URL
-  const urlQ = sp.get("q") ?? "";
-  const [seenUrlQ, setSeenUrlQ] = useState(urlQ);
-  if (seenUrlQ !== urlQ) { setSeenUrlQ(urlQ); setQState(urlQ); } // the top-bar search pushes ?q= while this page is already mounted
+  const q = useSearch("invoices"); // in memory only: search text never goes into the address bar or history
   const status = sp.get("status") ?? "all";
   const requestedVendor = sp.get("vendor") ?? "";
   const payFilter = sp.get("pay") ?? "";
@@ -108,7 +106,7 @@ export function InvoiceList() {
     window.history.replaceState(null, "", `/invoices${next.toString() ? `?${next}` : ""}`);
     if (key === "page") window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const setQ = (value: string) => { setQState(value); set("q", value); };
+  const setQ = (value: string) => setSearch("invoices", value);
 
   const creditPos = useMemo(() => new Map(allCreditPositions(state).map((p) => [p.credit.id, p])), [state]);
   const creditsToDo = useMemo(() => creditsToResolve(state), [state]);
@@ -275,8 +273,8 @@ export function InvoiceList() {
                       <ul aria-label={g.label ? `Invoices, ${g.label}` : "Invoices"}>
                         {g.items.map(({ invoice, classification, finding, amountAtRisk, i }) => (
                           <MotionItem key={invoice.id} i={i}>
-                            <motion.div whileTap={{ scale: 0.98 }} className="rounded-2xl">
-                              <Link href={`/invoices/${invoice.id}`} className="flex min-h-[4.5rem] items-center gap-3.5 rounded-2xl px-1.5 py-3.5 outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+                            <motion.div whileTap={{ scale: 0.98 }} className="rounded-xl">
+                              <Link href={`/invoices/${invoice.id}`} className="flex min-h-[4.5rem] items-center gap-3.5 rounded-xl px-1.5 py-3.5 outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
                                 <VendorAvatar name={invoice.vendorName} />
                                 <div className="min-w-0 flex-1">
                                   <p className="line-clamp-2 text-sm font-semibold leading-snug">{invoice.vendorName}{invoice.medical && <>{" "}<span className="inline-flex items-center gap-1 rounded-md bg-sky-600/10 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Medical</span></>}</p>

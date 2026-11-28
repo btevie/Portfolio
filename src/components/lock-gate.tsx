@@ -7,11 +7,14 @@ import { announceUnlocked, eraseVault, flushSeal, idleMinutes, isLocked, lockVau
 import { Button, fieldClass, Modal } from "@/components/ui";
 
 /** Seals what is pending, forgets the key, and drops the data from memory. The app shows the unlock screen. */
-export async function lockNow() {
+const lockChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("overbill-lock") : null;
+
+export async function lockNow(broadcast = true) {
   flushSave(); // batched edits reach the sealed copy before the key is dropped
   await flushSeal();
   lockVault();
   setRepository(localRepository); // forget the in-memory copy of the data
+  if (broadcast) lockChannel?.postMessage({ type: "lock" }); // every other open tab locks and drops its decrypted copy too
 }
 
 /** While the lock is on and the app is open: lock after inactivity, and when the tab has been hidden for a minute. */
@@ -65,7 +68,7 @@ function UnlockScreen() {
 
   return (
     <main className="grid min-h-dvh place-items-center bg-background px-4" data-testid="unlock-screen">
-      <form onSubmit={unlock} className="w-full max-w-sm rounded-2xl bg-card p-6 ring-1 ring-line">
+      <form onSubmit={unlock} className="w-full max-w-sm rounded-xl bg-card p-6 ring-1 ring-line">
         <LockKeyhole className="size-7 text-primary" aria-hidden />
         <h1 className="mt-3 text-xl font-semibold tracking-tight">Overbill is locked</h1>
         <p className="mt-1 text-sm text-muted-foreground">Your data is encrypted on this device. Enter your passphrase to open it.</p>
@@ -88,5 +91,12 @@ export function LockGate({ children }: { children: ReactNode }) {
   const locked = useSyncExternalStore(subscribeLock, isLocked, () => false);
   const enabled = useSyncExternalStore(subscribeLock, vaultEnabled, () => false);
   useAutoLock(enabled && !locked);
+  // Locking in one tab locks them all. The message carries nothing but its type; anything else is ignored.
+  useEffect(() => {
+    if (!lockChannel || !enabled) return;
+    const onMsg = (e: MessageEvent) => { if (e.data && typeof e.data === "object" && (e.data as { type?: unknown }).type === "lock" && !isLocked()) void lockNow(false); };
+    lockChannel.addEventListener("message", onMsg);
+    return () => lockChannel.removeEventListener("message", onMsg);
+  }, [enabled]);
   return locked ? <UnlockScreen /> : <>{children}</>;
 }

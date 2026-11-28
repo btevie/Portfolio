@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  poweredByHeader: false,
+  poweredByHeader: false, // no "X-Powered-By: Next.js" banner
+  productionBrowserSourceMaps: false, // never ship readable source to browsers
   // Import only the icons and animation modules that are used, instead of whole barrel files.
   experimental: { optimizePackageImports: ["lucide-react", "framer-motion", "recharts", "@base-ui/react"] },
   turbopack: {

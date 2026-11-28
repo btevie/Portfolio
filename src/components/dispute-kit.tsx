@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { copySensitive } from "@/lib/clipboard";
 import { CalendarPlus, Check, ClipboardCopy, Share2, MailPlus, Printer } from "lucide-react";
 import { celebrate } from "@/lib/celebrate";
 import { D } from "@/lib/audit/money";
@@ -55,7 +56,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
   async function copyText(value: string, ok: "ok" | "evidence") {
     try {
-      await navigator.clipboard.writeText(value);
+      await copySensitive(value); // cleared again after 60 s
       setCopied(ok);
     } catch {
       // Fall back to a throwaway textarea holding exactly the requested value (the visible note may hold something else).
@@ -70,7 +71,8 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   async function addFollowUp() {
     const ics = followUpCalendar({ uid: `followup-${inv.id}-${Date.now()}`, title: `Follow up: ${inv.vendorName} ${activeLetter ? "cancellation" : "invoice query"} (${inv.number})`, description: `Check whether ${inv.vendorName} has replied or refunded. Overbill never sends anything for you.` });
     const name = `overbill-follow-up-${inv.number.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.ics`;
-    if (await shareFile(new File([ics], name, { type: "text/calendar" }), "Follow-up reminder") !== "unsupported") return; // phones: the share sheet saves it to Calendar or Files
+    const shared = await shareFile(new File([ics], name, { type: "text/calendar" }), "Follow-up reminder");
+    if (shared === "shared" || shared === "cancelled") return; // phones: the share sheet saves it to Calendar or Files. Unsupported or failed falls back to a download.
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" })); a.download = `overbill-follow-up-${inv.number.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.ics`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
@@ -79,7 +81,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   function printPack() {
     if (!finding || !kit) return;
     const url = URL.createObjectURL(new Blob([disputePackHtml(inv, finding, kit, text)], { type: "text/html" }));
-    window.open(url, "_blank", "noopener");
+    window.open(url, "_blank", "noopener,noreferrer");
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
@@ -141,7 +143,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
       </Disclosure>
       <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">· edited</span>}</label>
-      <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={finding ? 13 : 16} className="font-mono text-sm leading-relaxed" />
+      <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={finding ? 13 : 16} className="text-sm leading-relaxed" />
       <div className="mt-2"><UnfilledNotice text={text} /></div>
       {dirty && <button type="button" onClick={() => setEdits((m) => { const { [key]: _drop, ...rest } = m; void _drop; return rest; })} className="mt-1 min-h-9 cursor-pointer text-xs font-medium text-primary hover:underline">Reset to the suggested wording</button>}
       <p role="status" className="mt-2 min-h-5 text-sm">
@@ -177,13 +179,13 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         </Disclosure>
       )}
 
-      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 py-3 mt-4 flex flex-wrap justify-end gap-2"><Button onClick={onDone}>Cancel</Button><Button variant="primary" onClick={() => setStep(2)}>Looks good, next</Button></div>
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] mt-4 flex flex-wrap justify-end gap-2"><Button onClick={onDone}>Cancel</Button><Button variant="primary" onClick={() => setStep(2)}>Looks good, next</Button></div>
       </>}
 
       {step === 2 && (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">Overbill never sends anything for you. Pick how you want to send it. We&apos;ll move this bill to Disputes and remind you in 7 days.</p>
-          <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 py-3 flex flex-wrap gap-2">
+          <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
             <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
             {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
             <Button className="min-h-11" onClick={async () => { await copyText(text, "ok"); logDisputed(); }}><ClipboardCopy className="size-4" aria-hidden />Copy</Button>

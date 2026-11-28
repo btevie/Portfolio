@@ -9,7 +9,8 @@ const MAGIC = "overbill-encrypted-backup";
 const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
-async function key(passphrase: string, salt: Uint8Array, iterations: number) {
+/** The key is derived non-extractable: even script running in the page cannot read the raw key back out with `exportKey`. */
+export async function deriveBackupKey(passphrase: string, salt: Uint8Array, iterations: number) {
   const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt as BufferSource, iterations, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
@@ -32,7 +33,7 @@ export async function encryptBackup(json: string, passphrase: string): Promise<s
   if (weak) throw new Error(weak);
   const salt = crypto.getRandomValues(new Uint8Array(16)); // 128-bit, fresh per backup
   const iv = crypto.getRandomValues(new Uint8Array(12)); // 96-bit, fresh per encryption
-  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(VERSION, ITERATIONS) as BufferSource }, await key(passphrase, salt, ITERATIONS), new TextEncoder().encode(json)));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(VERSION, ITERATIONS) as BufferSource }, await deriveBackupKey(passphrase, salt, ITERATIONS), new TextEncoder().encode(json)));
   return JSON.stringify({ format: MAGIC, version: VERSION, kdf: "PBKDF2-SHA256", iterations: ITERATIONS, salt: b64(salt), iv: b64(iv), data: b64(sealed) });
 }
 
@@ -50,7 +51,7 @@ export async function decryptBackup(file: string, passphrase: string): Promise<s
   if (version === VERSION && iterations < MIN_ITERATIONS_V2) throw new Error("Wrong passphrase, or the file has been changed.");
   try {
     const params: AesGcmParams = version === VERSION ? { name: "AES-GCM", iv: unb64(parsed.iv) as BufferSource, additionalData: aad(version, iterations) as BufferSource } : { name: "AES-GCM", iv: unb64(parsed.iv) as BufferSource };
-    const plain = await crypto.subtle.decrypt(params, await key(passphrase, unb64(parsed.salt), iterations), unb64(parsed.data) as BufferSource);
+    const plain = await crypto.subtle.decrypt(params, await deriveBackupKey(passphrase, unb64(parsed.salt), iterations), unb64(parsed.data) as BufferSource);
     return new TextDecoder().decode(plain);
   } catch {
     throw new Error("Wrong passphrase, or the file has been changed.");

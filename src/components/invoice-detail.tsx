@@ -1,5 +1,6 @@
 "use client";
 import { haptic } from "@/lib/celebrate";
+import { copySensitive } from "@/lib/clipboard";
 import { AiSecondOpinionCard } from "@/components/ai-second-opinion";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -78,7 +79,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       {inv.isCredit && <CreditTracker credit={inv} />}
       {!inv.isCredit && (<>
       <motion.section aria-label="Verdict" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
-        className={cn("relative mb-4 overflow-hidden rounded-2xl border-l-4 bg-card p-4 ring-1 ring-line sm:mb-6 sm:p-6", ok ? "border-l-ok" : "border-l-warn")}>
+        className={cn("relative mb-4 overflow-hidden rounded-xl border-l-4 bg-card p-4 ring-1 ring-line sm:mb-6 sm:p-6", ok ? "border-l-ok" : "border-l-warn")}>
         <p className={cn("relative flex items-center gap-2 text-lg font-semibold", ok ? "text-ok" : "text-warn")}>
           {simulated ? <><TriangleAlert className="size-6 shrink-0" aria-hidden />Demo example: not an audit of your bill</> : <>{ok ? <CheckCircle2 className="size-6 shrink-0" aria-hidden /> : <TriangleAlert className="size-6 shrink-0" aria-hidden />}{verdict}</>}
         </p>
@@ -100,7 +101,7 @@ export function InvoiceDetail({ id }: { id: string }) {
         )}
       </section>
       {!inv.isCredit && !simulated && <Coverage inv={inv} />}
-      {!inv.isCredit && !simulated && (inv.medical ? <p className="rounded-2xl border border-line bg-card px-5 py-4 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />)}
+      {!inv.isCredit && !simulated && (inv.medical ? <p className="rounded-xl border border-line bg-card px-5 py-4 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />)}
       </Disclosure>
       <LinkedCredits bill={inv} />
       </>)}
@@ -283,7 +284,7 @@ function FindingCard({ f, inv, onNote, first, simulated }: { f: AuditFinding; in
                   className="min-h-11 sm:min-h-8"
                   onClick={async () => {
                     const kit = buildDisputeKit(inv, f, decision, "");
-                    try { await navigator.clipboard.writeText(`Subject: ${kit.subject}\n\n${kit.message}`); setCopied("ok"); } catch { setCopied("fail"); }
+                    try { await copySensitive(`Subject: ${kit.subject}\n\n${kit.message}`); setCopied("ok"); } catch { setCopied("fail"); }
                   }}
                 >
                   <MailPlus className="mr-1.5 size-3.5" aria-hidden />

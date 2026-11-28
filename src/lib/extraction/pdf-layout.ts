@@ -4,6 +4,7 @@
  * Pure and deterministic: no PDF library in here, which keeps it unit-testable.
  */
 
+import { MAX_LINE_CHARS } from "./limits";
 import { isCurrency } from "../currencies";
 import { D, sum } from "../audit/money";
 import { splitLabelled } from "./split-labelled";
@@ -63,7 +64,8 @@ const LABELS: [RegExp, string][] = [
   [/^total(?!\s*(?:before|so\s+far|excl|ex\.|net|vat|tax|gst|for\b))\s*[:]?\s*(.+)$/i, "Total"],
 ];
 
-export function pdfLinesToText(rawLines: string[]): string {
+export function pdfLinesToText(inputLines: string[]): string {
+  const rawLines = inputLines.slice(0, 5_000).map((l) => (l.length > MAX_LINE_CHARS ? l.slice(0, MAX_LINE_CHARS) : l));
   const lines = rawLines.flatMap((r) => splitLabelled(r)).map(clean).filter(Boolean);
   const out: string[] = [];
   const seen = new Set<string>();

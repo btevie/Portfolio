@@ -1,3 +1,4 @@
+import { MAX_INPUT_CHARS } from "./limits";
 import type { Currency } from "../types";
 import { parseCsv, parseText } from "./parsers";
 import { absoluteAmounts, isCreditDocument } from "./credit";
@@ -89,6 +90,7 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     if (input.text.length > MAX_TEXT_CHARS) throw new Error(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`);
     return withCredit(input.text, (t) => parseText(t, ctx.defaultCurrency));
   }
+  if (input.name.toLowerCase().endsWith(".csv") && (input.text ?? "").length > MAX_INPUT_CHARS) throw new Error("This CSV is too large to read safely. Split it into smaller files.");
   if (input.name.toLowerCase().endsWith(".csv")) return withCredit(input.text ?? "", (t) => parseCsv(t, ctx.defaultCurrency));
   if (input.name.toLowerCase().endsWith(".eml") && input.data) {
     // A saved email: use its PDF attachment if there is one, otherwise the text of the message itself.

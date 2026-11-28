@@ -1,4 +1,5 @@
 "use client";
+import { setSearch } from "@/lib/search-intent";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -17,7 +18,7 @@ export function TopBar() {
     <div className="sticky top-0 z-30 hidden h-14 items-center gap-3 border-b bg-background/90 px-6 backdrop-blur lg:flex">
       <button type="button" aria-label="Back" onClick={() => router.back()} className={nav}><ChevronLeft className="size-5" aria-hidden /></button>
       <button type="button" aria-label="Forward" onClick={() => router.forward()} className={nav}><ChevronRight className="size-5" aria-hidden /></button>
-      <form role="search" className="mx-auto w-full max-w-xl" onSubmit={(e) => { e.preventDefault(); const t = q.trim(); router.push(t ? `/invoices?q=${encodeURIComponent(t)}` : "/invoices"); box.current?.blur(); }}>
+      <form role="search" className="mx-auto w-full max-w-xl" onSubmit={(e) => { e.preventDefault(); const t = q.trim(); setSearch("invoices", t); router.push("/invoices"); box.current?.blur(); }}>
         <label htmlFor="top-search" className="sr-only">Quick search</label>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />

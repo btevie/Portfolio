@@ -1,3 +1,4 @@
+import { clipLines } from "./limits";
 import { D } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import { isCurrency } from "../currencies";
@@ -95,7 +96,8 @@ const near = (a: string, b: string) => D(a).minus(D(b)).abs().lte("0.02");
  * A space can group thousands ("1 250,00") or separate a quantity from a price ("Dakwerk 1 250,00"). Read the bill the cautious way first;
  * only when the lines do not add up to the stated total, and reading space-grouped amounts as one number makes them do so, use that reading.
  */
-export function looseRead(text: string, preferred?: string): LooseRead {
+export function looseRead(rawText: string, preferred?: string): LooseRead {
+  const text = clipLines(rawText);
   const plain = looseReadPass(text, preferred, false);
   if (!/\d \d{3}(?!\d)/.test(text) || balances(plain)) return plain;
   const spaced = looseReadPass(text, preferred, true);

@@ -607,7 +607,8 @@ test("quick search in the top bar opens the matching invoices", async ({ page })
   await page.goto("/dashboard");
   await page.getByLabel("Quick search").fill("Stackly");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/invoices\?q=Stackly/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/invoices$/, { timeout: 20_000 }); // search text is kept out of the address bar
+  await expect(page.getByLabel("Search invoices")).toHaveValue("Stackly");
 });
 
 test("a signed-in person can load sample data from the profile menu, with a warning if they have their own invoices", async ({ page }) => {

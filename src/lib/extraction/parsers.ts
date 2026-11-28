@@ -1,3 +1,4 @@
+import { clipLines } from "./limits";
 import { D, isValidDecimal, round2, str2 } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import { isCurrency, SYMBOLS } from "../currencies";
@@ -187,7 +188,8 @@ Tax: 11.34
 Total: 65.34`;
 
 /** Key/value lines plus pipe-delimited items:  description | qty | unit price | total [| fee] */
-export function parseText(text: string, defaultCurrency: Currency, method: "text" | "pdf" | "ocr" = "text"): ExtractedInvoice {
+export function parseText(rawText: string, defaultCurrency: Currency, method: "text" | "pdf" | "ocr" = "text"): ExtractedInvoice {
+  const text = clipLines(rawText); // bounded input: no pattern below can be made to backtrack on a giant line
   const previous = activeLocale;
   activeLocale = detectLocale(text, /\b(EUR|USD|GBP)\b/.exec(text.toUpperCase())?.[1] ?? (/€/.test(text) ? "EUR" : undefined));
   try { return parseTextCore(text, defaultCurrency, method); } finally { activeLocale = previous; }

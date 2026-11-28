@@ -46,7 +46,7 @@ async function ocrCore(images: Blob[]): Promise<string> {
       if (m.status === "recognizing text" && typeof m.progress === "number") report(0.15 + m.progress * 0.8, `Reading text (${Math.round(m.progress * 100)}%)`);
       else if (m.status && /loading|initializ/i.test(m.status)) report(0.08, "Loading the text reader");
     },
-  }).catch((e: unknown) => { console.error("OCR start failed", e); throw new OcrError("The text reader couldn't start in this browser (it may be low on memory). Close other tabs and try again, or use a PDF with selectable text, a CSV, or paste the text."); });
+  }).catch((e: unknown) => { console.error("OCR start failed", e instanceof Error ? e.name : "error" /* never log what the reader saw */); throw new OcrError("The text reader couldn't start in this browser (it may be low on memory). Close other tabs and try again, or use a PDF with selectable text, a CSV, or paste the text."); });
 
   let lastWords: OcrWord[] = [];
   const read = async (img: Blob, psm: string) => {

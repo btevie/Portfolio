@@ -1,4 +1,5 @@
 "use client";
+import { setSearch, useSearch } from "@/lib/search-intent";
 import Link from "next/link";
 import { DuplicateVendors } from "@/components/vendor-extras";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -24,7 +25,7 @@ export function VendorList() {
   const { state, stats } = useVendorStats();
   const sp = useSearchParams();
   const router = useRouter();
-  const q = sp.get("q") ?? "", category = sp.get("category") ?? "all", status = sp.get("status") ?? "all", sort = (sp.get("sort") ?? "name") as keyof typeof SORTS;
+  const q = useSearch("vendors"), category = sp.get("category") ?? "all", status = sp.get("status") ?? "all", sort = (sp.get("sort") ?? "name") as keyof typeof SORTS;
   const set = (k: string, v: string) => { const n = new URLSearchParams(window.location.search); if (v && !((k === "category" || k === "status") && v === "all") && !(k === "sort" && v === "name")) n.set(k, v); else n.delete(k); window.history.replaceState(null, "", `/vendors${n.toString() ? `?${n}` : ""}`); };
   const view = sp.get("view") === "table" ? "table" : "grid";
   const setView = (v: "grid" | "table") => set("view", v === "grid" ? "" : v);
@@ -65,7 +66,7 @@ export function VendorList() {
         <div className="grid grid-cols-2 gap-3 border-b border-line bg-canvas/50 p-4 max-sm:border-0 max-sm:bg-transparent max-sm:px-0 max-sm:pt-1 sm:flex sm:flex-wrap">
           <div className="relative col-span-2 min-w-52 flex-1">
             <Search className="pointer-events-none absolute top-3 left-3 size-4 text-subtle" aria-hidden />
-            <input aria-label="Search vendors" enterKeyHint="search" placeholder="Search vendors" value={q} onChange={(e) => set("q", e.target.value)} className={`${fieldClass} pl-9`} />
+            <input aria-label="Search vendors" enterKeyHint="search" placeholder="Search vendors" value={q} onChange={(e) => setSearch("vendors", e.target.value)} className={`${fieldClass} pl-9`} />
           </div>
           <select aria-label="Filter by category" value={category} onChange={(e) => set("category", e.target.value)} className={cn(fieldClass, "hidden w-auto sm:block")}><option value="all">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}</select>
           <select aria-label="Sort vendors" value={sort} onChange={(e) => set("sort", e.target.value)} className={cn(fieldClass, "hidden w-auto sm:block")}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>Sort: {v}</option>)}</select>

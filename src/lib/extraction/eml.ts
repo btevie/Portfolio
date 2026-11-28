@@ -31,7 +31,27 @@ function decodeBody(body: string, encoding: string | undefined): Uint8Array {
   return toBytes(body);
 }
 
-const stripHtml = (h: string) => h.replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/[ \t]+/g, " ");
+/** Removes `<tag ...>` runs, and everything between <script>/<style> and its closing tag, in one linear pass (no backtracking, no DOM, nothing is ever fetched). */
+const BLOCK = /^<(script|style)\b/i;
+function stripHtml(h: string): string {
+  const src = h.length > 400_000 ? h.slice(0, 400_000) : h;
+  const low = src.length === src.toLowerCase().length ? src.toLowerCase() : src; // one lowercase copy, not one per tag
+  let out = "", nextGt = -2; // the next ">" is remembered, so thousands of "<" with no ">" cannot each rescan the rest
+  for (let i = 0; i < src.length;) {
+    const lt = src.indexOf("<", i);
+    if (lt < 0) { out += src.slice(i); break; }
+    out += src.slice(i, lt);
+    const m = BLOCK.exec(src.slice(lt, lt + 10));
+    if (m) { const close = low.indexOf(`</${m[1].toLowerCase()}`, lt); if (close < 0) break; const end = src.indexOf(">", close); i = end < 0 ? src.length : end + 1; continue; }
+    if (nextGt !== -1 && nextGt < lt) nextGt = src.indexOf(">", lt);
+    const gt = nextGt;
+    if (gt < 0 || gt - lt > 2000) { out += " "; i = lt + 1; continue; } // a stray "<": drop it and carry on
+    const tag = src.slice(lt + 1, gt);
+    out += /^\/?(br|p|div|tr|li|h\d)\b/i.test(tag) && (/^\/?br\b/i.test(tag) || tag.startsWith("/")) ? "\n" : " ";
+    i = gt + 1;
+  }
+  return out.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/[ \t]+/g, " ");
+}
 
 const MAX_PARTS = 60, MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024, MAX_ATTACHMENTS = 10, MAX_TEXT = 200_000;
 

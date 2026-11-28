@@ -98,6 +98,9 @@ ${GUARD_SYSTEM_RULES}`,
   const parsed = checked.data;
   if (parsed.medical) assertAiAllowed({ medical: true });
 
+  // Figures the model reports must be believable: a fabricated trillion-euro total or line is refused, not shown.
+  const MAX_AMOUNT = 1_000_000_000;
+  if (parsed.lines.some((l) => amt(l.amount) > MAX_AMOUNT || amt(l.unitPrice) > MAX_AMOUNT || amt(l.quantity) > 1_000_000) || amt(parsed.total) > MAX_AMOUNT || amt(parsed.taxAmount) > MAX_AMOUNT) return null;
   const validLines = parsed.lines
     .filter((l) => amt(l.amount) > 0 && !SUMMARY_LINE.test(l.description))
     .map((l) => ({

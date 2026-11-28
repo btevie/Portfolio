@@ -61,7 +61,7 @@ export function Recovery() {
   function openReport(redact: boolean) {
     const html = savingsReportHtml(state, auditAll(state), { redact });
     const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    window.open(url, "_blank", "noopener");
+    window.open(url, "_blank", "noopener,noreferrer");
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
   const wide = useWide();

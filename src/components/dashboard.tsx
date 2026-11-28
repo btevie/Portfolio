@@ -1,5 +1,7 @@
-import { DebitWatch } from "@/components/debit-watch";
 "use client";
+import { setSearch } from "@/lib/search-intent";
+import { TrendsPanel } from "@/components/analytics-panels";
+import { DebitWatch } from "@/components/debit-watch";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
 import { useMemo, useSyncExternalStore } from "react";
@@ -25,7 +27,7 @@ function GetStarted({ steps }: { steps: { label: string; done: boolean; href: st
   const done = steps.filter((s) => s.done).length;
   if (!visible || done === steps.length) return null;
   return (
-    <section aria-label="Get started" className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl border bg-card px-4 py-3">
+    <section aria-label="Get started" className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl border bg-card px-4 py-3">
       <p className="text-sm font-semibold">Get started <span className="num font-normal text-muted-foreground">{done} of {steps.length}</span></p>
       <ul className="order-last flex w-full flex-col sm:order-none sm:w-auto sm:flex-1 sm:flex-row sm:flex-wrap sm:gap-x-5">
         {steps.map((s) => (
@@ -72,8 +74,8 @@ function NextActions({ actions }: { actions: NextAction[] }) {
         <h2 id="attn-h" className="text-sm font-semibold tracking-[-0.01em]">Start here: what to do next</h2>
         <Link href="/todo" className="-my-3 inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline">See all {actions.length}</Link>
       </div>
-      <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr] lg:gap-0 lg:overflow-hidden lg:rounded-2xl lg:bg-card lg:ring-1 lg:ring-line">
-        <article className="flex flex-col gap-3 self-start rounded-2xl bg-card p-4 ring-1 ring-line sm:gap-4 sm:p-6 lg:h-full lg:self-stretch lg:rounded-none lg:ring-0">
+      <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr] lg:gap-0 lg:overflow-hidden lg:rounded-xl lg:bg-card lg:ring-1 lg:ring-line">
+        <article className="flex flex-col gap-3 self-start rounded-xl bg-card p-4 ring-1 ring-line sm:gap-4 sm:p-6 lg:h-full lg:self-stretch lg:rounded-none lg:ring-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${URGENCY[lead.urgency].cls}`}>{URGENCY[lead.urgency].label}</span>
             <span className="text-xs text-muted-foreground">{whenText(lead)}</span>
@@ -91,7 +93,7 @@ function NextActions({ actions }: { actions: NextAction[] }) {
           <LinkButton href={lead.href} variant="primary" className="w-full sm:w-fit">{lead.cta}<ArrowRight className="size-4" aria-hidden /></LinkButton>
         </article>
 
-        <div className="rounded-2xl bg-card p-3 ring-1 ring-line sm:p-4 lg:rounded-none lg:border-l lg:border-line lg:bg-transparent lg:py-5 lg:pr-5 lg:pl-4 lg:ring-0">
+        <div className="rounded-xl bg-card p-3 ring-1 ring-line sm:p-4 lg:rounded-none lg:border-l lg:border-line lg:bg-transparent lg:py-5 lg:pr-5 lg:pl-4 lg:ring-0">
           <div className="flex items-center justify-between rounded-xl bg-muted/70 px-3 py-2 text-xs text-muted-foreground"><span>Up next</span><Link href="/pay-run" className="-my-2 inline-flex min-h-11 items-center font-medium text-primary">Open pay run</Link></div>
           {more.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">That&apos;s the only item right now.</p> : (
             <ol className="mt-1">
@@ -136,7 +138,7 @@ export function Dashboard() {
   const moved = stats.filter((s) => s.changePct !== null && s.changePct >= 5 && s.vendor.monitoring.enabled).sort((a, b) => b.changePct! - a.changePct!);
 
   const creditBanner = creditsToDo.length > 0 && (
-        <section aria-label="Credit notes to resolve" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border bg-card px-4 py-3 text-sm">
+        <section aria-label="Credit notes to resolve" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm">
           <p><strong>{creditsToDo.length} credit note{creditsToDo.length === 1 ? "" : "s"} to resolve.</strong> <span className="text-muted-foreground">{formatBalances(creditBalanceByCurrency(creditsToDo))} not yet confirmed applied or refunded. Not counted in spending.</span></p>
           <Link href="/invoices?status=credits" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Review credit notes</Link>
         </section>
@@ -153,7 +155,7 @@ export function Dashboard() {
         <section aria-label="Try a messy example" className="mt-4">
           <h2 className="mb-2 text-sm font-semibold">Or see it work on something messy</h2>
           <ul className="grid gap-2 sm:grid-cols-3">
-            {MESSY_EXAMPLES.map((x, i) => <li key={x.label}><Link href={`/invoices/new?example=${i}`} className="flex min-h-14 flex-col justify-center rounded-2xl bg-card px-4 py-3 text-sm font-medium ring-1 ring-border transition-transform active:scale-[0.98] hover:bg-muted">{x.label}<span className="mt-0.5 text-xs font-normal text-muted-foreground">{x.hint}</span></Link></li>)}
+            {MESSY_EXAMPLES.map((x, i) => <li key={x.label}><Link href={`/invoices/new?example=${i}`} className="flex min-h-14 flex-col justify-center rounded-xl bg-card px-4 py-3 text-sm font-medium ring-1 ring-border transition-transform active:scale-[0.98] hover:bg-muted">{x.label}<span className="mt-0.5 text-xs font-normal text-muted-foreground">{x.hint}</span></Link></li>)}
           </ul>
         </section>
       </>
@@ -177,7 +179,7 @@ export function Dashboard() {
       <DebitWatch />
 
       {hasOwnData && backupDays !== undefined && (backupDays === null || backupDays >= 30) && (
-        <Link href="/data" className="flex items-center gap-2 rounded-2xl bg-muted px-3.5 py-2.5 text-sm transition-transform active:scale-[0.98]">
+        <Link href="/data" className="flex items-center gap-2 rounded-xl bg-muted px-3.5 py-2.5 text-sm transition-transform active:scale-[0.98]">
           <Download className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <span className="min-w-0 flex-1">Your invoices live only in this browser. <strong className="font-semibold">{backupDays === null ? "Download a backup" : `Last backup ${backupDays} days ago. Download a new one`}</strong> so clearing site data can&apos;t erase them.</span>
         </Link>
@@ -186,7 +188,7 @@ export function Dashboard() {
       {creditBanner}
 
       {medicalUnpaid.length > 0 && (
-        <Link href="/invoices?q=medical" className="flex items-start gap-3 rounded-2xl border-l-4 border-l-sky-600 bg-sky-600/10 px-4 py-3 text-sm ring-1 ring-sky-600/30 transition-transform active:scale-[0.99]">
+        <Link href="/invoices" onClick={() => setSearch("invoices", "medical")} className="flex items-start gap-3 rounded-xl border-l-4 border-l-sky-600 bg-sky-600/10 px-4 py-3 text-sm ring-1 ring-sky-600/30 transition-transform active:scale-[0.99]">
           <HeartPulse className="mt-0.5 size-5 shrink-0 text-sky-700 dark:text-sky-300" aria-hidden />
           <span className="min-w-0"><strong className="font-semibold">{medicalUnpaid.length} unpaid medical bill{medicalUnpaid.length === 1 ? "" : "s"}.</strong> Check {medicalUnpaid.length === 1 ? "it" : "each one"} against your insurer&apos;s statement before paying.</span>
         </Link>
@@ -204,7 +206,7 @@ export function Dashboard() {
 
       {/* 2 · Figure cards: one bold, the rest soft */}
       {/* 2 · Key figures: one ruled strip, not a card grid */}
-      <section aria-label="Key figures" className="grid grid-cols-2 divide-x divide-line overflow-hidden rounded-2xl bg-card ring-1 ring-line sm:grid-cols-3">
+      <section aria-label="Key figures" className="grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl bg-card ring-1 ring-line sm:grid-cols-3">
         {([
           ["Possible overcharges", m.atStake[0] ? formatMoney(m.atStake[0].amount, m.atStake[0].currency) : formatMoney(0, cur), "/invoices?status=attention", "text-warn", m.atStake.length > 1 ? `Also ${m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(" · ")}` : "Possible, not confirmed. You decide on each invoice."],
           ["Received or credited", formatMoney(m.recovered, cur), "/recovery", "text-ok", pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Recovery page.` : "Only what you marked as received or applied")],
@@ -221,7 +223,8 @@ export function Dashboard() {
       <SpendCard months={m.monthly} format={whole} />
 
       {/* 3 · Analytics (tucked away by default to keep the first screen simple) */}
-      <Disclosure title="Charts & trends" subtitle="Price changes by vendor">
+      <Disclosure title="Charts & trends" subtitle="Spend, forecast, recovery and price changes">
+      <TrendsPanel />
       <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
         <ChartCard title="Vendor price changes" subtitle="Latest vs usual charge">
           {moved.length === 0 ? <p className="text-sm text-muted-foreground">No monitored vendor has moved beyond its normal range.</p> : (
@@ -252,7 +255,7 @@ export function Dashboard() {
                 const pct = vendorTotal.gt(0) ? v.amount.div(vendorTotal).times(100).toNumber() : 0;
                 return (
                   <li key={v.vendorId}>
-                    <Link href={`/invoices?q=${encodeURIComponent(v.vendorName)}&status=attention`} className="grid grid-cols-[1.25rem_1fr_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors duration-150 hover:bg-canvas">
+                    <Link href="/invoices?status=attention" onClick={() => setSearch("invoices", v.vendorName)} className="grid grid-cols-[1.25rem_1fr_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors duration-150 hover:bg-canvas">
                       <span className="num text-sm font-semibold text-subtle">{n + 1}</span>
                       <span className="min-w-0"><span className="block truncate text-sm font-medium">{v.vendorName}</span><span className="block text-xs text-muted-foreground">{v.findings} open anomal{v.findings === 1 ? "y" : "ies"}</span></span>
                       <span className="num text-right text-sm font-semibold">{formatMoney(v.amount, cur)}<span className="ml-1.5 text-xs font-normal text-muted-foreground">{Math.round(pct)}%</span></span>
