@@ -143,7 +143,7 @@ export function clahe(g: Gray, tiles = 8, clip = 3): Gray {
 }
 
 /**
- * Text-line angle in degrees (-15..15): the rotation that makes the horizontal ink projection most "peaky"
+ * Correction angle in degrees (-15..15) to pass to `rotateGray`: the rotation that makes the horizontal ink projection most "peaky"
  * (text rows alternate dense/empty when level). Returns 0 when there is too little ink to decide.
  */
 export function estimateSkew(g: Gray): number {
@@ -165,7 +165,7 @@ export function estimateSkew(g: Gray): number {
   for (let a = -15; a <= 15; a += 1) { const s = score(a); if (s > bestS) { bestS = s; best = a; } }
   for (let a = best - 1; a <= best + 1; a += 0.25) { const s = score(a); if (s > bestS) { bestS = s; best = a; } }
   // A level page scores about the same at 0 as at a tiny angle; only rotate when the gain is real.
-  return Math.abs(best) < 0.5 || score(best) < score(0) * 1.03 ? 0 : best;
+  return Math.abs(best) < 0.5 || score(best) < score(0) * 1.03 ? 0 : -best;
 }
 
 /** Rotates by `deg` (positive = clockwise) about the centre, filling new corners with `fill`. Bilinear. */

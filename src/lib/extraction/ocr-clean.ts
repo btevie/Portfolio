@@ -22,10 +22,11 @@ export interface OcrRepair { before: string; after: string }
 
 export function fixAmountDigits(line: string, repairs?: OcrRepair[]): string {
   const spaced = closeDecimalGaps(line);
-  return spaced.replace(AMOUNT_TOKEN, (whole, sym: string, int: string, sep: string, dec: string) => {
+  return spaced.replace(AMOUNT_TOKEN, (whole, sym: string, int: string, sep: string, dec: string, _at: number, full: string) => {
     const digits = (int + dec).replace(/[^\d]/g, "").length;
-    // Words like "SOLID" or "BOSS" never reach here (they need a decimal separator), but demand real digits as an anchor.
-    if (digits < 2) return whole;
+    // Words like "SOLID" or "BOSS" never reach here (they need a decimal separator), but demand real digits as an anchor:
+    // two of them, or one when the line is clearly a price line (a currency sign or a price word).
+    if (digits < 2 && !(digits >= 1 && /btw|vat|tax|total|totaal|amount|bedrag|prijs|price|[€$£]/i.test(full))) return whole;
     const fix = (t: string) => t.replace(/[OoDQlI|iSsBZzG]/g, (c) => LOOKALIKE[c] ?? c);
     const fixed = `${sym}${fix(int)}${sep}${fix(dec)}`;
     if (repairs && fixed !== whole) repairs.push({ before: whole, after: fixed });
