@@ -1,6 +1,7 @@
 import type { AppState } from "../types";
 import { createSeedState } from "./seed";
 import { mirrorClear, mirrorSave } from "./idb-mirror";
+import { isLocked, sealSoon, vaultEnabled } from "./vault-session";
 import { parseStoredState } from "./validate-state";
 
 /**
@@ -28,6 +29,8 @@ export const localRepository: Repository = {
     }
   },
   save(state) {
+    // With the lock on, data is only ever written sealed, and never while locked (a locked app must not overwrite what it cannot read).
+    if (vaultEnabled()) { if (!isLocked()) sealSoon(JSON.stringify(state)); return true; }
     const json = JSON.stringify(state);
     mirrorSave(json); // second copy in IndexedDB, written even when localStorage is full
     try {

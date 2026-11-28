@@ -1,0 +1,90 @@
+"use client";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { LockKeyhole } from "lucide-react";
+import { actions, setRepository } from "@/lib/data/store";
+import { localRepository } from "@/lib/data/repository";
+import { announceUnlocked, eraseVault, flushSeal, idleMinutes, isLocked, lockVault, subscribeLock, unlockVault, vaultEnabled } from "@/lib/data/vault-session";
+import { Button, fieldClass, Modal } from "@/components/ui";
+
+/** Seals what is pending, forgets the key, and drops the data from memory. The app shows the unlock screen. */
+export async function lockNow() {
+  await flushSeal();
+  lockVault();
+  setRepository(localRepository); // forget the in-memory copy of the data
+}
+
+/** While the lock is on and the app is open: lock after inactivity, and when the tab has been hidden for a minute. */
+function useAutoLock(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    let idle: ReturnType<typeof setTimeout>;
+    let hiddenAt = 0;
+    const arm = () => { clearTimeout(idle); idle = setTimeout(() => void lockNow(), idleMinutes() * 60_000); };
+    const onVisibility = () => {
+      if (document.hidden) { hiddenAt = Date.now(); void flushSeal(); }
+      else if (hiddenAt && Date.now() - hiddenAt > 60_000) void lockNow();
+      else arm();
+    };
+    const events = ["pointerdown", "keydown", "touchstart", "scroll"] as const;
+    events.forEach((e) => window.addEventListener(e, arm, { passive: true }));
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", flushSeal);
+    arm();
+    return () => { clearTimeout(idle); events.forEach((e) => window.removeEventListener(e, arm)); document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("pagehide", flushSeal); };
+  }, [active]);
+}
+
+function UnlockScreen() {
+  const [pass, setPass] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [fails, setFails] = useState(0);
+  const [wait, setWait] = useState(0);
+  const [erase, setErase] = useState(false);
+
+  useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
+
+  async function unlock(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || wait > 0) return;
+    setBusy(true); setError("");
+    try {
+      const json = await unlockVault(pass);
+      if (!actions.restore(json)) { lockVault(); throw new Error("The unlocked data could not be read."); }
+      setPass("");
+      announceUnlocked();
+    } catch (err) {
+      const n = fails + 1;
+      setFails(n); setWait(Math.min(2 ** n, 30)); // each wrong try waits longer
+      setError(err instanceof Error ? err.message : "Could not unlock.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <main className="grid min-h-dvh place-items-center bg-background px-4" data-testid="unlock-screen">
+      <form onSubmit={unlock} className="w-full max-w-sm rounded-2xl bg-card p-6 ring-1 ring-line">
+        <LockKeyhole className="size-7 text-primary" aria-hidden />
+        <h1 className="mt-3 text-xl font-semibold tracking-tight">Overbill is locked</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Your data is encrypted on this device. Enter your passphrase to open it.</p>
+        <label htmlFor="unlock-pass" className="mt-4 mb-1.5 block text-sm font-medium">Passphrase</label>
+        <input id="unlock-pass" type="password" autoComplete="current-password" autoFocus className={fieldClass} value={pass} onChange={(e) => setPass(e.target.value)} />
+        {error && <p role="alert" className="mt-2 text-sm text-bad">{error}{wait > 0 ? ` Try again in ${wait}s.` : ""}</p>}
+        <Button type="button" variant="primary" className="mt-4 min-h-11 w-full" disabled={busy || wait > 0 || !pass} onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>{busy ? "Unlocking…" : "Unlock"}</Button>
+        <button type="button" onClick={() => setErase(true)} className="mt-4 min-h-11 w-full cursor-pointer text-sm text-muted-foreground hover:text-bad hover:underline">Forgot the passphrase? Erase this device&apos;s data</button>
+      </form>
+      <Modal open={erase} onClose={() => setErase(false)} title="Erase everything on this device?">
+        <p className="text-sm text-muted-foreground">Nobody can recover locked data without the passphrase, including us. Erasing removes it permanently from this browser. A backup file you saved elsewhere still works.</p>
+        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setErase(false)}>Cancel</Button><Button variant="danger" onClick={() => { eraseVault(); setRepository(localRepository); setErase(false); }}>Erase everything</Button></div>
+      </Modal>
+    </main>
+  );
+}
+
+/** Shows the unlock screen instead of the app while the lock is on and the data is sealed. */
+export function LockGate({ children }: { children: ReactNode }) {
+  const locked = useSyncExternalStore(subscribeLock, isLocked, () => false);
+  const enabled = useSyncExternalStore(subscribeLock, vaultEnabled, () => false);
+  useAutoLock(enabled && !locked);
+  return locked ? <UnlockScreen /> : <>{children}</>;
+}

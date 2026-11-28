@@ -2,7 +2,7 @@ import { isCurrency } from "../currencies";
 import { MAX_CREDIT_EVENTS } from "../credits";
 import { isValidDecimal, MAX_INT_DIGITS } from "../audit/money";
 import { parseISO } from "../audit/normalize";
-import type { AppState, ContractRate, CreditEvent, CreditRecord, FindingDecision, Invoice, InvoiceLineItem, MedicalBill, RecoveryRecord, UserSettings, Vendor } from "../types";
+import type { AppState, ContractRate, CreditEvent, CreditRecord, FindingDecision, Invoice, InvoiceLineItem, MedicalBill, MedicalPlan, MedicalVisitStatement, RecoveryRecord, UserSettings, Vendor } from "../types";
 import { createSeedState } from "./seed";
 
 /**
@@ -214,10 +214,21 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
       const ok = k !== "__proto__" && isObj(v)
         && [v.statementCheckedOn, v.itemisedReceivedOn, v.statementDate, v.payAnywayOn].every((d) => d === undefined || (str(d, 12) && parseISO(d) !== null))
         && (v.patientResponsibility === undefined || (str(v.patientResponsibility, 24) && isValidDecimal(v.patientResponsibility) && !v.patientResponsibility.startsWith("-")))
-        && (v.forPerson === undefined || str(v.forPerson, 60))
+        && (v.forPerson === undefined || str(v.forPerson, 60)) && (v.visit === undefined || str(v.visit, 80))
+        && (v.eobLines === undefined || (Array.isArray(v.eobLines) && v.eobLines.length <= 60 && v.eobLines.every((l: unknown) => isObj(l) && recordId(l.id) && str(l.label, 120) && (l.code === undefined || (str(l.code, 8) && /^[A-Za-z0-9]{3,8}$/.test(l.code))) && str(l.patientOwes, 24) && isValidDecimal(l.patientOwes) && !l.patientOwes.startsWith("-"))))
         && Array.isArray(v.deadlines) && v.deadlines.length <= 50
         && v.deadlines.every((d: unknown) => isObj(d) && recordId(d.id) && str(d.date, 12) && parseISO(d.date) !== null && str(d.label, 120) && str(d.source, 200) && str(d.addedOn, 12) && parseISO(d.addedOn) !== null);
       if (ok) medicalBills[k] = v as unknown as MedicalBill; else dropped++;
+    }
+  }
+  const plan = isObj(x.medicalPlan) && Number.isInteger(x.medicalPlan.year) && (x.medicalPlan.year as number) >= 2000 && (x.medicalPlan.year as number) <= 2100 && isCurrency(x.medicalPlan.currency)
+    && ["deductible", "deductibleMet", "outOfPocketMax", "outOfPocketMet"].every((k) => (x.medicalPlan as Record<string, unknown>)[k] === undefined || dec((x.medicalPlan as Record<string, unknown>)[k]))
+    && (x.medicalPlan.asOf === undefined || (str(x.medicalPlan.asOf, 12) && parseISO(x.medicalPlan.asOf) !== null)) ? (x.medicalPlan as unknown as MedicalPlan) : undefined;
+  if (x.medicalPlan !== undefined && !plan) dropped++;
+  const medicalVisits: Record<string, MedicalVisitStatement> = {};
+  if (isObj(x.medicalVisits)) {
+    for (const [k, v] of Object.entries(x.medicalVisits)) {
+      if (k !== "__proto__" && k.length <= 80 && isObj(v) && str(v.label, 80) && (v.patientResponsibility === undefined || dec(v.patientResponsibility)) && (v.statementDate === undefined || (str(v.statementDate, 12) && parseISO(v.statementDate) !== null))) medicalVisits[k] = v as unknown as MedicalVisitStatement; else dropped++;
     }
   }
   const user = isObj(x.user) && str(x.user.id) && str(x.user.name, 200) && str(x.user.email, 320) && str(x.user.company, 200)
@@ -228,7 +239,7 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     ? { ...x.settings, privacy: { keepUploadedFiles: false as const, analytics: x.settings.privacy.analytics } } : seed.settings;
   if (!settings(x.settings)) dropped++;
 
-  return { state: { version: 1, user, vendors: vendorItems, invoices: inv.items, contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), settings: s }, dropped };
+  return { state: { version: 1, user, vendors: vendorItems, invoices: inv.items, contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), settings: s }, dropped };
 }
 
 export const LIMITS = { MAX_LINES, MAX_INT_DIGITS };

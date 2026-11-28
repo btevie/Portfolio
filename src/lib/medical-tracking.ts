@@ -1,7 +1,7 @@
 import { D, Decimal, formatMoney, isValidDecimal } from "./audit/money";
 import { daysBetween, parseISO } from "./audit/normalize";
 import { fmtDate } from "./format";
-import type { Invoice, ISODate, MedicalBill, MedicalDeadline } from "./types";
+import type { Invoice, ISODate, MedicalBill, MedicalDeadline, MedicalPlan, MedicalVisitStatement } from "./types";
 
 /**
  * Medical-bill tracking. Everything here is something the user recorded; nothing is read from an insurer and nothing is
@@ -79,6 +79,8 @@ export function validateMedicalPatch(p: Partial<MedicalBill>, asOf: ISODate): st
   if (p.patientResponsibility !== undefined && p.patientResponsibility !== "" && (!isValidDecimal(p.patientResponsibility) || p.patientResponsibility.trim().startsWith("-"))) return "Enter the patient responsibility as an amount, like 120.50.";
   if (p.statementDate && (parseISO(p.statementDate) === null || p.statementDate > asOf)) return "Enter the date printed on the statement (not in the future).";
   if (p.forPerson !== undefined && p.forPerson.length > 60) return "Keep the name under 60 characters.";
+  if (p.visit !== undefined && p.visit.length > 80) return "Keep the visit label under 80 characters.";
+  if (p.eobLines !== undefined && (p.eobLines.length > 60 || p.eobLines.some((l) => validateEobLine(l) !== null))) return "One of the statement lines is not valid.";
   return null;
 }
 
@@ -122,3 +124,156 @@ export const GLOSSARY: { term: string; meaning: string }[] = [
   { term: "Billing code (CPT, HCPCS)", meaning: "A short code for a service. The same code twice on one bill is worth asking about, since it may be correct." },
   { term: "Collections", meaning: "When a provider passes an unpaid bill to a collection agency. Ask the provider what stage your bill is at." },
 ];
+
+// ───────── Statement lines ─────────
+
+const norm = (s: string) => s.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+export interface LineRow {
+  label: string;
+  kind: "paired" | "bill_only" | "statement_only";
+  billAmount?: string;
+  statementAmount?: string;
+  /** Positive when the bill asks for more than the statement says the patient owes. */
+  difference?: string;
+  note: string;
+}
+export interface LineComparison {
+  rows: LineRow[];
+  billLinesTotal: string;
+  statementTotal: string;
+  /** Statement lines that could not be matched to a bill line: the totals still compare, the rows just cannot be paired. */
+  unpaired: number;
+}
+
+/**
+ * Pairs the bill's lines with lines typed from the insurer's statement, by billing code if both have one, otherwise by exact
+ * description. A line that cannot be paired is shown as such, never guessed at.
+ */
+export function compareStatementLines(inv: Pick<Invoice, "lineItems" | "currency">, m: MedicalBill): LineComparison | null {
+  const eob = m.eobLines ?? [];
+  if (eob.length === 0) return null;
+  const used = new Set<string>();
+  const rows: LineRow[] = [];
+  const money = (v: Decimal.Value) => formatMoney(v, inv.currency);
+  for (const l of inv.lineItems) {
+    const code = lineCode(l.description);
+    const hit = eob.find((e) => !used.has(e.id) && ((code && e.code && e.code.toUpperCase() === code) || norm(e.label) === norm(l.description)));
+    if (!hit) { rows.push({ label: l.description, kind: "bill_only", billAmount: l.total, note: "Not found on the statement lines you typed. It may be on another page, or not covered." }); continue; }
+    used.add(hit.id);
+    const diff = D(l.total).minus(D(hit.patientOwes));
+    rows.push({ label: l.description, kind: "paired", billAmount: l.total, statementAmount: hit.patientOwes, difference: diff.toFixed(2),
+      note: diff.abs().lte("0.005") ? "Matches." : diff.gt(0) ? `The bill asks ${money(diff)} more than the statement says you owe for this line. Worth asking about.` : `The bill is ${money(diff.abs())} lower than the statement for this line. That may reflect a payment or adjustment.` });
+  }
+  for (const e of eob) if (!used.has(e.id)) rows.push({ label: e.label, kind: "statement_only", statementAmount: e.patientOwes, note: "On the statement but not matched to a line on the bill." });
+  return {
+    rows,
+    billLinesTotal: inv.lineItems.reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2),
+    statementTotal: eob.reduce((a, e) => a.plus(D(e.patientOwes)), D(0)).toFixed(2),
+    unpaired: rows.filter((r) => r.kind !== "paired").length,
+  };
+}
+
+export function validateEobLine(l: { label: string; code?: string; patientOwes: string }): string | null {
+  if (!l.label.trim()) return "Describe the line, for example \"Blood test\".";
+  if (l.label.length > 120) return "Keep the description under 120 characters.";
+  if (l.code && !/^[A-Za-z0-9]{3,8}$/.test(l.code.trim())) return "A billing code is 3 to 8 letters or digits, like 80053.";
+  if (!isValidDecimal(l.patientOwes) || l.patientOwes.trim().startsWith("-")) return "Enter what the statement says you owe for this line, like 12.50 (0 is fine).";
+  return null;
+}
+
+// ───────── Billing codes ─────────
+
+export const CODE_CHECKS_ASOF = "2026-11-28";
+export const CODE_CHECKS_SOURCE = "CMS NCCI Policy Manual (2026): the National Correct Coding Initiative pairs each lab panel code with the individual tests the panel already includes. Check the quarterly NCCI table for your payer.";
+
+/** The standard lab panels and the individual tests they include. Short on purpose: only widely known definitions. */
+const PANELS: Record<string, { name: string; includes: string[] }> = {
+  "80048": { name: "basic metabolic panel", includes: ["82947", "84520", "82565", "84295", "84132", "82435", "82374", "82310"] },
+  "80053": { name: "comprehensive metabolic panel", includes: ["82947", "84520", "82565", "84295", "84132", "82435", "82374", "82310", "82040", "82247", "84075", "84460", "84450", "84155"] },
+  "80061": { name: "lipid panel", includes: ["82465", "84478", "83718"] },
+};
+const OFFICE_VISIT = /^992(0[2-5]|1[1-5])$/;
+
+/** A billing code (5 digits, or a letter and 4 digits) at the start of a line or standing alone in it. Null if none. */
+export function lineCode(description: string): string | null {
+  const m = /(?:^|[\s(\[#:-])([A-Z]\d{4}|\d{5})(?=$|[\s)\]:,.-])/i.exec(description);
+  return m ? m[1].toUpperCase() : null;
+}
+
+export interface CodeNote { id: string; text: string }
+
+/** Prompts about codes on the itemised bill. Each says what it saw and why it may be worth asking, and none says the bill is wrong. */
+export function codeChecks(inv: Pick<Invoice, "lineItems">): CodeNote[] {
+  const coded = inv.lineItems.map((l) => ({ l, code: lineCode(l.description) })).filter((x): x is { l: typeof x.l; code: string } => x.code !== null);
+  const notes: CodeNote[] = [];
+  const codes = coded.map((x) => x.code);
+  for (const [panel, info] of Object.entries(PANELS)) {
+    if (!codes.includes(panel)) continue;
+    const both = info.includes.filter((c) => codes.includes(c));
+    if (both.length) notes.push({ id: `panel-${panel}`, text: `Code ${panel} (${info.name}) is billed together with ${both.join(", ")}, tests that panel normally already includes. Worth asking whether each was a separate test.` });
+  }
+  const seen = new Map<string, number>();
+  for (const c of codes) seen.set(c, (seen.get(c) ?? 0) + 1);
+  for (const [c, n] of seen) if (n > 1) notes.push({ id: `repeat-${c}`, text: `Code ${c} appears ${n} times. It can be correct (more than one unit or visit), so confirm you received it ${n} times.` });
+  const visits = [...new Set(codes.filter((c) => OFFICE_VISIT.test(c)))];
+  if (visits.length > 1) notes.push({ id: "two-visits", text: `Two different office-visit codes (${visits.join(", ")}) are on one bill. Confirm you had two separate visits.` });
+  return notes;
+}
+
+// ───────── Plan figures ─────────
+
+export interface PlanReading { deductibleLeft: Decimal | null; outOfPocketLeft: Decimal | null; stale: boolean; notes: string[] }
+
+export function readPlan(plan: MedicalPlan | undefined, currency: string, asOf: ISODate): PlanReading | null {
+  if (!plan) return null;
+  const left = (total?: string, met?: string) => (total && isValidDecimal(total) ? Decimal.max(D(total).minus(met && isValidDecimal(met) ? D(met) : D(0)), 0) : null);
+  const age = plan.asOf && parseISO(plan.asOf) !== null && parseISO(asOf) !== null ? daysBetween(parseISO(plan.asOf)!, parseISO(asOf)!) : null;
+  const notes: string[] = [];
+  if (plan.currency !== currency) notes.push(`These plan figures are in ${plan.currency}, so they are not compared with this ${currency} bill.`);
+  return { deductibleLeft: plan.currency === currency ? left(plan.deductible, plan.deductibleMet) : null, outOfPocketLeft: plan.currency === currency ? left(plan.outOfPocketMax, plan.outOfPocketMet) : null, stale: age !== null && age > STALE_STATEMENT_DAYS, notes };
+}
+
+/** Questions to ask when what you are asked to pay is more than the out-of-pocket maximum you have left. */
+export function planQuestions(inv: Pick<Invoice, "total" | "currency">, m: MedicalBill, plan: MedicalPlan | undefined, asOf: ISODate): string[] {
+  const r = readPlan(plan, inv.currency, asOf);
+  if (!r) return [];
+  const out = [...r.notes];
+  const asked = D(m.patientResponsibility && isValidDecimal(m.patientResponsibility) ? m.patientResponsibility : inv.total);
+  if (r.outOfPocketLeft !== null && asked.gt(r.outOfPocketLeft)) out.push(`You are asked to pay ${formatMoney(asked, inv.currency)}, but by your figures you have ${formatMoney(r.outOfPocketLeft, inv.currency)} left before your out-of-pocket maximum. Ask your insurer whether this bill counts toward it.${r.stale ? " Your plan figures are more than 90 days old, so check them first." : ""}`);
+  if (r.deductibleLeft !== null && r.deductibleLeft.isZero() && plan?.deductible && D(plan.deductible).gt(0)) out.push("Your figures say the deductible is already met. If the statement still applies a deductible to this bill, ask why.");
+  return out;
+}
+
+export function validatePlan(p: Partial<MedicalPlan>): string | null {
+  for (const [k, v] of [["deductible", p.deductible], ["deductible met", p.deductibleMet], ["out-of-pocket maximum", p.outOfPocketMax], ["out-of-pocket so far", p.outOfPocketMet]] as const) if (v && (!isValidDecimal(v) || v.startsWith("-"))) return `Enter the ${k} as an amount, like 1500.00.`;
+  if (p.year !== undefined && !(Number.isInteger(p.year) && p.year >= 2000 && p.year <= 2100)) return "Enter a plan year like 2026.";
+  return null;
+}
+
+// ───────── Visits ─────────
+
+export const visitKey = (label: string) => norm(label);
+
+export interface VisitSummary { label: string; currency: string; bills: number; billsTotal: Decimal; figuresTotal: Decimal | null; billsWithoutFigure: number; visitFigure: string | null; gap: Decimal | null; text: string }
+
+/** Bills sharing a visit label, in one currency, against the statement figures: per bill, or one figure for the whole visit. */
+export function visitSummary(label: string, bills: { inv: Pick<Invoice, "total" | "currency">; med: MedicalBill }[], statement: MedicalVisitStatement | undefined): VisitSummary | null {
+  if (bills.length === 0) return null;
+  const currency = bills[0].inv.currency;
+  const same = bills.filter((b) => b.inv.currency === currency);
+  const billsTotal = same.reduce((a, b) => a.plus(D(b.inv.total)), D(0));
+  const withFig = same.filter((b) => b.med.patientResponsibility && isValidDecimal(b.med.patientResponsibility));
+  const visitFigure = statement?.patientResponsibility && isValidDecimal(statement.patientResponsibility) ? statement.patientResponsibility : null;
+  const figuresTotal = visitFigure !== null ? D(visitFigure) : withFig.length ? withFig.reduce((a, b) => a.plus(D(b.med.patientResponsibility!)), D(0)) : null;
+  const complete = visitFigure !== null || withFig.length === same.length;
+  const gap = figuresTotal !== null && complete ? billsTotal.minus(figuresTotal) : null;
+  const money = (v: Decimal) => formatMoney(v, currency);
+  const mixed = same.length < bills.length ? ` ${bills.length - same.length} bill${bills.length - same.length === 1 ? " is" : "s are"} in another currency and left out.` : "";
+  const text = gap === null
+    ? `${same.length} bill${same.length === 1 ? "" : "s"} total ${money(billsTotal)}. Enter the statement figure to compare.${mixed}`
+    : gap.abs().lte("0.005") ? `The ${same.length} bills (${money(billsTotal)}) match the statement figure.${mixed}`
+    : gap.gt(0) ? `The ${same.length} bills total ${money(billsTotal)}, which is ${money(gap)} more than the statement figure (${money(figuresTotal!)}). Worth asking about; bills from one visit often arrive separately and adjust later.${mixed}`
+    : `The ${same.length} bills total ${money(billsTotal)}, which is ${money(gap.abs())} less than the statement figure (${money(figuresTotal!)}). More bills may still be coming.${mixed}`;
+  return { label, currency, bills: same.length, billsTotal, figuresTotal, billsWithoutFigure: same.length - withFig.length, visitFigure, gap, text };
+}

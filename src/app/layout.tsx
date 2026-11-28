@@ -4,6 +4,7 @@ import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { PwaRegister } from "@/components/pwa-register";
 import { MirrorRestore } from "@/components/mirror-restore";
+import { LockGate } from "@/components/lock-gate";
 import { cn } from "@/lib/utils";
 
 const firaSans = Fira_Sans({ subsets: ["latin"], weight: ["300", "400", "500", "600", "700"], variable: "--font-fira-sans" });
@@ -25,9 +26,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" data-theme="dark" suppressHydrationWarning className={cn("h-full", "antialiased", "font-sans", firaSans.variable, firaCode.variable, manrope.variable)}>
       <head suppressHydrationWarning><script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.getItem("overbill:theme");if(!t)t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=t}catch(e){}` }} /></head>
       <body className="min-h-full">
-        <AppShell>{children}</AppShell>
-        <PwaRegister />
-        <MirrorRestore />
+        <LockGate>
+          <AppShell>{children}</AppShell>
+          <PwaRegister />
+          <MirrorRestore />
+        </LockGate>
       </body>
     </html>
   );

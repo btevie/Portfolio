@@ -1,7 +1,8 @@
 "use client";
 import { markBackedUp } from "@/lib/backup";
 import { Download, FileSpreadsheet, Lock, RotateCcw, Trash2, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { chooseBackupFile, currentBackupFile, fileBackupSupported, reconnectBackupFile, stopBackupFile } from "@/lib/file-backup";
 import { actions, hasOwnData, useAppState } from "@/lib/data/store";
 import { parseStoredState } from "@/lib/data/validate-state";
 import { forgetLocalFlags } from "@/lib/get-started";
@@ -24,10 +25,24 @@ export function DataView() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [confirmSample, setConfirmSample] = useState(false);
+  const [includeMedical, setIncludeMedical] = useState(false);
   const [pending, setPending] = useState<{ raw: string; invoices: number; vendors: number; cases: number; dropped: number } | null>(null);
   const [passphrase, setPassphrase] = useState("");
   const [locked, setLocked] = useState<string | null>(null); // an encrypted file waiting for its passphrase
   const [unlockWith, setUnlockWith] = useState("");
+
+  const [autoFile, setAutoFile] = useState<{ name: string; ready: boolean } | null>(null);
+  useEffect(() => { void currentBackupFile().then(setAutoFile).catch(() => setAutoFile(null)); }, []);
+  const stateJson = () => JSON.stringify({ ...s, exportedAt: new Date().toISOString() }, null, 2);
+  async function autoBackupOn() {
+    try { const name = await chooseBackupFile(stateJson()); setAutoFile({ name, ready: true }); setMsg({ ok: true, text: `Saving to ${name} after every change.` }); }
+    catch (e) { if (!(e instanceof DOMException && e.name === "AbortError")) setMsg({ ok: false, text: "Could not save to that file." }); }
+  }
+  async function autoBackupReconnect() {
+    try { const ok = await reconnectBackupFile(stateJson()); if (ok) setAutoFile((f) => (f ? { ...f, ready: true } : f)); else setMsg({ ok: false, text: "Permission was not given, so the file is not being updated." }); }
+    catch { setMsg({ ok: false, text: "Could not save to that file." }); }
+  }
+  async function autoBackupOff() { await stopBackupFile(); setAutoFile(null); setMsg({ ok: true, text: "Automatic file backup is off. The file you chose was left where it is." }); }
 
   function backup() {
     const blob = new Blob([JSON.stringify({ ...s, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json" });
@@ -45,10 +60,10 @@ export function DataView() {
   }
 
   async function accountantPack() {
-    const { csv, rows } = findingsCsv(s, auditAll(s));
+    const { csv, rows, medicalLeftOut } = findingsCsv(s, auditAll(s), { includeMedical });
     download("overbill-findings.csv", csv, "text/csv");
     download("overbill-manifest.json", await buildManifest(csv, rows), "application/json");
-    setMsg({ ok: true, text: rows ? `Exported ${rows} finding${rows === 1 ? "" : "s"} and a manifest with a file hash.` : "No findings to export yet. The files hold only the header and manifest." });
+    setMsg({ ok: true, text: rows ? `Exported ${rows} finding${rows === 1 ? "" : "s"} and a manifest with a file hash.${medicalLeftOut ? ` ${medicalLeftOut} on medical bills were left out. Tick "Include medical bills" to add them.` : ""}` : "No findings to export yet. The files hold only the header and manifest." });
   }
 
   const selection = useRef(0); // each file choice gets a number; a read that finishes after a newer choice is ignored
@@ -87,7 +102,8 @@ export function DataView() {
     { icon: Download, title: "Download a backup", text: "One file with your invoices, vendors, recovery cases and settings.", action: <Button variant="primary" onClick={backup}>Download backup</Button> },
     { icon: Lock, title: "Download an encrypted backup", text: "Locked with a passphrase you choose, in your browser. Overbill cannot recover a forgotten passphrase.", action: (
       <div className="flex w-full flex-col gap-2 sm:w-64"><label htmlFor="bk-pass" className="sr-only">Passphrase for the encrypted backup</label><input id="bk-pass" type="password" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder={`Passphrase (${MIN_PASSPHRASE}+ characters)`} className="h-11 rounded-xl border bg-card px-3 text-sm" /><Button onClick={backupEncrypted}>Download encrypted backup</Button></div>) },
-    { icon: FileSpreadsheet, title: "Export findings for your accountant", text: "A CSV of every finding with its figures and your decisions, plus a manifest with the file's hash. Findings are possible problems, not confirmed errors.", action: <Button onClick={accountantPack}>Export findings (CSV)</Button> },
+    { icon: FileSpreadsheet, title: "Export findings for your accountant", text: "A CSV of every finding with its figures and your decisions, plus a manifest with the file's hash. Findings are possible problems, not confirmed errors. Medical bills are left out unless you tick the box.", action: <div className="flex flex-col gap-2"><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={includeMedical} onChange={(e) => setIncludeMedical(e.target.checked)} />Include medical bills (health information)</label><Button onClick={accountantPack}>Export findings (CSV)</Button></div> },
+    ...(fileBackupSupported() ? [{ icon: Download, title: "Keep a backup file up to date", text: autoFile ? `Saving to ${autoFile.name} after every change${autoFile.ready ? "." : ", but your browser needs your permission again."}` : "Pick a file once and Overbill rewrites it after every change, so clearing browser data cannot erase your invoices. The file is not encrypted: keep it somewhere private. Not available while the app lock is on.", action: autoFile ? <div className="flex flex-wrap gap-2">{!autoFile.ready && <Button variant="primary" onClick={autoBackupReconnect}>Allow again</Button>}<Button onClick={autoBackupOff}>Turn off</Button></div> : <Button variant="primary" onClick={autoBackupOn}>Choose backup file</Button> }] : []),
     { icon: Upload, title: "Restore from a backup", text: "Replaces what is here with the file you choose.", action: <Button onClick={() => file.current?.click()}>Choose backup file</Button> },
     { icon: RotateCcw, title: "Load sample data", text: "Fictional vendors and invoices, so you can look around. This replaces what is here now, so you will be asked first if you have your own data.", action: <Button onClick={() => { if (hasOwnData(s)) setConfirmSample(true); else { actions.resetDemo(); setMsg({ ok: true, text: "Sample data loaded." }); } }}>Load sample data</Button> },
     { icon: Trash2, title: "Erase everything", text: "Removes every invoice, vendor and case, and blanks your profile.", action: <Button variant="danger" onClick={() => setConfirm(true)}>Erase all data</Button> },

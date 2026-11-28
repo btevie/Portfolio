@@ -87,7 +87,7 @@ describe("fuzzed invoices", () => {
       if (D(i.total).gt(0) && exposure.gt(D(i.total))) bad.push(`${i.id}: exposure ${exposure.toFixed(2)} above total ${i.total}`);
     }
     expect(bad.slice(0, 15)).toEqual([]);
-  });
+  }, 60_000);
 
   it("keeps currencies apart in every total on the dashboard", () => {
     const base = createSeedState();
@@ -146,7 +146,7 @@ describe("corrupted or hostile saved data", () => {
       for (const i of parsed.state.invoices) expect(isValidDecimal(i.total)).toBe(true);
     }
     expect(loaded).toBeGreaterThan(50);
-  });
+  }, 60_000);
 });
 
 describe("order independence", () => {

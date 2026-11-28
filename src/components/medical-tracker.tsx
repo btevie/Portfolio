@@ -7,8 +7,8 @@ import { today } from "@/lib/data/selectors";
 import { actions, useAppState } from "@/lib/data/store";
 import { deadlinesCalendar } from "@/lib/calendar";
 import { fmtDate } from "@/lib/format";
-import { buildMedicalRequest, CHECKS, deadlineState, deadlineWhen, emptyMedical, GLOSSARY, insurerGap, needsChecks, nextStep, type RequestKind } from "@/lib/medical-tracking";
-import type { Invoice } from "@/lib/types";
+import { buildMedicalRequest, CHECKS, CODE_CHECKS_ASOF, CODE_CHECKS_SOURCE, codeChecks, compareStatementLines, deadlineState, deadlineWhen, emptyMedical, GLOSSARY, insurerGap, needsChecks, nextStep, planQuestions, visitKey, visitSummary, type RequestKind } from "@/lib/medical-tracking";
+import type { Invoice, MedicalBill } from "@/lib/types";
 import { Button, Disclosure, Field, fieldClass, Modal } from "@/components/ui";
 
 function download(name: string, text: string, type: string) {
@@ -106,6 +106,11 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
         )}
       </div>
 
+      <StatementLines inv={inv} m={m} />
+      <CodeNotes inv={inv} />
+      <PlanCard inv={inv} m={m} />
+      <VisitCard inv={inv} m={m} />
+
       <div>
         <h3 className="text-sm font-semibold">Draft a request (you send it)</h3>
         <div className="mt-2 flex flex-col gap-2 sm:flex-row">
@@ -166,5 +171,114 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
         )}
       </Modal>
     </section>
+  );
+}
+
+/** Lines from the insurer's statement, typed in, set against the bill's own lines. */
+function StatementLines({ inv, m }: { inv: Invoice; m: MedicalBill }) {
+  const [f, setF] = useState({ label: "", code: "", patientOwes: "" });
+  const [error, setError] = useState("");
+  const cmp = compareStatementLines(inv, m);
+  const money = (v: string) => formatMoney(v, inv.currency);
+  function add(e: React.FormEvent) {
+    e.preventDefault();
+    const err = actions.addEobLine(inv.id, f);
+    if (err) setError(err); else { setF({ label: "", code: "", patientOwes: "" }); setError(""); }
+  }
+  return (
+    <Disclosure title="Compare line by line" subtitle={cmp ? `${cmp.rows.length} line${cmp.rows.length === 1 ? "" : "s"}, ${cmp.unpaired} not paired` : "Type in the lines from your insurer's statement"}>
+      <div className="space-y-3 px-5 py-4">
+        <p className="text-xs text-muted-foreground">Add each line from the statement with what it says you owe. Lines are paired by billing code, or by identical wording. Overbill never guesses a pairing.</p>
+        {cmp && (
+          <ul className="divide-y divide-line rounded-xl ring-1 ring-line">
+            {cmp.rows.map((r, i) => (
+              <li key={i} className="px-3.5 py-2.5 text-sm">
+                <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-medium">{r.label}</span><span className="num text-xs text-muted-foreground">{r.billAmount !== undefined && <>Bill {money(r.billAmount)}</>}{r.billAmount !== undefined && r.statementAmount !== undefined && " · "}{r.statementAmount !== undefined && <>Statement {money(r.statementAmount)}</>}</span></p>
+                <p className={`mt-0.5 text-xs ${r.kind === "paired" && r.difference && Number(r.difference) > 0 ? "font-medium text-warn" : "text-muted-foreground"}`}>{r.note}</p>
+              </li>
+            ))}
+            <li className="flex justify-between bg-muted/40 px-3.5 py-2 text-xs"><span>Bill lines total {money(cmp.billLinesTotal)}</span><span>Statement lines total {money(cmp.statementTotal)}</span></li>
+          </ul>
+        )}
+        {(m.eobLines ?? []).length > 0 && (
+          <ul className="space-y-1">{(m.eobLines ?? []).map((l) => (
+            <li key={l.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span className="min-w-0 truncate">{l.label}{l.code ? ` (${l.code})` : ""}: {money(l.patientOwes)}</span>
+              <button type="button" aria-label={`Remove statement line ${l.label}`} onClick={() => actions.removeEobLine(inv.id, l.id)} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-muted hover:text-bad"><Trash2 className="size-4" aria-hidden /></button></li>))}</ul>
+        )}
+        <form onSubmit={add} className="grid gap-3 sm:grid-cols-[1fr_7rem_8rem]">
+          <Field label="Statement line" htmlFor={`eob-l-${inv.id}`}><input id={`eob-l-${inv.id}`} className={fieldClass} maxLength={120} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder="e.g. Blood test" /></Field>
+          <Field label="Code (optional)" htmlFor={`eob-c-${inv.id}`}><input id={`eob-c-${inv.id}`} className={fieldClass} maxLength={8} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="80053" /></Field>
+          <Field label={`You owe (${inv.currency})`} htmlFor={`eob-a-${inv.id}`}><input id={`eob-a-${inv.id}`} inputMode="decimal" className={fieldClass} value={f.patientOwes} onChange={(e) => setF({ ...f, patientOwes: e.target.value })} placeholder="0.00" /></Field>
+          <div className="flex items-center gap-3 sm:col-span-3"><Button size="sm" type="button" onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>Add line</Button>{error && <p role="alert" className="text-sm text-bad">{error}</p>}</div>
+        </form>
+      </div>
+    </Disclosure>
+  );
+}
+
+/** Prompts about billing codes on the itemised bill. Hidden when the lines carry no codes. */
+function CodeNotes({ inv }: { inv: Invoice }) {
+  const notes = codeChecks(inv);
+  if (notes.length === 0) return null;
+  return (
+    <div className="rounded-xl bg-warn-bg px-3.5 py-3 text-sm text-warn ring-1 ring-warn-line" data-testid="code-notes">
+      <p className="font-medium">Billing codes worth asking about</p>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-foreground/80">{notes.map((n) => <li key={n.id}>{n.text}</li>)}</ul>
+      <p className="mt-2 text-xs text-muted-foreground">Prompts, not findings: codes can be correct. Checked against a short built-in list as of {fmtDate(CODE_CHECKS_ASOF)}. Source: {CODE_CHECKS_SOURCE}</p>
+    </div>
+  );
+}
+
+/** Plan-year deductible and out-of-pocket figures the person types in, used to ask questions about this bill. */
+function PlanCard({ inv, m }: { inv: Invoice; m: MedicalBill }) {
+  const state = useAppState();
+  const plan = state.medicalPlan;
+  const [f, setF] = useState({ deductible: plan?.deductible ?? "", deductibleMet: plan?.deductibleMet ?? "", outOfPocketMax: plan?.outOfPocketMax ?? "", outOfPocketMet: plan?.outOfPocketMet ?? "" });
+  const [error, setError] = useState("");
+  const q = planQuestions(inv, m, plan, today());
+  function save() {
+    const clean = Object.fromEntries(Object.entries(f).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, v.trim()]));
+    const err = actions.setMedicalPlan(Object.keys(clean).length ? { year: new Date().getFullYear(), currency: inv.currency, asOf: today(), ...clean } : null);
+    setError(err ?? "");
+  }
+  const field = (k: keyof typeof f, label: string) => <Field label={label} htmlFor={`plan-${k}-${inv.id}`}><input id={`plan-${k}-${inv.id}`} inputMode="decimal" className={fieldClass} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} placeholder="0.00" /></Field>;
+  return (
+    <Disclosure title="Your plan year" subtitle={plan ? `Deductible and out-of-pocket figures from ${fmtDate(plan.asOf ?? today())}` : "Optional: deductible and out-of-pocket maximum"}>
+      <div className="space-y-3 px-5 py-4">
+        <p className="text-xs text-muted-foreground">Copy these from your insurer&apos;s statement or plan summary ({inv.currency}). They are saved once for all your medical bills, and only used to raise questions.</p>
+        <div className="grid gap-3 sm:grid-cols-2">{field("deductible", "Deductible this year")}{field("deductibleMet", "Deductible paid so far")}{field("outOfPocketMax", "Out-of-pocket maximum")}{field("outOfPocketMet", "Out-of-pocket paid so far")}</div>
+        <div className="flex items-center gap-3"><Button size="sm" onClick={save}>Save plan figures</Button>{error && <p role="alert" className="text-sm text-bad">{error}</p>}</div>
+        {q.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-warn" role="status">{q.map((t) => <li key={t}>{t}</li>)}</ul>}
+      </div>
+    </Disclosure>
+  );
+}
+
+/** Bills that belong to one visit or stay, compared together with the statement. */
+function VisitCard({ inv, m }: { inv: Invoice; m: MedicalBill }) {
+  const state = useAppState();
+  const [label, setLabel] = useState(m.visit ?? "");
+  const key = visitKey(m.visit ?? "");
+  const stmt = key ? state.medicalVisits?.[key] : undefined;
+  const [figure, setFigure] = useState(stmt?.patientResponsibility ?? "");
+  const [error, setError] = useState("");
+  const bills = key ? state.invoices.filter((i) => i.medical && !i.isCredit && visitKey(state.medicalBills?.[i.id]?.visit ?? "") === key).map((i) => ({ inv: i, med: state.medicalBills?.[i.id] ?? emptyMedical() })) : [];
+  const sum = key ? visitSummary(m.visit!, bills, stmt) : null;
+  return (
+    <Disclosure title="Group with the same visit" subtitle={m.visit ? `${m.visit}: ${bills.length} bill${bills.length === 1 ? "" : "s"}` : "Facility, doctor and lab bills often arrive separately"}>
+      <div className="space-y-3 px-5 py-4">
+        <Field label="Visit or stay" htmlFor={`visit-${inv.id}`} hint="Use the same label on each bill from the visit, for example Hospital stay Nov 2026.">
+          <input id={`visit-${inv.id}`} className={fieldClass} maxLength={80} value={label} onChange={(e) => setLabel(e.target.value)} onBlur={() => actions.updateMedical(inv.id, { visit: label.trim() })} placeholder="Hospital stay Nov 2026" />
+        </Field>
+        {sum && (
+          <>
+            <ul className="divide-y divide-line rounded-xl ring-1 ring-line">{bills.map((b) => <li key={b.inv.id} className="flex justify-between gap-3 px-3.5 py-2 text-sm"><Link href={`/invoices/${b.inv.id}`} className="min-w-0 truncate font-medium hover:underline">{b.inv.vendorName} {b.inv.number}</Link><span className="num shrink-0">{formatMoney(b.inv.total, b.inv.currency)}</span></li>)}</ul>
+            <Field label={`One statement figure for the whole visit (${sum.currency}, optional)`} htmlFor={`visit-fig-${inv.id}`}><input id={`visit-fig-${inv.id}`} inputMode="decimal" className={fieldClass} value={figure} onChange={(e) => setFigure(e.target.value)} placeholder="Patient responsibility for the visit" /></Field>
+            <div className="flex items-center gap-3"><Button size="sm" onClick={() => setError(actions.setVisitStatement(m.visit!, figure.trim(), "") ?? "")}>Save</Button>{error && <p role="alert" className="text-sm text-bad">{error}</p>}</div>
+            <p role="status" className={`rounded-xl px-3.5 py-3 text-sm ring-1 ${sum.gap && sum.gap.gt(0) ? "bg-warn-bg text-warn ring-warn-line" : "bg-muted/50 ring-line"}`}>{sum.text} Not confirmed.</p>
+          </>
+        )}
+      </div>
+    </Disclosure>
   );
 }

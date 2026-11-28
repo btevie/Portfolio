@@ -13,6 +13,12 @@ const test = base.extend({
   },
 });
 
+/** The checks sit in a collapsed section on the invoice page: open it if it is closed. */
+async function openChecks(page: import("@playwright/test").Page) {
+  const b = page.getByRole("button", { name: /Your medical checks/ });
+  if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
+}
+
 test.use({ viewport: { width: 390, height: 844 } }); // a phone
 
 test("medical bill: checks gate the pay run, the insurer figure is compared, dates need a source, drafts are copy-only", async ({ page }) => {
@@ -20,6 +26,7 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
   await expect(page).toHaveURL(/\/dashboard/);
   await page.goto("/invoices/inv-lumen-7");
   await page.getByRole("button", { name: "Mark it as medical" }).click();
+  await openChecks(page);
   const tracker = page.getByTestId("medical-tracker");
   await expect(tracker).toBeVisible();
   await expect(tracker).toContainText("Ask for an itemised bill");
@@ -29,6 +36,7 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
   await expect(page.getByText(/Medical bill, waiting on you: itemised bill not received yet and insurer statement not matched yet/)).toBeVisible();
 
   await page.goto("/invoices/inv-lumen-7");
+  await openChecks(page);
   await page.getByLabel("I received an itemised bill").check();
   await page.getByLabel(/I matched my insurer's statement/).check();
   await expect(tracker).toContainText("ticked by you on");
@@ -37,6 +45,7 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
 
   // Insurer figure: a comparison of two numbers, flagged as not confirmed.
   await page.goto("/invoices/inv-lumen-7");
+  await openChecks(page);
   await page.getByLabel(/Patient responsibility/).fill("100.00");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(tracker).toContainText(/higher than your statement/);
@@ -68,4 +77,44 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
   await tracker.screenshot({ path: "test-results/medical-tracker-phone.png" });
+});
+
+test("medical bill: statement lines, plan year questions and visit grouping", async ({ page }) => {
+  await page.goto("/demo");
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.goto("/invoices/inv-lumen-7");
+  await page.getByRole("button", { name: "Mark it as medical" }).click();
+  await openChecks(page);
+  const tracker = page.getByTestId("medical-tracker");
+
+  // Statement lines: typed in, never guessed into a pairing.
+  await tracker.getByRole("button", { name: /Compare line by line/ }).click();
+  await tracker.getByRole("textbox", { name: "Statement line" }).fill("Blood test");
+  await tracker.getByLabel("Code (optional)").fill("80053");
+  await tracker.getByLabel(/You owe/).fill("40.00");
+  await tracker.getByRole("button", { name: "Add line" }).click();
+  await expect(tracker).toContainText("On the statement but not matched to a line on the bill");
+  await tracker.getByLabel("Code (optional)").fill("not a code");
+  await tracker.getByRole("textbox", { name: "Statement line" }).fill("x");
+  await tracker.getByLabel(/You owe/).fill("1");
+  await tracker.getByRole("button", { name: "Add line" }).click();
+  await expect(tracker.getByRole("alert").first()).toContainText("billing code is 3 to 8");
+
+  // Plan year: a question, not a verdict.
+  await tracker.getByRole("button", { name: /Your plan year/ }).click();
+  await tracker.getByLabel("Out-of-pocket maximum").fill("100.00");
+  await tracker.getByLabel("Out-of-pocket paid so far").fill("90.00");
+  await tracker.getByRole("button", { name: "Save plan figures" }).click();
+  await expect(tracker).toContainText(/left before your out-of-pocket maximum/);
+
+  // Visit grouping.
+  await tracker.getByRole("button", { name: /Group with the same visit/ }).click();
+  await tracker.getByLabel("Visit or stay").fill("Hospital stay Nov 2026");
+  await tracker.getByLabel("Visit or stay").blur();
+  await expect(tracker).toContainText("Hospital stay Nov 2026: 1 bill");
+  await tracker.getByLabel(/One statement figure for the whole visit/).fill("50.00");
+  await tracker.getByRole("button", { name: "Save", exact: true }).last().click();
+  await expect(tracker).toContainText(/more than the statement figure/);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
 });

@@ -3,7 +3,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Database, FlaskConical, ImagePlus, UserRound, Settings, Store } from "lucide-react";
+import { Database, FlaskConical, ImagePlus, UserRound, Settings, Store, LockKeyhole } from "lucide-react";
+import { lockNow } from "@/components/lock-gate";
+import { vaultEnabled } from "@/lib/data/vault-session";
 import { Avatar } from "@/components/avatar";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Modal } from "@/components/ui";
@@ -49,6 +51,7 @@ export function UserMenu({ size = 40 }: { size?: number }) {
             <div className="my-1 border-t" />
             <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); setDialog(true); }}><ImagePlus className="size-4 text-muted-foreground" aria-hidden />Change profile picture</button>
             <Link role="menuitem" href="/vendors" className={`${item} lg:hidden`} onClick={() => setOpen(false)}><Store className="size-4 text-muted-foreground" aria-hidden />Vendors</Link>
+            {vaultEnabled() && <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); void lockNow(); }}><LockKeyhole className="size-4 text-muted-foreground" aria-hidden />Lock Overbill now</button>}
             <Link role="menuitem" href="/settings" className={item} onClick={() => setOpen(false)}><Settings className="size-4 text-muted-foreground" aria-hidden />Settings</Link>
             <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); if (hasSample) actions.removeSample(); else if (hasOwnInvoices) setConfirm(true); else loadSample(); }}><FlaskConical className="size-4 text-muted-foreground" aria-hidden />{hasSample ? "Remove sample data" : "Load sample data"}</button>
             <Link role="menuitem" href="/data" className={item} onClick={() => setOpen(false)}><Database className="size-4 text-muted-foreground" aria-hidden />Your data</Link>

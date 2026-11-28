@@ -278,8 +278,30 @@ export interface MedicalBill {
   statementDate?: ISODate;
   /** The user chose to pay without the checks above; recorded so the pay run does not nag. */
   payAnywayOn?: ISODate;
+  /** Lines from the insurer's statement, typed in by the user, to compare with the bill's own lines. */
+  eobLines?: EobLine[];
+  /** Short label that groups bills from one visit or stay ("Hospital stay Nov 2026"). Matched ignoring case and spacing. */
+  visit?: string;
   deadlines: MedicalDeadline[];
 }
+
+/** One line of the insurer's statement, as the user typed it. */
+export interface EobLine { id: string; label: string; code?: string; patientOwes: string }
+
+/** Plan-year figures the user reads from their insurer's statement or plan summary. Used to ask questions, never to decide. */
+export interface MedicalPlan {
+  year: number;
+  currency: Currency;
+  deductible?: string;
+  deductibleMet?: string;
+  outOfPocketMax?: string;
+  outOfPocketMet?: string;
+  /** When the user last copied these figures from a statement. */
+  asOf?: ISODate;
+}
+
+/** What one insurer statement says for a whole visit, when it covers several bills. Keyed by the normalised visit label. */
+export interface MedicalVisitStatement { label: string; patientResponsibility?: string; statementDate?: ISODate }
 
 export type Sensitivity = "relaxed" | "balanced" | "strict";
 export type DateFormat = "dmy" | "mdy" | "iso" | "long";
@@ -343,5 +365,7 @@ export interface AppState {
   decisionReasons?: Record<string, string>;
   /** Extra tracking for invoices the user marked as medical bills, keyed by invoice id. Absent in data saved by older versions. */
   medicalBills?: Record<string, MedicalBill>;
+  medicalPlan?: MedicalPlan;
+  medicalVisits?: Record<string, MedicalVisitStatement>;
   settings: UserSettings;
 }

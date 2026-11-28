@@ -1,12 +1,12 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import type {
-  AppState, ContractRate, ExceptionRuleId, FindingDecision, Invoice, MedicalBill, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
+  AppState, ContractRate, ExceptionRuleId, FindingDecision, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
 } from "../types";
 import { newId } from "../ids";
-import { emptyMedical, validateDeadline, validateMedicalPatch, type DeadlineInput } from "../medical-tracking";
+import { emptyMedical, validateDeadline, validateEobLine, validateMedicalPatch, validatePlan, visitKey, type DeadlineInput } from "../medical-tracking";
 import { celebrate } from "../celebrate";
-import { formatMoney } from "../audit/money";
+import { D, formatMoney } from "../audit/money";
 import { applyEvent, caseFigures, MAX_EVENTS, validateEvent, type EventInput } from "../recovery";
 import { localRepository, type Repository } from "./repository";
 import { parseStoredState } from "./validate-state";
@@ -152,6 +152,43 @@ export const actions = {
     update((s) => ({ ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, deadlines: [...before.deadlines, d] } } }));
     return null;
   },
+  addEobLine(invoiceId: string, line: { label: string; code?: string; patientOwes: string }): string | null {
+    const error = validateEobLine(line);
+    if (error) return error;
+    const before = current().medicalBills?.[invoiceId] ?? emptyMedical();
+    if ((before.eobLines ?? []).length >= 60) return "That is a lot of lines. Remove one you no longer need first.";
+    const l = { id: `eob-${newId().slice(0, 10)}`, label: line.label.trim(), ...(line.code?.trim() ? { code: line.code.trim().toUpperCase() } : {}), patientOwes: D(line.patientOwes).toFixed(2) };
+    update((s) => ({ ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, eobLines: [...(before.eobLines ?? []), l] } } }));
+    return null;
+  },
+  removeEobLine(invoiceId: string, lineId: string) {
+    update((s) => {
+      const before = s.medicalBills?.[invoiceId];
+      if (!before) return s;
+      const lines = (before.eobLines ?? []).filter((l) => l.id !== lineId);
+      const { eobLines: _old, ...rest } = before; void _old;
+      return { ...s, medicalBills: { ...s.medicalBills, [invoiceId]: lines.length ? { ...rest, eobLines: lines } : rest } };
+    });
+  },
+  /** Plan-year figures (deductible, out-of-pocket maximum) the person copies from their statement. Null clears them. */
+  setMedicalPlan(plan: MedicalPlan | null): string | null {
+    if (plan) { const e = validatePlan(plan); if (e) return e; }
+    update((s) => { const { medicalPlan: _old, ...rest } = s; void _old; return plan ? { ...rest, medicalPlan: plan } : rest; });
+    return null;
+  },
+  /** One statement figure for a whole visit that several bills belong to. */
+  setVisitStatement(label: string, patientResponsibility: string, statementDate: string): string | null {
+    const key = visitKey(label);
+    if (!key) return "Give the visit a label first.";
+    const e = validateMedicalPatch({ patientResponsibility, statementDate }, today());
+    if (e) return e;
+    update((s) => {
+      const rest = { ...(s.medicalVisits ?? {}) };
+      if (!patientResponsibility) delete rest[key]; else rest[key] = { label: label.trim(), patientResponsibility: D(patientResponsibility).toFixed(2), ...(statementDate ? { statementDate } : {}) };
+      return { ...s, medicalVisits: rest };
+    });
+    return null;
+  },
   removeMedicalDeadline(invoiceId: string, deadlineId: string) {
     update((s) => {
       const before = s.medicalBills?.[invoiceId];
@@ -276,11 +313,11 @@ export const actions = {
   },
   /** Clear the sample set but keep the profile and settings. */
   startEmpty() {
-    update((s) => ({ ...s, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {} }));
+    update((s) => ({ ...s, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
   },
   /** Remove every invoice, vendor and record, and blank the profile. Preferences (currency, sensitivity, toggles) are kept. */
   clearAll() {
-    update((s) => ({ ...s, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {} }));
+    update((s) => ({ ...s, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
   },
 };
 

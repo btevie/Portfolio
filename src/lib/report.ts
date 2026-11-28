@@ -31,7 +31,9 @@ export function savingsReportHtml(state: AppState, audits: Audits, opts: { redac
     return f.claimed.minus(f.resolved).gt(0) ? f.claimed.minus(f.resolved) : D(0);
   });
   const cases = state.recovery.filter((r) => r.status !== "dismissed");
-  const rows = cases.map((r) => `<tr><td>${esc(vendor(r.vendorId, r.vendorName))}</td><td>${esc(opts.redact ? "—" : r.title)}</td><td class="n">${esc(formatMoney(r.amount, r.currency))}</td><td>${esc(STATUS_LABEL[r.status] ?? r.status)}</td></tr>`).join("");
+  // A case about a medical bill never names the provider or the case: that is health information.
+  const isMedical = (r: RecoveryRecord) => Boolean(r.invoiceId && state.invoices.find((i) => i.id === r.invoiceId)?.medical);
+  const rows = cases.map((r) => `<tr><td>${esc(isMedical(r) ? "Medical provider" : vendor(r.vendorId, r.vendorName))}</td><td>${esc(opts.redact || isMedical(r) ? "—" : r.title)}</td><td class="n">${esc(formatMoney(r.amount, r.currency))}</td><td>${esc(STATUS_LABEL[r.status] ?? r.status)}</td></tr>`).join("");
   const date = now.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Overbill savings report</title>
 <style>

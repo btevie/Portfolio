@@ -11,10 +11,13 @@ export const RULESET_VERSION = "2026.11";
 const HEAD = ["vendor", "invoice_number", "invoice_date", "currency", "invoice_total", "rule", "finding", "expected", "invoice_says", "difference", "possible_overcharge_not_confirmed", "your_decision", "your_reason", "figures_came_from", "evidence"];
 
 /** One row per finding. Simulated (invented) invoices are left out. Amounts stay per row and per currency: nothing is summed. */
-export function findingsCsv(state: AppState, audits: Audits): { csv: string; rows: number } {
+export function findingsCsv(state: AppState, audits: Audits, opts: { includeMedical?: boolean } = {}): { csv: string; rows: number; medicalLeftOut: number } {
   const lines = [safeCsvRow(HEAD)];
+  let medicalLeftOut = 0;
   for (const inv of state.invoices) {
     if (inv.isCredit || isSimulated(inv)) continue;
+    // Medical bills are health information: they only go into an export when the person opts in.
+    if (inv.medical && !opts.includeMedical) { medicalLeftOut += (audits[inv.id]?.findings ?? []).length; continue; }
     for (const f of audits[inv.id]?.findings ?? []) {
       const decision = state.decisions[f.id] ?? (isOpen(state, f) ? "open" : "resolved in recovery");
       lines.push(safeCsvRow([
@@ -24,7 +27,7 @@ export function findingsCsv(state: AppState, audits: Audits): { csv: string; row
       ]));
     }
   }
-  return { csv: lines.join("\n") + "\n", rows: lines.length - 1 };
+  return { csv: lines.join("\n") + "\n", rows: lines.length - 1, medicalLeftOut };
 }
 
 export async function sha256Hex(text: string): Promise<string> {

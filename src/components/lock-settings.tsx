@@ -1,0 +1,78 @@
+"use client";
+import { useState, useSyncExternalStore } from "react";
+import { Download, LockKeyhole } from "lucide-react";
+import { markBackedUp } from "@/lib/backup";
+import { getSnapshotState } from "@/lib/data/store";
+import { disableVault, enableVault, idleMinutes, setIdleMinutes, subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
+import { encryptBackup, MIN_PASSPHRASE } from "@/lib/vault";
+import { Button, fieldClass } from "@/components/ui";
+import { lockNow } from "@/components/lock-gate";
+
+/** Optional encryption at rest, auto-lock and a lock-now button. Turning it on needs a saved encrypted backup first. */
+export function LockSettings() {
+  const on = useSyncExternalStore(subscribeLock, vaultEnabled, () => false);
+  const minutes = useSyncExternalStore(subscribeLock, idleMinutes, () => 5);
+  const [pass, setPass] = useState("");
+  const [again, setAgain] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [understood, setUnderstood] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ready = pass.length >= MIN_PASSPHRASE && pass === again;
+
+  async function backup() {
+    setBusy(true); setMsg(null);
+    try {
+      const sealed = await encryptBackup(JSON.stringify({ ...getSnapshotState(), exportedAt: new Date().toISOString() }), pass);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([sealed], { type: "application/json" })); a.download = "overbill-backup.encrypted.json"; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      markBackedUp(); setSaved(true);
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't create the backup." }); }
+    setBusy(false);
+  }
+  async function turnOn() {
+    setBusy(true); setMsg(null);
+    try { await enableVault(pass, JSON.stringify(getSnapshotState())); setPass(""); setAgain(""); setSaved(false); setUnderstood(false); setMsg({ ok: true, text: "The lock is on. Your data on this device is now encrypted." }); }
+    catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't turn the lock on." }); }
+    setBusy(false);
+  }
+  async function turnOff() {
+    setBusy(true); setMsg(null);
+    try { await disableVault(JSON.stringify(getSnapshotState())); setMsg({ ok: true, text: "The lock is off. Your data is stored unencrypted again." }); }
+    catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't turn the lock off." }); }
+    setBusy(false);
+  }
+
+  return (
+    <div className="p-4" data-testid="lock-settings">
+      <div className="flex items-start gap-3">
+        <LockKeyhole className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">Lock this device&apos;s data {on && <span className="ml-1 rounded-full bg-ok-bg px-2 py-0.5 text-xs font-semibold text-ok ring-1 ring-ok-line">On</span>}</p>
+          <p className="text-sm text-muted-foreground">Encrypts your data on this device with a passphrase and asks for it again after inactivity. It protects the saved data, not the app while it is open. There is no recovery if you forget the passphrase.</p>
+          {on ? (
+            <div className="mt-3 space-y-3">
+              <label className="block text-sm font-medium" htmlFor="idle-min">Lock after
+                <select id="idle-min" className={`${fieldClass} mt-1.5 max-w-48`} value={minutes} onChange={(e) => setIdleMinutes(Number(e.target.value))}>{[1, 5, 15, 30].map((n) => <option key={n} value={n}>{n} minute{n === 1 ? "" : "s"} of inactivity</option>)}</select>
+              </label>
+              <p className="text-xs text-muted-foreground">It also locks when this tab has been out of sight for a minute.</p>
+              <div className="flex flex-wrap gap-2"><Button variant="primary" className="min-h-11" onClick={() => void lockNow()}>Lock now</Button><Button className="min-h-11" disabled={busy} onClick={turnOff}>Turn the lock off</Button></div>
+            </div>
+          ) : (
+            <div className="mt-3 space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm font-medium" htmlFor="lock-pass">Passphrase ({MIN_PASSPHRASE}+ characters)<input id="lock-pass" type="password" autoComplete="new-password" className={`${fieldClass} mt-1.5`} value={pass} onChange={(e) => { setPass(e.target.value); setSaved(false); }} /></label>
+                <label className="text-sm font-medium" htmlFor="lock-again">Type it again<input id="lock-again" type="password" autoComplete="new-password" className={`${fieldClass} mt-1.5`} value={again} onChange={(e) => setAgain(e.target.value)} /></label>
+              </div>
+              <div className="flex flex-wrap items-center gap-3"><Button className="min-h-11" disabled={!ready || busy} onClick={backup}><Download className="size-4" aria-hidden />1. Download a backup with this passphrase</Button>{saved && <span role="status" className="text-sm text-ok">Backup downloaded. Keep it somewhere safe.</span>}</div>
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />I understand that if I forget this passphrase, my data on this device cannot be opened by anyone.</label>
+              <Button variant="primary" className="min-h-11" disabled={!ready || !saved || !understood || busy} onClick={turnOn}>2. Turn the lock on</Button>
+            </div>
+          )}
+          {msg && <p role="status" className={msg.ok ? "mt-2 text-sm text-ok" : "mt-2 text-sm text-bad"}>{msg.text}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
