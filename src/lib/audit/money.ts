@@ -6,8 +6,18 @@ Decimal.set({ precision: 28, rounding: Decimal.ROUND_HALF_UP });
 export { Decimal };
 
 /** Parse a decimal string; invalid input becomes 0 (extraction validates before this point). */
+// Decimals are immutable and the same amount strings are parsed again for every later invoice, so parsed strings are remembered.
+const PARSED = new Map<string, Decimal>();
 export function D(v: Decimal.Value | null | undefined): Decimal {
   if (v === null || v === undefined || v === "") return new Decimal(0);
+  if (typeof v === "string") {
+    const hit = PARSED.get(v);
+    if (hit) return hit;
+    let d: Decimal;
+    try { d = new Decimal(v); } catch { d = new Decimal(0); }
+    if (v.length <= 40) { if (PARSED.size >= 50_000) PARSED.clear(); PARSED.set(v, d); }
+    return d;
+  }
   try {
     return new Decimal(v);
   } catch {

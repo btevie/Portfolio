@@ -18,7 +18,7 @@ import { Sidebar, SidebarFooter, SidebarHeader, SidebarItem, SidebarNav, Sidebar
 
 function Mark({ className }: { className?: string }) {
   return (
-    <img src="/logo.jpg" alt="" className={cn("rounded-lg object-cover", className)} />
+    <img src="/logo.jpg" alt="" width={36} height={36} decoding="async" className={cn("rounded-lg object-cover", className)} />
   );
 }
 
@@ -151,8 +151,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {[NAV[0], NAV[1], { href: "/invoices/new", label: "Check", icon: Upload, match: ["/invoices/new"] }, NAV[2], NAV[3]].map((n) => {
               const active = n.href === "/invoices/new" ? path === n.href : n.match.some((m) => path.startsWith(m)) && path !== "/invoices/new";
               return (
-                <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", active ? "text-white" : "text-muted-foreground active:bg-muted")}>
-                  {active && <motion.span layoutId="bottom-pill" className="absolute inset-0 rounded-full bg-selected shadow-md" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
+                <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} aria-label={n.href === "/invoices/new" ? "Check a bill" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", n.href === "/invoices/new" ? "-mt-5 text-primary-foreground" : active ? "text-white" : "text-muted-foreground active:bg-muted")}>
+                  {n.href === "/invoices/new" && <span aria-hidden className="absolute top-0 left-1/2 size-14 -translate-x-1/2 rounded-full bg-primary shadow-[0_8px_20px_-4px_rgb(0_0_0/0.45)] ring-4 ring-card" />}
+                  {active && n.href !== "/invoices/new" && <motion.span layoutId="bottom-pill" className="absolute inset-0 rounded-full bg-selected shadow-md" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
                   <n.icon className="relative size-5" aria-hidden />
                   <span className="relative text-xs leading-none font-medium">{n.label}</span>
                 </Link>

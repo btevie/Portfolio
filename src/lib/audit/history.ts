@@ -28,20 +28,32 @@ export function isEarlier(other: Invoice, inv: Invoice): boolean {
 }
 
 /** Prior invoices from the same vendor *in the same currency* (amounts are never compared across currencies), oldest → newest, with re-sent duplicates counted once. */
-const priorCache = new WeakMap<Invoice[], Map<string, { inv: Invoice; out: Invoice[] }>>();
+const priorCache = new WeakMap<Invoice[], Map<string, { inv: Invoice; baseline: AuditContext["baseline"]; out: Invoice[] }>>();
 
 /**
  * Every detector asks for this, so one audit pass would otherwise rescan and re-normalise the whole history a dozen times
  * per invoice. The answer only depends on `inv` and the invoice list, so it is kept per list (a new list means new data)
  * and each caller gets its own copy.
  */
+const vendorIndexCache = new WeakMap<Invoice[], Map<string, Invoice[]>>();
+/** Invoices grouped by normalised vendor, built once per list (O(N)) instead of re-filtering the whole list for every invoice (O(N²)). */
+function vendorIndex(list: Invoice[]): Map<string, Invoice[]> {
+  let idx = vendorIndexCache.get(list);
+  if (!idx) {
+    idx = new Map();
+    for (const o of list) { const k = normalizeVendor(o.vendorName); const g = idx.get(k); if (g) g.push(o); else idx.set(k, [o]); }
+    vendorIndexCache.set(list, idx);
+  }
+  return idx;
+}
+
 export function priorInvoices(inv: Invoice, ctx: AuditContext): Invoice[] {
   let perList = priorCache.get(ctx.invoices);
   if (!perList) { perList = new Map(); priorCache.set(ctx.invoices, perList); }
   const hit = perList.get(inv.id);
-  if (hit && hit.inv === inv) return [...hit.out];
+  if (hit && hit.inv === inv && hit.baseline === ctx.baseline) return [...hit.out];
   const out = computePrior(inv, ctx);
-  perList.set(inv.id, { inv, out });
+  perList.set(inv.id, { inv, baseline: ctx.baseline, out });
   return [...out];
 }
 
@@ -49,8 +61,8 @@ function computePrior(inv: Invoice, ctx: AuditContext): Invoice[] {
   const vendor = normalizeVendor(inv.vendorName);
   const seen = new Map<string, Invoice[]>();
   const out: Invoice[] = [];
-  const candidates = ctx.invoices
-    .filter((o) => o.id !== inv.id && normalizeVendor(o.vendorName) === vendor && o.currency === inv.currency && isEarlier(o, inv))
+  const candidates = (vendorIndex(ctx.invoices).get(vendor) ?? [])
+    .filter((o) => o.id !== inv.id && o.currency === inv.currency && isEarlier(o, inv))
     .sort((a, b) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   for (const o of candidates) {
     const number = normalizeInvoiceNumber(o.number);

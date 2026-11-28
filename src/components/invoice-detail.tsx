@@ -1,4 +1,5 @@
 "use client";
+import { haptic } from "@/lib/celebrate";
 import { AiSecondOpinionCard } from "@/components/ai-second-opinion";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -28,6 +29,9 @@ const Fact = ({ label, children }: { label: string; children: React.ReactNode })
   <div><dt className="eyebrow">{label}</dt><dd className="num mt-1 text-sm font-semibold">{children}</dd></div>
 );
 
+/** Itemised bills longer than this show their first rows and a "Show all" button, so a 400-line hospital bill does not put 400 rows in the page at once. */
+const LINE_WINDOW = 60;
+
 export function InvoiceDetail({ id }: { id: string }) {
   const { state, audits } = useAudited();
   const router = useRouter();
@@ -35,6 +39,7 @@ export function InvoiceDetail({ id }: { id: string }) {
   const audit = inv ? audits[inv.id] : undefined;
   const [noteFor, setNoteFor] = useState<AuditFinding[] | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [allLines, setAllLines] = useState(false); // long itemised bills render the first rows only, until asked
 
   if (!inv || !audit) {
     return <Card><EmptyState icon={FileSearch} title="Invoice not found" action={<LinkButton href="/invoices">Back to invoices</LinkButton>}>It may have been deleted, or the demo data was reset.</EmptyState></Card>;
@@ -54,7 +59,7 @@ export function InvoiceDetail({ id }: { id: string }) {
 
   return (
     <>
-      <p className="-mt-2 mb-4 text-sm"><Link href="/invoices" className="inline-flex min-h-8 items-center gap-0.5 rounded-full bg-card pr-3 pl-2 text-xs text-foreground ring-1 ring-border transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"><ChevronLeft className="size-3.5" aria-hidden />Invoices</Link></p>
+      <p className="-mt-2 mb-4 text-sm"><Link href="/invoices" className="inline-flex min-h-11 items-center gap-0.5 rounded-full bg-card pr-3 pl-2 text-xs text-foreground ring-1 ring-border transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"><ChevronLeft className="size-3.5" aria-hidden />Invoices</Link></p>
       <PageHeader
         title={<>{inv.vendorName}<span className="sr-only"> · </span><span className="mt-0.5 block text-base font-normal text-muted-foreground sm:ml-2 sm:inline sm:text-2xl">{inv.number}</span></>}
         description={inv.isCredit ? "Credit note · money owed to you · not a bill to pay" : cls === "CLEAR" ? (audit.findings.some((f) => !f.informational) ? "All findings are resolved or dismissed." : audit.findings.length ? "Nothing wrong found. One check could not run: see the notice below."  : "Everything looks consistent with the checks we ran. That is not a guarantee.") : undefined}
@@ -120,15 +125,15 @@ export function InvoiceDetail({ id }: { id: string }) {
         <Card>
           <SectionHeader title="Line items" />
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[480px] text-sm">
+            <table className="stack-sm w-full text-sm md:min-w-[480px]">
               <thead className="border-b border-line-strong bg-canvas/60 text-left text-xs tracking-wider text-muted-foreground "><tr><th scope="col" className="px-5 py-2.5 font-medium">Description</th><th scope="col" className="px-3 py-2.5 text-right font-medium">Qty</th><th scope="col" className="px-3 py-2.5 text-right font-medium">Unit price</th><th scope="col" className="px-5 py-2.5 text-right font-medium">Total</th></tr></thead>
               <tbody className="divide-y divide-line">
-                {inv.lineItems.map((l) => {
+                {(allLines ? inv.lineItems : inv.lineItems.slice(0, LINE_WINDOW)).map((l) => {
                   const flagged = audit.findings.some((f) => new RegExp(`${l.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`).test(f.id) || (f.ruleId === "unexpected_fee" && f.evidence[0]?.includes(l.description)));
                   return (
                     <tr key={l.id} className={cn(flagged && "bg-warn-bg/60 shadow-[inset_3px_0_0_var(--color-warn)]")}>
                       <td className="px-5 py-2.5">{l.description}{l.kind === "fee" && <Pill className="ml-2">Fee</Pill>}{flagged && <span className="sr-only"> (flagged)</span>}</td>
-                      <td className="num px-3 py-2.5 text-right">{l.quantity}</td><td className="num px-3 py-2.5 text-right">{m(l.unitPrice)}</td><td className="num px-5 py-2.5 text-right">{m(l.total)}</td>
+                      <td data-label="Qty" className="num px-3 py-2.5 text-right">{l.quantity}</td><td data-label="Unit price" className="num px-3 py-2.5 text-right">{m(l.unitPrice)}</td><td data-label="Total" className="num px-5 py-2.5 text-right">{m(l.total)}</td>
                     </tr>
                   );
                 })}
@@ -142,6 +147,7 @@ export function InvoiceDetail({ id }: { id: string }) {
               </tfoot>
             </table>
           </div>
+          {!allLines && inv.lineItems.length > LINE_WINDOW && <div className="border-t border-line px-5 py-3"><button type="button" onClick={() => setAllLines(true)} className="min-h-11 cursor-pointer text-sm font-medium text-primary hover:underline">Show all {inv.lineItems.length} lines</button></div>}
         </Card>
 
         <Card>
@@ -166,16 +172,16 @@ export function InvoiceDetail({ id }: { id: string }) {
         <Card className="mt-6">
           <SectionHeader title={`Line by line vs ${lineCmp.previous.number}`} description={`Previous invoice from ${lineCmp.previous.vendorName}, ${fmtDate(lineCmp.previous.date)}. Lines are paired only when the descriptions match exactly; a price change is something to ask about, not a confirmed error.`} />
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
+            <table className="stack-sm w-full text-sm md:min-w-[520px]">
               <caption className="sr-only">Line items compared with the previous invoice</caption>
               <thead className="border-b border-line-strong text-left text-xs text-muted-foreground"><tr><th scope="col" className="px-5 py-2.5 font-medium">Line</th><th scope="col" className="px-3 py-2.5 text-right font-medium">Before</th><th scope="col" className="px-3 py-2.5 text-right font-medium">Now</th><th scope="col" className="px-5 py-2.5 text-right font-medium">Change</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {lineCmp.rows.map((r, i) => (
                   <tr key={i}>
                     <td className="px-5 py-2.5">{r.description}{r.kind === "fee" && <Pill className="ml-2">Fee</Pill>}</td>
-                    <td className="num px-3 py-2.5 text-right">{r.prevUnit ? `${r.prevQty} × ${m(r.prevUnit)}` : "—"}</td>
-                    <td className="num px-3 py-2.5 text-right">{r.unit ? `${r.qty} × ${m(r.unit)}` : "—"}</td>
-                    <td className="num px-5 py-2.5 text-right font-medium">
+                    <td data-label="Before" className="num px-3 py-2.5 text-right">{r.prevUnit ? `${r.prevQty} × ${m(r.prevUnit)}` : "—"}</td>
+                    <td data-label="Now" className="num px-3 py-2.5 text-right">{r.unit ? `${r.qty} × ${m(r.unit)}` : "—"}</td>
+                    <td data-label="Change" className="num px-5 py-2.5 text-right font-medium">
                       {r.status === "new" ? <Pill tone="warn">Not on previous invoice</Pill> : r.status === "gone" ? <Pill>Not billed this time</Pill> : r.status === "same" ? <span className="text-muted-foreground">No change</span>
                         : r.unitDiff && !D(r.unitDiff).isZero() ? <span className={D(r.unitDiff).gt(0) ? "text-warn" : "text-ok"}>{formatMoney(r.unitDiff, inv.currency, { signed: true })} per unit{r.unitPct ? ` (${Number(r.unitPct) > 0 ? "+" : ""}${r.unitPct}%)` : ""}</span> : <span>Quantity changed</span>}
                     </td>
@@ -234,7 +240,7 @@ function FindingCard({ f, inv, onNote, first, simulated }: { f: AuditFinding; in
   const [asking, setAsking] = useState(false);
   const [copied, setCopied] = useState<"ok" | "fail" | null>(null);
   const [reason, setReason] = useState("");
-  const decide = (to: FindingDecision, label: string, why?: string) => { setUndo({ from: decision, label }); actions.setDecision(f.id, to, why); setAsking(false); setReason(""); };
+  const decide = (to: FindingDecision, label: string, why?: string) => { haptic(to === "confirmed" ? [14, 40, 14] : 8); setUndo({ from: decision, label }); actions.setDecision(f.id, to, why); setAsking(false); setReason(""); };
   const savedReason = state.decisionReasons?.[f.id];
   const record = state.recovery.find((r) => r.findingId === f.id);
   const dismissed = !isOpen(state, f);

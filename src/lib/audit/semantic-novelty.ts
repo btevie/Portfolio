@@ -33,20 +33,19 @@ function buildTfVector(features: string[], idf: Map<string, number>): Map<string
   return vec;
 }
 
-function cosineSimilarity(a: Map<string, number>, b: Map<string, number>): number {
-  if (a.size === 0 || b.size === 0) return 0;
+const normOf = (v: Map<string, number>) => { let n = 0; for (const x of v.values()) n += x * x; return Math.sqrt(n); };
+
+/** Cosine similarity with both norms supplied by the caller (each history vector's norm is computed once, not once per line). */
+function cosineSimilarity(a: Map<string, number>, normA: number, b: Map<string, number>, normB: number): number {
+  const denom = normA * normB;
+  if (a.size === 0 || b.size === 0 || denom === 0) return 0;
+  const [small, big] = a.size <= b.size ? [a, b] : [b, a];
   let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (const v of a.values()) normA += v * v;
-  for (const v of b.values()) normB += v * v;
-  for (const [term, valA] of a.entries()) {
-    const valB = b.get(term);
-    if (valB !== undefined) dot += valA * valB;
-  }
-  const denom = Math.sqrt(normA) * Math.sqrt(normB);
-  return denom === 0 ? 0 : dot / denom;
+  for (const [term, v] of small) { const w = big.get(term); if (w !== undefined) dot += v * w; }
+  return dot / denom;
 }
+
+const NOVEL_BELOW = 0.12;
 
 export function semanticNoveltyFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
   const prior = priorInvoices(inv, ctx);
@@ -67,7 +66,7 @@ export function semanticNoveltyFindings(inv: Invoice, ctx: AuditContext): AuditF
     idf.set(term, Math.log((nDocs + 1) / (count + 1)) + 1);
   }
 
-  const histVectors = docs.map((doc) => buildTfVector(doc, idf));
+  const histVectors = docs.map((doc) => { const vec = buildTfVector(doc, idf); return { vec, norm: normOf(vec) }; });
   const out: AuditFinding[] = [];
   const m = (v: string) => formatMoney(v, inv.currency);
 
@@ -78,14 +77,16 @@ export function semanticNoveltyFindings(inv: Invoice, ctx: AuditContext): AuditF
     if (feats.length < 4) continue;
 
     const lineVec = buildTfVector(feats, idf);
+    const lineNorm = normOf(lineVec);
     let maxSim = 0;
     for (const hv of histVectors) {
-      const sim = cosineSimilarity(lineVec, hv);
+      const sim = cosineSimilarity(lineVec, lineNorm, hv.vec, hv.norm);
       if (sim > maxSim) maxSim = sim;
+      if (maxSim >= NOVEL_BELOW) break; // familiar: the exact figure is only reported for novel lines
     }
 
     // If max cosine similarity against all historical lines from this vendor is < 0.12, it is lexically alien
-    if (maxSim < 0.12) {
+    if (maxSim < NOVEL_BELOW) {
       const noveltyPct = Math.round((1 - maxSim) * 100);
       out.push(
         makeFinding(inv, {

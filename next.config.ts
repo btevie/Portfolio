@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Import only the icons and animation modules that are used, instead of whole barrel files.
+  experimental: { optimizePackageImports: ["lucide-react", "framer-motion", "recharts", "@base-ui/react"] },
   turbopack: {
     rules: {
       "*.css": {

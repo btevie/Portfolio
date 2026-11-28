@@ -38,9 +38,33 @@ function current(): AppState {
   return state;
 }
 
+/**
+ * Saving serialises the whole state, which is the slowest thing a click can trigger. So the screen updates at once and the save
+ * is batched: many quick changes (typing, ticking boxes, a bulk drop) become one write ~150 ms after the last one. It is
+ * flushed immediately when the tab is hidden or closed, before the lock seals, and before the repository is swapped.
+ */
+const SAVE_DELAY_MS = 150;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let dirty = false;
+
+export function flushSave() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (!dirty || state === null) return;
+  dirty = false;
+  const failed = !repo.save(state);
+  if (failed !== status.saveFailed) setStatus({ ...status, saveFailed: failed });
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", flushSave);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSave(); });
+}
+
 function commit(next: AppState) {
   state = next;
-  setStatus({ ...status, saveFailed: !repo.save(next) });
+  dirty = true;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { saveTimer = null; flushSave(); }, SAVE_DELAY_MS);
   listeners.forEach((l) => l());
 }
 
@@ -103,7 +127,7 @@ export function useAppState(): AppState {
 }
 
 /** Test/ops hook: replace the persistence backend. */
-export function setRepository(r: Repository) { repo = r; state = null; }
+export function setRepository(r: Repository) { flushSave(); repo = r; state = null; dirty = false; }
 
 export const actions = {
   addInvoices(invoices: Invoice[], newVendors: Vendor[] = []) {
@@ -117,8 +141,9 @@ export const actions = {
     update((s) => {
       const decisions = Object.fromEntries(Object.entries(s.decisions).filter(([findingId]) => !findingId.startsWith(`${id}:`)));
       const recovery = s.recovery.map((r) => r.invoiceId === id ? { ...r, invoiceId: undefined, findingId: undefined } : r);
+      const decisionReasons = Object.fromEntries(Object.entries(s.decisionReasons ?? {}).filter(([findingId]) => !findingId.startsWith(`${id}:`)));
       const { [id]: _gone, ...medicalBills } = s.medicalBills ?? {}; void _gone;
-      return pruneCredits({ ...s, invoices: s.invoices.filter((i) => i.id !== id), decisions, recovery, medicalBills }, creditCtx());
+      return pruneCredits({ ...s, invoices: s.invoices.filter((i) => i.id !== id), decisions, decisionReasons, recovery, medicalBills }, creditCtx());
     });
   },
   /** Folds one vendor into another after the person confirms they are the same company. Invoices, cases, contract rates and exceptions move across; nothing is deleted except the duplicate vendor record. */
@@ -320,7 +345,9 @@ export const actions = {
       const stillUsed = (vendorId: string) => invoices.some((i) => i.vendorId === vendorId);
       const prefixes = [...demo].map((id) => `${id}:`);
       const decisions = Object.fromEntries(Object.entries(s.decisions).filter(([findingId]) => !prefixes.some((prefix) => findingId.startsWith(prefix))));
-      return pruneCredits({ ...s, invoices, vendors, contractRates: s.contractRates.filter((r) => kept.has(r.vendorId) && (!seedRateIds.has(r.id) || stillUsed(r.vendorId))),
+      const decisionReasons = Object.fromEntries(Object.entries(s.decisionReasons ?? {}).filter(([findingId]) => !prefixes.some((prefix) => findingId.startsWith(prefix))));
+      const medicalBills = Object.fromEntries(Object.entries(s.medicalBills ?? {}).filter(([invId]) => !demo.has(invId)));
+      return pruneCredits({ ...s, invoices, vendors, decisionReasons, medicalBills, contractRates: s.contractRates.filter((r) => kept.has(r.vendorId) && (!seedRateIds.has(r.id) || stillUsed(r.vendorId))),
         // Sample cases go. A case the person created stays, even if it pointed at a sample invoice: it just loses that link.
         recovery: s.recovery.filter((r) => !(r.source === "demo" || seedIds.has(r.id))).map((r) => (r.invoiceId && demo.has(r.invoiceId) ? { ...r, invoiceId: undefined, findingId: undefined } : r)), decisions }, creditCtx());
     });

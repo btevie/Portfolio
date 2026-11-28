@@ -1,10 +1,12 @@
 import type { Currency } from "../types";
 import { parseCsv, parseText } from "./parsers";
 import { absoluteAmounts, isCreditDocument } from "./credit";
-import { parseEml } from "./eml";
+import { parseEmlOffThread } from "./parse-offthread";
 import { pdfLinesToText } from "./pdf-layout";
 import { NoTextLayerError, PdfPageLimitError, pdfToImages, pdfToText } from "./pdf";
 import { ocrToText, lastOcrRows } from "./ocr";
+import { lastOcrRepairs } from "./ocr-clean";
+import { reconcile } from "./reconcile";
 import { statementToText } from "./statement";
 import { isLocalAiOn, localAiExtract, LocalAiSkipped } from "./local-ai";
 import { MAX_TEXT_CHARS, type ExtractedInvoice, type ExtractionInput } from "./types";
@@ -21,13 +23,25 @@ function withCredit(text: string, parse: (t: string) => ExtractedInvoice): Extra
 const confirmAll = (e: ExtractedInvoice): ExtractedInvoice => ({ ...e, lowConfidence: [...new Set([...(e.lowConfidence ?? []), "vendorName", "number", "date", "dueDate", "total"])] as ExtractedInvoice["lowConfidence"] });
 const IMAGE = /\.(png|jpe?g|webp)$/i;
 
+/**
+ * Never silently guess a digit. Say which amounts the clean-up had to repair, and when the total read from the photo does not
+ * add up from the lines, say so: the arithmetic is the check that catches a misread digit, so a miss is routed to the person.
+ */
+function flagOcrDoubts(r: ExtractedInvoice): ExtractedInvoice {
+  const notes = [...(r.notes ?? [])];
+  for (const x of lastOcrRepairs.slice(0, 5)) notes.push(`A smudged digit was repaired: "${x.before}" was read as "${x.after}". Check it against the original.`);
+  const rec = reconcile(r);
+  if (rec.status === "off") notes.push(`The total read from the photo (${r.total}) doesn't match the lines (${rec.expected}). A digit may be misread: check the total and each amount.`);
+  return notes.length ? { ...r, notes } : r;
+}
+
 /** What a photo gave us when the usual reader found nothing it could use: keep the OCR text's total, say so, and ask for confirmation. */
 function parseOcr(text: string, cur: Currency): ExtractedInvoice {
   // Statements (utility bills and the like) are read by column position first: that reader only answers when the charges add up to the stated amount.
   const st = lastOcrRows.length ? statementToText(lastOcrRows) : null;
-  if (st) { try { const r = confirmAll(parseText(st.text, cur, "ocr")); return { ...r, notes: [...(r.notes ?? []), ...st.notes] }; } catch { /* fall back to the general reader */ } }
+  if (st) { try { const r = confirmAll(parseText(st.text, cur, "ocr")); return flagOcrDoubts({ ...r, notes: [...(r.notes ?? []), ...st.notes] }); } catch { /* fall back to the general reader */ } }
   try {
-    return confirmAll(withCredit(text, (t) => parseText(t, cur, "ocr")));
+    return flagOcrDoubts(confirmAll(withCredit(text, (t) => parseText(t, cur, "ocr"))));
   } catch (e) {
     if (!(e instanceof Error) || !/line items or a total/.test(e.message)) throw e;
     throw new Error("The photo was read, but no amounts could be matched to a bill (read: \"" + text.replace(/\s+/g, " ").trim().slice(0, 80) + "…\"). Try a straighter, closer photo of the page with the figures, or paste the text.");
@@ -77,7 +91,7 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
   if (input.name.toLowerCase().endsWith(".csv")) return withCredit(input.text ?? "", (t) => parseCsv(t, ctx.defaultCurrency));
   if (input.name.toLowerCase().endsWith(".eml") && input.data) {
     // A saved email: use its PDF attachment if there is one, otherwise the text of the message itself.
-    const mail = parseEml(input.data);
+    const mail = await parseEmlOffThread(input.data);
     if (mail.pdfs[0]) return extractPdf(mail.pdfs[0].data, ctx.defaultCurrency);
     if (!mail.text) throw new Error("This email has no readable text or PDF attachment. Save the invoice itself, or paste its text.");
     const body = mail.text.slice(0, MAX_TEXT_CHARS);

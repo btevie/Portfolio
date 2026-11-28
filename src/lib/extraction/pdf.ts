@@ -1,5 +1,10 @@
 import { groupIntoLines, pdfLinesToText } from "./pdf-layout";
 
+/** Same event the OCR reader uses, so the upload dialog shows "Reading page 2 of 8" for text PDFs too. */
+const report = (fraction: number, stage: string) => {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("overbill:ocr-progress", { detail: { fraction: Math.max(0, Math.min(1, fraction)), stage } }));
+};
+
 export class NoTextLayerError extends Error {}
 export class PdfPageLimitError extends Error {}
 const MAX_PDF_PAGES = 5;
@@ -18,6 +23,7 @@ export async function pdfToText(data: ArrayBuffer): Promise<string> {
     if (doc.numPages > MAX_PDF_PAGES) throw new PdfPageLimitError(`This PDF has more than ${MAX_PDF_PAGES} pages. Export it as a CSV or paste the invoice text so no line items are missed.`);
     const lines: string[] = [];
     for (let p = 1; p <= doc.numPages; p++) {
+      report((p - 1) / doc.numPages, `Reading page ${p} of ${doc.numPages}`);
       const page = await doc.getPage(p);
       const content = await page.getTextContent();
       const items = content.items.flatMap((i) => ("str" in i ? [{ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width }] : []));

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { DuplicateVendors } from "@/components/vendor-extras";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, LayoutGrid, Rows3, Search, Store } from "lucide-react";
 import { motion } from "framer-motion";
 import { D, formatMoney } from "@/lib/audit/money";
@@ -14,6 +14,8 @@ import { Sparkline } from "@/components/charts";
 import type { VendorStats } from "@/lib/data/selectors";
 
 const SORTS = { name: "Name", change: "Price change", recent: "Last invoice", average: "Average charge" } as const;
+const VENDOR_WINDOW = 48;
+
 export const statusTone = (s: VendorStats["status"]) => (s === "Needs review" || s === "Price change" ? "warn" : s === "Stable" ? "ok" : "neutral") as "warn" | "ok" | "neutral";
 
 const STATUSES = ["Needs review", "Price change", "Stable", "Building baseline", "Paused"] as const;
@@ -39,6 +41,9 @@ export function VendorList() {
       .filter((s) => (!needle || s.vendor.name.toLowerCase().includes(needle)) && (category === "all" || s.vendor.category === category) && (status === "all" || s.status === status))
       .sort((a, b) => sort === "change" ? (b.changePct ?? -999) - (a.changePct ?? -999) : sort === "recent" ? (b.lastInvoiceDate ?? "").localeCompare(a.lastInvoiceDate ?? "") : sort === "average" ? D(b.average).comparedTo(D(a.average)) : a.vendor.name.localeCompare(b.vendor.name));
   }, [stats, q, category, status, sort]);
+
+  const [limit, setLimit] = useState(VENDOR_WINDOW); // long vendor ledgers render progressively
+  const shown = rows.slice(0, limit);
 
   return (
     <>
@@ -71,7 +76,7 @@ export function VendorList() {
         ) : rows.length === 0 ? (
           <EmptyState icon={Search} title="No vendor by that name">Try fewer letters, or clear the filters.</EmptyState>
         ) : view === "grid" ? (
-          <ul aria-label="Vendors" className="grid gap-4 p-4 max-sm:gap-5 max-sm:px-0 max-sm:pt-3 sm:grid-cols-2 xl:grid-cols-3">{rows.map((s, i) => <VendorCard key={s.vendor.id} s={s} i={i} fallback={state.settings.currency} />)}</ul>
+          <ul aria-label="Vendors" className="grid gap-4 p-4 max-sm:gap-5 max-sm:px-0 max-sm:pt-3 sm:grid-cols-2 xl:grid-cols-3">{shown.map((s, i) => <VendorCard key={s.vendor.id} s={s} i={i} fallback={state.settings.currency} />)}</ul>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] text-sm">
@@ -80,7 +85,7 @@ export function VendorList() {
                 {["Vendor", "Category", "Invoices", "Average", "Latest", "Change", "Last invoice", "Status", "Trend"].map((h, i) => <th key={h} scope="col" className={`px-3 py-2.5 font-medium first:pl-5 last:pr-5 ${[2, 3, 4, 5].includes(i) ? "text-right" : ""}`}>{h}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-line">
-                {rows.map((s, i) => {
+                {shown.map((s, i) => {
                   const cur = s.latest?.currency ?? state.settings.currency;
                   return (
                     <MotionRow key={s.vendor.id} i={i} onClick={() => router.push(`/vendors/${s.vendor.id}`)} className="cursor-pointer transition-colors duration-150 hover:bg-primary-soft/50">
@@ -100,6 +105,7 @@ export function VendorList() {
             </table>
           </div>
         )}
+        {rows.length > shown.length && <div className="border-t border-line p-3 text-center"><button type="button" onClick={() => setLimit((n) => n + VENDOR_WINDOW)} className="min-h-11 cursor-pointer px-4 text-sm font-medium text-primary hover:underline">Show more ({rows.length - shown.length} more)</button></div>}
       </Card>
     </>
   );

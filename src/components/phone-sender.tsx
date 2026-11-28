@@ -51,7 +51,7 @@ export function PhoneSender() {
         <>
           <p>Show this code to your computer: scan it with the computer&apos;s camera, or copy it and paste it there.</p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={qr} alt="Pairing code for your computer" className="mx-auto size-64 rounded bg-white p-1" />
+          <img src={qr} alt="Pairing code for your computer" width={256} height={256} decoding="async" className="mx-auto size-64 rounded bg-white p-1" />
           <button type="button" className="min-h-11 cursor-pointer font-medium text-primary underline" onClick={() => void navigator.clipboard?.writeText(code)}>Copy code</button>
           <p className="text-xs text-muted-foreground">Waiting for your computer to connect…</p>
         </>

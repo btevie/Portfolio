@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { LockKeyhole } from "lucide-react";
-import { actions, getSnapshotState, setRepository } from "@/lib/data/store";
+import { actions, flushSave, getSnapshotState, setRepository } from "@/lib/data/store";
 import { localRepository } from "@/lib/data/repository";
 import { announceUnlocked, eraseVault, flushSeal, idleMinutes, isLocked, lockVault, subscribeLock, unlockVault, vaultEnabled } from "@/lib/data/vault-session";
 import { Button, fieldClass, Modal } from "@/components/ui";
 
 /** Seals what is pending, forgets the key, and drops the data from memory. The app shows the unlock screen. */
 export async function lockNow() {
+  flushSave(); // batched edits reach the sealed copy before the key is dropped
   await flushSeal();
   lockVault();
   setRepository(localRepository); // forget the in-memory copy of the data

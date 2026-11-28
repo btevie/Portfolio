@@ -50,9 +50,16 @@ function computeNumber(n: string): string {
   return keyOr(s.replace(/^0+(?=\d)/, ""), n);
 }
 
+// The same descriptions are normalised over and over (every earlier invoice, for every later one), so results are remembered.
+const DESC_CACHE = new Map<string, string>();
 export function normalizeDescription(d: string): string {
+  const hit = DESC_CACHE.get(d);
+  if (hit !== undefined) return hit;
   const key = d.normalize("NFKC").toLowerCase().replace(NON_ALNUM, " ").replace(/\s+/g, " ").trim();
-  return keyOr(key, d);
+  const out = keyOr(key, d);
+  if (DESC_CACHE.size >= 20_000) DESC_CACHE.clear();
+  DESC_CACHE.set(d, out);
+  return out;
 }
 
 // ---- dates (UTC, ISO only) ----

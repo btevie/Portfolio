@@ -101,7 +101,7 @@ function Pairing({ onFile }: { onFile: (f: File) => void }) {
           <ol className="list-decimal space-y-3 pl-5">
             <li>Point your phone camera at this code and open the link.{" "}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qr} alt="QR code that opens the phone page" className="mx-auto my-2 size-56 rounded bg-white p-1" />
+              <img src={qr} alt="QR code that opens the phone page" width={224} height={224} decoding="async" className="mx-auto my-2 size-56 rounded bg-white p-1" />
               <span className="block text-xs text-muted-foreground">The phone must be able to open this app&apos;s address ({typeof location !== "undefined" ? location.origin : ""}). On a laptop running Overbill locally, use the laptop&apos;s network address, not localhost.</span>
               <button type="button" className="mt-1 min-h-9 cursor-pointer text-xs font-medium text-primary hover:underline" onClick={() => void navigator.clipboard?.writeText(link)}>Copy link instead</button>
             </li>
