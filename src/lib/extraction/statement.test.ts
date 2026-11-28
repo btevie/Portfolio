@@ -60,3 +60,33 @@ describe("columnRows", () => {
     expect(columnRows([{ ...w("~~", 10, 10), conf: 5 }, w("Ok", 40, 10)])).toEqual(["Ok"]);
   });
 });
+
+describe("statementToText: boxed summary bill (gas), read by matching the stated payment", () => {
+  const GAS = [
+    "Estimated consumption is over 2 months, please report  Account num ner er  7 7378-0666-72", "MDM  MACDONALD  ZIN  THIN", "Bill information  Billing date : 2026/11/13",
+    "Payment Amount", "Bal b/f  Gas Charge  Other Charges", "+  4  =  $1,242.00", "$0.00  $642.96  $600.00  Odd cents to be carried", "forward $0.96",
+    "2026/09/18 (178 Actual) - 2026/10/12 (191 Estimate)  (13 Units =  624 MJ)", "Gas charge  $185.83", "Fuel cost adjustment (5.140 cents per MJ)  $32.07",
+    "2026/10/12 (191 Estimate) - 2026/11/12 (215 Estimate) (24 Units = 1152 MJ)", "Gas charge  $342.64  For other payment methods,", "Fuel cost adjustment (6.200 cents per MJ)  $71.42", "Monthly maintenance charge  $11.00",
+    "$425.06  Self-reading anytime", "es Charge  $642.96", "Deposit  $600.00", "Other Charges  $600.00",
+    "Please pay this bill by 2026/11/25", "iT 1 HR 17  The Hong Kong and China Gas Company Limited",
+  ];
+  const e = parseText(statementToText(GAS)!.text, "HKD", "ocr");
+  it("finds the unique set of charges that add up to the payment plus carried-forward cents", () => {
+    expect(e.total).toBe("1242.96");
+    expect(e.lines.map((l) => l.total).sort()).toEqual(["11.00", "185.83", "32.07", "342.64", "600.00", "71.42"]);
+    expect(e.lines.some((l) => l.description === "Deposit")).toBe(true);
+  });
+  it("reads vendor, dates and currency, and ignores the account number", () => {
+    expect(e.vendorName).toBe("The Hong Kong and China Gas Company Limited");
+    expect(e.date).toBe("2026-11-13");
+    expect(e.dueDate).toBe("2026-11-25");
+    expect(e.currency).toBe("HKD");
+    expect(e.number).toBe("7378066672-20261113");
+  });
+  it("labels repeated charges by their period so they are not mistaken for duplicates", () => {
+    expect(new Set(e.lines.map((l) => l.description)).size).toBe(e.lines.length);
+  });
+  it("refuses when the payment cannot be matched by any set of charges", () => {
+    expect(statementToText(GAS.map((r) => r.replace("$1,242.00", "$1,100.00")))).toBeNull();
+  });
+});

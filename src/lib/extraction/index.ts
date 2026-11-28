@@ -23,13 +23,13 @@ const IMAGE = /\.(png|jpe?g|webp)$/i;
 
 /** What a photo gave us when the usual reader found nothing it could use: keep the OCR text's total, say so, and ask for confirmation. */
 function parseOcr(text: string, cur: Currency): ExtractedInvoice {
+  // Statements (utility bills and the like) are read by column position first: that reader only answers when the charges add up to the stated amount.
+  const st = lastOcrRows.length ? statementToText(lastOcrRows) : null;
+  if (st) { try { const r = confirmAll(parseText(st.text, cur, "ocr")); return { ...r, notes: [...(r.notes ?? []), ...st.notes] }; } catch { /* fall back to the general reader */ } }
   try {
     return confirmAll(withCredit(text, (t) => parseText(t, cur, "ocr")));
   } catch (e) {
     if (!(e instanceof Error) || !/line items or a total/.test(e.message)) throw e;
-    // Statements (utility bills and the like): read them by column position, accepted only when the charges add up to the stated total.
-    const st = statementToText(lastOcrRows);
-    if (st) { try { const r = confirmAll(parseText(st.text, cur, "ocr")); return { ...r, notes: [...(r.notes ?? []), ...st.notes] }; } catch { /* fall through to the plain message */ } }
     throw new Error("The photo was read, but no amounts could be matched to a bill (read: \"" + text.replace(/\s+/g, " ").trim().slice(0, 80) + "…\"). Try a straighter, closer photo of the page with the figures, or paste the text.");
   }
 }
