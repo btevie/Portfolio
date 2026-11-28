@@ -10,6 +10,7 @@ import { CURRENCIES, currencyName } from "@/lib/currencies";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { EncryptedBackup } from "@/components/encrypted-backup";
 import { LockSettings } from "@/components/lock-settings";
+import { DataView } from "@/components/data-view";
 import { LocalAiHelp } from "@/components/local-ai-help";
 
 const CURRENCY_OPTIONS = CURRENCIES.map((c) => ({ value: c, label: `${currencyName(c)} (${c})` }));
@@ -20,7 +21,7 @@ import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Card, Disclosure, Field, fieldClass, Modal, PageHeader, PillTabs, Toggle } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
-const TABS = [{ value: "account", label: "Profile" }, { value: "monitoring", label: "Monitoring" }, { value: "reminders", label: "Reminders" }, { value: "privacy", label: "Privacy & data" }] as const;
+const TABS = [{ value: "account", label: "Profile" }, { value: "monitoring", label: "Advanced" }, { value: "reminders", label: "Reminders" }, { value: "privacy", label: "Privacy & data" }] as const;
 type Tab = (typeof TABS)[number]["value"];
 
 const SENS: { id: Sensitivity; label: string; desc: string }[] = [
@@ -117,6 +118,8 @@ export function SettingsView() {
           </Section>
             </>)}
             {tab === "monitoring" && (<>
+            <p className="text-sm text-muted-foreground">Balanced mode and on-device checking are already on. Most people never need to change anything here.</p>
+            <Disclosure title="Advanced / Developer" subtitle="Check sensitivity, individual checks, optional local AI"><div className="space-y-4">
             <Section title="How strict should the checks be?">
             <p className="text-sm text-muted-foreground">This sets how big a price change has to be before we flag it. Balanced suits most people. Saved automatically.</p>
             <Card>
@@ -144,6 +147,8 @@ export function SettingsView() {
               </Card>
             </Section>
           )}
+            <LocalAiSection />
+            </div></Disclosure>
             </>)}
             {tab === "reminders" && (<>
             <Section title="Reminders">
@@ -156,7 +161,6 @@ export function SettingsView() {
           </Section>
             </>)}
             {tab === "privacy" && (<>
-            <LocalAiSection />
             <Section title="Privacy">
             <Card className="divide-y divide-line px-5">
               <ul className="list-disc space-y-1.5 py-3 pl-5 text-sm text-muted-foreground"><li>Files are never uploaded or saved. Only the extracted fields are kept.</li><li>Those fields are stored <strong className="text-foreground">unencrypted</strong> in this browser.</li><li>Overbill never contacts vendors or banks.</li><li>There is no analytics or tracking of any kind, so there is nothing to switch off.</li></ul>
@@ -171,6 +175,7 @@ export function SettingsView() {
               <div className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="text-sm font-medium text-bad">Delete everything</p><p className="text-sm text-muted-foreground">Permanently removes all records and your profile.</p></div><Button variant="danger" onClick={() => setConfirm("clear")}><Trash2 className="size-4" aria-hidden />Delete all data</Button></div>
             </Card>
           </Section>
+            <Disclosure title="Restore from a backup or export a CSV" subtitle="Import a backup file, export findings, erase everything"><DataView /></Disclosure>
             </>)}
           </motion.div>
         </AnimatePresence>

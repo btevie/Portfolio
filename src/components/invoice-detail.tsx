@@ -45,6 +45,12 @@ export function InvoiceDetail({ id }: { id: string }) {
   const cls = effectiveClassification(state, audit);
   const paymentStatus = paymentStatusAt(inv);
   const m = (v: string) => formatMoney(v, inv.currency);
+  const ok = !simulated && open.length === 0 && cls === "CLEAR";
+  const exposure = invoiceExposure(open, inv.total);
+  const usual = audit.comparison.reliable && audit.comparison.sampleSize > 0;
+  const verdict = ok
+    ? (usual ? `Looks good — ${m(inv.total)} matches your usual ${inv.vendorName} bill.` : `Looks good — nothing unusual in ${m(inv.total)}.`)
+    : `${cls === "LIKELY_ERROR" ? "Hold payment" : "Check before you pay"} — ${formatMoney(exposure, inv.currency)} may be overcharged${open[0] ? `: ${open[0].title}` : ""}.`;
 
   return (
     <>
@@ -67,23 +73,19 @@ export function InvoiceDetail({ id }: { id: string }) {
       {inv.isCredit && <CreditTracker credit={inv} />}
       {!inv.isCredit && (<>
       <motion.section aria-label="Verdict" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
-        className={cn("relative mb-4 overflow-hidden rounded-xl bg-card p-3 ring-1 ring-line sm:mb-5 sm:p-4")}>
-        <p className={cn("relative flex items-center gap-2 text-sm font-semibold", !simulated && open.length === 0 && cls === "CLEAR" ? "text-ok" : "text-warn")}>
-          {simulated ? <><TriangleAlert className="size-4 shrink-0" aria-hidden />Demo example: not an audit of your bill</> : open.length === 0 && cls === "CLEAR" ? <><CheckCircle2 className="size-4 shrink-0" aria-hidden />{inv.isCredit ? "Credit note" : inv.medical ? "Nothing flagged, but check the medical list above" : "Nothing flagged by our checks"}</> : <><TriangleAlert className="size-4 shrink-0" aria-hidden />{cls === "LIKELY_ERROR" ? "Hold payment until you've reviewed this" : "Check before you pay"}</>}
+        className={cn("relative mb-4 overflow-hidden rounded-2xl border-l-4 bg-card p-4 ring-1 ring-line sm:mb-6 sm:p-6", ok ? "border-l-ok" : "border-l-warn")}>
+        <p className={cn("relative flex items-center gap-2 text-lg font-semibold", ok ? "text-ok" : "text-warn")}>
+          {simulated ? <><TriangleAlert className="size-6 shrink-0" aria-hidden />Demo example: not an audit of your bill</> : <>{ok ? <CheckCircle2 className="size-6 shrink-0" aria-hidden /> : <TriangleAlert className="size-6 shrink-0" aria-hidden />}{verdict}</>}
         </p>
         {simulated ? (
           <p className="relative mt-2 text-sm text-muted-foreground">Overbill did not read your file, so there is no real result. The findings below only show what a check looks like on made-up figures. They are not counted in your totals, and you cannot dispute or track them.</p>
         ) : open.length > 0 ? (
-          <div className="relative mt-2">
-            <p className="text-xs text-muted-foreground">Possible overcharge, if the findings are real</p>
-            <p className="num text-xl font-semibold tracking-tight sm:text-2xl">{formatMoney(invoiceExposure(open, inv.total), inv.currency)}</p>
-            <p className="text-xs text-muted-foreground">of {m(inv.total)} total · {open.length} open finding{open.length === 1 ? "" : "s"}, incl. tax. Not confirmed.</p>
-            <Button variant="primary" className="mt-3 w-full sm:w-auto" onClick={() => setNoteFor(open)}><MailPlus className="size-4" aria-hidden />Generate dispute note</Button>
-          </div>
+          <Button variant="primary" className="relative mt-4 min-h-12 px-6 w-full sm:w-auto" onClick={() => setNoteFor(open)}><MailPlus className="size-4" aria-hidden />Fix this ({formatMoney(exposure, inv.currency)})</Button>
         ) : (
-          <p className="relative mt-2 text-sm text-muted-foreground">{inv.isCredit ? <>The vendor owes you {m(inv.total)}. Credit notes are tracked, not audited. Check that it is applied to a later invoice or refunded.</> : <>Our checks (totals, tax, duplicates, rates and history) found nothing unusual in {m(inv.total)}. That isn&apos;t a guarantee, so give it a quick look before you pay.</>}</p>
+          <p className="relative mt-2 text-sm text-muted-foreground">Not a guarantee. Open the math details to see what was checked.</p>
         )}
       </motion.section>
+      <Disclosure className="mb-4" title="Show math details" subtitle="Findings, evidence and which checks ran" defaultOpen={simulated}>
       <section aria-labelledby="findings-h" className="mb-4">
         <h2 id="findings-h" className="mb-3 text-base font-semibold tracking-tight">What we found</h2>
         {audit.findings.length === 0 ? (
@@ -93,6 +95,8 @@ export function InvoiceDetail({ id }: { id: string }) {
         )}
       </section>
       {!inv.isCredit && !simulated && <Coverage inv={inv} />}
+      {!inv.isCredit && !simulated && (inv.medical ? <p className="rounded-2xl border border-line bg-card px-5 py-4 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />)}
+      </Disclosure>
       <LinkedCredits bill={inv} />
       </>)}
       <Disclosure className="mb-4" title="Invoice details & history" subtitle="Line items, dates and tax" aside={<span className="num text-sm font-semibold">{m(inv.total)}</span>}>
@@ -158,7 +162,6 @@ export function InvoiceDetail({ id }: { id: string }) {
           )}
         </Card>
       </div>
-      {inv.medical ? <p className="mt-6 rounded-2xl border border-line bg-card px-5 py-4 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />}
       {lineCmp && (
         <Card className="mt-6">
           <SectionHeader title={`Line by line vs ${lineCmp.previous.number}`} description={`Previous invoice from ${lineCmp.previous.vendorName}, ${fmtDate(lineCmp.previous.date)}. Lines are paired only when the descriptions match exactly; a price change is something to ask about, not a confirmed error.`} />

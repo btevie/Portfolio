@@ -10,7 +10,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { TopBar } from "@/components/top-bar";
 import { NotificationBell } from "@/components/notification-bell";
 import { UserMenu } from "@/components/user-menu";
-import { FileText, LayoutDashboard, ListChecks, PiggyBank, Settings, ShieldCheck, Store, Upload, Wallet } from "lucide-react";
+import { FileText, LayoutDashboard, PiggyBank, Settings, ShieldCheck, Upload } from "lucide-react";
 import { MotionConfig, motion } from "framer-motion";
 import { actions, usePersistStatus, useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
@@ -22,15 +22,15 @@ function Mark({ className }: { className?: string }) {
   );
 }
 
+import { GlobalDrop } from "@/components/global-drop";
+
 const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone"]);
 
 const NAV = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/todo", label: "To do", icon: ListChecks },
-  { href: "/invoices", label: "Invoices", icon: FileText },
-  { href: "/vendors", label: "Vendors", icon: Store },
-  { href: "/recovery", label: "Recovery", icon: PiggyBank },
-  { href: "/pay-run", label: "Pay run", icon: Wallet },
+  { href: "/dashboard", label: "Home", icon: LayoutDashboard, match: ["/dashboard", "/pay-run", "/todo"] },
+  { href: "/invoices", label: "Bills", icon: FileText, match: ["/invoices", "/vendors"] },
+  { href: "/recovery", label: "Disputes", icon: PiggyBank, match: ["/recovery"] },
+  { href: "/settings", label: "Settings", icon: Settings, match: ["/settings"] },
 ];
 
 function Brand() {
@@ -69,17 +69,12 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
           {collapsed && <span className="sr-only">Check an invoice</span>}
         </Link>
       </div>
-      <SidebarSection label="Workspace">
-        {NAV.map(({ href, label, icon: Icon }) => (
-          <SidebarItem key={href} asChild icon={<Icon className="size-[18px]" aria-hidden />} active={isActive(href)} label={label} onClick={onNavigate}>
+      <SidebarSection label="Menu">
+        {NAV.map(({ href, label, icon: Icon, match }) => (
+          <SidebarItem key={href} asChild icon={<Icon className="size-[18px]" aria-hidden />} active={match.some(isActive) && path !== "/invoices/new"} label={label} onClick={onNavigate}>
             <Link href={href}>{label}</Link>
           </SidebarItem>
         ))}
-      </SidebarSection>
-      <SidebarSection label="Preferences">
-        <SidebarItem asChild icon={<Settings className="size-[18px]" aria-hidden />} active={isActive("/settings")} label="Settings" onClick={onNavigate}>
-          <Link href="/settings">Settings</Link>
-        </SidebarItem>
       </SidebarSection>
     </>
   );
@@ -151,14 +146,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Celebration />
           <UndoToast />
           <CommandPalette />
+          <GlobalDrop />
           <nav aria-label="Main" data-typing={typing} className="fixed inset-x-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between rounded-full transition-transform duration-200 data-[typing=true]:translate-y-[200%] bg-card/95 p-1.5 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.35)] ring-1 ring-border backdrop-blur lg:hidden">
-            {[NAV[0], NAV[2], { href: "/invoices/new", label: "Check", icon: Upload }, NAV[5], NAV[4]].map((n) => {
-              const active = n.href === "/invoices/new" ? path === n.href : n.href === "/invoices" ? path.startsWith("/invoices") && path !== "/invoices/new" : path.startsWith(n.href);
+            {[NAV[0], NAV[1], { href: "/invoices/new", label: "Check", icon: Upload, match: ["/invoices/new"] }, NAV[2], NAV[3]].map((n) => {
+              const active = n.href === "/invoices/new" ? path === n.href : n.match.some((m) => path.startsWith(m)) && path !== "/invoices/new";
               return (
                 <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", active ? "text-white" : "text-muted-foreground active:bg-muted")}>
                   {active && <motion.span layoutId="bottom-pill" className="absolute inset-0 rounded-full bg-selected shadow-md" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
                   <n.icon className="relative size-5" aria-hidden />
-                  <span className="relative text-xs leading-none font-medium">{n.label === "Dashboard" ? "Home" : n.label}</span>
+                  <span className="relative text-xs leading-none font-medium">{n.label}</span>
                 </Link>
               );
             })}

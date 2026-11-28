@@ -151,7 +151,7 @@ test("9. finding detail opens and shows evidence, confidence and uncertainty", a
 
 test("10. dispute note can be edited and copied; nothing is sent", async ({ page }) => {
   await page.goto("/invoices/inv-orbit-resend");
-  await page.getByRole("button", { name: "Generate dispute note" }).click();
+  await page.getByRole("button", { name: /Fix this/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("never sends anything")).toBeVisible();
   const box = dialog.getByLabel(/Draft note/);

@@ -13,7 +13,9 @@ test("phone photo reaches the laptop upload list over a direct WebRTC link", asy
   expect(link).toContain("/phone#o=");
   { const z = await import("node:zlib"); const sdp = JSON.parse(z.gunzipSync(Buffer.from(link.split("#o=")[1].replace(/-/g, "+").replace(/_/g, "/"), "base64")).toString()).s as string; console.log("CANDS", sdp.split("\n").filter((l) => l.startsWith("a=candidate")).join(" || ")); }
 
+  laptop.on("console", (m) => { if (m.text().startsWith("DBG")) console.log(m.text()); });
   const phone = await ctx.newPage();
+  phone.on("console", (m) => { if (m.text().startsWith("DBG")) console.log(m.text()); });
   await phone.goto(link);
   await phone.getByRole("button", { name: /copy code/i }).click();
   const answer = await phone.evaluate(() => navigator.clipboard.readText());

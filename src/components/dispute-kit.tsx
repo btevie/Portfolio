@@ -3,9 +3,9 @@
 import { useMemo, useState } from "react";
 import { CalendarPlus, Check, ClipboardCopy, MailPlus, Printer } from "lucide-react";
 import { celebrate } from "@/lib/celebrate";
-import { D } from "@/lib/audit/money";
 import { useAudited } from "@/lib/data/hooks";
 import { actions } from "@/lib/data/store";
+import { today } from "@/lib/data/selectors";
 import { draftNote } from "@/lib/dispute";
 import { followUpCalendar } from "@/lib/calendar";
 import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegReason } from "@/lib/opzegbrief";
@@ -44,6 +44,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
   const [copied, setCopied] = useState<"idle" | "ok" | "fail" | "evidence">("idle");
   const [logged, setLogged] = useState(false);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const inScope = finding ? [finding] : findings;
 
   // Most mail apps cap the link length, so a long note is trimmed here; "Copy to clipboard" always has the full text.
@@ -80,12 +81,13 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   function logDisputed() {
     for (const f of inScope) {
       const existing = state.recovery.find((r) => r.findingId === f.id);
-      // Never move a case backwards: a recovered, credited or dismissed record must not be reverted by re-logging a dispute.
-      if (existing) { if (existing.status === "flagged") actions.updateRecovery(existing.id, { status: "disputed" }); }
-      else actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, status: "disputed", notes: "Note drafted in Overbill and sent by me." });
+      // "contacted" moves a flagged case to disputed (never backwards) and sets a 7-day follow-up reminder.
+      const rec = existing ?? actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" });
+      actions.recordRecoveryEvent(rec.id, { kind: "contacted", date: today(), text: "Dispute note sent (drafted in Overbill)" });
     }
     celebrate({ kind: "step", message: "Dispute logged" });
     setLogged(true);
+    setStep(3);
   }
 
   const chip = (active: boolean) => cn("inline-flex min-h-10 shrink-0 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70");
@@ -94,6 +96,10 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
     <div>
       <p className="mb-3 rounded-md bg-primary-soft px-3 py-2 text-sm text-primary">Overbill never sends anything. These are automated findings, not confirmed errors. Read and edit the message, check it against your contract, then send it yourself. It is a draft, not legal advice.</p>
 
+      <ol className="mb-4 flex gap-2 text-xs font-medium" aria-label="Steps">{["Check the draft", "Send it", "Done"].map((t, i) => <li key={t} aria-current={step === i + 1 ? "step" : undefined} className={cn("flex-1 rounded-full px-3 py-1.5 text-center", step === i + 1 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{i + 1}. {t}</li>)}</ol>
+
+      {step === 1 && <>
+      <Disclosure className="mb-3" title="Escalate or change what you're asking for" subtitle="Optional. The tone is already chosen for you.">
       {findings.length > 1 && (
         <div role="group" aria-label="Which finding" className="mb-3">
           <p className="mb-1.5 text-sm font-medium">Which finding?</p>
@@ -126,6 +132,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         </div>
       )}
 
+      </Disclosure>
       <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">· edited</span>}</label>
       <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={finding ? 13 : 16} className="font-mono text-sm leading-relaxed" />
       <div className="mt-2"><UnfilledNotice text={text} /></div>
@@ -163,10 +170,28 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         </Disclosure>
       )}
 
-      <div className="mt-4 flex flex-wrap justify-between gap-2">
-        <Button onClick={logDisputed} disabled={logged || inScope.every((f) => D(f.amountAtRisk).isZero())}>I sent it, log as disputed</Button>
-        <div className="flex flex-wrap gap-2"><Button onClick={onDone}>Close</Button><Button onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add 14-day follow-up</Button><a href={mailto} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-input px-3 text-sm font-medium hover:bg-muted"><MailPlus className="size-4" aria-hidden />Open in email app</a><Button variant="primary" onClick={() => copyText(text, "ok")}>{copied === "ok" ? <Check className="size-4" aria-hidden /> : <ClipboardCopy className="size-4" aria-hidden />}{copied === "ok" ? "Copied" : "Copy to clipboard"}</Button></div>
-      </div>
+      <div className="mt-4 flex flex-wrap justify-end gap-2"><Button onClick={onDone}>Cancel</Button><Button variant="primary" onClick={() => setStep(2)}>Looks good, next</Button></div>
+      </>}
+
+      {step === 2 && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">Overbill never sends anything for you. Pick how you want to send it. We&apos;ll move this bill to Disputes and remind you in 7 days.</p>
+          <div className="flex flex-wrap gap-2">
+            <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
+            <Button className="min-h-11" onClick={async () => { await copyText(text, "ok"); logDisputed(); }}><ClipboardCopy className="size-4" aria-hidden />Copy</Button>
+            <Button className="min-h-11" onClick={() => setStep(1)}>Back</Button>
+          </div>
+          <p role="status" className="min-h-5 text-sm text-bad">{copied === "fail" && "Couldn't access the clipboard. Go back, select the text and copy it yourself."}</p>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div role="status" className="space-y-3">
+          <p className="flex items-center gap-2 text-base font-semibold text-ok"><Check className="size-5" aria-hidden />Done. This bill is now in Disputes.</p>
+          <p className="text-sm text-muted-foreground">We&apos;ll remind you in 7 days if the vendor hasn&apos;t replied.</p>
+          <div className="flex flex-wrap gap-2"><a href="/recovery" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
+        </div>
+      )}
     </div>
   );
 }

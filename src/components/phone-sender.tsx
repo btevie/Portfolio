@@ -19,7 +19,7 @@ export function PhoneSender() {
   useEffect(() => {
     const offer = location.hash.replace(/^#/, "");
     let dead = false;
-    const peer = newPeer();
+    const peer = newPeer(); peer.addEventListener('iceconnectionstatechange', () => console.log('DBG', 'phone', peer.iceConnectionState, peer.connectionState)); peer.addEventListener('icecandidateerror', (e) => console.log('DBG err', (e as RTCPeerConnectionIceErrorEvent).errorText));
     peer.ondatachannel = (e) => { chan.current = e.channel; e.channel.onopen = () => setState("open"); e.channel.onclose = () => { if (dead) return; setState("error"); setMsg("The connection closed. Scan the code on your computer again."); }; };
     (async () => {
       try {

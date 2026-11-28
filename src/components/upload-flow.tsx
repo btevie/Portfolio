@@ -7,7 +7,8 @@ import { shrinkIfHuge } from "@/lib/extraction/shrink-image";
 import { PhoneLink } from "@/components/phone-link";
 import { applyVendorMemory } from "@/lib/extraction/vendor-memory";
 import Link from "next/link";
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
+import { subscribe, takePending, type Dropped } from "@/lib/drop-inbox";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { reconcile } from "@/lib/extraction/reconcile";
@@ -187,6 +188,31 @@ export function UploadFlow() {
   }
 
   const ready = jobs.filter((j) => j.state === "ready");
+
+  // Paste / drop from anywhere in the app lands here and is checked straight away.
+  const autoRun = useRef(false);
+  const intake = useRef<(d: Dropped) => void>(() => {});
+  const handleDrop = (d: Dropped) => {
+    if (d.files.length) { autoRun.current = true; void addFiles(d.files); return; }
+    const t = d.text.trim();
+    if (!t) return;
+    if (t.length > MAX_TEXT_CHARS) { setNotice(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`); return; }
+    const job: Job = { id: newId(), name: "Pasted invoice text", text: t, state: "ready", progress: 0, stage: "" };
+    setJobs((js) => [...js, job]);
+    setBusy(true);
+    process(job).finally(() => setBusy(false));
+  };
+  useEffect(() => { intake.current = handleDrop; });
+  useEffect(() => {
+    const first = takePending();
+    if (first) intake.current(first);
+    return subscribe((d) => intake.current(d));
+  }, []);
+  useEffect(() => {
+    if (!autoRun.current || busy || !ready.length) return;
+    autoRun.current = false;
+    void runAll();
+  }, [busy, ready.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
