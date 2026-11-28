@@ -11,6 +11,7 @@ import { caseFigures, nextAction, type EventInput } from "@/lib/recovery";
 import type { RecoveryEvent, RecoveryRecord } from "@/lib/types";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { escalationFor } from "@/lib/escalation";
 import { Button, Field, fieldClass, Pill } from "@/components/ui";
 
 type Kind = "contacted" | "reply" | "promise" | "applied" | "received";
@@ -28,7 +29,9 @@ const EVENT_LABEL: Record<RecoveryEvent["kind"], string> = {
 const TONE: Record<string, "ok" | "warn" | "info" | "neutral"> = { recovered: "ok", credit_issued: "ok", dismissed: "neutral", flagged: "warn" };
 
 export function CaseDetail({ r }: { r: RecoveryRecord }) {
-  const vendorExists = useAppState().vendors.some((v) => v.id === r.vendorId); // removing sample data can leave a case whose vendor page no longer exists
+  const app = useAppState();
+  const userName = app.user.name;
+  const vendorExists = app.vendors.some((v) => v.id === r.vendorId); // removing sample data can leave a case whose vendor page no longer exists
   const f = caseFigures(r);
   const act = nextAction(r, today());
   const fmt = (d: { toFixed(n: number): string }) => formatMoney(d.toFixed(2), r.currency);
@@ -56,6 +59,18 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
       </SheetHeader>
 
       <div className="space-y-5 p-5">
+        {(() => {
+          const esc = escalationFor(r, today(), userName);
+          if (!esc || esc.stage === "closed") return null;
+          return (
+            <section aria-label="Escalation" className="rounded-xl border border-line bg-card p-3 text-sm">
+              <p className="font-semibold">{esc.headline}</p>
+              <p className="mt-1 text-muted-foreground">{esc.detail}</p>
+              {esc.body && <p className="mt-1"><a href={esc.body.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{esc.body.name}</a></p>}
+              {esc.letter && <Button size="sm" className="mt-2" onClick={() => { void navigator.clipboard?.writeText(`Subject: ${esc.letter!.subject}\n\n${esc.letter!.body}`); }}>Copy this letter</Button>}
+            </section>
+          );
+        })()}
         <section aria-label="Amounts">
           <dl className="grid grid-cols-2 gap-2 text-sm">
             <Figure label="Claimed" hint="What you say is owed" value={fmt(f.claimed)} />

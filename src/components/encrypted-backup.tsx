@@ -1,15 +1,17 @@
 "use client";
 import { useRef, useState } from "react";
-import { Download, LockKeyhole, Upload } from "lucide-react";
+import { Download, LockKeyhole, Share2, Upload } from "lucide-react";
 import { markBackedUp } from "@/lib/backup";
 import { actions } from "@/lib/data/store";
 import { parseStoredState } from "@/lib/data/validate-state";
+import { useCanShare, shareFile } from "@/lib/share";
 import { decryptBackup, encryptBackup, MIN_PASSPHRASE } from "@/lib/vault";
 import type { AppState } from "@/lib/types";
 import { Button, fieldClass } from "@/components/ui";
 
 /** Passphrase-protected backup and restore. Encryption happens in this browser; Overbill cannot recover a forgotten passphrase. */
 export function EncryptedBackup({ state }: { state: AppState }) {
+  const canShare = useCanShare();
   const [pass, setPass] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,6 +29,18 @@ export function EncryptedBackup({ state }: { state: AppState }) {
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       markBackedUp();
       setMsg({ ok: true, text: "Encrypted backup downloaded. Keep the passphrase safe: it can't be recovered." });
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't create the backup." }); }
+    setBusy(false);
+  }
+
+  /** Phones: hand the sealed file to the share sheet so it can go straight into Files, iCloud Drive or Google Drive. */
+  async function share() {
+    setBusy(true); setMsg(null);
+    try {
+      const sealed = await encryptBackup(JSON.stringify({ ...state, exportedAt: new Date().toISOString() }), pass);
+      const r = await shareFile(new File([sealed], "overbill-backup.encrypted.json", { type: "application/json" }), "Overbill encrypted backup");
+      if (r === "shared") { markBackedUp(); setMsg({ ok: true, text: "Encrypted backup shared. Keep the passphrase safe: it can't be recovered." }); }
+      else if (r !== "cancelled") setMsg({ ok: false, text: "This browser can't share files. Use Download instead." });
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't create the backup." }); }
     setBusy(false);
   }
@@ -64,6 +78,7 @@ export function EncryptedBackup({ state }: { state: AppState }) {
           <input id="vault-pass" type="password" autoComplete="new-password" className={`${fieldClass} max-w-sm`} value={pass} onChange={(e) => setPass(e.target.value)} />
           <div className="mt-3 flex flex-wrap gap-2">
             <Button onClick={download} disabled={busy || pass.length < MIN_PASSPHRASE}><Download className="size-4" aria-hidden />Download encrypted backup</Button>
+            {canShare && <Button onClick={share} disabled={busy || pass.length < MIN_PASSPHRASE}><Share2 className="size-4" aria-hidden />Save to Files / share</Button>}
             <Button onClick={() => file.current?.click()} disabled={busy || !pass}><Upload className="size-4" aria-hidden />Restore from encrypted backup</Button>
             <input ref={file} type="file" accept=".json,application/json" aria-label="Choose encrypted backup file" disabled={busy} className="sr-only" onChange={(e) => restore(e.target.files?.[0])} />
           </div>

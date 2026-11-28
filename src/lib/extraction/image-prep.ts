@@ -2,7 +2,7 @@
 
 export interface Prepared { blob: Blob; width: number; height: number; contrast: number; label: string }
 
-const TARGET_LONG_SIDE = 2000;
+const TARGET_LONG_SIDE = 1800; // phone photos can be 12-48 MP; reading at 1800 px keeps Safari's memory low and OCR fast
 const MIN_LONG_SIDE = 1400; // a crisp screenshot or phone photo at this size reads as well as an upscaled one, in about half the time
 const MAX_PIXELS = 16_000_000;
 

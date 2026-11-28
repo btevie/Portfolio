@@ -5,6 +5,7 @@ import { parseEmlOffThread } from "./parse-offthread";
 import { pdfLinesToText } from "./pdf-layout";
 import { NoTextLayerError, PdfPageLimitError, pdfToImages, pdfToText } from "./pdf";
 import { ocrToText, lastOcrRows } from "./ocr";
+import { applyArithmeticRepair } from "./ocr-arithmetic";
 import { lastOcrRepairs } from "./ocr-clean";
 import { reconcile } from "./reconcile";
 import { statementToText } from "./statement";
@@ -20,7 +21,7 @@ function withCredit(text: string, parse: (t: string) => ExtractedInvoice): Extra
 }
 
 /** Text read by OCR can have a wrong digit or letter, so every field must be confirmed by the person before it is audited. */
-const confirmAll = (e: ExtractedInvoice): ExtractedInvoice => ({ ...e, lowConfidence: [...new Set([...(e.lowConfidence ?? []), "vendorName", "number", "date", "dueDate", "total"])] as ExtractedInvoice["lowConfidence"] });
+const confirmAll = (e: ExtractedInvoice): ExtractedInvoice => ({ ...applyArithmeticRepair(e), lowConfidence: [...new Set([...(e.lowConfidence ?? []), "vendorName", "number", "date", "dueDate", "total"])] as ExtractedInvoice["lowConfidence"] });
 const IMAGE = /\.(png|jpe?g|webp)$/i;
 
 /**

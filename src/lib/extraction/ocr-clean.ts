@@ -7,16 +7,29 @@ const LOOKALIKE: Record<string, string> = { O: "0", o: "0", D: "0", Q: "0", l: "
 // An amount-shaped token: optional symbol, digits and look-alikes, a separator, then exactly two decimals.
 const AMOUNT_TOKEN = /(?<![\p{L}\d])([€$£]?)([\dOoDQlI|iSsBZzG]{1,9}(?:[.,\s]?[\dOoDQlI|iSsBZzG]{3})*)([.,])([\dOoDQlI|iSsBZzG]{2})(?![\p{L}\d])/gu;
 
-/** "12 .50", "12. 50" and "12 ,50" are one amount split by OCR spacing. */
-const closeDecimalGaps = (s: string) => s.replace(/(\d)\s+([.,])\s*(\d{2})(?!\d)/g, "$1$2$3").replace(/(\d[.,])\s+(\d{2})(?!\d)/g, "$1$2");
+const LOOK = "[\\dOoDQlI|iSsBZzG]";
+/**
+ * "12 .50", "12. 50", "12 ,50" and "12, 7O" are one amount split by OCR spacing. The two decimals may themselves be look-alikes
+ * ("7O"), but at least one must be a real digit and the figure before the separator must end in a real digit, so a word pair such
+ * as "Item 5, Ok" or an invoice code is never turned into money.
+ */
+const closeDecimalGaps = (s: string) => s
+  .replace(new RegExp(`(\\d)\\s+([.,])\\s*(${LOOK}{2})(?![\\p{L}\\d])`, "gu"), (w, a: string, sep: string, d: string) => (/\d/.test(d) ? `${a}${sep}${d}` : w))
+  .replace(new RegExp(`(\\d[.,])\\s+(${LOOK}{2})(?![\\p{L}\\d])`, "gu"), (w, a: string, d: string) => (/\d/.test(d) ? `${a}${d}` : w));
 
-export function fixAmountDigits(line: string): string {
-  return closeDecimalGaps(line).replace(AMOUNT_TOKEN, (whole, sym: string, int: string, sep: string, dec: string) => {
+/** One amount the cleaner changed: kept so the reader can say exactly which figure was repaired and ask for it to be confirmed. */
+export interface OcrRepair { before: string; after: string }
+
+export function fixAmountDigits(line: string, repairs?: OcrRepair[]): string {
+  const spaced = closeDecimalGaps(line);
+  return spaced.replace(AMOUNT_TOKEN, (whole, sym: string, int: string, sep: string, dec: string) => {
     const digits = (int + dec).replace(/[^\d]/g, "").length;
     // Words like "SOLID" or "BOSS" never reach here (they need a decimal separator), but demand real digits as an anchor.
     if (digits < 2) return whole;
     const fix = (t: string) => t.replace(/[OoDQlI|iSsBZzG]/g, (c) => LOOKALIKE[c] ?? c);
-    return `${sym}${fix(int)}${sep}${fix(dec)}`;
+    const fixed = `${sym}${fix(int)}${sep}${fix(dec)}`;
+    if (repairs && fixed !== whole) repairs.push({ before: whole, after: fixed });
+    return fixed;
   });
 }
 
@@ -25,11 +38,34 @@ export function fixCurrencySymbol(line: string): string {
   return line.replace(/(^|\s)[CEc](?=\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?!\d))/g, (_m, pre: string) => `${pre}€`);
 }
 
+/** Every amount the last `cleanOcrLines` call had to repair (a guess about a smudged digit), for the confirm screen. */
+export let lastOcrRepairs: OcrRepair[] = [];
+
+const DIGITISE: Record<string, string> = { O: "0", o: "0", D: "0", Q: "0", l: "1", I: "1", "|": "1", i: "1", S: "5", s: "5", B: "8", Z: "2", z: "2", G: "6" };
+const digitise = (t: string) => t.replace(/[OoDQlI|iSsBZzG]/g, (c) => DIGITISE[c] ?? c);
+
+/** "€12 70" or "Totaal 45 00" (decimal separator lost) -> "12.70". Only after a currency symbol or a price word, so "3 20" in a description is left alone. */
+export function fixSplitDecimals(line: string): string {
+  return line
+    .replace(/([€$£]\s?)(\d{1,5})\s(\d{2})(?!\d)/g, "$1$2.$3")
+    .replace(/\b((?:totaal|total|subtotal|subtotaal|amount|bedrag|prijs|price|btw|vat|tax|te betalen|balance)\b[^\d\n]{0,24})(\d{1,5})\s(\d{2})\s*$/i, "$1$2.$3");
+}
+
+/** Letters read for digits inside an IBAN (NL91ABNA0417164300) and inside dates (1O-O5-2O26): fixed only where only digits can be. */
+export function fixStructuredTokens(line: string): string {
+  return line
+    .replace(/\b([A-Z]{2})([\dOIlSBZG]{2})([A-Z]{4})([\dOIlSBZG]{10})\b/g, (_m, c: string, k: string, bank: string, acct: string) => `${c}${digitise(k)}${bank}${digitise(acct)}`)
+    .replace(/\b([\dOIlS]{1,2})([-./])([\dOIlS]{1,2})\2((?:[\dOIlS]{4})|(?:[\dOIlS]{2}))\b/g, (m, d: string, sep: string, mo: string, y: string) => (/\d/.test(m) ? `${digitise(d)}${sep}${digitise(mo)}${sep}${digitise(y)}` : m));
+}
+
 export function cleanOcrLines(lines: string[]): string[] {
-  return lines
+  const repairs: OcrRepair[] = [];
+  const cleaned = lines
     .map((l) => l.replace(/[   ]/g, " ").replace(/[‘’´`]/g, "'").replace(/[“”]/g, '"').replace(/[—–]/g, "-").replace(/\t/g, "  ").trim())
     .filter(Boolean)
-    .map((l) => fixCurrencySymbol(fixAmountDigits(l)));
+    .map((l) => fixCurrencySymbol(fixAmountDigits(l, repairs)));
+  lastOcrRepairs = repairs;
+  return cleaned;
 }
 
 const KEYWORDS = /\b(invoice|factuur|rechnung|total|totaal|subtotal|amount|due|balance|vat|btw|tax|date|datum|patient|insurance|payment|statement|account|receipt|qty|quantity|price|description|bill)\b/gi;

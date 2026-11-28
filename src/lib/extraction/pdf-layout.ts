@@ -7,6 +7,7 @@
 import { isCurrency } from "../currencies";
 import { D, sum } from "../audit/money";
 import { splitLabelled } from "./split-labelled";
+import { ROLLUP_LABEL, solveLineSubsetSum } from "../audit/reconcile-math";
 
 const MONEY =/^[-(]?[€$£¥]?\d[\d.,]*\)?$/;
 const KEYWORD = /^(sub\s*-?\s*total|total(?:\s+due)?|amount\s+due|balance\s+due|grand\s+total|tax|vat|gst|discount|shipping|payment|invoice|date|due|currency|bill\s+to|ship\s+to|page|subtotaal|totaal|te\s+betalen|btw|korting|factuur\w*|vervaldatum|datum|zwischensumme|gesamt\w*|mwst|rechnung\w*|rabatt)\b/i;
@@ -44,7 +45,7 @@ const LABELS: [RegExp, string][] = [
   [/^(?:sub\s*totaal|subtotaal|zwischensumme)\s*[:]?\s*(.+)$/i, "Subtotal"],
   [/^(?:totaal\s+(?:excl\w*\.?|ex\.?)\s*(?:btw)?)\s*[:]?\s*(\d.*)$/i, "Subtotal"],
   [/^(?:korting|rabatt)\s*[:]?\s*-?\s*(.+)$/i, "Discount"],
-  [/^(?:totaal\s+te\s+betalen|te\s+betalen|totaalbedrag|totaal\s+incl\w*(?:\s+btw)?|gesamt(?:betrag|summe)?|endbetrag|zu\s+zahlen|totaal)\s*[:]?\s*(.+)$/i, "Total"],
+  [/^(?:totaal\s+te\s+betalen|te\s+betalen|totaalbedrag|totaal\s+incl\w*(?:\s+btw)?|gesamt(?:betrag|summe)?|endbetrag|zu\s+zahlen|totaal(?!\s+(?!eur\b|usd\b|gbp\b)\p{L}{3,}))\s*[:]?\s*(.+)$/iu, "Total"],
   [/^invoice\s*(?:no\.?|number|num|#)\s*[:#]?\s*(.+)$/i, "Invoice #"],
   [/^invoice\s*date\s*[:]?\s*(.+)$/i, "Invoice date"],
   [/^(?:date\s*of\s*issue|issue\s*date|date)\s*[:]?\s*(.+)$/i, "Invoice date"],
@@ -113,6 +114,7 @@ export function pdfLinesToText(rawLines: string[]): string {
       if (nums.length === 2 && nums[0] === nums[1]) { out.push(`${desc} | 1 | ${nums[0]} | ${nums[1]}`); continue; }
     }
   }
+  dropRollupRows(out);
   // Several tax lines (VAT 9% and VAT 21%): add the amounts and do not apply any single rate to every item.
   if (taxAmounts.length) put("Tax", taxAmounts.length > 1 ? sum(taxAmounts.map(toDecimal)).toFixed(2) : taxAmounts[0]);
   if (taxRates.length && new Set(taxRates).size === 1) put("Tax rate", taxRates[0]);
@@ -141,4 +143,23 @@ export function groupIntoLines(items: { str: string; x: number; y: number; w: nu
     for (const p of parts) { line += (line && p.x - end > 1 ? " " : "") + p.str; end = p.x + p.w; }
     return line;
   });
+}
+
+const ROW = /^(.*?) \| ([^|]+) \| ([^|]+) \| ([^|]+)$/;
+
+/**
+ * Multi-page bills: page 1 restates each category ("Totaal stroom 1 84,20 84,20") and pages 2-3 list the sub-lines that add up to it.
+ * A row with a summary label whose amount is exactly the sum of two or more other rows is a rollup of them: keep the leaf rows only.
+ */
+function dropRollupRows(out: string[]) {
+  const rows = out.map((l, i) => { const m = ROW.exec(l); return m ? { i, desc: m[1], total: toDecimal(m[4]).toFixed(2) } : null; }).filter((r): r is { i: number; desc: string; total: string } => r !== null);
+  const drop = new Set<number>();
+  for (const r of rows) {
+    if (!ROLLUP_LABEL.test(r.desc)) continue;
+    const others = rows.filter((o) => o.i !== r.i && !drop.has(o.i) && !ROLLUP_LABEL.test(o.desc));
+    const target = Math.round(Number(r.total) * 100);
+    const match = solveLineSubsetSum(others.map((o) => ({ id: String(o.i), description: o.desc, quantity: "1", unitPrice: o.total, total: o.total, kind: "item" as const })), target, 0);
+    if (match && match.items.length >= 2 && match.residualCents === 0) drop.add(r.i);
+  }
+  for (const i of [...drop].sort((a, b) => b - a)) out.splice(i, 1);
 }

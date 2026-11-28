@@ -3,7 +3,7 @@ import { scaled } from "../currency-scale";
 import type { Invoice } from "../../types";
 import { D, Decimal, formatMoney, round2, str2, sum } from "../money";
 import type { Rule } from "../types";
-import { makeFinding, roundingAllowance, taxFactor, weightedTaxFactor, withTax } from "./util";
+import { isTaxInclusive, makeFinding, roundingAllowance, taxFactor, weightedTaxFactor, withTax } from "./util";
 
 const m = (v: Decimal.Value, inv: Invoice) => formatMoney(v, inv.currency);
 
@@ -58,7 +58,11 @@ export const arithmeticRule: Rule = (inv, ctx) => {
     return out;
   }
   const subtotal = subtotalMissing ? itemSum : D(inv.subtotal); // missing subtotal: use the sum of the line items, so the check becomes "line items = total"
-  const subDiff = subtotalMissing ? D(0) : D(inv.subtotal).minus(itemSum);
+  // Tax-inclusive document: the line prices already contain the BTW/VAT, so the tax block is informational.
+  const inclusive = isTaxInclusive(inv, tol);
+  // A subtotal printed ex-tax next to tax-inclusive lines (lines − tax = subtotal) is the same document read two ways, not an error.
+  const subtotalIsNet = inclusive && !subtotalMissing && D(inv.subtotal).minus(itemSum.minus(D(inv.taxAmount))).abs().lte(tol.times(3));
+  const subDiff = subtotalMissing || subtotalIsNet ? D(0) : D(inv.subtotal).minus(itemSum);
   if (subDiff.abs().gt(tol)) {
     out.push(makeFinding(inv, {
       ruleId: "arithmetic", key: "subtotal",
@@ -92,7 +96,9 @@ export const arithmeticRule: Rule = (inv, ctx) => {
   }
 
   // 3. subtotal − discounts + tax + fees = total
-  const expectedTotal = subtotal.minus(D(inv.discounts)).plus(D(inv.taxAmount)).plus(D(inv.fees));
+  const expectedTotal = inclusive
+    ? sum(inv.lineItems.map((l) => D(l.total))).minus(D(inv.discounts)) // tax-inclusive: the tax is inside the lines
+    : subtotal.minus(D(inv.discounts)).plus(D(inv.taxAmount)).plus(D(inv.fees));
   const totDiff = D(inv.total).minus(expectedTotal);
   if (totDiff.abs().gt(tol)) {
     out.push(makeFinding(inv, {

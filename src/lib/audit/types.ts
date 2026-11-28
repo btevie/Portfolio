@@ -23,6 +23,17 @@ export interface AuditContext {
   contractRates: ContractRate[];
   vendor?: Vendor;
   config: AuditConfig;
+  /**
+   * How earlier invoices count as price history. Duplicate and fee checks still see every invoice; only the baselines
+   * (previous, averages, MAD, CUSUM, forecasts) use this: invoices in `exclude` are left out, and `adjusted` replaces an
+   * invoice by a copy net of credit notes issued against it.
+   */
+  baseline?: BaselinePolicy;
+}
+
+export interface BaselinePolicy {
+  exclude: ReadonlySet<string>;
+  adjusted: ReadonlyMap<string, Invoice>;
 }
 
 export interface HistoricalComparison {

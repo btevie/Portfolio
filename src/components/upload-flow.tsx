@@ -1,5 +1,5 @@
 "use client";
-import { celebrate } from "@/lib/celebrate";
+import { celebrate, haptic } from "@/lib/celebrate";
 import { useSearchParams } from "next/navigation";
 import { PastePreview } from "@/components/paste-preview";
 import { splitBills } from "@/lib/extraction/split";
@@ -164,6 +164,7 @@ export function UploadFlow() {
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
       patch(job.id, { state: "done", progress: 100, stage: "Done", invoiceId: invoice.id, file: undefined, extracted: undefined });
     } catch (e) {
+      haptic([40, 60, 40]); // a short double buzz: this one did not work
       patch(job.id, { state: "failed", progress: 0, stage: "", file: undefined, error: e instanceof Error ? e.message : "Something went wrong reading this invoice." });
     }
   }
@@ -241,7 +242,7 @@ export function UploadFlow() {
                 hint={`PDF (with text), saved email (.eml), PNG, JPG, WebP or CSV · up to ${MAX_FILES} files · ${MAX_FILE_BYTES / 1024 / 1024} MB each`}
               />
               <label className="pointer-fine:hidden inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground active:scale-[0.98]">
-                <Camera className="size-5" aria-hidden />Scan with camera
+                <Camera className="size-5" aria-hidden />Snap a bill
                 <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of an invoice" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
               <div className="pointer-fine:block hidden"><PhoneLink onFile={(f) => void addFiles([f])} /></div>

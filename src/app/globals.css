@@ -182,15 +182,30 @@
   body { @apply bg-background text-foreground font-sans antialiased; padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color: transparent; }
   html { -webkit-text-size-adjust: 100%; }
   html, body { overscroll-behavior-y: none; }
+  /* iOS Safari zooms the page when a field under 16px gets focus. Keep every text field at 16px on phones and tablets. */
+  @media (max-width: 767px) { input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, select { font-size: 16px !important; } }
   a, button, summary, label, [role=button], [role=tab] { touch-action: manipulation; }
   @media (display-mode: standalone) { body { -webkit-user-select: none; user-select: none; } input, textarea, [data-selectable], p, td { -webkit-user-select: text; user-select: text; } }
+}
+
+/* Wide tables turn into one stacked card per row on phones, so nothing scrolls sideways. Cells carry data-label for their caption. */
+@media (max-width: 767px) {
+  table.stack-sm { min-width: 0 !important; }
+  table.stack-sm thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  table.stack-sm, table.stack-sm tbody, table.stack-sm tr { display: block; width: 100%; }
+  table.stack-sm tr { padding: 0.75rem 1.25rem; }
+  table.stack-sm td { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.2rem 0 !important; text-align: right; }
+  table.stack-sm td::before { content: attr(data-label); flex-shrink: 0; font-size: 0.75rem; color: var(--muted-foreground); text-align: left; }
+  table.stack-sm td:first-child { display: block; text-align: left; font-weight: 500; }
+  table.stack-sm td:first-child::before { content: none; }
 }
 
 /* Touch devices: every control gets a 44px hit area (UI UX Pro Max "touch-target-size"). */
 @media (pointer: coarse) {
   /* iOS Safari zooms the page when a focused field is under 16px */
   input, select, textarea { font-size: 16px !important; }
-  main :is(button, select, input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), [role="tab"]) { min-height: 44px; }
+  :is(main, [role="dialog"]) :is(button, select, input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), [role="tab"]) { min-height: 44px; }
+  [data-slot="dialog-close"] { min-width: 44px; min-height: 44px; }
   /* links inside table cells and lists: give the finger a 44px-tall target without changing the layout */
   main :is(td, li) > a:not([class*="block"]):not([class*="flex"]):not([class*="grid"]) { display: inline-block; padding-block: 12px; margin-block: -12px; }
 }

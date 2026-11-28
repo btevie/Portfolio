@@ -1,12 +1,13 @@
 import { caseFigures, nextAction as caseNextAction } from "../recovery";
 import { deadlineState, deadlineWhen, emptyMedical, missingShort, needsChecks } from "../medical-tracking";
 import { fmtDate } from "../format";
+import { baselinePolicy, creditedByInvoice } from "../credits";
 import { isSimulated } from "../evidence";
 import { auditInvoice, configFromSettings, RULES } from "../audit/engine";
 import { D, Decimal, pct, sum } from "../audit/money";
 import { isDuplicateCopy, netOf } from "../audit/history";
 import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../audit/normalize";
-import type { AuditResult } from "../audit/types";
+import type { AuditResult, BaselinePolicy } from "../audit/types";
 import type { AppState, AuditFinding, Classification, Currency, Invoice, RecoveryRecord, Vendor } from "../types";
 
 /** Date-only invoice fields are calendar dates, so compare them in the user's local calendar. */
@@ -24,22 +25,26 @@ export function paymentStatusAt(invoice: Invoice, asOf = today()): Invoice["paym
 
 export type Audits = Record<string, AuditResult>;
 
-let lastAudit: { invoices: AppState["invoices"]; rates: AppState["contractRates"]; vendors: AppState["vendors"]; settings: string; day: string; result: Audits } | null = null;
+let lastAudit: { baseline: string; invoices: AppState["invoices"]; rates: AppState["contractRates"]; vendors: AppState["vendors"]; settings: string; day: string; result: Audits } | null = null;
 
 /**
- * Audits every invoice. Decisions, recovery cases, medical checks and the like never change what the checks see, so while the
- * invoices, vendors, agreed rates and settings are the same objects as last time (state is only ever replaced, never edited),
+ * Audits every invoice. Decisions, recovery cases, medical checks and the like never change what the checks see (except through
+ * the price baseline: a confirmed overcharge leaves it, a credit note nets a bill), so while the invoices, that baseline, vendors,
+ * agreed rates and settings are the same objects as last time (state is only ever replaced, never edited),
  * the previous result is reused instead of re-running every check on every change.
  */
 export function auditAll(state: AppState): Audits {
   const settings = JSON.stringify(state.settings), day = today();
-  if (lastAudit && lastAudit.invoices === state.invoices && lastAudit.rates === state.contractRates && lastAudit.vendors === state.vendors && lastAudit.settings === settings && lastAudit.day === day) return lastAudit.result;
-  const result = auditAllUncached(state);
-  lastAudit = { invoices: state.invoices, rates: state.contractRates, vendors: state.vendors, settings, day, result };
+  // Only the baseline a decision or credit produces can change what the checks see, not the decision itself.
+  const policy = baselinePolicy(state);
+  const baseline = [[...policy.exclude].sort().join(","), [...policy.adjusted].map(([id, i]) => `${id}=${i.discounts}`).sort().join(",")].join("|");
+  if (lastAudit && lastAudit.baseline === baseline && lastAudit.invoices === state.invoices && lastAudit.rates === state.contractRates && lastAudit.vendors === state.vendors && lastAudit.settings === settings && lastAudit.day === day) return lastAudit.result;
+  const result = auditAllUncached(state, policy);
+  lastAudit = { baseline, invoices: state.invoices, rates: state.contractRates, vendors: state.vendors, settings, day, result };
   return result;
 }
 
-function auditAllUncached(state: AppState): Audits {
+function auditAllUncached(state: AppState, baseline: BaselinePolicy): Audits {
   const config = configFromSettings(state.settings);
   const asOf = today();
   const out: Audits = {};
@@ -48,7 +53,7 @@ function auditAllUncached(state: AppState): Audits {
   const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i)); // credit notes are tracked, not audited, and are not price history; simulated invoices are invented, so they are never evidence about real ones
   for (const inv of state.invoices) {
     out[inv.id] = auditInvoice(inv, {
-      today: asOf, invoices: bills, contractRates: state.contractRates,
+      today: asOf, invoices: bills, baseline, contractRates: state.contractRates,
       vendor: state.vendors.find((v) => v.id === inv.vendorId), config: inv.isCredit ? { ...config, disabledRules: RULES.map((r) => r.id) } : excepted.length ? { ...config, disabledRules: [...new Set([...config.disabledRules, ...excepted.filter((e) => e.vendorId === inv.vendorId).map((e) => e.ruleId)])] } : config,
     });
   }
@@ -160,9 +165,11 @@ export function dashboardMetrics(state: AppState, audits: Audits, monthCount = 6
     else candidates.push({ invoice: i, flagged: flaggedInvoices.has(i.id) });
     grouped.set(key, candidates);
   }
+  const credited = creditedByInvoice(state); // a bill reversed by a credit note is spend only for what was kept
   for (const { invoice, flagged } of [...grouped.values()].flat()) {
     const m = months.find((x) => x.key === invoice.date.slice(0, 7));
-    if (m) { m.total = m.total.plus(D(invoice.total)); if (flagged) m.flagged = m.flagged.plus(D(invoice.total)); }
+    const kept = D(invoice.total).minus(credited.get(invoice.id) ?? 0);
+    if (m) { m.total = m.total.plus(kept); if (flagged) m.flagged = m.flagged.plus(kept); }
   }
   return {
     currency, invoicesChecked: state.invoices.filter((i) => !i.isCredit && !isSimulated(i)).length, potentialOvercharges: potential, excludedCurrencies: excluded, atStake: stake.totals,
@@ -204,8 +211,10 @@ export function vendorStats(state: AppState, audits: Audits): VendorStats[] {
     const newest = unique[unique.length - 1] ?? null;
     const series = newest ? unique.filter((i) => i.currency === newest.currency) : [];
     const latest = series[series.length - 1] ?? null;
-    const prior = series.slice(0, -1);
-    const average = prior.length ? sum(prior.map((i) => D(i.total))).div(prior.length) : null;
+    // The baseline leaves out confirmed overcharges and dismissed one-off spikes, and counts credited bills net of the credit.
+    const policy = baselinePolicy(state), credited = creditedByInvoice(state);
+    const prior = series.slice(0, -1).filter((i) => !policy.exclude.has(i.id)).map((i) => policy.adjusted.get(i.id) ?? i);
+    const average = prior.length ? sum(prior.map((i) => D(i.total).minus(credited.get(i.id) ?? 0))).div(prior.length) : null;
     let changePct: number | null = null;
     if (latest && prior.length) {
       // Net pricing (before fees and tax), so a new fee or an arithmetic slip isn't reported as a price change.

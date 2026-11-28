@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarPlus, Check, ClipboardCopy, MailPlus, Printer } from "lucide-react";
+import { CalendarPlus, Check, ClipboardCopy, Share2, MailPlus, Printer } from "lucide-react";
 import { celebrate } from "@/lib/celebrate";
 import { D } from "@/lib/audit/money";
 import { useAudited } from "@/lib/data/hooks";
@@ -9,6 +9,7 @@ import { actions } from "@/lib/data/store";
 import { today } from "@/lib/data/selectors";
 import { draftNote } from "@/lib/dispute";
 import { followUpCalendar } from "@/lib/calendar";
+import { shareFile, shareText, useCanShare } from "@/lib/share";
 import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegReason } from "@/lib/opzegbrief";
 import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, safeMailto, type DisputeRequest } from "@/lib/dispute-kit";
 import { cn } from "@/lib/cn";
@@ -24,6 +25,7 @@ const ALL = "all";
  * Overbill never sends anything. Every finding is an unconfirmed anomaly until the user confirms it.
  */
 export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; findings: AuditFinding[]; onDone: () => void }) {
+  const canShare = useCanShare();
   const { state } = useAudited();
   const sender = state.user.name;
   const [scope, setScope] = useState<string>(findings.length === 1 ? findings[0].id : ALL);
@@ -65,8 +67,10 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
     }
   }
 
-  function addFollowUp() {
+  async function addFollowUp() {
     const ics = followUpCalendar({ uid: `followup-${inv.id}-${Date.now()}`, title: `Follow up: ${inv.vendorName} ${activeLetter ? "cancellation" : "invoice query"} (${inv.number})`, description: `Check whether ${inv.vendorName} has replied or refunded. Overbill never sends anything for you.` });
+    const name = `overbill-follow-up-${inv.number.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.ics`;
+    if (await shareFile(new File([ics], name, { type: "text/calendar" }), "Follow-up reminder") !== "unsupported") return; // phones: the share sheet saves it to Calendar or Files
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" })); a.download = `overbill-follow-up-${inv.number.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.ics`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
@@ -173,14 +177,15 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         </Disclosure>
       )}
 
-      <div className="mt-4 flex flex-wrap justify-end gap-2"><Button onClick={onDone}>Cancel</Button><Button variant="primary" onClick={() => setStep(2)}>Looks good, next</Button></div>
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 py-3 mt-4 flex flex-wrap justify-end gap-2"><Button onClick={onDone}>Cancel</Button><Button variant="primary" onClick={() => setStep(2)}>Looks good, next</Button></div>
       </>}
 
       {step === 2 && (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">Overbill never sends anything for you. Pick how you want to send it. We&apos;ll move this bill to Disputes and remind you in 7 days.</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 py-3 flex flex-wrap gap-2">
             <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
+            {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
             <Button className="min-h-11" onClick={async () => { await copyText(text, "ok"); logDisputed(); }}><ClipboardCopy className="size-4" aria-hidden />Copy</Button>
             <Button className="min-h-11" onClick={() => setStep(1)}>Back</Button>
           </div>

@@ -42,3 +42,17 @@ export function roundingAllowance(configured: string, currency: string, roundedF
   const base = D(configured).times(roundedFigures);
   return half.gt(base) ? half : base;
 }
+
+/**
+ * Whether the line prices already include tax (Dutch "inclusief BTW" receipts, utility bills, B2C shops), so the BTW block at the
+ * bottom is a breakdown *inside* the line sum, not an extra charge on top of it.
+ * Decided by arithmetic alone: the lines (less discounts) equal the total, and adding the stated tax would overshoot it.
+ * When both readings fit (no tax) or neither does, the document is treated as tax-exclusive and checked as before.
+ */
+export function isTaxInclusive(inv: Invoice, tol: ReturnType<typeof D>): boolean {
+  const tax = D(inv.taxAmount);
+  if (tax.lte(tol) || inv.lineItems.length === 0) return false;
+  const base = sum(inv.lineItems.map((l) => D(l.total))).minus(D(inv.discounts));
+  const total = D(inv.total);
+  return base.minus(total).abs().lte(tol) && base.plus(tax).minus(total).abs().gt(tol);
+}

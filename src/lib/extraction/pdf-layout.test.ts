@@ -36,10 +36,10 @@ describe("pdfLinesToText", () => {
     expect(e.lines).toHaveLength(2);
     expect(e.total).toBe("145.44");
     expect(e.currency).toBe("EUR");
-    expect(e.date).toBe("12/11/2026");
-    expect(e.dueDate).toBe("12/12/2026");
-    expect(e.lowConfidence).toContain("date");
-    expect(e.lowConfidence).toContain("dueDate");
+    // EUR bill: 12/11/2026 is day-first (12 November), so it is read, not left for the user to guess.
+    expect(e.date).toBe("2026-11-12");
+    expect(e.dueDate).toBe("2026-12-12");
+    expect(e.lowConfidence).not.toContain("date");
   });
 });
 

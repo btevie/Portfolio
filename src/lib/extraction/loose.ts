@@ -2,6 +2,7 @@ import { D } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import { isCurrency } from "../currencies";
 import { cleanText } from "./sanitize";
+import { detectLocale, parseLocaleAmount, type NumberLocale } from "./locale";
 import { MAX_DESC_CHARS, MAX_LINES, MAX_VENDOR_CHARS } from "./types";
 
 /**
@@ -22,7 +23,9 @@ export interface LooseRead {
 }
 
 /** One amount: optional symbol, digits with optional thousands groups, optional 1–2 decimals. */
-const MONEY = /(?:[€$£¥]\s?)?\d+(?:[., ]\d{3})*(?:[.,]\d{1,2})?(?:\s?[€$£])?/g;
+const MONEY = /(?:[€$£¥]\s?)?\d+(?:[.,  ]\d{3})*(?:[.,]\d{1,2})?(?:\s?[€$£])?/g;
+/** Same, but a plain space also groups thousands ("1 250,00"). Only used where that is unambiguous (total lines) or when it is what makes the bill add up. */
+const MONEY_SPACED = /(?:[€$£¥]\s?)?\d+(?:[.,   ]\d{3})*(?:[.,]\d{1,2})?(?:\s?[€$£])?/g;
 const PERCENT = /\d+(?:[.,]\d+)?\s?%/g;
 const SYMBOL_CODE: Record<string, string> = { "€": "EUR", "$": "USD", "£": "GBP" };
 
@@ -52,21 +55,16 @@ const isoOf = (y: number, m: number, d: number) => {
   return parseISO(v) !== null ? v : null;
 };
 
-/** "1.234,56" / "1,234.56" / "12,50" / "12.50" / "€ 12" -> "1234.56" … or null. */
-export function looseAmount(raw: string): string | null {
-  let s = raw.replace(/[€$£¥]| /g, "").replace(/\s/g, "");
-  if (!s || !/^\d[\d.,]*$/.test(s)) return null;
-  const comma = s.lastIndexOf(","), dot = s.lastIndexOf(".");
-  if (comma >= 0 && dot >= 0) s = comma > dot ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
-  else if (comma >= 0) s = /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, "") : s.replace(",", ".");
-  else if (dot >= 0 && /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ""); // "1.234" is 1234, not 1.234
-  return /^\d{1,12}(\.\d{1,2})?$/.test(s) ? s : null;
+/** "1.234,56" / "1,234.56" / "1 234,56" / "12,50" / "€ 12" -> "1234.56" … or null. `locale` settles "1.250" (EU: 1250) against "1,250" (US: 1250) and "0,125". */
+export function looseAmount(raw: string, locale?: NumberLocale): string | null {
+  const v = parseLocaleAmount(raw, locale);
+  return v !== null && /^\d{1,12}(\.\d{1,2})?$/.test(v) ? v : null;
 }
 
-const money = (line: string): { text: string; value: string; hasDecimals: boolean; hasSymbol: boolean; index: number }[] => {
+const money = (line: string, locale?: NumberLocale, spaced = false): { text: string; value: string; hasDecimals: boolean; hasSymbol: boolean; index: number }[] => {
   const out: { text: string; value: string; hasDecimals: boolean; hasSymbol: boolean; index: number }[] = [];
-  for (const m of line.matchAll(MONEY)) {
-    const value = looseAmount(m[0]);
+  for (const m of line.matchAll(spaced ? MONEY_SPACED : MONEY)) {
+    const value = looseAmount(m[0], locale);
     if (value === null) continue;
     out.push({ text: m[0], value, hasDecimals: /[.,]\d{1,2}(?!\d)/.test(m[0].replace(/\s?[€$£]$/, "")) && value.includes("."), hasSymbol: /[€$£]/.test(m[0]), index: m.index ?? 0 });
   }
@@ -74,7 +72,7 @@ const money = (line: string): { text: string; value: string; hasDecimals: boolea
 };
 
 const SUBTOTAL = /\b(sub[\s-]?total|subtotaal|zwischensumme|net(?:to)?|excl\.?\s*(?:vat|btw|tax|mwst))\b/i;
-const DISCOUNT = /\b(discount|korting|rabatt|promo(?:tion)?|coupon|voucher|insurance\s+(?:adjust\w*|paid|payment)|plan\s+(?:paid|discount)|contractual\s+adjust\w*|network\s+(?:discount|savings)|adjustments?)\b/i;
+const DISCOUNT = /\b(discount|korting|verrekening|rabatt|promo(?:tion)?|coupon|voucher|insurance\s+(?:adjust\w*|paid|payment)|plan\s+(?:paid|discount)|contractual\s+adjust\w*|network\s+(?:discount|savings)|adjustments?)\b/i;
 const TAX = /\b(vat|btw|tax|mwst|ust|iva|gst|tva)\b/i;
 const TOTAL = /\b(patient\s+(?:balance|responsibility|owes)|(?:amount|balance)\s+you\s+owe|you\s+owe|new\s+balance|statement\s+balance|pay\s+this\s+amount|grand\s+total|total\s+(?:due|amount|to\s+pay|payable|incl\.?\w*)|amount\s+(?:due|payable)|balance\s+due|totaal(?:\s+te\s+betalen)?|te\s+betalen|gesamt(?:betrag)?|summe|total|due)\b/i;
 const FEE = /\b(fee|fees|surcharge|admin|administration|late|delivery|shipping|postage|handling|service\s+charge|toeslag|kosten|gebühr|booking)\b/i;
@@ -93,9 +91,32 @@ const unitOf = (total: string, qty: string) => {
 };
 const near = (a: string, b: string) => D(a).minus(D(b)).abs().lte("0.02");
 
+/**
+ * A space can group thousands ("1 250,00") or separate a quantity from a price ("Dakwerk 1 250,00"). Read the bill the cautious way first;
+ * only when the lines do not add up to the stated total, and reading space-grouped amounts as one number makes them do so, use that reading.
+ */
 export function looseRead(text: string, preferred?: string): LooseRead {
+  const plain = looseReadPass(text, preferred, false);
+  if (!/\d \d{3}(?!\d)/.test(text) || balances(plain)) return plain;
+  const spaced = looseReadPass(text, preferred, true);
+  return balances(spaced) ? spaced : plain;
+}
+
+/** Do the lines (less discounts, plus tax unless the prices already include it) reach the stated total? */
+function balances(r: LooseRead): boolean {
+  if (!r.total || !r.lines.length || r.totalOnly) return false;
+  const lines = r.lines.reduce((a, l) => a.plus(D(l.total)), D(0)).minus(D(r.discounts ?? 0));
+  const total = D(r.total);
+  return lines.minus(total).abs().lte("0.02") || lines.plus(D(r.taxAmount ?? 0)).minus(total).abs().lte("0.02");
+}
+
+function looseReadPass(text: string, preferred: string | undefined, spaced: boolean): LooseRead {
   const notes: string[] = [];
   const rawLines = text.split(/\r?\n/).map((l) => l.replace(/ /g, " ").trim()).filter(Boolean).slice(0, 600);
+
+  // ---- locale: Dutch/European evidence makes 1.250,00 and 04-05-2026 unambiguous (day-first); otherwise stay cautious ----
+  const locale = detectLocale(text, /\b(EUR|USD|GBP)\b/.exec(text.toUpperCase())?.[1] ?? (/€/.test(text) ? "EUR" : undefined));
+  const euDates = locale === "eu";
 
   // ---- dates ----
   let ambiguousDate = false;
@@ -107,7 +128,9 @@ export function looseRead(text: string, preferred?: string): LooseRead {
       rest = rest.replace(p.rx, (...args) => {
         const m = args.slice(0, -2) as unknown as RegExpExecArray;
         const offset = args[args.length - 2] as number;
-        const r = p.read(m);
+        let r = p.read(m);
+        // Dutch/European bill: "04-05-2026" is 4 May, never 5 April, and is not a question for the user.
+        if (r?.ambiguous && euDates) r = { ...r, ambiguous: false };
         const iso = r ? isoOf(r.y, r.m, r.d) : null;
         if (!iso) return " ";
         // The label belongs to the date right after it: look only at the words just before this date.
@@ -131,11 +154,14 @@ export function looseRead(text: string, preferred?: string): LooseRead {
   const lines: LooseLine[] = [];
   const totals: { value: string; prio: number }[] = [];
   let subtotal: string | undefined, discounts: string | undefined, taxAmount: string | undefined, taxRate: string | undefined;
+  // One BTW line per rate (9% and 21% on the same receipt) add up; a repeated line for the same rate is the same tax, and a "Totaal BTW" line settles it.
+  const taxByRate = new Map<string, string>();
+  let taxTotalLine: string | undefined;
   let number: string | undefined, vendorName: string | undefined;
   let usedQtyPrefix = false;
 
   for (const raw of rawLines) {
-    const noPercent = raw.replace(PERCENT, (p) => { if (!taxRate && TAX.test(raw)) taxRate = looseAmount(p.replace("%", "").trim()) ?? undefined; return " "; });
+    const noPercent = raw.replace(PERCENT, (p) => { if (!taxRate && TAX.test(raw)) taxRate = looseAmount(p.replace("%", "").trim(), locale) ?? undefined; return " "; });
     const line = scrub(noPercent).replace(/\s{2,}/g, "  ").trim();
 
     // invoice number
@@ -149,13 +175,16 @@ export function looseRead(text: string, preferred?: string): LooseRead {
       if (m) vendorName = trimDesc(m[1]);
     }
 
-    const amounts = money(line);
+    const amounts = money(line, locale, true); // a total line has no quantity column, so a space can only group thousands
     const keyword = SUBTOTAL.test(line) ? "sub" : DISCOUNT.test(line) ? "disc" : TOTAL.test(line) && (/incl|total/i.test(line) || !TAX.test(line)) && !/\btotal\s+(?:vat|tax|btw)\b/i.test(line) ? "total" : TAX.test(line) ? "tax" : null;
     if (keyword && amounts.length) {
       const v = amounts[amounts.length - 1].value;
       if (keyword === "sub") subtotal = v;
       else if (keyword === "disc") discounts = v;
-      else if (keyword === "tax") taxAmount = v;
+      else if (keyword === "tax") {
+        if (/\btotaa?l\s+(?:vat|tax|btw)\b/i.test(line)) taxTotalLine = v;
+        else taxByRate.set(/(\d+(?:[.,]\d+)?)\s?%/.exec(raw)?.[1] ?? `n${taxByRate.size}`, v);
+      }
       else totals.push({ value: v, prio: /grand|due|payable|te betalen|balance|amount|patient|owe/i.test(line) ? 2 : 1 });
       continue;
     }
@@ -166,9 +195,9 @@ export function looseRead(text: string, preferred?: string): LooseRead {
     let desc = line;
     let qty: string | undefined;
     const prefix = /^(\d+(?:[.,]\d+)?)\s*[x×]\s+/i.exec(desc) ?? (/^(?:\d{5}|[A-Z]\d{4})\b/.test(desc) ? null : /^(\d{1,3})\s+(?=\p{L})/u.exec(desc));
-    if (prefix && looseAmount(prefix[1])) { qty = looseAmount(prefix[1])!; desc = desc.slice(prefix[0].length); }
+    if (prefix && looseAmount(prefix[1], locale)) { qty = looseAmount(prefix[1], locale)!; desc = desc.slice(prefix[0].length); }
     const suffixQty = /\s[x×]\s*(\d+(?:[.,]\d+)?)\b(?!\s*[.,]\d)/i.exec(desc);
-    const found = money(desc);
+    const found = money(desc, locale, spaced);
     // Integers with no symbol and no decimals are quantities, ids or years, unless they sit in a column of numbers.
     const priced = found.filter((a) => a.hasDecimals || a.hasSymbol);
     if (!priced.length && found.length < 3) continue;
@@ -187,7 +216,7 @@ export function looseRead(text: string, preferred?: string): LooseRead {
       quantity = String(+vals[1] / +vals[0]); unit = vals[0]; total = vals[1];
     } else {
       total = vals[vals.length - 1];
-      if (suffixQty && !qty) quantity = looseAmount(suffixQty[1]) ?? "1";
+      if (suffixQty && !qty) quantity = looseAmount(suffixQty[1], locale) ?? "1";
       if (qty) usedQtyPrefix = true;
     }
     if (D(total).lte(0) || D(quantity).lte(0)) continue;
@@ -200,16 +229,31 @@ export function looseRead(text: string, preferred?: string): LooseRead {
     lines.push({ description, quantity, unitPrice: unit ?? unitOf(total, quantity), total, kind: FEE.test(description) ? "fee" : "item" });
   }
 
+  taxAmount = taxTotalLine ?? (taxByRate.size ? [...taxByRate.values()].reduce((a, v) => a.plus(D(v)), D(0)).toFixed(2) : undefined);
+
   // ---- dates → invoice / due ----
   const invoiceDate = dates.find((d) => d.role === "invoice") ?? dates.find((d) => d.role === "none");
   const dueDate = dates.find((d) => d.role === "due") ?? dates.find((d) => d !== invoiceDate && d.role === "none");
+  let acceptedDue = dueDate;
   ambiguousDate = Boolean((invoiceDate?.ambiguous) || (dueDate?.ambiguous));
+  if (invoiceDate && dueDate && dueDate.iso < invoiceDate.iso) {
+    // A due date before the invoice date is a misread. Try the month-first reading of ambiguous dates; otherwise do not accept the due date.
+    const flip = (d: { iso: string; ambiguous: boolean }) => { const [y, a, b] = d.iso.split("-"); return d.ambiguous ? isoOf(+y, +b, +a) : null; };
+    const inv2 = flip(invoiceDate) ?? invoiceDate.iso, due2 = flip(dueDate) ?? dueDate.iso;
+    if ((flip(invoiceDate) || flip(dueDate)) && due2 >= inv2) {
+      invoiceDate.iso = inv2; dueDate.iso = due2;
+      notes.push("The dates only made sense month-first (due date after invoice date), so they were read that way: confirm them.");
+    } else {
+      acceptedDue = undefined;
+      notes.push(`The due date (${dueDate.iso}) is before the invoice date (${invoiceDate.iso}), so it was not accepted. Enter it by hand.`);
+    }
+  }
 
   // ---- vendor: first plain line that is not chatter, a heading or a figure ----
   if (!vendorName) {
     const first = rawLines.slice(0, 6).find((l) => {
       const t = l.replace(/^[#*\-\s]+/, "");
-      return /\p{L}{2}/u.test(t) && t.length <= MAX_VENDOR_CHARS && !CHATTER.test(t) && !money(scrub(t)).some((a) => a.hasDecimals || a.hasSymbol) && !NOISE.test(t)
+      return /\p{L}{2}/u.test(t) && t.length <= MAX_VENDOR_CHARS && !CHATTER.test(t) && !money(scrub(t), locale).some((a) => a.hasDecimals || a.hasSymbol) && !NOISE.test(t)
         && !/^(?:invoice|receipt|bill|factuur|rechnung|statement|tax invoice|order|date|datum|due)\b/i.test(t) && !/[:=]/.test(t) && t.split(/\s+/).length <= 8;
     });
     if (first) { const raw = first.replace(/^[#*\-\s]+/, "").trim(); vendorName = titleCase(trimDesc(raw)) + (/\b[A-Za-z]\.[A-Za-z]\.$/.test(raw) ? "." : ""); }
@@ -228,7 +272,7 @@ export function looseRead(text: string, preferred?: string): LooseRead {
   if (preferred && currency && currency !== preferred) notes.push(`The text mentions ${currency}, not your usual ${preferred}.`);
 
   return {
-    vendorName, number, date: invoiceDate?.iso, dueDate: dueDate?.iso, currency, taxRate,
+    vendorName, number, date: invoiceDate?.iso, dueDate: acceptedDue?.iso, currency, taxRate,
     lines, subtotal, discounts, taxAmount, total: best, ambiguousDate, totalOnly, notes,
   };
 }

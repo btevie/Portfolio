@@ -1,7 +1,8 @@
 import { pdfLinesToText } from "./pdf-layout";
 import { keepCreditSignal } from "./credit";
 import { cleanOcrLines, diagnoseOcr, scoreOcr } from "./ocr-clean";
-import { prepareImage } from "./image-prep";
+import { preprocessForOcr, VisionRejected } from "./vision-preprocess";
+import { fuseHypotheses, type Hypothesis } from "./ocr-ensemble";
 import { columnRows, type OcrWord } from "./ocr-layout";
 
 /** Reading rows (columns kept apart) from the most recent photo or scan, for statement-style bills the line reader cannot use. */
@@ -11,7 +12,7 @@ export class OcrError extends Error {}
 
 const GOOD_ENOUGH = 60;
 /** Longest a whole photo or scan may take before we stop and say so, instead of sitting on a progress bar. */
-const OCR_TIMEOUT_MS = 120_000;
+const OCR_TIMEOUT_MS = 180_000;
 
 /** Reports how far the text reader has got (0 to 1) so the screen can show real progress. */
 const report = (fraction: number, stage: string) => {
@@ -62,27 +63,32 @@ async function ocrCore(images: Blob[]): Promise<string> {
     lastOcrRows = [];
     let dims: { width: number; height: number; contrast: number } | undefined;
     for (const original of images) {
-      let best = { text: "", score: -1, words: [] as OcrWord[] };
-      const consider = (text: string) => { const score = scoreOcr(text); if (score > best.score) best = { text, score, words: lastWords }; };
-      let variants = await prepareImage(original, 0).catch(() => null);
-      if (!variants) { consider(await read(original, PSM.AUTO)); }
-      else {
-        dims = { width: variants[0].width, height: variants[0].height, contrast: variants[0].contrast };
-        consider(await read(variants[0].blob, PSM.SINGLE_BLOCK));
-        if (best.score < GOOD_ENOUGH * 1.5) { const bw = await variants[1](); consider(await read(bw.blob, PSM.SINGLE_BLOCK)); }
-        if (best.score < GOOD_ENOUGH * 1.5) consider(await read(variants[0].blob, PSM.SINGLE_COLUMN));
-        // Still poor: the page may be sideways or upside down.
-        if (best.score < GOOD_ENOUGH) {
-          for (const turn of [90, 270, 180] as const) {
-            variants = await prepareImage(original, turn).catch(() => null);
-            if (!variants) continue;
-            consider(await read(variants[0].blob, PSM.SINGLE_BLOCK));
-            if (best.score >= GOOD_ENOUGH) break;
-          }
+      const hyps: Hypothesis[] = [];
+      const run = async (rotate: 0 | 90 | 180 | 270, onlyFirst: boolean) => {
+        const pre = await preprocessForOcr(original, rotate);
+        dims = { width: pre.width, height: pre.height, contrast: pre.triage.contrast };
+        for (const p of onlyFirst ? pre.passes.slice(0, 1) : pre.passes) {
+          const text = await read(p.blob, PSM.SINGLE_BLOCK);
+          hyps.push({ label: rotate ? `${p.label}@${rotate}` : p.label, text, words: lastWords });
+        }
+      };
+      try { await run(0, false); }
+      catch (e) {
+        // A picture too blurry or too dark to read numbers from is refused with advice; anything else (undecodable image) falls back to a plain read.
+        if (e instanceof VisionRejected) throw new OcrError(e.message);
+        hyps.push({ label: "raw", text: await read(original, PSM.AUTO), words: lastWords });
+      }
+      let fused = fuseHypotheses(hyps);
+      // Still poor: the page may be sideways or upside down.
+      if (scoreOcr(fused.text) < GOOD_ENOUGH) {
+        for (const turn of [90, 270, 180] as const) {
+          try { await run(turn, true); } catch { continue; }
+          fused = fuseHypotheses(hyps);
+          if (scoreOcr(fused.text) >= GOOD_ENOUGH) break;
         }
       }
-      pages.push(best.text);
-      pageRows.push(...columnRows(best.words));
+      pages.push(fused.text);
+      pageRows.push(...columnRows(fused.words));
     }
     const lines = cleanOcrLines(pages.join("\n").split(/\r?\n/));
     lastOcrRows = pageRows;

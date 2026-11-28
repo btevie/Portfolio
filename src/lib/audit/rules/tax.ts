@@ -3,7 +3,7 @@ import { scaled } from "../currency-scale";
 import { priorInvoices } from "../history";
 import { D, formatMoney, str2, sum } from "../money";
 import type { Rule } from "../types";
-import { makeFinding, roundingAllowance } from "./util";
+import { isTaxInclusive, makeFinding, roundingAllowance } from "./util";
 
 const REDUCED_VAT_9_PATTERNS = [
   /\b(lunch|broodjes|catering|bakkerij|voedingsmiddelen|boodschappen|supermarkt|groceries|food|non-alcoholic|frisdrank|koffie|thee)\b/i,
@@ -30,6 +30,8 @@ export const taxRule: Rule = (inv, ctx) => {
     groups.set(rate, (groups.get(rate) ?? D(0)).plus(D(l.total)));
   }
 
+  // Tax-inclusive prices ("inclusief BTW"): the tax is rate / (100 + rate) of the price, not rate / 100 on top of it.
+  const inclusive = isTaxInclusive(inv, roundingAllowance(ctx.config.roundingTolerance, inv.currency));
   let expected = D(0);
   const parts: string[] = [];
   for (const [rate, base] of groups) {
@@ -37,9 +39,9 @@ export const taxRule: Rule = (inv, ctx) => {
     // lines without a stated rate; their share reduces their own tax base (zero).
     const share = gross.isZero() ? D(0) : discount.times(base).div(gross);
     const taxable = base.minus(share);
-    const tax = taxable.times(D(rate)).div(100);
+    const tax = inclusive ? taxable.times(D(rate)).div(D(100).plus(D(rate))) : taxable.times(D(rate)).div(100);
     expected = expected.plus(tax);
-    parts.push(`${rate}% on ${str2(taxable)} = ${str2(tax)}`);
+    parts.push(`${rate}% ${inclusive ? "included in" : "on"} ${str2(taxable)} = ${str2(tax)}`);
   }
   const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency, groups.size + 1);
   const diff = D(inv.taxAmount).minus(expected);

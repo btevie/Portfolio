@@ -8,6 +8,8 @@
  */
 import type { AppState, CreditEvent, CreditRecord, Invoice } from "./types";
 import { D, Decimal, formatMoney, isValidDecimal, str2 } from "./audit/money";
+import { netOf } from "./audit/history";
+import type { BaselinePolicy } from "./audit/types";
 import { parseISO } from "./audit/normalize";
 
 export type CreditStatus = "unmatched" | "awaiting" | "partial" | "settled";
@@ -222,4 +224,78 @@ export function pruneCredits(state: AppState, ctx: Ctx): AppState {
       ? { ...c, relatedInvoiceId: undefined, events: [...c.events, { id: ctx.id(), at: ctx.now(), kind: "unlinked" as const, text: "The linked bill was deleted, so this credit note is unmatched again.", invoiceId: c.relatedInvoiceId }] }
       : c),
   };
+}
+
+/* ---- Baselines: credit-note netting and contamination guard -------------------------------------------------------- */
+
+/** Which credit note belongs to which bill. An explicit link wins; otherwise the credit exactly reverses one earlier bill of the same vendor and currency. */
+function creditTargets(state: Pick<AppState, "invoices" | "credits">): Map<string, Invoice> {
+  const out = new Map<string, Invoice>();
+  const claimed = new Set<string>();
+  const credits = state.invoices.filter((i) => i.isCredit);
+  for (const c of credits) {
+    const linked = state.credits.find((r) => r.creditId === c.id)?.relatedInvoiceId;
+    const bill = linked ? state.invoices.find((i) => i.id === linked && !i.isCredit && i.vendorId === c.vendorId && i.currency === c.currency) : undefined;
+    if (bill) out.set(c.id, bill);
+  }
+  for (const c of credits) {
+    if (out.has(c.id)) continue;
+    const cd = parseISO(c.date);
+    const match = state.invoices
+      .filter((i) => !i.isCredit && i.vendorId === c.vendorId && i.currency === c.currency && D(i.total).eq(D(c.total)) && !claimed.has(i.id)
+        && (cd === null || (parseISO(i.date) ?? -Infinity) <= cd))
+      .sort((a, b) => (parseISO(b.date) ?? 0) - (parseISO(a.date) ?? 0) || b.createdAt - a.createdAt)[0];
+    if (match) { out.set(c.id, match); claimed.add(match.id); }
+  }
+  return out;
+}
+
+/** How much of each bill's gross total was reversed by credit notes (never more than the bill). Keyed by bill id. */
+export function creditedByInvoice(state: Pick<AppState, "invoices" | "credits">): Map<string, Decimal> {
+  const by = new Map<string, Decimal>();
+  for (const [creditId, bill] of creditTargets(state)) {
+    const credit = state.invoices.find((i) => i.id === creditId)!;
+    by.set(bill.id, Decimal.min(D(bill.total), (by.get(bill.id) ?? D(0)).plus(D(credit.total))));
+  }
+  return by;
+}
+
+/**
+ * Which finding rules say "this bill was a one-off spike". Dismissing one of these means the amount was an exception, so it
+ * must not pull the vendor's baseline up; dismissing, say, a duplicate-line finding says nothing about the price.
+ */
+const SPIKE_RULES = new Set(["price_history", "contract_rate"]);
+
+/** Bills that must not be used as price history: a confirmed overcharge, or a spike the user dismissed as a one-off. */
+export function contaminatedInvoiceIds(state: Pick<AppState, "invoices" | "decisions">): Set<string> {
+  const out = new Set<string>();
+  const ids = new Set(state.invoices.map((i) => i.id));
+  for (const [findingId, decision] of Object.entries(state.decisions ?? {})) {
+    if (decision === "open") continue;
+    // Finding ids are `${invoiceId}:${ruleId}[:key]`; the longest invoice id that prefixes the finding wins.
+    let owner: string | undefined;
+    for (let at = findingId.indexOf(":"); at > 0; at = findingId.indexOf(":", at + 1)) if (ids.has(findingId.slice(0, at))) owner = findingId.slice(0, at);
+    if (!owner) continue;
+    const rule = findingId.slice(owner.length + 1).split(":")[0];
+    if (decision === "confirmed" || SPIKE_RULES.has(rule)) out.add(owner);
+  }
+  return out;
+}
+
+/**
+ * What the price baselines should see: bills the user confirmed as overcharges (or dismissed as one-off spikes) are left out, and a bill
+ * reversed by a credit note counts only for what was kept. A €200 bill followed by a −€200 credit leaves no trace in the averages.
+ */
+export function baselinePolicy(state: Pick<AppState, "invoices" | "credits" | "decisions">): BaselinePolicy {
+  const exclude = contaminatedInvoiceIds(state);
+  const adjusted = new Map<string, Invoice>();
+  for (const [id, credited] of creditedByInvoice(state)) {
+    const bill = state.invoices.find((i) => i.id === id);
+    if (!bill || exclude.has(id) || !D(bill.total).gt(0)) continue;
+    const net = netOf(bill);
+    const share = net.times(credited).div(D(bill.total)); // the credit reverses the net in proportion to the gross
+    if (net.minus(share).lte("0.005")) exclude.add(id);
+    else adjusted.set(id, { ...bill, discounts: str2(D(bill.discounts).plus(share)) });
+  }
+  return { exclude, adjusted };
 }

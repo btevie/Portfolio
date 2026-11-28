@@ -3,7 +3,10 @@
  * negative). Overbill keeps them positive and flags the invoice `isCredit`: it is tracked, never audited as a bill.
  */
 const TYPE_LINE = /^\s*(?:document\s*type|type)\s*[:=]\s*credit[\s_-]*(?:note|memo|invoice)\b/im;
-const HEADING = /^\s*(?:credit[\s_-]*(?:note|memo)|credit\s*invoice)\s*$/im;
+// "Creditnota" / "Creditfactuur" (Dutch), alone or followed by its number ("Creditnota 2026-044", "Creditnota nr. 12").
+const HEADING = /^\s*(?:credit[\s_-]*(?:note|memo)|credit\s*invoice|credit[\s_-]*(?:nota|factuur)(?:\s*(?:nr\.?|no\.?|number|nummer|#|:)?\s*[A-Za-z]{0,4}[\d][\w./-]*)?)\s*$/im;
+// A document whose own grand total is negative ("Totaal -€ 200,00", "Total due: -200.00") is a reversal, whatever it is called.
+const NEGATIVE_TOTAL = /^\s*(?:totaal(?:\s+te\s+betalen)?|te\s+betalen|total(?:\s+due)?|amount\s+due|balance\s+due|grand\s+total)\b[^\n\d−–-]{0,20}(?:EUR|USD|GBP)?\s*[-−–]\s*(?:[€$£]\s*)?\d/im;
 
 /** Quote-aware records, so a quoted cell containing a line break doesn't split a row. */
 function csvRecords(content: string, delimiter: string): string[][] {
@@ -48,7 +51,7 @@ export function isCreditDocument(text: string): boolean {
   // Without a type column, a quoted cell ("Service\nCredit note\nhandling") is still data, not a heading.
   // Only a real field quote counts (right after a delimiter or line start, right before one), so inch marks in ordinary text ('12" Displays') never hide a heading.
   const outsideQuotes = text.includes('"') ? text.replace(/(^|[,;\t\r\n])"(?:[^"]|"")*"(?=[,;\t\r\n]|$)/g, '$1""') : text;
-  return TYPE_LINE.test(outsideQuotes) || HEADING.test(outsideQuotes);
+  return TYPE_LINE.test(outsideQuotes) || HEADING.test(outsideQuotes) || NEGATIVE_TOTAL.test(outsideQuotes);
 }
 
 /**

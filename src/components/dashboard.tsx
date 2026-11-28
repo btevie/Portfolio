@@ -1,3 +1,4 @@
+import { DebitWatch } from "@/components/debit-watch";
 "use client";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
@@ -172,6 +173,8 @@ export function Dashboard() {
             : <>Everything looks consistent with the checks we ran. That is not a guarantee, so keep reading invoices before you pay.</>}
         </p>
       </div>
+
+      <DebitWatch />
 
       {hasOwnData && backupDays !== undefined && (backupDays === null || backupDays >= 30) && (
         <Link href="/data" className="flex items-center gap-2 rounded-2xl bg-muted px-3.5 py-2.5 text-sm transition-transform active:scale-[0.98]">

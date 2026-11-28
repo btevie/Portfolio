@@ -78,10 +78,10 @@ export function VendorDetail({ id }: { id: string }) {
 
           <Card>
             <SectionHeader title="Invoice history" />
-            <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
+            <div className="overflow-x-auto"><table className="stack-sm w-full text-sm md:min-w-[520px]">
               <thead className="border-b border-line-strong bg-canvas/60 text-left text-xs tracking-wider text-muted-foreground "><tr><th scope="col" className="px-5 py-2.5 font-medium">Invoice</th><th scope="col" className="px-3 py-2.5 font-medium">Date</th><th scope="col" className="px-3 py-2.5 text-right font-medium">Total</th><th scope="col" className="px-5 py-2.5 font-medium">Result</th></tr></thead>
               <tbody className="divide-y divide-line">{s.invoices.map((i, n) => (
-                <MotionRow key={i.id} i={n} className="hover:bg-canvas"><td className="px-5 py-2.5 font-medium"><Link href={`/invoices/${i.id}`} className="-my-3 inline-block py-3 hover:underline">{i.number}</Link></td><td className="px-3 py-2.5 text-muted-foreground">{fmtDate(i.date)}</td><td className="num px-3 py-2.5 text-right">{m(i.total)}</td><td className="px-5 py-2.5"><ClassBadge value={audits[i.id]?.classification ?? "CLEAR"} size="sm" /></td></MotionRow>
+                <MotionRow key={i.id} i={n} className="hover:bg-canvas"><td className="px-5 py-2.5 font-medium"><Link href={`/invoices/${i.id}`} className="-my-3 inline-block py-3 hover:underline">{i.number}</Link></td><td data-label="Date" className="px-3 py-2.5 text-muted-foreground">{fmtDate(i.date)}</td><td data-label="Total" className="num px-3 py-2.5 text-right">{m(i.total)}</td><td data-label="Result" className="px-5 py-2.5"><ClassBadge value={audits[i.id]?.classification ?? "CLEAR"} size="sm" /></td></MotionRow>
               ))}</tbody>
             </table></div>
           </Card>
