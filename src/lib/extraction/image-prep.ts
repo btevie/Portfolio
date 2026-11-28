@@ -2,8 +2,8 @@
 
 export interface Prepared { blob: Blob; width: number; height: number; contrast: number; label: string }
 
-const TARGET_LONG_SIDE = 2600;
-const MIN_LONG_SIDE = 1800;
+const TARGET_LONG_SIDE = 2000;
+const MIN_LONG_SIDE = 1400; // a crisp screenshot or phone photo at this size reads as well as an upscaled one, in about half the time
 const MAX_PIXELS = 16_000_000;
 
 async function decode(blob: Blob): Promise<ImageBitmap> {
@@ -50,7 +50,8 @@ function draw(bmp: ImageBitmap, rotate: 0 | 90 | 180 | 270, scale: number): { ca
 }
 
 /** Prepares one image into the variants worth reading: enhanced grey, and a shadow-proof black and white. */
-export async function prepareImage(source: Blob, rotate: 0 | 90 | 180 | 270 = 0): Promise<Prepared[]> {
+/** Returns the enhanced grey image now and a function that builds the black-and-white version only if the first read turns out poor. */
+export async function prepareImage(source: Blob, rotate: 0 | 90 | 180 | 270 = 0): Promise<[Prepared, () => Promise<Prepared>]> {
   const bmp = await decode(source);
   try {
     const long = Math.max(bmp.width, bmp.height);
@@ -64,8 +65,7 @@ export async function prepareImage(source: Blob, rotate: 0 | 90 | 180 | 270 = 0)
     const paint = (g: Uint8ClampedArray) => { for (let i = 0, p = 0; i < g.length; i++, p += 4) { img.data[p] = img.data[p + 1] = img.data[p + 2] = g[i]; img.data[p + 3] = 255; } ctx.putImageData(img, 0, 0); };
     paint(gray);
     const enhanced = await toBlob(canvas);
-    paint(adaptive(gray, w, h));
-    const bw = await toBlob(canvas);
-    return [{ blob: enhanced, width: w, height: h, contrast, label: "enhanced" }, { blob: bw, width: w, height: h, contrast, label: "bw" }];
+    const bwLater = async (): Promise<Prepared> => { paint(adaptive(gray, w, h)); return { blob: await toBlob(canvas), width: w, height: h, contrast, label: "bw" }; };
+    return [{ blob: enhanced, width: w, height: h, contrast, label: "enhanced" }, bwLater];
   } finally { bmp.close(); }
 }

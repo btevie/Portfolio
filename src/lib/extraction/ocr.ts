@@ -6,6 +6,13 @@ import { prepareImage } from "./image-prep";
 export class OcrError extends Error {}
 
 const GOOD_ENOUGH = 60;
+/** Longest a whole photo or scan may take before we stop and say so, instead of sitting on a progress bar. */
+const OCR_TIMEOUT_MS = 120_000;
+
+/** Reports how far the text reader has got (0 to 1) so the screen can show real progress. */
+const report = (fraction: number, stage: string) => {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("overbill:ocr-progress", { detail: { fraction: Math.max(0, Math.min(1, fraction)), stage } }));
+};
 
 /**
  * Reads text from a photo or scan with Tesseract, entirely in the browser. The OCR engine and English language data are
@@ -16,13 +23,24 @@ const GOOD_ENOUGH = 60;
  * (O/0, l/1, S/5, B/8) are repaired. Results are still less reliable than a text PDF, so callers send them to confirmation.
  */
 export async function ocrToText(images: Blob[]): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new OcrError("Reading this photo took too long, so we stopped. Try a smaller or sharper image, crop to the bill, or use a PDF with selectable text.")), OCR_TIMEOUT_MS); });
+  try { return await Promise.race([ocrCore(images), limit]); } finally { clearTimeout(timer); }
+}
+
+async function ocrCore(images: Blob[]): Promise<string> {
+  report(0.02, "Starting the text reader");
   const { createWorker, PSM } = await import("tesseract.js");
-  const worker = await createWorker("eng", 1, {
+  const worker = await createWorker(["nld", "eng"], 1, {
     workerPath: "/ocr/worker.min.js",
     corePath: "/ocr/core",
     langPath: "/ocr/lang",
     gzip: true,
     workerBlobURL: false, // a same-origin script, not a blob:, so the security policy can stay strict
+    logger: (m: { status?: string; progress?: number }) => {
+      if (m.status === "recognizing text" && typeof m.progress === "number") report(0.15 + m.progress * 0.8, `Reading text (${Math.round(m.progress * 100)}%)`);
+      else if (m.status && /loading|initializ/i.test(m.status)) report(0.08, "Loading the text reader");
+    },
   }).catch((e: unknown) => { console.error("OCR start failed", e); throw new OcrError("The text reader couldn't start in this browser (it may be low on memory). Close other tabs and try again, or use a PDF with selectable text, a CSV, or paste the text."); });
 
   const read = async (img: Blob, psm: string) => {
@@ -31,6 +49,7 @@ export async function ocrToText(images: Blob[]): Promise<string> {
     return data.text;
   };
 
+  report(0.12, "Preparing the image");
   try {
     const pages: string[] = [];
     let dims: { width: number; height: number; contrast: number } | undefined;
@@ -42,7 +61,7 @@ export async function ocrToText(images: Blob[]): Promise<string> {
       else {
         dims = { width: variants[0].width, height: variants[0].height, contrast: variants[0].contrast };
         consider(await read(variants[0].blob, PSM.SINGLE_BLOCK));
-        if (best.score < GOOD_ENOUGH * 1.5) consider(await read(variants[1].blob, PSM.SINGLE_BLOCK));
+        if (best.score < GOOD_ENOUGH * 1.5) { const bw = await variants[1](); consider(await read(bw.blob, PSM.SINGLE_BLOCK)); }
         if (best.score < GOOD_ENOUGH * 1.5) consider(await read(variants[0].blob, PSM.SINGLE_COLUMN));
         // Still poor: the page may be sideways or upside down.
         if (best.score < GOOD_ENOUGH) {

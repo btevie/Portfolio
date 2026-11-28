@@ -7,6 +7,8 @@ import { applyVendorMemory } from "@/lib/extraction/vendor-memory";
 import Link from "next/link";
 import { useCallback, useState, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { cn } from "@/lib/cn";
+import { reconcile } from "@/lib/extraction/reconcile";
 import { Camera, AlertCircle, CheckCircle2, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, ShieldCheck, X } from "lucide-react";
 import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification } from "@/lib/data/selectors";
@@ -17,6 +19,7 @@ import { CURRENCIES, currencyName, isCurrency } from "@/lib/currencies";
 import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
 import { buildInvoice } from "@/lib/extraction/build";
 import { extractInvoice } from "@/lib/extraction";
+import { isLocalAiOn } from "@/lib/extraction/local-ai";
 import { CSV_TEMPLATE, MESSY_EXAMPLES, SAMPLE_TEXT } from "@/lib/extraction/parsers";
 import { analyzeCsv, CSV_FIELDS, mappedText, missingRequired, rememberMapping, type CsvAnalysis, type CsvMap } from "@/lib/extraction/csv-map";
 import { MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey } from "@/lib/extraction/types";
@@ -111,27 +114,45 @@ export function UploadFlow() {
           fileText = a.text;
         }
         const fileData = job.file && /\.(pdf|eml|png|jpe?g|webp)$/i.test(job.name) ? await job.file.arrayBuffer() : undefined;
-        for (const s of STAGES.slice(0, 2)) { patch(job.id, { progress: s.at, stage: s.label }); await sleep(350); }
+        patch(job.id, { progress: STAGES[1].at, stage: STAGES[1].label });
+        const isPdf = fileData && job.name.toLowerCase().endsWith(".pdf");
         const rawAiPayload = job.text ?? fileText;
-        if (rawAiPayload) {
+        // Only when the person switched the on-device AI reader on in Settings. Nothing is posted anywhere by default.
+        if ((rawAiPayload || isPdf) && isLocalAiOn()) {
           try {
+            let contentToSend = rawAiPayload;
+            let fileTypeToSend: "text" | "csv" | "pdf" = job.text !== undefined ? "text" : "csv";
+            let isBase64 = false;
+
+            if (isPdf && fileData) {
+              const bytes = new Uint8Array(fileData);
+              let binary = "";
+              for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+              contentToSend = btoa(binary);
+              fileTypeToSend = "pdf";
+              isBase64 = true;
+            }
+
             const aiRes = await fetch("/api/ai-audit", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ content: rawAiPayload, fileType: job.text !== undefined ? "text" : "csv" }),
+              body: JSON.stringify({ content: contentToSend, fileType: fileTypeToSend, isBase64 }),
             });
             if (aiRes.ok) extracted = await aiRes.json();
           } catch {}
         }
         if (!extracted) {
-          extracted = await extractInvoice(job.text !== undefined ? { kind: "text", text: job.text } : { kind: "file", name: job.name, type: job.type ?? "", size: job.size ?? 0, text: fileText, data: fileData }, { defaultCurrency: state.settings.currency });
+          // Photos and scans report how far the text reader has got, so the bar moves instead of sitting still.
+          const onOcr = (e: Event) => { const d = (e as CustomEvent<{ fraction: number; stage: string }>).detail; patch(job.id, { progress: Math.round(12 + d.fraction * 33), stage: d.stage }); };
+          window.addEventListener("overbill:ocr-progress", onOcr);
+          try { extracted = await extractInvoice(job.text !== undefined ? { kind: "text", text: job.text } : { kind: "file", name: job.name, type: job.type ?? "", size: job.size ?? 0, text: fileText, data: fileData }, { defaultCurrency: state.settings.currency }); } finally { window.removeEventListener("overbill:ocr-progress", onOcr); }
         }
         extracted = applyVendorMemory(extracted, getSnapshotState());
         // A medical bill is always confirmed by the person first: a misread figure here costs the most.
         if (extracted.medical) extracted = { ...extracted, lowConfidence: [...new Set([...extracted.lowConfidence, "vendorName", "date", "total"])] as ExtractedInvoice["lowConfidence"] };
         if (extracted.lowConfidence.length) { patch(job.id, { state: "review", progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
       }
-      for (const s of STAGES.slice(2)) { patch(job.id, { progress: s.at, stage: s.label }); await sleep(350); }
+      for (const s of STAGES.slice(2)) { patch(job.id, { progress: s.at, stage: s.label }); await sleep(60); }
       const { invoice, newVendor } = buildInvoice(extracted, getSnapshotState());
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
       patch(job.id, { state: "done", progress: 100, stage: "Done", invoiceId: invoice.id, file: undefined, extracted: undefined });
@@ -293,6 +314,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const [medical, setMedical] = useState(Boolean(e.medical));
   const [checked, setChecked] = useState(e.lowConfidence.length === 0); // flagged fields must be explicitly reviewed
   const flagged = (k: FieldKey) => e.lowConfidence.includes(k);
+  const rec = reconcile(e, v.total.trim().replace(",", "."));
   // Credit notes are kept as positive amounts, but people write them as "-100", so the sign is accepted and dropped there.
   const totalClean = e.isCredit ? v.total.trim().replace(/^[-\u2212]\s*/, "") : v.total.trim();
   // Messy bills often have no number or due date. Those may be left blank: today's date and 30-day terms are used and labelled as assumptions.
@@ -317,13 +339,19 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
           <p className="border-t border-line px-3 py-1.5 text-xs text-muted-foreground">Wrong? Remove this one, fix the text above, and check again.</p>
         </div>
       )}
+      {e.lines.length > 0 && (
+        <p role="status" data-testid="reconcile" className={cn("mb-3 flex items-start gap-2 rounded-lg px-3 py-2 text-sm ring-1", rec.status === "ok" ? "bg-ok-bg text-ok ring-ok-line" : rec.status === "off" ? "bg-warn-bg text-warn ring-warn-line" : "bg-muted text-muted-foreground ring-line")}>
+          {rec.status === "ok" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden /> : <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />}
+          <span>{rec.message}{rec.dateProblem ? ` ${rec.dateProblem}` : ""}{rec.status === "ok" ? " That is a good sign, not a guarantee: still check the vendor and dates." : ""}</span>
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /></Field>
-        <Field label="Invoice number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field>
-        <Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD · blank = today"><input id="rv-date" className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /></Field>
-        <Field label="Due date" htmlFor="rv-due" flagged={flagged("dueDate")} hint="YYYY-MM-DD · blank = 30 days later"><input id="rv-due" className={fieldClass} value={v.dueDate} onChange={set("dueDate")} placeholder="2026-12-25" /></Field>
-        <Field label="Currency" htmlFor="rv-currency" flagged={flagged("currency")}><SelectMenu id="rv-currency" label="Currency" value={v.currency} searchable options={CURRENCIES.map((c) => ({ value: c, label: `${currencyName(c)} (${c})` }))} onChange={(currency) => setV({ ...v, currency })} /></Field>
-        <Field label={`Total (${v.currency})`} htmlFor="rv-total" flagged={flagged("total")}><input id="rv-total" inputMode="decimal" className={fieldClass} value={v.total} onChange={set("total")} /></Field>
+        <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /></Field></div>
+        <div style={{ order: flagged("number") ? 0 : 1 }}><Field label="Invoice number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field></div>
+        <div style={{ order: flagged("date") ? 0 : 1 }}><Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD · blank = today"><input id="rv-date" className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /></Field></div>
+        <div style={{ order: flagged("dueDate") ? 0 : 1 }}><Field label="Due date" htmlFor="rv-due" flagged={flagged("dueDate")} hint="YYYY-MM-DD · blank = 30 days later"><input id="rv-due" className={fieldClass} value={v.dueDate} onChange={set("dueDate")} placeholder="2026-12-25" /></Field></div>
+        <div style={{ order: flagged("currency") ? 0 : 1 }}><Field label="Currency" htmlFor="rv-currency" flagged={flagged("currency")}><SelectMenu id="rv-currency" label="Currency" value={v.currency} searchable options={CURRENCIES.map((c) => ({ value: c, label: `${currencyName(c)} (${c})` }))} onChange={(currency) => setV({ ...v, currency })} /></Field></div>
+        <div style={{ order: flagged("total") ? 0 : 1 }}><Field label={`Total (${v.currency})`} htmlFor="rv-total" flagged={flagged("total")}><input id="rv-total" inputMode="decimal" className={fieldClass} value={v.total} onChange={set("total")} /></Field></div>
       </div>
       <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" checked={medical} onChange={(ev) => setMedical(ev.target.checked)} className="size-5 shrink-0 accent-[var(--primary)]" /><span>This is a medical bill (extra checks, and never marked clear to pay automatically)</span></label>
       {e.lowConfidence.length > 0 && (
