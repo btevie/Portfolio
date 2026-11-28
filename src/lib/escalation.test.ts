@@ -11,6 +11,7 @@ describe("escalation ladder", () => {
   it("offers an ingebrekestelling at day 14 with no reply", () => { const e = escalationFor(rec([sent]), "2026-01-15"); expect(e?.stage).toBe("ingebrekestelling"); expect(e?.letter?.body).toContain("11.50"); });
   it("does not push a notice when the vendor replied", () => expect(escalationFor(rec([sent, { id: "x", at: "2026-01-05T10:00:00Z", kind: "vendor_response", text: "no", date: "2026-01-05" }]), "2026-01-16")?.stage).toBe("wait"));
   it("points to an external body at day 28", () => expect(escalationFor(rec([sent]), "2026-01-30")?.stage).toBe("external"));
+  it("does not escalate once a refund is promised", () => expect(escalationFor(rec([sent], "credit_issued"), "2026-02-20")?.stage).toBe("wait"));
   it("is silent without a recorded contact, and closed when recovered", () => { expect(escalationFor(rec([]), "2026-01-30")).toBeNull(); expect(escalationFor(rec([sent], "recovered"), "2026-01-30")?.stage).toBe("closed"); });
   it("maps sectors to bodies", () => { expect(bodyFor("Vattenfall").name).toMatch(/Energie/); expect(bodyFor("CZ zorgverzekering").name).toMatch(/SKGZ/); expect(bodyFor("Unknown BV").name).toMatch(/ConsuWijzer/); });
 });

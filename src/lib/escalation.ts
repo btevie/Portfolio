@@ -41,6 +41,8 @@ export function escalationFor(r: RecoveryRecord, asOf: ISODate, sender = ""): Es
   const amount = formatMoney(r.amount, r.currency);
   const sign = sender ? `\n\nKind regards,\n${sender}` : "\n\nKind regards";
 
+  if (r.status === "credit_issued") return { stage: "wait", daysSinceSent: days, headline: "The vendor has promised a refund", detail: "No escalation needed. Record when the money arrives." };
+
   if (days >= 28) {
     const body = bodyFor(r.vendorName, r.title);
     return { stage: "external", daysSinceSent: days, body, headline: `Day ${days}: take it to ${body.name}`, detail: `${body.note} Attach your first message, the notice below and the vendor's replies.`,
