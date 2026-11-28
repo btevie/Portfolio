@@ -92,7 +92,7 @@ export function NotificationBell({ className }: { className?: string }) {
       <AnimatePresence>
         {open && (
           <motion.section role="dialog" aria-label="Notifications" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.98 }} transition={{ duration: 0.14 }}
-            className="fixed inset-x-3 top-[4.75rem] z-50 max-h-[min(32rem,calc(100dvh-6rem))] overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl sm:absolute sm:inset-x-auto sm:top-[calc(100%+0.6rem)] sm:right-0 sm:w-[22rem] sm:origin-top-right">
+            className="fixed inset-x-3 top-[4.75rem] z-50 max-h-[min(32rem,calc(100dvh-6rem))] overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-xl sm:absolute sm:inset-x-auto sm:top-[calc(100%+0.6rem)] sm:right-0 sm:w-[22rem] sm:origin-top-right">
             <header className="flex items-center justify-between border-b px-4 py-3">
               <div><h2 className="text-sm font-semibold">Notifications</h2><p className="mt-0.5 text-xs text-muted-foreground">Reminders from your invoices and cases</p></div>
               {unread > 0 && <button type="button" onClick={markAllRead} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><CheckCheck className="size-4" aria-hidden />Mark all read</button>}

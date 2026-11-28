@@ -20,7 +20,7 @@ export function CashFlowView() {
       {flows.map((f) => {
         const max = Math.max(...f.buckets.map((b) => Number(b.total)), 1);
         return (
-          <div key={f.currency} className="mb-3 rounded-2xl bg-card p-4 ring-1 ring-border">
+          <div key={f.currency} className="mb-3 rounded-xl bg-card p-4 ring-1 ring-border">
             <p className="mb-2 flex items-baseline justify-between text-sm"><span className="font-medium">{f.currency}</span><span className="num font-semibold">{formatMoney(f.total, f.currency)} unpaid</span></p>
             <ul className="space-y-2">
               {f.buckets.map((b) => (

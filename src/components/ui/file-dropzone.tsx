@@ -77,10 +77,10 @@ export function FileDropzone({ onFiles, accept, multiple = true, disabled, label
         onDragLeave={() => { depth.current = Math.max(0, depth.current - 1); if (depth.current === 0) setDrag("idle"); }}
         onDrop={(e) => { e.preventDefault(); depth.current = 0; setDrag("idle"); if (!disabled && e.dataTransfer.files?.length) add(e.dataTransfer.files); }}
         className={cn(
-          "group/drop relative isolate flex w-full cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-xl bg-card px-6 py-12 text-center outline-none transition-colors duration-150",
+          "group/drop relative isolate flex w-full cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-xl bg-card/80 px-6 py-14 text-center outline-none backdrop-blur-md transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.995] sm:py-16",
           "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           !over && "hover:bg-muted/60",
-          over && !reject && "bg-accent",
+          over && !reject && "bg-accent shadow-[0_0_60px_-18px_rgb(16_185_129/0.55)]",
           reject && "bg-bad-bg",
           disabled && "pointer-events-none opacity-50",
         )}
@@ -90,12 +90,12 @@ export function FileDropzone({ onFiles, accept, multiple = true, disabled, label
           <rect width="100%" height="100%" rx="11.5" fill="none" strokeWidth="1" strokeDasharray="6 5"
             className={cn("transition-[stroke] duration-150", reject ? "stroke-bad" : over ? "stroke-primary" : "stroke-input group-hover/drop:stroke-muted-foreground", over && !reject && "animate-[dash-march_0.6s_linear_infinite]")} />
         </svg>
-        <span className={cn("grid size-11 place-items-center rounded-xl border shadow-xs transition-[transform,background-color,border-color,color] duration-200",
+        <span className={cn("grid size-12 place-items-center rounded-xl border shadow-xs transition-[transform,background-color,border-color,color] duration-200",
           reject ? "border-bad-line bg-card text-bad" : over ? "-translate-y-1 border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground group-hover/drop:-translate-y-0.5 group-hover/drop:text-foreground")}>
-          {reject ? <XIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}
+          {reject ? <XIcon className="size-4" /> : <ArrowUpIcon className="size-5" />}
         </span>
         <div className="space-y-1">
-          <p className="text-base font-semibold tracking-tight">{reject ? "That file type won't work" : over ? "Release to add" : label}</p>
+          <p className="font-heading text-lg font-semibold tracking-tight">{reject ? "That file type won't work" : over ? "Release to add" : label}</p>
           <p id={`${id}-hint`} className="text-sm text-muted-foreground">
             {reject ? "Try PDF, image or CSV files." : <><span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Browse</span><span className="pointer-coarse:hidden"> or drag here</span>{hint ? ` · ${hint}` : ""}</>}
           </p>

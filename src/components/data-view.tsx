@@ -129,7 +129,7 @@ export function DataView() {
         {usedPct >= 70 && <span className="text-warn"> Getting full: download a backup and archive old invoices. A second copy is kept in IndexedDB, which has more room.</span>}
       </p>
       <input ref={file} type="file" accept="application/json,.json" aria-label="Choose backup file" className="sr-only" onChange={(e) => restore(e.target.files?.[0])} />
-      <div className="divide-y rounded-2xl border">
+      <div className="divide-y rounded-xl border">
         {rows.map((r) => (
           <div key={r.title} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex gap-3"><r.icon className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden /><div><p className="text-base font-semibold sm:text-lg">{r.title}</p><p className="text-base text-muted-foreground">{r.text}</p></div></div>

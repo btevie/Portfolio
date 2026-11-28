@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, CheckCircle2, ChevronDown, HeartPulse, ChevronLeft, FileSearch, History, MailPlus, Trash2, TriangleAlert } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, HeartPulse, Microscope, ChevronLeft, FileSearch, History, MailPlus, Trash2, TriangleAlert } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { compareLines } from "@/lib/audit/line-compare";
 import { configFromSettings } from "@/lib/audit/engine";
@@ -24,7 +24,7 @@ import { DisputeKitEditor } from "@/components/dispute-kit";
 import { MedicalTracker } from "@/components/medical-tracker";
 import { buildDisputeKit } from "@/lib/dispute-kit";
 import { CreditTracker, LinkedCredits } from "@/components/credit-tracker";
-import { Button, Card, ClassBadge, Disclosure, EmptyState, LinkButton, Modal, MotionBlock, PageHeader, Reveal, Pill, SectionHeader, SeverityPill } from "@/components/ui";
+import { Button, Card, ClassBadge, CountUp, Disclosure, EmptyState, LinkButton, Modal, MotionBlock, PageHeader, Reveal, Pill, SectionHeader, SeverityPill, SPRING } from "@/components/ui";
 
 const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div><dt className="eyebrow">{label}</dt><dd className="num mt-1 text-sm font-semibold">{children}</dd></div>
@@ -78,31 +78,26 @@ export function InvoiceDetail({ id }: { id: string }) {
       {inv.isCredit && <div role="status" className="mb-4 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-primary"><strong>Credit note.</strong> This records money owed to you. It is not a bill to pay and is not audited as an invoice.</div>}
       {inv.isCredit && <CreditTracker credit={inv} />}
       {!inv.isCredit && (<>
-      <motion.section aria-label="Verdict" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
-        className={cn("relative mb-4 overflow-hidden rounded-xl border-l-4 bg-card p-4 ring-1 ring-line sm:mb-6 sm:p-6", ok ? "border-l-ok" : "border-l-warn")}>
-        <p className={cn("relative flex items-center gap-2 text-lg font-semibold", ok ? "text-ok" : "text-warn")}>
-          {simulated ? <><TriangleAlert className="size-6 shrink-0" aria-hidden />Demo example: not an audit of your bill</> : <>{ok ? <CheckCircle2 className="size-6 shrink-0" aria-hidden /> : <TriangleAlert className="size-6 shrink-0" aria-hidden />}{verdict}</>}
-        </p>
-        {simulated ? (
-          <p className="relative mt-2 text-sm text-muted-foreground">Overbill did not read your file, so there is no real result. The findings below only show what a check looks like on made-up figures. They are not counted in your totals, and you cannot dispute or track them.</p>
-        ) : open.length > 0 ? (
-          <Button variant="primary" className="relative mt-4 min-h-12 px-6 w-full sm:w-auto" onClick={() => setNoteFor(open)}><MailPlus className="size-4" aria-hidden />Fix this ({formatMoney(exposure, inv.currency)})</Button>
-        ) : (
-          <p className="relative mt-2 text-sm text-muted-foreground">Not a guarantee. Open the math details to see what was checked.</p>
-        )}
-      </motion.section>
-      <Disclosure className="mb-4" title="Show math details" subtitle="Findings, evidence and which checks ran" defaultOpen={simulated}>
-      <section aria-labelledby="findings-h" className="mb-4">
-        <h2 id="findings-h" className="mb-3 text-base font-semibold tracking-tight">What we found</h2>
+      {simulated ? (
+        <motion.section aria-label="Verdict" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} className="mb-4 rounded-xl border border-warn-line bg-warn-bg/50 p-4 sm:mb-6 sm:p-6">
+          <p className="flex items-center gap-2 font-heading text-lg font-semibold text-warn"><TriangleAlert className="size-6 shrink-0" aria-hidden />Demo example: not an audit of your bill</p>
+          <p className="mt-2 text-sm text-muted-foreground">Overbill did not read your file, so there is no real result. The findings below only show what a check looks like on made-up figures. They are not counted in your totals, and you cannot dispute or track them.</p>
+        </motion.section>
+      ) : (
+        <VerdictHero cls={cls} ok={ok} open={open} exposure={exposure.toFixed(2)} money={m} verdict={verdict} paid={paymentStatus === "paid"} onDispute={() => setNoteFor(open)} />
+      )}
+      <section aria-labelledby="findings-h" className="mb-4 sm:mb-6">
+        <h2 id="findings-h" className="mb-3 font-heading text-base font-semibold tracking-tight">What we found</h2>
         {audit.findings.length === 0 ? (
-          <p className="flex items-start gap-2 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground"><Check className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span><strong className="font-semibold text-foreground">{inv.isCredit ? "Credit note not audited." : "No findings."}</strong> {inv.isCredit ? "It is recorded separately and not run through bill checks." : "That is not proof the invoice is right. Compare it with your contract or order if something feels off."}</span></p>
+          <p className="flex items-start gap-2 rounded-xl border border-border/50 bg-muted/60 px-4 py-3 text-sm text-muted-foreground"><Check className="mt-0.5 size-4 shrink-0" aria-hidden /><span><strong className="font-semibold text-foreground">No findings.</strong> That is not proof the invoice is right. Compare it with your contract or order if something feels off.</span></p>
         ) : (
-          <div className="space-y-3">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><FindingCard f={f} inv={inv} simulated={simulated} first={f.id === open[0]?.id} onNote={() => setNoteFor([f])} /></MotionBlock>)}</div>
+          <div className="space-y-4 sm:space-y-6">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><FindingCard f={f} inv={inv} simulated={simulated} first={f.id === open[0]?.id} onNote={() => setNoteFor([f])} /></MotionBlock>)}</div>
         )}
       </section>
+      {!simulated && !inv.isCredit && <Disclosure className="mb-4" title="Which checks ran" subtitle="Coverage and the optional AI second opinion">
       {!inv.isCredit && !simulated && <Coverage inv={inv} />}
-      {!inv.isCredit && !simulated && (inv.medical ? <p className="rounded-xl border border-line bg-card px-5 py-4 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />)}
-      </Disclosure>
+      {!inv.isCredit && !simulated && (inv.medical ? <p className="rounded-xl border border-border/50 bg-card px-5 py-4 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />)}
+      </Disclosure>}
       <LinkedCredits bill={inv} />
       </>)}
       <Disclosure className="mb-4" title="Invoice details & history" subtitle="Line items, dates and tax" aside={<span className="num text-sm font-semibold">{m(inv.total)}</span>}>
@@ -207,6 +202,42 @@ export function InvoiceDetail({ id }: { id: string }) {
   );
 }
 
+const TONE = {
+  CLEAR: { ring: "border-ok-line", bg: "bg-gradient-to-br from-ok-bg/80 to-card/60", text: "text-ok", label: "Clear", Icon: CheckCircle2 },
+  REVIEW_NEEDED: { ring: "border-warn-line", bg: "bg-gradient-to-br from-warn-bg/80 to-card/60", text: "text-warn", label: "Review needed", Icon: TriangleAlert },
+  LIKELY_ERROR: { ring: "border-bad-line", bg: "bg-gradient-to-br from-bad-bg/80 to-card/60", text: "text-bad", label: "Likely error", Icon: TriangleAlert },
+} as const;
+
+/** The verdict first: one status banner, the euro impact in plain English, and the single next step. */
+function VerdictHero({ cls, ok, open, exposure, money, verdict, paid, onDispute }: { cls: "CLEAR" | "REVIEW_NEEDED" | "LIKELY_ERROR"; ok: boolean; open: AuditFinding[]; exposure: string; money: (v: string) => string; verdict: string; paid: boolean; onDispute: () => void }) {
+  const t = TONE[ok ? "CLEAR" : cls === "CLEAR" ? "REVIEW_NEEDED" : cls];
+  const stake = D(exposure).gt(0);
+  const headline = ok ? "Clear to pay" : stake ? `${money(exposure)} may be overcharged` : "Something needs a second look";
+  const plain = ok ? verdict.replace(/^Looks good — /, "") : `${cls === "LIKELY_ERROR" ? "Hold payment until this is sorted. " : "Check before you pay. "}${open[0] ? open[0].title + "." : ""}${open.length > 1 ? ` Plus ${open.length - 1} more.` : ""}`;
+  return (
+    <motion.section aria-label="Verdict" data-verdict={ok ? "CLEAR" : cls} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
+      className={cn("relative mb-4 overflow-hidden rounded-xl border p-4 backdrop-blur-md sm:mb-6 sm:p-6", t.ring, t.bg)}>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <p className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold", t.ring, t.text)}><t.Icon className="size-3.5" aria-hidden />{t.label}</p>
+          <p className="mt-3 font-heading text-2xl font-semibold tracking-tight text-balance sm:text-3xl" role="heading" aria-level={2}>{headline}</p>
+          <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">{plain}</p>
+        </div>
+        {!ok && stake && <p className={cn("num font-heading text-4xl font-semibold tracking-tight sm:text-5xl", t.text)} aria-hidden><CountUp value={Number(exposure)} format={(n) => money(n.toFixed(2))} /></p>}
+      </div>
+      <div className="mt-5">
+        {open.length > 0 ? (
+          <Button variant="primary" className="w-full sm:w-auto sm:px-7" onClick={onDispute}><MailPlus className="size-4" aria-hidden />{stake ? `Dispute ${money(exposure)} overcharge` : "Draft a question to the vendor"}</Button>
+        ) : ok && !paid ? (
+          <LinkButton href="/pay-run" variant="primary" className="w-full sm:w-auto sm:px-7"><CheckCircle2 className="size-4" aria-hidden />Confirm &amp; clear for Pay Run</LinkButton>
+        ) : (
+          <p className="text-sm text-muted-foreground">{ok ? "Already paid. Nothing more to do." : "All findings are resolved or dismissed."} Not a guarantee. Open a finding&apos;s proof to see what was checked.</p>
+        )}
+      </div>
+    </motion.section>
+  );
+}
+
 /** What each check could and could not look at on this bill, so "nothing found" is read for what it is. */
 function Coverage({ inv }: { inv: Invoice }) {
   const { state, audits } = useAudited();
@@ -229,13 +260,38 @@ function Coverage({ inv }: { inv: Invoice }) {
   );
 }
 
+const moneyOf = (t: string) => {
+  if (!/[€$£¥]|\b[A-Z]{3}\b/.test(t)) return null;
+  const m = t.match(/-?\d[\d.,\s]*\d|-?\d/); if (!m) return null;
+  let n = m[0].replace(/\s/g, "");
+  const c = n.lastIndexOf(","), d = n.lastIndexOf(".");
+  n = c > d ? n.replace(/\./g, "").replace(",", ".") : n.replace(/,/g, "");
+  const v = Number(n); return Number.isFinite(v) && v > 0 ? v : null;
+};
+
+/** Expected vs billed as one bar: the shared part muted, the excess in the finding's colour. Hidden when the figures are not money. */
+function ComparisonBar({ f, tone }: { f: AuditFinding; tone: "warn" | "bad" }) {
+  const exp = moneyOf(f.expected), act = moneyOf(f.actual);
+  if (exp === null || act === null || exp === act) return null;
+  const max = Math.max(exp, act), shared = (Math.min(exp, act) / max) * 100, excess = (Math.abs(act - exp) / max) * 100;
+  return (
+    <div className="mt-4" role="img" aria-label={`Expected ${f.expected}, billed ${f.actual}`}>
+      <div className="flex h-2 overflow-hidden rounded-full bg-muted">
+        <motion.div className="h-full bg-primary/50" initial={{ width: 0 }} animate={{ width: `${shared}%` }} transition={SPRING} />
+        <motion.div className={cn("h-full", act > exp ? (tone === "bad" ? "bg-bad" : "bg-warn") : "bg-ok")} initial={{ width: 0 }} animate={{ width: `${excess}%` }} transition={{ ...SPRING, delay: 0.05 }} />
+      </div>
+      <div className="num mt-1.5 flex justify-between gap-3 text-xs text-muted-foreground"><span>Expected <strong className="font-semibold text-foreground">{f.expected}</strong></span><span>Billed <strong className="font-semibold text-foreground">{f.actual}</strong></span></div>
+    </div>
+  );
+}
+
 function FindingCard({ f, inv, onNote, first, simulated }: { f: AuditFinding; inv: Invoice; onNote: () => void; first?: boolean; simulated?: boolean }) {
   const guide = findingGuide(f, inv);
   const { state } = useAudited();
   const sp = useSearchParams();
   const [toggled, setExpanded] = useState<boolean | null>(null);
   const requested = sp.get("finding");
-  const expanded = toggled ?? (requested ? requested === f.id : Boolean(first)); // open the finding you came for, else the first open one; the user can still collapse it
+  const expanded = toggled ?? (requested ? requested === f.id : false); // collapsed by default: headline, euro difference and bar read in three seconds // open the finding you came for, else the first open one; the user can still collapse it
   const decision = state.decisions[f.id] ?? "open";
   const [undo, setUndo] = useState<{ from: FindingDecision; label: string } | null>(null);
   const [asking, setAsking] = useState(false);
@@ -248,23 +304,27 @@ function FindingCard({ f, inv, onNote, first, simulated }: { f: AuditFinding; in
   const panel = `finding-${f.id.replace(/[^a-z0-9]/gi, "-")}`;
 
   return (
-    <Card className={cn("overflow-hidden rounded-xl", dismissed && !f.informational && "opacity-70")}>
-      <div className="p-3 sm:p-4">
+    <Card interactive className={cn("overflow-hidden rounded-xl", dismissed && !f.informational && "opacity-70")}>
+      <div className="p-4 sm:p-6">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           {simulated && <Pill tone="bad">Simulated, not your bill</Pill>}<ClassBadge value={f.classification} size="sm" /><SeverityPill value={f.severity} />{(() => { const b = findingBasis(f); return <span title={b.detail}><Pill tone={b.kind === "estimate" ? "warn" : "info"}>{b.label}</Pill></span>; })()}
           {f.informational ? <Pill tone="info">Notice, not an error</Pill> : decision === "confirmed" ? <Pill tone="bad">Confirmed error</Pill> : decision === "dismissed" ? <Pill>Dismissed</Pill> : null}
         </div>
-        <div className="flex items-start justify-between gap-3"><div><h3 className="display text-sm font-semibold text-ink sm:text-base">{f.title}</h3><p className="mt-1 text-xs text-muted-foreground">Difference: <span className="font-semibold text-warn">{f.difference}</span></p></div><span className="num shrink-0 text-sm font-semibold text-ink">{D(f.amountAtRisk).gt(0) ? formatMoney(f.amountAtRisk, inv.currency) : ""}</span></div>
-        {expanded && <div className="mt-3 space-y-3"><p className="text-sm text-muted-foreground">{f.explanation}</p></div>}
-        <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-2 inline-flex min-h-8 cursor-pointer items-center gap-1 text-sm font-semibold text-primary hover:underline">
-          {expanded ? "Hide details" : "View details"}<ChevronDown className={cn("size-4 transition-transform duration-150", expanded && "rotate-180")} aria-hidden />
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0"><h3 className="font-heading text-base font-semibold tracking-tight text-balance sm:text-lg">{f.title}</h3><p className="mt-1 text-sm text-muted-foreground">Difference: <span className="num font-semibold text-foreground">{f.difference}</span></p></div>
+          {D(f.amountAtRisk).gt(0) ? <div className="shrink-0 text-right"><p className={cn("num font-heading text-xl font-semibold tracking-tight sm:text-2xl", f.classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{formatMoney(f.amountAtRisk, inv.currency)}</p><p className="text-xs text-muted-foreground">at stake</p></div> : <span className="num shrink-0 text-sm text-muted-foreground">No amount at stake</span>}
+        </div>
+        <ComparisonBar f={f} tone={f.classification === "LIKELY_ERROR" ? "bad" : "warn"} />
+        <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-3 inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border/50 bg-muted/50 px-3 text-sm font-medium text-foreground transition-colors hover:border-emerald-500/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+          <Microscope className="size-4 text-primary" aria-hidden />{expanded ? "Hide forensic proof" : "Inspect forensic proof"}<ChevronDown className={cn("size-4 transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
         </button>
       </div>
       <AnimatePresence initial={false}>{expanded && (
-        <Reveal><div id={panel} className="space-y-3 border-t border-line bg-canvas/70 px-3 py-3 text-xs sm:space-y-4 sm:px-5 sm:py-4 sm:text-sm">
+        <Reveal><div id={panel} className="space-y-3 border-t border-border/50 bg-background/40 px-4 py-4 text-sm sm:space-y-4 sm:px-6 sm:py-5">
+          <p className="text-sm text-muted-foreground">{f.explanation}</p>
           <EvidenceBlock guide={guide} simulated={simulated} />
-          <details className="rounded-lg bg-card ring-1 ring-line [&_h4]:mt-2">
-            <summary className="min-h-10 cursor-pointer list-none px-3 py-2.5 font-medium">More detail: reading, evidence, confidence</summary>
+          <details open className="rounded-lg border border-border/50 bg-card/70 [&_h4]:mt-2">
+            <summary className="min-h-10 cursor-pointer list-none px-3 py-2.5 font-medium">Statistics, evidence &amp; citations</summary>
             <div className="space-y-2 px-3 pb-3">
               {guide.readingNotes.length > 0 && <div><h4 className="eyebrow">How reliable the reading is</h4><ul className="mt-1 list-disc space-y-1 pl-5">{guide.readingNotes.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
               <div><h4 className="eyebrow">Why we flagged this</h4><ul className="mt-1 list-disc space-y-1 pl-5">{f.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul></div>

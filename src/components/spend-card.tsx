@@ -12,7 +12,7 @@ export function SpendCard({ months, format }: { months: Month[]; format: (n: num
   const prev = months[months.length - 2];
   const delta = prev && prev.total > 0 ? Math.round(((cur.total - prev.total) / prev.total) * 1000) / 10 : null;
   return (
-    <section aria-label="Spending" className="soft rounded-3xl p-4 sm:p-6">
+    <section aria-label="Spending" className="soft rounded-xl p-4 sm:p-6">
       <p className="text-sm text-muted-foreground">Spending in {cur.label}</p>
       <div className="mt-1 flex items-baseline justify-between gap-3">
         <p className="num text-3xl leading-none font-semibold tracking-tight sm:text-4xl"><CountUp value={cur.total} format={format} /></p>

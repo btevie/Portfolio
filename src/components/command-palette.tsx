@@ -55,7 +55,7 @@ export function CommandPalette() {
   const pick = (i?: Item) => { if (!i) return; setOpen(false); i.run(); };
   return (
     <div className="fixed inset-0 z-[80] grid place-items-start justify-items-center bg-black/40 px-4 pt-[15vh]" onPointerDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
-      <div role="dialog" aria-label="Command palette" className="w-full max-w-lg overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl">
+      <div role="dialog" aria-label="Command palette" className="w-full max-w-lg overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl">
         <div className="flex items-center gap-2 border-b px-3">
           <Search className="size-4 text-muted-foreground" aria-hidden />
           <input ref={input} value={q} aria-label="Type a command" placeholder="Go to a page, vendor or invoice, or mark a bill paid"

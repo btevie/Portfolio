@@ -112,19 +112,19 @@ export function PaymentsCheck() {
       </header>
 
       <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional · or press Ctrl/Cmd+V to paste rows · up to 5 MB" />
-      <details className="mt-3 rounded-2xl bg-card p-4 ring-1 ring-border">
+      <details className="mt-3 rounded-xl bg-card p-4 ring-1 ring-border">
         <summary className="min-h-11 cursor-pointer text-sm font-medium">Or paste rows from your bank&apos;s website or a spreadsheet</summary>
         <label htmlFor="stmt-paste" className="sr-only">Statement rows</label>
-        <Textarea id="stmt-paste" rows={6} value={pasteText} onChange={(e) => setPasteText(e.target.value)} placeholder={"03/11/2026   NORTHWIND HOSTING NW-47   -166.98\n10/11/2026   NORTHWIND HOSTING NW-47   -166.98"} className="mt-2 font-mono text-sm" />
+        <Textarea id="stmt-paste" rows={6} value={pasteText} onChange={(e) => setPasteText(e.target.value)} placeholder={"03/11/2026   NORTHWIND HOSTING NW-47   -166.98\n10/11/2026   NORTHWIND HOSTING NW-47   -166.98"} className="mt-2 text-sm" />
         <div className="mt-2 flex justify-end"><Button variant="primary" disabled={!pasteText.trim()} onClick={() => { setFromClipboard(false); loadText(pasteText); }}>Check pasted rows</Button></div>
         <p className="mt-2 text-xs text-muted-foreground">Dates, amounts and descriptions are found automatically, with or without a header row. Nothing leaves this device.</p>
       </details>
       {fromClipboard && file && <p role="status" className="mt-2 inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-xs">Pasted from clipboard</p>}
-      {error && <p role="alert" className="mt-3 rounded-2xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}
-      {parsed?.error && <p role="alert" className="mt-3 rounded-2xl bg-bad-bg px-4 py-3 text-sm text-bad">{parsed.error}</p>}
+      {error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}
+      {parsed?.error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{parsed.error}</p>}
 
       {parsed?.ambiguous && (
-        <section aria-label="Choose how amounts are signed" className="mt-4 rounded-2xl bg-warn-bg p-4 text-warn ring-1 ring-warn-line">
+        <section aria-label="Choose how amounts are signed" className="mt-4 rounded-xl bg-warn-bg p-4 text-warn ring-1 ring-warn-line">
           <h2 className="flex items-center gap-2 text-base font-semibold"><TriangleAlert className="size-4 shrink-0" aria-hidden />Which amounts are payments you made?</h2>
           <p className="mt-1 text-sm text-foreground/80">{file?.name} has a single Amount column, so it doesn&apos;t say whether an amount is money out or money in. Banks differ (most bank accounts show payments as negative, most card statements show purchases as positive and refunds as negative), and a wrong guess would show a refund as a payment. Pick one; Overbill remembers it for files with these column names.</p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
@@ -137,7 +137,7 @@ export function PaymentsCheck() {
 
       {resultsReady && parsed && (
         <section aria-label="Results" className="mt-5 space-y-3">
-          <div className="rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
+          <div className="rounded-xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
             <p>Checked <strong className="text-foreground">{parsed.txs.length}</strong> payment{parsed.txs.length === 1 ? "" : "s"} from {file?.name}.
               {parsed.incoming.length > 0 && <> <strong className="text-foreground">{parsed.incoming.length}</strong> incoming (money received, ignored).</>}
               {parsed.unreadable.length > 0 && <> <strong className="text-foreground">{parsed.unreadable.length}</strong> row{parsed.unreadable.length === 1 ? "" : "s"} couldn&apos;t be read.</>}</p>
@@ -147,7 +147,7 @@ export function PaymentsCheck() {
           </div>
 
           {subs.length > 0 && (
-            <div className="rounded-2xl bg-card p-4 ring-1 ring-border" data-testid="subscription-leaks">
+            <div className="rounded-xl bg-card p-4 ring-1 ring-border" data-testid="subscription-leaks">
               <h2 className="text-base font-semibold">Recurring charges ({subs.length})</h2>
               <p className="mt-1 text-xs text-muted-foreground">Payees charged most months. Rises and double charges are suggestions: check them against your bank app. {subs.reduce((t, x) => t + x.leaks.filter((l) => l.kind === "price_rise").length, 0) > 0 && "Price rises sent without any invoice are easy to miss."}</p>
               <ul className="mt-2 divide-y divide-line text-sm">
@@ -162,9 +162,9 @@ export function PaymentsCheck() {
           )}
 
           {shown.length === 0 ? (
-            <div className="flex items-start gap-2 rounded-2xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line"><CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /><p className="text-sm font-medium">No possible double payments found. That only covers payments that name a vendor or invoice number we have on file, so it isn&apos;t proof nothing was paid twice.</p></div>
+            <div className="flex items-start gap-2 rounded-xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line"><CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /><p className="text-sm font-medium">No possible double payments found. That only covers payments that name a vendor or invoice number we have on file, so it isn&apos;t proof nothing was paid twice.</p></div>
           ) : shown.map((d) => (
-            <article key={d.id} className="rounded-2xl bg-card p-4 ring-1 ring-border">
+            <article key={d.id} className="rounded-xl bg-card p-4 ring-1 ring-border">
               <div className="flex flex-wrap items-center gap-2"><Pill tone={TONE[d.strength]}>{STRENGTH_LABEL[d.strength]}</Pill><span className="text-xs text-muted-foreground">Suggestion, not confirmed</span></div>
               <div className="mt-2 flex items-start justify-between gap-3">
                 <h2 className="min-w-0 truncate text-base font-semibold">{d.vendorName}</h2>
@@ -212,7 +212,7 @@ export function PaymentsCheck() {
           )}
 
           {parsed.unreadable.length > 0 && (
-            <details className="rounded-2xl bg-card p-4 ring-1 ring-border">
+            <details className="rounded-xl bg-card p-4 ring-1 ring-border">
               <summary className="min-h-11 cursor-pointer text-sm font-semibold">{parsed.unreadable.length} row{parsed.unreadable.length === 1 ? "" : "s"} couldn&apos;t be read</summary>
               <p className="mt-1 text-xs text-muted-foreground">These were skipped, so any duplicate among them isn&apos;t shown. Fix them in the file and drop it again.</p>
               <ul className="mt-2 space-y-2 text-sm">{parsed.unreadable.slice(0, 50).map((u) => <li key={u.line} className="rounded-lg bg-muted/60 px-3 py-2"><span className="font-medium">Row {u.line}: </span>{u.reason}<span className="mt-0.5 block break-words text-xs text-muted-foreground">{u.raw}</span></li>)}</ul>
@@ -221,7 +221,7 @@ export function PaymentsCheck() {
           )}
 
           {parsed.incoming.length > 0 && (
-            <details className="rounded-2xl bg-card p-4 ring-1 ring-border">
+            <details className="rounded-xl bg-card p-4 ring-1 ring-border">
               <summary className="min-h-11 cursor-pointer text-sm font-semibold">{parsed.incoming.length} incoming row{parsed.incoming.length === 1 ? "" : "s"} ignored</summary>
               <p className="mt-1 text-xs text-muted-foreground">Read as money received under the sign setting above. If these are really your payments, switch the setting.</p>
               <ul className="mt-2 divide-y divide-line text-sm">{parsed.incoming.slice(0, 50).map((t) => <li key={t.line} className={cn("flex justify-between gap-3 py-1.5")}><span className="min-w-0 break-words">{fmtDate(t.date)} · {t.description}</span><span className="num shrink-0">{t.amount}</span></li>)}</ul>

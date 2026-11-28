@@ -7,7 +7,7 @@ import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, ChevronDown, ShieldAlert, type LucideIcon } from "lucide-react";
-import { AnimatePresence, animate, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useSpring } from "framer-motion";
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import type { Classification, Confidence, Severity } from "@/lib/types";
@@ -20,16 +20,20 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 
 /* ---------- Buttons ---------- */
 type Variant = "primary" | "secondary" | "ghost" | "danger";
-type Size = "sm" | "md";
+/** sm = h-9 compact, md = h-10 default, lg = h-11 primary CTA. A primary button with no size is a CTA (h-11). */
+type Size = "sm" | "md" | "lg";
 
 const VARIANT = { primary: "default", secondary: "outline", ghost: "ghost", danger: "destructive" } as const;
 
-export function buttonClass(variant: Variant = "secondary", size: Size = "md", extra?: string) {
-  return cn(buttonVariants({ variant: VARIANT[variant], size: size === "sm" ? "sm" : "lg" }), size === "md" && "h-9 px-3.5", extra);
+const SIZE = { sm: "sm", md: "default", lg: "lg" } as const;
+const sizeFor = (variant: Variant, size?: Size) => SIZE[size ?? (variant === "primary" ? "lg" : "md")];
+
+export function buttonClass(variant: Variant = "secondary", size?: Size, extra?: string) {
+  return cn(buttonVariants({ variant: VARIANT[variant], size: sizeFor(variant, size) }), extra);
 }
 
-export function Button({ variant = "secondary", size = "md", className, ...p }: Omit<React.ComponentProps<typeof ShButton>, "variant" | "size"> & { variant?: Variant; size?: Size }) {
-  return <ShButton variant={VARIANT[variant]} size={size === "sm" ? "sm" : "lg"} className={cn(size === "md" && "h-9 px-3.5", className)} {...p} />;
+export function Button({ variant = "secondary", size, className, ...p }: Omit<React.ComponentProps<typeof ShButton>, "variant" | "size"> & { variant?: Variant; size?: Size }) {
+  return <ShButton variant={VARIANT[variant]} size={sizeFor(variant, size)} className={className} {...p} />;
 }
 
 export function LinkButton({ href, variant, size, className, children }: { href: string; variant?: Variant; size?: Size; className?: string; children: ReactNode }) {
@@ -38,37 +42,37 @@ export function LinkButton({ href, variant, size, className, children }: { href:
 
 /* ---------- Layout ---------- */
 const EASE = [0.23, 1, 0.32, 1] as const;
+/** House spring: snappy, settles well under 220ms. */
+export const SPRING = { type: "spring", stiffness: 380, damping: 30 } as const;
 const MotionCard = motion.create(ShCard);
 /** shadcn Card that eases in on mount (Framer; reduced motion honoured by MotionConfig). */
-export function Card({ className, children, ...p }: Omit<React.HTMLAttributes<HTMLDivElement>, "onDrag" | "onDragStart" | "onDragEnd" | "onAnimationStart">) {
+export function Card({ className, children, interactive, ...p }: Omit<React.HTMLAttributes<HTMLDivElement>, "onDrag" | "onDragStart" | "onDragEnd" | "onAnimationStart"> & { /** Hover lights the hairline emerald: use on cards that are clickable. */ interactive?: boolean }) {
   return (
-    <MotionCard initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: EASE }}
-      className={cn("gap-0 py-0 shadow-xs dark:shadow-[inset_0_1px_0_0_rgb(255_255_255/0.05)]", className)} {...p}>{children}</MotionCard>
+    <MotionCard initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: EASE }}
+      className={cn("gap-0 py-0", interactive && "cursor-pointer transition-colors hover:border-emerald-500/40", className)} {...p}>{children}</MotionCard>
   );
 }
 
-/** Number that counts up to its value on mount / change. Honours reduced motion. */
+/** Number that rolls to its value with a spring (useSpring) on mount and on every change. Tabular digits keep it from jittering; reduced motion jumps straight to the value. */
 export function CountUp({ value, format = (n) => String(Math.round(n)), className }: { value: number; format?: (n: number) => string; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const reduce = useReducedMotion();
-  const from = useRef(value * 0.7); // start near the real value so a slow load never flashes a misleading 0
+  const spring = useSpring(value * 0.7, { stiffness: 140, damping: 24, restDelta: 0.001 }); // starts near the real value so a slow load never flashes a misleading 0
+  useMotionValueEvent(spring, "change", (v) => { if (ref.current) ref.current.textContent = format(v); });
   useEffect(() => {
-    const el = ref.current; if (!el) return;
-    if (reduce) { el.textContent = format(value); return; }
-    const c = animate(from.current, value, { duration: 0.9, ease: EASE, onUpdate: (v) => { el.textContent = format(v); from.current = v; } });
-    return () => c.stop();
+    if (reduce) { spring.jump(value); if (ref.current) ref.current.textContent = format(value); } else spring.set(value);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, reduce]);
-  return <span ref={ref} className={className}>{format(value)}</span>;
+  return <span ref={ref} className={cn("tabular-nums", className)}>{format(value)}</span>;
 }
 
 /** Dashboard-style KPI cell: eyebrow, count-up value, optional hint. */
 export function Stat({ label, value, format, tone, hint, className, aside }: { label: string; value: number; format?: (n: number) => string; tone?: "ok" | "warn" | "bad"; hint?: ReactNode; className?: string; aside?: ReactNode }) {
   return (
-    <div className={cn("p-4 sm:p-5", className)}>
+    <div className={cn("p-4 sm:p-6", className)}>
       <p className="eyebrow !text-xs">{label}</p>
       <div className="mt-1.5 flex items-center justify-between gap-3">
-        <p className={cn("num text-2xl font-semibold tracking-tight", tone === "ok" && "text-ok", tone === "warn" && "text-warn", tone === "bad" && "text-bad")}><CountUp value={value} format={format} /></p>
+        <p className={cn("num font-heading text-2xl font-semibold tracking-tight sm:text-3xl", tone === "ok" && "text-ok", tone === "warn" && "text-warn", tone === "bad" && "text-bad")}><CountUp value={value} format={format} /></p>
         {aside}
       </div>
       {hint && <p className="mt-1 hidden text-xs text-muted-foreground sm:block">{hint}</p>}
@@ -112,7 +116,7 @@ export function PillTabs<T extends string>({ value, onChange, items, label, id }
             className={cn("relative inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-sm text-sm font-medium outline-none transition-colors focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background", active ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
             <span>{it.label}</span>
             {it.count !== undefined && <span className="num text-xs text-subtle">{it.count}</span>}
-            {active && <motion.span layoutId={`pill-${id}`} className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-selected" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
+            {active && <motion.span layoutId={`pill-${id}`} className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-selected" transition={SPRING} />}
           </button>
         );
       })}
@@ -123,7 +127,7 @@ export function PillTabs<T extends string>({ value, onChange, items, label, id }
 
 export function SectionHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b px-5 py-4">
+    <div className="flex items-start justify-between gap-4 border-b border-border/50 px-4 py-4 sm:px-6">
       <div>
         <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
         {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
@@ -135,10 +139,10 @@ export function SectionHeader({ title, description, action }: { title: string; d
 
 export function PageHeader({ title, description, actions, eyebrow }: { title: ReactNode; description?: string; actions?: ReactNode; eyebrow?: string }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b pb-5 sm:mb-8 sm:pb-6">
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-border/50 pb-5 sm:mb-8 sm:pb-6">
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">{title}</h1>
+        <h1 className="font-heading text-3xl font-semibold tracking-tight text-balance">{title}</h1>
         {description && <p className="mt-1.5 hidden max-w-2xl text-sm text-muted-foreground sm:block">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -174,7 +178,7 @@ const CLASS_META: Record<Classification, { label: string; hint: string; cls: str
 export function ClassBadge({ value, size = "md" }: { value: Classification; size?: "sm" | "md" }) {
   const { label, hint, cls, Icon } = CLASS_META[value];
   return (
-    <Badge variant="outline" title={hint} className={cn("h-auto gap-1.5 rounded-md font-semibold", size === "sm" ? "px-1.5 py-0.5 text-xs" : "px-2 py-1 text-xs", cls)}>
+    <Badge variant="outline" title={hint} className={cn("h-auto gap-1.5 rounded-full font-semibold", size === "sm" ? "px-1.5 py-0.5 text-xs" : "px-2 py-1 text-xs", cls)}>
       <Icon aria-hidden />{label}
     </Badge>
   );
@@ -182,7 +186,7 @@ export function ClassBadge({ value, size = "md" }: { value: Classification; size
 
 export function Pill({ children, tone = "neutral", className, title }: { children: ReactNode; tone?: "neutral" | "ok" | "warn" | "bad" | "primary" | "info"; className?: string; title?: string }) {
   return (
-    <Badge variant="outline" title={title} className={cn("h-auto gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium",
+    <Badge variant="outline" title={title} className={cn("h-auto gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
       tone === "neutral" && "bg-muted text-muted-foreground",
       tone === "ok" && "border-ok-line bg-ok-bg text-ok",
       tone === "warn" && "border-warn-line bg-warn-bg text-warn",
@@ -204,7 +208,7 @@ export const ConfidencePill = ({ value }: { value: Confidence }) => (
 );
 
 /* ---------- Forms ---------- */
-export const fieldClass = "h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60";
+export const fieldClass = "h-10 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60";
 
 export function Field({ label, htmlFor, hint, children, flagged }: { label: string; htmlFor: string; hint?: string; children: ReactNode; flagged?: boolean }) {
   return (
@@ -246,7 +250,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
 /* ---------- Motion helpers (reduced motion is honoured globally by <MotionConfig reducedMotion="user">) ---------- */
 export function Reveal({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <motion.div className={className} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }} style={{ overflow: "hidden" }}>
+    <motion.div className={className} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ ...SPRING, opacity: { duration: 0.15 } }} style={{ overflow: "hidden" }}>
       {children}
     </motion.div>
   );
@@ -257,11 +261,11 @@ export function Disclosure({ title, subtitle, aside, defaultOpen = false, childr
   const [open, setOpen] = useState(defaultOpen);
   const id = useId();
   return (
-    <section className={cn("overflow-hidden rounded-xl border bg-card shadow-xs", className)}>
+    <section className={cn("overflow-hidden rounded-xl border border-border/50 bg-card/80 backdrop-blur-md transition-colors hover:border-emerald-500/30", className)}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
         className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5">
         <span><span className="block text-sm font-semibold">{title}</span>{subtitle && <span className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</span>}</span>
-        <span className="flex shrink-0 items-center gap-3">{aside}<ChevronDown className={cn("size-4 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden /></span>
+        <span className="flex shrink-0 items-center gap-3">{aside}<ChevronDown className={cn("size-4 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden strokeWidth={1.75} /></span>
       </button>
       <AnimatePresence initial={false}>
         {open && <Reveal><div id={id} className="border-t p-4 sm:p-5">{children}</div></Reveal>}

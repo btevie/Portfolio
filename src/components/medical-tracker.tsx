@@ -60,7 +60,7 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
   const deadlines = [...m.deadlines].sort((a, b) => a.date.localeCompare(b.date));
 
   return (
-    <section aria-label="Your checks on this medical bill" className="mb-5 space-y-4 rounded-2xl bg-card p-4 ring-1 ring-line sm:p-5" data-testid="medical-tracker">
+    <section aria-label="Your checks on this medical bill" className="mb-5 space-y-4 rounded-xl bg-card p-4 ring-1 ring-line sm:p-5" data-testid="medical-tracker">
       <div>
         <h2 className="flex items-center gap-2 text-base font-semibold"><ClipboardCheck className="size-5 text-sky-600" aria-hidden />Your checks on this bill</h2>
         <p className="mt-1 text-xs text-muted-foreground">Stays on this device. Overbill never contacts your provider or insurer, and a tick means you checked something, not that the bill is correct.</p>
@@ -173,7 +173,7 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
               }} />
             </Field>
             <label htmlFor="med-draft" className="sr-only">Draft request</label>
-            <textarea id="med-draft" rows={14} className={`${fieldClass} h-auto font-mono text-sm leading-relaxed`} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+            <textarea id="med-draft" rows={14} className={`${fieldClass} h-auto text-sm leading-relaxed`} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
             <UnfilledNotice text={draft.text} />
             <div className="flex flex-wrap items-center gap-3">
               <Button variant="primary" className="min-h-11" onClick={async () => { try { await navigator.clipboard.writeText(draft.text); setCopied("ok"); } catch { setCopied("fail"); } }}><Copy className="size-4" aria-hidden />Copy</Button>

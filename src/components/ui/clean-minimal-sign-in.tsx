@@ -36,12 +36,12 @@ export function CleanMinimalSignIn({ mode, avatar, title, subtitle, fields, erro
 }) {
   const Icon = mode === "log-in" ? LogIn : UserPlus;
   return (
-    <motion.div initial={{ opacity: 0, y: 28, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={SPRING} className="w-full max-w-sm rounded-3xl border bg-card p-5 text-card-foreground shadow-xl shadow-black/5 sm:p-8">
+    <motion.div initial={{ opacity: 0, y: 28, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={SPRING} className="w-full max-w-sm rounded-xl border bg-card p-5 text-card-foreground shadow-xl shadow-black/5 sm:p-8">
       <AnimatePresence mode="wait" initial={false}>
         {avatar ? (
           <motion.div key="avatar" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }} transition={SPRING} className="mx-auto mb-5 flex w-fit sm:mb-6">{avatar}</motion.div>
         ) : (
-          <motion.div key="icon" initial={{ opacity: 0, scale: 0.5, rotate: -14 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} exit={{ opacity: 0, scale: 0.6 }} transition={{ ...SPRING, delay: 0.12 }} className="mx-auto mb-5 flex size-14 items-center justify-center rounded-2xl border bg-background shadow-sm sm:mb-6">
+          <motion.div key="icon" initial={{ opacity: 0, scale: 0.5, rotate: -14 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} exit={{ opacity: 0, scale: 0.6 }} transition={{ ...SPRING, delay: 0.12 }} className="mx-auto mb-5 flex size-14 items-center justify-center rounded-xl border bg-background shadow-sm sm:mb-6">
             <Icon className="size-7" aria-hidden />
           </motion.div>
         )}

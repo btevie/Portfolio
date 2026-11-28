@@ -67,3 +67,43 @@ describe("engine accuracy under random invoices", () => {
     expect(caught / tried).toBeGreaterThan(0.95);
   });
 });
+
+// ───────── OCR digit recovery: never wrong-but-confident ─────────
+import { repairByArithmetic } from "../extraction/ocr-arithmetic";
+import type { ExtractedInvoice } from "../extraction/types";
+
+describe("OCR arithmetic repair under random single-digit slips", () => {
+  const SLIPS: Record<string, string> = { "8": "3", "3": "8", "5": "6", "6": "5", "1": "7", "7": "1", "0": "8" };
+  function fresh(r: () => number): ExtractedInvoice {
+    const n = 1 + Math.floor(r() * 4);
+    const lines = Array.from({ length: n }, (_, i) => {
+      const q = 1 + Math.floor(r() * 9), u = new Decimal(1 + r() * 300).toDecimalPlaces(2);
+      return { description: `Item ${i}`, quantity: String(q), unitPrice: u.toFixed(2), total: u.times(q).toFixed(2), kind: "item" as const };
+    });
+    const sub = lines.reduce((a, l) => a.plus(l.total), new Decimal(0));
+    const tax = sub.times(0.21).toDecimalPlaces(2);
+    return { vendorName: "V", number: "1", date: "2026-05-01", dueDate: "2026-05-31", currency: "EUR", lines, subtotal: sub.toFixed(2), discounts: "0", fees: "0", taxAmount: tax.toFixed(2), total: sub.plus(tax).toFixed(2), lowConfidence: [], method: "ocr" };
+  }
+  it("wrong-but-confident: 0 across 2000 corrupted invoices, and most slips are recovered", () => {
+    const r = rng(7);
+    let wrongButConfident = 0, repaired = 0, flagged = 0, tried = 0;
+    for (let n = 0; n < 2000; n++) {
+      const good = fresh(r);
+      const fields: [string, string][] = [["total", good.total], ["tax", good.taxAmount], ...good.lines.map((l, i) => [`l${i}`, l.total] as [string, string])];
+      const [which, val] = fields[Math.floor(r() * fields.length)];
+      const idx = [...val].map((c, i) => (SLIPS[c] ? i : -1)).filter((i) => i >= 0);
+      if (!idx.length) continue;
+      const at = idx[Math.floor(r() * idx.length)], bad = val.slice(0, at) + SLIPS[val[at]] + val.slice(at + 1);
+      const e: ExtractedInvoice = which === "total" ? { ...good, total: bad } : which === "tax" ? { ...good, taxAmount: bad } : { ...good, lines: good.lines.map((l, i) => (`l${i}` === which ? { ...l, total: bad } : l)) };
+      tried++;
+      const res = repairByArithmetic(e);
+      if (res.status === "repaired") {
+        repaired++;
+        if (JSON.stringify(res.invoice.lines) !== JSON.stringify(good.lines) || res.invoice.total !== good.total || res.invoice.taxAmount !== good.taxAmount) wrongButConfident++;
+      } else if (res.status === "ambiguous") flagged++;
+    }
+    expect(tried).toBeGreaterThan(1500);
+    expect(wrongButConfident).toBe(0);
+    expect(repaired + flagged).toBeGreaterThan(tried * 0.5);
+  });
+});

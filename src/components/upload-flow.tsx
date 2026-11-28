@@ -9,10 +9,10 @@ import { applyVendorMemory } from "@/lib/extraction/vendor-memory";
 import Link from "next/link";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { subscribe, takePending, type Dropped } from "@/lib/drop-inbox";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { reconcile } from "@/lib/extraction/reconcile";
-import { Camera, AlertCircle, CheckCircle2, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import { Camera, AlertCircle, Check, CheckCircle2, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, ShieldCheck, X } from "lucide-react";
 import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification } from "@/lib/data/selectors";
 import { isSimulated } from "@/lib/evidence";
@@ -27,8 +27,9 @@ import { CSV_TEMPLATE, MESSY_EXAMPLES, SAMPLE_TEXT } from "@/lib/extraction/pars
 import { analyzeCsv, CSV_FIELDS, mappedText, missingRequired, rememberMapping, type CsvAnalysis, type CsvMap } from "@/lib/extraction/csv-map";
 import { MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey } from "@/lib/extraction/types";
 import { sniffFile, validateFile } from "@/lib/extraction/validate";
+import { RULES } from "@/lib/audit/engine";
 import { newId } from "@/lib/ids";
-import { Button, Card, ClassBadge, Field, fieldClass, PageHeader, Pill, SectionHeader } from "@/components/ui";
+import { Button, Card, ClassBadge, Field, fieldClass, PageHeader, Pill, SectionHeader, SPRING } from "@/components/ui";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -42,7 +43,7 @@ interface Job {
 
 const STAGES = [
   { at: 12, label: "Reading document" }, { at: 40, label: "Extracting fields" },
-  { at: 70, label: "Running 8 checks" }, { at: 92, label: "Comparing with vendor history" },
+  { at: 70, label: `Running ${RULES.length} checks` }, { at: 92, label: "Comparing with vendor history" },
 ];
 const CHECKS = ["Arithmetic errors", "Tax", "Duplicate invoices", "Duplicate line items", "Dates and payment terms", "Price history", "Contract rates", "Unexpected fees"];
 function downloadCsvTemplate() {
@@ -252,7 +253,7 @@ export function UploadFlow() {
             <Card className="p-4">
               <label htmlFor="paste" className="mb-1 block text-sm font-medium">Paste invoice text{pasted && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal">Pasted from clipboard</span>}</label>
               <p className="mb-2 text-xs text-muted-foreground">Paste whatever you have: an email, a receipt, a note, a bill in another language. Overbill finds the amounts, dates and totals and shows you what it understood before checking anything.</p>
-              <Textarea id="paste" value={text} onChange={(e) => setText(e.target.value)} rows={11} placeholder={"Paste anything, for example:\n\nNorthwind Hosting, invoice 2026-0047\nServer 166.98\nBackup add-on 9.99\nTotal 176.97"} className="font-mono text-sm leading-relaxed" />
+              <Textarea id="paste" value={text} onChange={(e) => setText(e.target.value)} rows={11} placeholder={"Paste anything, for example:\n\nNorthwind Hosting, invoice 2026-0047\nServer 166.98\nBackup add-on 9.99\nTotal 176.97"} className="text-sm leading-relaxed" />
               <PastePreview text={text} />
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>Try a messy one:</span>{MESSY_EXAMPLES.map((x) => <button key={x.label} type="button" onClick={() => setText(x.text)} className="inline-flex min-h-9 cursor-pointer items-center rounded-full bg-muted px-3 font-medium text-foreground hover:bg-accent">{x.label}</button>)}</div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -313,11 +314,46 @@ function ResultChip({ id }: { id: string }) {
   );
 }
 
+/** Calm three-step progress with a soft scan beam over the active step, instead of a spinner. */
+function ScanProgress({ job }: { job: Job }) {
+  const reduce = useReducedMotion();
+  const isImage = job.type?.startsWith("image/");
+  const steps = [
+    isImage ? "Enhancing image clarity" : "Reading your document",
+    "Extracting line items",
+    `Running ${RULES.length} forensic math & legal checks`,
+  ];
+  const active = job.state === "review" ? 2 : job.progress < 40 ? 0 : job.progress < 70 ? 1 : 2;
+  return (
+    <div className="mt-3" role="group" aria-label={`Progress for ${job.name}`}>
+      <ol className="space-y-1.5">
+        {steps.map((label, i) => {
+          const done = i < active || (job.state === "review" && i <= active);
+          const now = i === active && job.state === "running";
+          return (
+            <li key={label} aria-current={now ? "step" : undefined} className={cn("flex items-center gap-2.5 text-sm transition-colors", now ? "text-foreground" : done ? "text-muted-foreground" : "text-muted-foreground/70")}>
+              <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold transition-colors", done ? "bg-primary text-primary-foreground" : now ? "bg-primary/15 text-primary ring-1 ring-primary/40" : "bg-muted text-muted-foreground")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span>
+              <span>{label}{now ? "…" : ""}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <div role="progressbar" aria-label={`Progress for ${job.name}`} aria-valuenow={job.progress} aria-valuemin={0} aria-valuemax={100} className="relative mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+        <motion.div className="relative h-full overflow-hidden rounded-full bg-primary" initial={false} animate={{ width: `${job.progress}%` }} transition={SPRING}>
+          {!reduce && job.state === "running" && <span aria-hidden className="shimmer-x absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent" />}
+        </motion.div>
+      </div>
+      <p className="sr-only" aria-live="polite">{job.stage}</p>
+      <p className="num mt-1 text-right text-xs text-muted-foreground">{job.progress}%</p>
+    </div>
+  );
+}
+
 function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boolean; onRemove: () => void; onConfirm: (e: ExtractedInvoice) => void; onMap: (m: CsvMap) => void }) {
   return (
     <motion.li layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }} className="px-5 py-4" data-state={job.state}>
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md border border-line bg-canvas text-primary"><Icon name={job.name} type={job.type} /></span>
+        <span className="relative mt-0.5 grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg border border-border/50 bg-muted text-primary"><Icon name={job.name} type={job.type} />{job.state === "running" && <span aria-hidden className="scan-beam absolute inset-x-0 top-0 h-full motion-reduce:hidden" />}</span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
             <p className="truncate text-sm font-medium">{job.name} {job.size ? <span className="font-normal text-muted-foreground">· {kb(job.size)}</span> : null}</p>
@@ -327,10 +363,7 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
           {(job.state === "invalid" || job.state === "failed") && <p role="alert" className="mt-1 flex items-start gap-1.5 text-sm text-bad"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{job.error}</p>}
           {job.state === "failed" && <p className="mt-1.5 text-sm text-muted-foreground">You can still add this bill without any AI or extra software: paste its text (use the Paste text tab above) or upload it as a CSV.</p>}
           {(job.state === "running" || job.state === "review") && (
-            <div className="mt-2">
-              <div className="mb-1 flex justify-between text-xs text-muted-foreground"><span aria-live="polite">{job.stage}…</span><span className="num">{job.progress}%</span></div>
-              <div role="progressbar" aria-label={`Progress for ${job.name}`} aria-valuenow={job.progress} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-line"><motion.div className="h-full rounded-full bg-primary bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgb(255_255_255/0.14)_6px_12px)]" initial={false} animate={{ width: `${job.progress}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} /></div>
-            </div>
+            <ScanProgress job={job} />
           )}
           {job.state === "mapping" && job.csv && <MappingForm a={job.csv} onMap={onMap} />}
           {job.state === "review" && job.extracted && <ReviewForm e={job.extracted} onConfirm={onConfirm} />}

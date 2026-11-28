@@ -101,7 +101,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
   }
 
   return (
-    <details className="group mt-6 rounded-2xl border border-line bg-card shadow-xs">
+    <details className="group mt-6 rounded-xl border border-line bg-card shadow-xs">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4">
         <div>
           <p className="text-sm font-semibold">Optional: ask an AI for a second opinion</p>

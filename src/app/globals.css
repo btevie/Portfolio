@@ -32,7 +32,7 @@
   --color-primary-hover: color-mix(in oklch, var(--primary), black 12%);
   --color-ember: var(--primary);
   --color-paper-on-pine: var(--primary-foreground);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-display), var(--font-fira-sans), ui-sans-serif, system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -84,39 +84,39 @@
   --bad: oklch(0.78 0.15 22);
   --bad-bg: oklch(0.27 0.07 22);
   --bad-line: oklch(0.42 0.11 22);
-  /* UI UX Pro Max "Dark Mode (OLED)": #020617 bg, #0E1223 card, #94A3B8 muted text, #22C55E accent */
+  /* Dark: #020617 obsidian canvas, #0B1120 elevated cards, #10B981 emerald accent. Muted text is >= 7:1 on every surface. */
   --background: #020617;
   --foreground: #f8fafc;
-  --card: #0e1223;
+  --card: #0b1120;
   --card-foreground: #f8fafc;
-  --popover: #0e1223;
+  --popover: #0b1120;
   --popover-foreground: #f8fafc;
-  --primary: #22c55e;
-  --primary-foreground: #04130a;
-  --secondary: #1a1e2f;
+  --primary: #10b981;
+  --primary-foreground: #021a12;
+  --secondary: #151c2e;
   --secondary-foreground: #f8fafc;
-  --muted: #1a1e2f;
-  --muted-foreground: #a3b0c4;
+  --muted: #151c2e;
+  --muted-foreground: #aab6c9;
   --accent: #1c2638;
   --accent-foreground: #e6ecf5;
   --destructive: oklch(0.7 0.19 22);
-  --border: #263145;
-  --input: #5f7089;
-  --ring: #4ade80;
+  --border: #243049;
+  --input: #66768f;
+  --ring: #34d399;
   --radius: 0.625rem;
-  --chart-1: #22c55e;
+  --chart-1: #10b981;
   --chart-2: #64748b;
   --chart-3: #f59e0b;
   --chart-4: #38bdf8;
   --chart-5: #334155;
-  --sidebar: #050a1c;
+  --sidebar: #030816;
   --sidebar-foreground: #f8fafc;
-  --sidebar-primary: #22c55e;
-  --sidebar-primary-foreground: #04130a;
+  --sidebar-primary: #10b981;
+  --sidebar-primary-foreground: #021a12;
   --sidebar-accent: #1c2638;
   --sidebar-accent-foreground: #e6ecf5;
   --sidebar-border: #1a2236;
-  --sidebar-ring: #4ade80;
+  --sidebar-ring: #34d399;
 }
 
 /* Light theme: cool slate neutrals, deeper green so text and buttons keep AA contrast on white */
@@ -125,37 +125,37 @@
   --selected: #334155;
   --stripe-a: #3a37c4;
   --stripe-b: #6c6ff0;
-  --background: #edf0f7;
+  --background: #f8fafc;
   --foreground: #0b1220;
   --card: #ffffff;
   --card-foreground: #0b1220;
   --popover: #ffffff;
   --popover-foreground: #0b1220;
-  --primary: #15803d;
+  --primary: #047857;
   --primary-foreground: #ffffff;
-  --secondary: #eef1f6;
+  --secondary: #f1f5f9;
   --secondary-foreground: #0b1220;
-  --muted: #eef1f6;
-  --muted-foreground: #3f4d63;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
   --accent: #e4e9f2;
   --accent-foreground: #1a2540;
   --destructive: oklch(0.52 0.2 25);
-  --border: #dde3ec;
+  --border: #e2e8f0;
   --input: #7b889b;
-  --ring: #16a34a;
-  --chart-1: #15803d;
+  --ring: #059669;
+  --chart-1: #059669;
   --chart-2: #64748b;
   --chart-3: #d97706;
   --chart-4: #0284c7;
   --chart-5: #cbd5e1;
   --sidebar: #ffffff;
   --sidebar-foreground: #0b1220;
-  --sidebar-primary: #15803d;
+  --sidebar-primary: #047857;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #e4e9f2;
   --sidebar-accent-foreground: #1a2540;
-  --sidebar-border: #dde3ec;
-  --sidebar-ring: #16a34a;
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: #059669;
   --ok: oklch(0.42 0.12 152);
   --ok-bg: oklch(0.95 0.05 152);
   --ok-line: oklch(0.8 0.1 152);
@@ -179,6 +179,11 @@
   * { @apply border-border outline-ring/50; }
   html { color-scheme: dark; }
   html[data-theme="light"] { color-scheme: light; }
+  /* Display headings: Manrope. Every digit in the app is tabular so columns align and numbers never jitter. */
+  h1, h2, h3, h4 { font-family: var(--font-heading); letter-spacing: -0.02em; font-weight: 600; }
+  body { font-variant-numeric: tabular-nums; }
+  /* One stroke weight for every lucide icon, whatever the call site passes */
+  .lucide { stroke-width: 1.75; }
   body { @apply bg-background text-foreground font-sans antialiased; padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color: transparent; }
   html { -webkit-text-size-adjust: 100%; }
   html, body { overscroll-behavior-y: none; }
@@ -225,6 +230,20 @@ html:not([data-theme="light"]) .soft-pill { box-shadow: inset 0 1px 0 rgb(255 25
 .display { letter-spacing: -0.02em; }
 .eyebrow { font-size: 13px; font-weight: 500; color: var(--muted-foreground); }
 .num { font-variant-numeric: tabular-nums slashed-zero; letter-spacing: -0.01em; }
+/* Fira Code is reserved for invoice IDs, billing codes and forensic math formulas */
+.code { font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; font-size: 0.92em; letter-spacing: 0; }
+
+/* Spring-feel easing (CSS linear()) for dialogs and sheets: snappy, under ~220ms */
+:root { --ease-spring: linear(0, 0.42 5%, 0.88 12%, 1.04 19%, 1.03 26%, 0.995 38%, 1); }
+
+/* Dotted grid for empty chart canvases */
+.dot-grid { background-image: radial-gradient(color-mix(in oklch, var(--muted-foreground) 35%, transparent) 1px, transparent 1px); background-size: 14px 14px; }
+
+/* Scan beam: a soft emerald light sweeping a document while it is read */
+@keyframes scan-beam { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
+.scan-beam { animation: scan-beam 1.6s cubic-bezier(.4,0,.2,1) infinite; background: linear-gradient(to bottom, transparent, color-mix(in oklch, var(--primary) 38%, transparent) 50%, transparent); }
+@keyframes shimmer-x { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+.shimmer-x { animation: shimmer-x 1.8s ease-in-out infinite; }
 
 @keyframes dash-march { to { stroke-dashoffset: -11; } }
 @keyframes ig-spin { to { transform: rotate(360deg); } }

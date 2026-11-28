@@ -35,7 +35,7 @@ export function MirrorRestore() {
   }, []);
   if (!saved || hasData) return null;
   return (
-    <div role="alert" className="fixed inset-x-3 bottom-24 z-50 mx-auto flex max-w-md items-start gap-3 rounded-2xl bg-card p-4 shadow-lg ring-1 ring-border lg:bottom-6">
+    <div role="alert" className="fixed inset-x-3 bottom-24 z-50 mx-auto flex max-w-md items-start gap-3 rounded-xl bg-card p-4 shadow-lg ring-1 ring-border lg:bottom-6">
       <DatabaseBackup className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
       <div className="min-w-0 flex-1 text-sm">
         <p className="font-semibold">Your saved invoices were found</p>

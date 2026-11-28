@@ -119,7 +119,7 @@ export function SelectMenu({ id, label, value, options, onChange, searchable = f
       <AnimatePresence>
         {open && !phone && (
           <motion.div initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.98 }} transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
-            className="absolute top-full left-0 z-40 mt-2 w-full min-w-64 origin-top overflow-hidden rounded-2xl bg-popover text-popover-foreground shadow-lg ring-1 ring-border">
+            className="absolute top-full left-0 z-40 mt-2 w-full min-w-64 origin-top overflow-hidden rounded-xl bg-popover text-popover-foreground shadow-lg ring-1 ring-border">
             {panel("max-h-64 overflow-y-auto overscroll-contain p-1.5")}
           </motion.div>
         )}

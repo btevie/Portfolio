@@ -43,7 +43,7 @@ export function UserMenu({ size = 40 }: { size?: number }) {
       <AnimatePresence>
         {open && (
           <motion.div role="menu" aria-label="Your profile" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }} transition={{ type: "spring", stiffness: 420, damping: 30 }}
-            className="absolute top-[calc(100%+0.5rem)] right-0 z-50 w-72 origin-top-right rounded-2xl border bg-popover p-2 text-popover-foreground shadow-xl">
+            className="absolute top-[calc(100%+0.5rem)] right-0 z-50 w-72 origin-top-right rounded-xl border bg-popover p-2 text-popover-foreground shadow-xl">
             <div className="flex items-center gap-3 px-3 py-3">
               <Avatar name={user.name} email={user.email} picture={user.picture} size={44} />
               <div className="min-w-0"><p className="truncate text-sm font-semibold">{user.name || "Your profile"}</p><p className="truncate text-xs text-muted-foreground">{user.email || "No email yet"}</p></div>

@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import { UploadCloud } from "lucide-react";
+import { SPRING } from "@/components/ui";
 import { deliver } from "@/lib/drop-inbox";
 
 const editable = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -42,10 +44,20 @@ export function GlobalDrop() {
     };
   }, [path, router]);
 
-  if (!over) return null;
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-[60] grid place-items-center bg-primary/10 backdrop-blur-[2px]">
-      <div className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-primary bg-card px-8 py-6 text-lg font-semibold text-primary"><UploadCloud className="size-7" />Drop to check this bill</div>
-    </div>
+    <AnimatePresence>
+      {over && (
+        <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}
+          className="pointer-events-none fixed inset-0 z-[60] grid place-items-center bg-background/70 p-6 backdrop-blur-xl">
+          <motion.div initial={{ scale: 0.96, y: 8 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.98 }} transition={SPRING}
+            className="relative flex w-full max-w-xl flex-col items-center gap-4 overflow-hidden rounded-xl border border-emerald-500/40 bg-card/70 px-8 py-14 text-center shadow-[0_0_80px_-20px_rgb(16_185_129/0.5)] backdrop-blur-md">
+            <svg aria-hidden className="pointer-events-none absolute inset-[0.5px] size-[calc(100%-1px)] overflow-visible"><rect width="100%" height="100%" rx="11.5" fill="none" strokeWidth="1.5" strokeDasharray="7 6" className="animate-[dash-march_0.6s_linear_infinite] stroke-primary/70" /></svg>
+            <span className="grid size-14 place-items-center rounded-xl bg-primary text-primary-foreground"><UploadCloud className="size-7" aria-hidden /></span>
+            <p className="font-heading text-xl font-semibold tracking-tight text-balance sm:text-2xl">Drop your bill, receipt, CSV, or .eml anywhere to audit</p>
+            <p className="text-sm text-muted-foreground">PDF · photo · CSV · .eml. It is read on this device.</p>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

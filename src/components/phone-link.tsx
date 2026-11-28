@@ -109,7 +109,7 @@ function Pairing({ onFile }: { onFile: (f: File) => void }) {
               <div className="mt-2 flex flex-wrap gap-2"><Button type="button" size="sm" onClick={() => void scan()} disabled={scanning}>Scan with this computer&apos;s camera</Button></div>
               {scanning && <video ref={video} muted playsInline className="mt-2 w-full max-w-xs rounded" aria-label="Camera view for reading the phone's code" />}
               <label htmlFor="phone-answer" className="sr-only">Code from your phone</label>
-              <Textarea id="phone-answer" rows={3} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Paste the code shown on your phone" className="mt-2 font-mono text-xs" />
+              <Textarea id="phone-answer" rows={3} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Paste the code shown on your phone" className="mt-2 text-xs" />
               <div className="mt-2"><Button type="button" size="sm" variant="primary" disabled={!answer.trim()} onClick={() => void accept(answer)}>Connect</Button></div>
             </li>
           </ol>

@@ -13,7 +13,7 @@ export function VendorScorecard({ vendor }: { vendor: Vendor }) {
   const { state, audits } = useAudited();
   const card = useMemo(() => vendorScorecard(vendor, state, Object.fromEntries(Object.entries(audits).map(([id, a]) => [id, a.findings]))), [vendor, state, audits]);
   return (
-    <section aria-label="Vendor scorecard" className="mb-5 rounded-2xl bg-card px-4 py-3 ring-1 ring-line">
+    <section aria-label="Vendor scorecard" className="mb-5 rounded-xl bg-card px-4 py-3 ring-1 ring-line">
       <p className="text-sm">{card.summary}</p>
       {card.findings > 0 && <dl className="mt-2 grid grid-cols-4 gap-2 text-center text-xs"><div><dt className="text-muted-foreground">Findings</dt><dd className="num text-base font-semibold">{card.findings}</dd></div><div><dt className="text-muted-foreground">Open</dt><dd className="num text-base font-semibold text-warn">{card.open}</dd></div><div><dt className="text-muted-foreground">Confirmed</dt><dd className="num text-base font-semibold">{card.confirmed}</dd></div><div><dt className="text-muted-foreground">Dismissed</dt><dd className="num text-base font-semibold">{card.dismissed}</dd></div></dl>}
     </section>
@@ -27,7 +27,7 @@ export function DuplicateVendors() {
   const [asking, setAsking] = useState<string | null>(null);
   if (pairs.length === 0) return null;
   return (
-    <section aria-label="Possible duplicate vendors" className="mb-4 rounded-2xl bg-card p-4 ring-1 ring-line">
+    <section aria-label="Possible duplicate vendors" className="mb-4 rounded-xl bg-card p-4 ring-1 ring-line">
       <h2 className="flex items-center gap-2 text-sm font-semibold"><GitMerge className="size-4" aria-hidden />Same vendor twice?</h2>
       <p className="mt-0.5 text-xs text-muted-foreground">Split vendors hide price history and duplicate bills. Merge only if they really are the same company.</p>
       <ul className="mt-2 divide-y divide-line">
