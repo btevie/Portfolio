@@ -11,6 +11,7 @@ import { caseFigures, nextAction, type EventInput } from "@/lib/recovery";
 import type { RecoveryEvent, RecoveryRecord } from "@/lib/types";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { readReply } from "@/lib/reply-coach";
 import { escalationFor } from "@/lib/escalation";
 import { Button, Field, fieldClass, Pill } from "@/components/ui";
 
@@ -27,6 +28,24 @@ const EVENT_LABEL: Record<RecoveryEvent["kind"], string> = {
   applied: "Credit applied to your account", received: "Money received", correction: "Correction", next_step: "Next step", deadline: "Deadline", edit: "Edited", closed: "Closed", reopened: "Reopened",
 };
 const TONE: Record<string, "ok" | "warn" | "info" | "neutral"> = { recovered: "ok", credit_issued: "ok", dismissed: "neutral", flagged: "warn" };
+
+function ReplyCoach({ r, sender }: { r: RecoveryRecord; sender: string }) {
+  const [text, setText] = useState("");
+  const reading = text.trim() ? readReply(text, r, sender) : null;
+  return (
+    <section aria-label="Vendor reply helper" className="rounded-xl border border-line bg-card p-3 text-sm">
+      <label htmlFor={`reply-${r.id}`} className="font-semibold">Got a reply? Paste it here</label>
+      <Textarea id={`reply-${r.id}`} rows={3} value={text} maxLength={5000} onChange={(e) => setText(e.target.value)} className="mt-1.5" placeholder="Paste the vendor's email. It stays on this device." />
+      {reading && (
+        <div role="status" className="mt-2">
+          <p className="font-medium">{reading.label}</p>
+          <p className="text-muted-foreground">{reading.advice}</p>
+          {reading.draft && <Button size="sm" className="mt-2" onClick={() => { void navigator.clipboard?.writeText(`Subject: ${reading.draft!.subject}\n\n${reading.draft!.body}`); }}>Copy suggested reply</Button>}
+        </div>
+      )}
+    </section>
+  );
+}
 
 export function CaseDetail({ r }: { r: RecoveryRecord }) {
   const app = useAppState();
@@ -71,6 +90,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
             </section>
           );
         })()}
+        {r.status !== "recovered" && r.status !== "dismissed" && <ReplyCoach r={r} sender={userName} />}
         <section aria-label="Amounts">
           <dl className="grid grid-cols-2 gap-2 text-sm">
             <Figure label="Claimed" hint="What you say is owed" value={fmt(f.claimed)} />

@@ -1,6 +1,8 @@
 import { D } from "./audit/money";
 import { parseISO } from "./audit/normalize";
 import type { ISODate } from "./types";
+import { parseStatement } from "./payments/match";
+import { payeeKey } from "./payments/subscriptions";
 
 export interface DebitRow { date: ISODate; counterparty: string; amount: string; description?: string }
 export interface DebitAlert { counterparty: string; date: ISODate; amount: string; previous: string; increase: string; pct: string; refundBy: ISODate; daysLeft: number; urgent: boolean }
@@ -36,27 +38,32 @@ export function debitIncreases(rows: DebitRow[], asOf: ISODate, minPct = 3, minA
   return out.sort((a, b) => a.daysLeft - b.daysLeft);
 }
 
-/** ING-style export (Datum;Naam / Omschrijving;...;Af Bij;Bedrag (EUR)) and generic date/name/amount CSVs; semicolon or comma, decimal comma allowed. */
-export function parseBankCsv(text: string): DebitRow[] {
-  const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
+/** Dutch exports with an "Af/Bij" (debit/credit) column, e.g. ING: the shared statement reader doesn't understand that layout. */
+function parseAfBij(text: string): DebitRow[] {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
   if (lines.length < 2) return [];
   const sep = (lines[0].match(/;/g)?.length ?? 0) >= (lines[0].match(/,/g)?.length ?? 0) ? ";" : ",";
   const split = (l: string) => { const out: string[] = []; let cur = "", q = false; for (const c of l) { if (c === '"') q = !q; else if (c === sep && !q) { out.push(cur); cur = ""; } else cur += c; } out.push(cur); return out.map((x) => x.trim()); };
   const head = split(lines[0]).map((h) => h.toLowerCase());
-  const col = (re: RegExp) => head.findIndex((h) => re.test(h));
-  const iDate = col(/^(datum|date|boekdatum)/), iName = col(/(naam|name|tegenpartij|counterparty|omschrijving)/), iAmt = col(/(bedrag|amount)/), iDir = col(/(af.?bij|debit.?credit)/), iDesc = col(/(mededelingen|omschrijving|description)/);
-  if (iDate < 0 || iName < 0 || iAmt < 0) return [];
+  const iDate = head.findIndex((h) => /^(datum|boekdatum)/.test(h)), iName = head.findIndex((h) => /(naam|tegenpartij|omschrijving)/.test(h)), iAmt = head.findIndex((h) => /bedrag/.test(h)), iDir = head.findIndex((h) => /af.?bij/.test(h));
+  if (iDate < 0 || iName < 0 || iAmt < 0 || iDir < 0) return [];
   const rows: DebitRow[] = [];
   for (const l of lines.slice(1)) {
     const c = split(l);
+    if (!/^af$/i.test(c[iDir] ?? "")) continue;
     const raw = (c[iDate] ?? "").replace(/\D/g, "");
-    const date = raw.length === 8 ? (raw.startsWith("20") ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6)}` : `${raw.slice(4)}-${raw.slice(2, 4)}-${raw.slice(0, 2)}`) : (c[iDate] ?? "");
-    let amt = (c[iAmt] ?? "").replace(/[^0-9,.\-]/g, "");
-    amt = amt.includes(",") ? amt.replace(/\./g, "").replace(",", ".") : amt;
-    if (!/^-?\d+(\.\d+)?$/.test(amt)) continue;
-    const out = iDir >= 0 ? /^(af|debit|d)$/i.test(c[iDir] ?? "") : amt.startsWith("-");
-    if (!out) continue;
-    rows.push({ date: date as ISODate, counterparty: c[iName] ?? "", amount: amt.replace("-", ""), description: iDesc >= 0 ? c[iDesc] : undefined });
+    if (raw.length !== 8) continue;
+    const date = raw.startsWith("20") ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6)}` : `${raw.slice(4)}-${raw.slice(2, 4)}-${raw.slice(0, 2)}`;
+    const amt = (c[iAmt] ?? "").replace(/[^0-9,.]/g, "").replace(/\./g, "").replace(",", ".");
+    if (/^\d+(\.\d+)?$/.test(amt)) rows.push({ date: date as ISODate, counterparty: payeeKey(c[iName] ?? "") || (c[iName] ?? ""), amount: amt });
   }
   return rows;
+}
+
+/** Any bank layout via the app's statement reader; falls back to the Af/Bij layout. When the sign convention is ambiguous the reader's own best guess is used. */
+export function parseBankCsv(text: string): DebitRow[] {
+  let p = parseStatement(text);
+  if (p.ambiguous) p = parseStatement(text, { convention: p.suggested ?? "negative-out" });
+  const rows = p.txs.map((t) => ({ date: t.date as ISODate, counterparty: payeeKey(t.description) || t.description, amount: String(Math.abs(Number(t.amount))), description: t.description }));
+  return rows.length ? rows : parseAfBij(text);
 }
