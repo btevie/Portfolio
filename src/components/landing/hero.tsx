@@ -13,7 +13,7 @@ const STEPS = ["Add your bill: upload a file or paste the text.", "Overbill chec
 function Swirl() {
   const reduce = useReducedMotion();
   return (
-    <svg viewBox="0 0 220 110" className="h-24 w-48 text-green-700 dark:text-green-500" fill="none" aria-hidden>
+    <svg viewBox="0 0 220 110" className="h-24 w-48 text-primary" fill="none" aria-hidden>
       <motion.path d="M8 88 C 40 96, 70 60, 52 44 C 38 32, 22 52, 44 62 C 90 82, 150 52, 204 22" stroke="currentColor" strokeWidth="3" strokeLinecap="round"
         initial={reduce ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.4, delay: 1.1, ease: "easeInOut" }} />
       <motion.path d="M186 18 L206 21 L196 38" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
@@ -26,7 +26,7 @@ export function Hero() {
   const reduce = useReducedMotion();
   const [how, setHow] = useState(false);
   return (
-    <div className="relative min-h-screen overflow-hidden bg-white text-foreground dark:bg-background [font-family:var(--font-display),system-ui,sans-serif]">
+    <div className="relative min-h-screen overflow-hidden bg-background text-foreground [font-family:var(--font-display),system-ui,sans-serif]">
       {/* Desktop: the colour panel sits on the right, with the hand and phone straddling its left edge */}
       <div aria-hidden className="absolute top-[30px] right-0 bottom-0 hidden w-[34%] rounded-t-[2.5rem] bg-[#1e4a36] lg:block">
       </div>
@@ -50,7 +50,7 @@ export function Hero() {
             <Link href="/dashboard" className="hover:text-foreground">Dashboard</Link>
           </nav>
           </div>
-          <div className="flex items-center gap-1 lg:hidden"><ThemeToggle className="size-11 rounded-full" /><Link href="/log-in" className="inline-flex h-11 items-center rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap">Log in</Link><Link href="/sign-up" className="inline-flex h-11 items-center rounded-full bg-green-700 px-3.5 text-sm font-semibold whitespace-nowrap text-white">Sign up</Link></div>
+          <div className="flex items-center gap-1 lg:hidden"><ThemeToggle className="size-11 rounded-full" /><Link href="/log-in" className="inline-flex h-11 items-center rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap">Log in</Link><Link href="/sign-up" className="inline-flex h-11 items-center rounded-full bg-primary px-3.5 text-sm font-semibold whitespace-nowrap text-white">Sign up</Link></div>
         </motion.header>
 
         <div id="top" className="flex flex-col justify-center py-8 lg:flex-1 lg:pt-0 lg:pb-28">
@@ -60,7 +60,7 @@ export function Hero() {
             {LINES.map((line, li) => (
               <span key={li} className="block">
                 {line.map((w, i) => (
-                  <motion.span key={w + i} className={`mr-[0.25em] inline-block ${w === "overcharge" ? "text-green-700 dark:text-green-500" : ""}`}
+                  <motion.span key={w + i} className={`mr-[0.25em] inline-block ${w === "overcharge" ? "text-primary" : ""}`}
                     initial={reduce ? false : { opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + (li * 3 + i) * 0.08, type: "spring", stiffness: 140, damping: 18 }}>{w}</motion.span>
                 ))}
               </span>
@@ -72,7 +72,7 @@ export function Hero() {
           </motion.p>
 
           <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 }} className="mt-7 grid gap-3 sm:mt-9 sm:flex sm:flex-wrap">
-            <Link href="/invoices/new" className="group inline-flex h-14 items-center justify-center gap-2 rounded-full bg-green-700 px-7 text-base font-semibold text-white transition-colors hover:bg-green-800 active:scale-[0.97]">
+            <Link href="/invoices/new" className="group inline-flex h-14 items-center justify-center gap-2 rounded-full bg-primary px-7 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover active:scale-[0.97]">
               Check an invoice<ArrowRight className="size-5 transition-transform group-hover:translate-x-1" aria-hidden />
             </Link>
             <Link href="/demo" className="inline-flex h-12 items-center justify-center rounded-full px-4 text-base font-semibold text-green-700 hover:underline dark:text-green-500 sm:h-14">Try sample data</Link>
@@ -95,7 +95,7 @@ export function Hero() {
 
       <Modal open={how} onClose={() => setHow(false)} title="How it works">
         <ol className="list-decimal space-y-3 pl-5 text-base">{STEPS.map((s) => <li key={s}>{s}</li>)}</ol>
-        <div className="mt-5 flex flex-wrap gap-3"><Link href="/invoices/new" className="inline-flex h-11 items-center gap-2 rounded-full bg-green-700 px-5 text-sm font-semibold text-white hover:bg-green-800">Check an invoice<ArrowRight className="size-4" aria-hidden /></Link><Link href="/how-it-works" className="inline-flex h-11 items-center rounded-full border px-5 text-sm font-semibold hover:bg-muted">Read the details</Link></div>
+        <div className="mt-5 flex flex-wrap gap-3"><Link href="/invoices/new" className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-hover">Check an invoice<ArrowRight className="size-4" aria-hidden /></Link><Link href="/how-it-works" className="inline-flex h-11 items-center rounded-full border px-5 text-sm font-semibold hover:bg-muted">Read the details</Link></div>
       </Modal>
     </div>
   );

@@ -193,7 +193,9 @@ export function Dashboard() {
         </p>
       </div>
 
-      <DebitWatch />
+      {/* One ranked list first: what to review, why, how urgent, where to go. Banners and context come after it. */}
+      <NextActions actions={actions} />
+
       <ContractCountdown />
 
       {hasOwnData && backupDays !== undefined && (backupDays === null || backupDays >= 30) && (
@@ -218,9 +220,6 @@ export function Dashboard() {
         { label: "Draft a dispute note", done: state.recovery.some((r) => r.notes?.includes("Note drafted in Overbill")), href: "/invoices?status=attention" },
       ]} />
 
-      {/* 1 · One ranked list: what to review, why, how urgent, where to go */}
-      <NextActions actions={actions} />
-
 
       {/* 2 · Figure cards: one bold, the rest soft */}
       {/* 2 · Key figures: one ruled strip, not a card grid */}
@@ -239,6 +238,7 @@ export function Dashboard() {
       </section>
 
       <SpendCard months={m.monthly} format={whole} />
+      <DebitWatch />
 
       {/* 3 · Analytics (tucked away by default to keep the first screen simple) */}
       <Disclosure title="Charts & trends" subtitle="Spend, forecast, recovery and price changes">

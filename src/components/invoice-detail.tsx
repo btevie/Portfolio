@@ -322,7 +322,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
           {D(f.amountAtRisk).gt(0) ? <div className="shrink-0 text-right"><p className={cn("num font-heading text-base font-semibold tracking-tight sm:text-lg", f.classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{formatMoney(f.amountAtRisk, inv.currency)}</p><p className="text-xs text-muted-foreground">at stake</p></div> : <span className="num shrink-0 text-sm text-muted-foreground">No amount at stake</span>}
         </div>
         <ComparisonBar f={f} tone={f.classification === "LIKELY_ERROR" ? "bad" : "warn"} />
-        <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-3 inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border/50 bg-muted/50 px-3 text-sm font-medium text-foreground transition-colors hover:border-emerald-500/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-border/50 bg-muted/50 px-3 text-sm font-medium text-foreground transition-colors hover:border-emerald-500/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
           <Microscope className="size-4 text-primary" aria-hidden />{expanded ? "Hide the evidence" : "Show the evidence"}<ChevronDown className={cn("size-4 transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
         </button>
       </div>
@@ -425,8 +425,8 @@ function EvidenceBlock({ guide, simulated }: { guide: ReturnType<typeof findingG
       <ul className="divide-y divide-line rounded-md border border-line bg-card" aria-label="Figures compared and where they came from">
         {guide.compared.map((row) => (
           <li key={row.label} className="grid gap-0.5 px-3 py-1.5 sm:grid-cols-[7rem_1fr] sm:gap-3">
-            <span className="text-[11px] font-medium text-muted-foreground sm:text-xs">{row.label}</span>
-            <span className="min-w-0"><span className="num block break-words font-semibold">{row.value}</span><span className="block text-[11px] text-muted-foreground sm:text-xs">{row.from}</span></span>
+            <span className="text-xs font-medium text-muted-foreground sm:text-xs">{row.label}</span>
+            <span className="min-w-0"><span className="num block break-words font-semibold">{row.value}</span><span className="block text-xs text-muted-foreground sm:text-xs">{row.from}</span></span>
           </li>
         ))}
       </ul>

@@ -99,7 +99,7 @@ export function Recovery() {
       </Card>
 
       {state.recovery.length === 0 ? (
-        <Card><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<Button variant="primary" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />Add a case</Button>}>Open an invoice you think was overcharged and choose “Track in Recovery”, or add a case yourself with the button above.</EmptyState></Card>
+        <Card><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<Button variant="primary" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />Add a case</Button>}>When a bill looks wrong, track it here and we follow it from dispute to money back. An empty page just means nothing needs chasing.</EmptyState></Card>
       ) : (
         <>
           <div className="max-sm:hidden"><Ledger records={open} cur={cur} total={total} /></div>

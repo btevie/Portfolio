@@ -50,7 +50,7 @@ const MotionCard = motion.create(ShCard);
 export function Card({ className, children, interactive, ...p }: Omit<React.HTMLAttributes<HTMLDivElement>, "onDrag" | "onDragStart" | "onDragEnd" | "onAnimationStart"> & { /** Hover lights the hairline emerald: use on cards that are clickable. */ interactive?: boolean }) {
   return (
     <MotionCard initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: EASE }}
-      className={cn("gap-0 py-0", interactive && "cursor-pointer transition-colors hover:border-emerald-500/40", className)} {...p}>{children}</MotionCard>
+      className={cn("gap-0 py-0", interactive && "cursor-pointer transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-primary/40 hover:shadow-[0_10px_24px_-14px_rgb(2_6_23/0.5)]", className)} {...p}>{children}</MotionCard>
   );
 }
 

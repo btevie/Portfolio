@@ -87,7 +87,7 @@
   /* Dark: #020617 obsidian canvas, #0B1120 elevated cards, #10B981 emerald accent. Muted text is >= 7:1 on every surface. */
   --background: #020617;
   --foreground: #f8fafc;
-  --card: #0b1120;
+  --card: #0d1424;
   --card-foreground: #f8fafc;
   --popover: #121a2c; /* dark elevation: canvas #020617, then card #0b1120, then popover lighter again (surfaces rise by getting lighter, not by shadow) */
   --popover-foreground: #f8fafc;
@@ -100,7 +100,7 @@
   --accent: #1c2638;
   --accent-foreground: #e6ecf5;
   --destructive: oklch(0.7 0.19 22);
-  --border: #243049;
+  --border: #27334d;
   --input: #66768f;
   --ring: #34d399;
   --radius: 0.625rem;
@@ -140,7 +140,7 @@
   --accent: #e4e9f2;
   --accent-foreground: #1a2540;
   --destructive: oklch(0.52 0.2 25);
-  --border: #e2e8f0;
+  --border: #dbe2ec;
   --input: #7b889b;
   --ring: #059669;
   --chart-1: #059669;
@@ -221,8 +221,8 @@
 }
 
 /* Soft raised surfaces: a faint top highlight and a long, gentle shadow */
-.soft { background: var(--card); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 14px 32px -18px rgb(30 41 80 / 0.28), 0 2px 8px rgb(30 41 80 / 0.06); }
-.soft-pill { background: var(--card); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 6px 14px -8px rgb(30 41 80 / 0.3), 0 1px 3px rgb(30 41 80 / 0.08); }
+.soft { background: var(--card); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 14px 32px -18px rgb(15 23 42 / 0.22), 0 2px 8px rgb(15 23 42 / 0.05); }
+.soft-pill { background: var(--card); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 6px 14px -8px rgb(15 23 42 / 0.24), 0 1px 3px rgb(15 23 42 / 0.07); }
 html:not([data-theme="light"]) .soft { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 16px 34px -18px rgb(2 6 23 / 0.9); } /* shadows are tinted toward the slate background, never pure black */
 html:not([data-theme="light"]) .soft-pill { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 6px 14px -8px rgb(2 6 23 / 0.8); }
 
@@ -300,3 +300,7 @@ input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:foc
 
 /* Dark mode: a surface catches light from above, so its top edge is a little brighter than its sides and bottom. */
 html:not([data-theme="light"]) [data-slot="card"], html:not([data-theme="light"]) .soft { border-top-color: rgb(255 255 255 / 0.14); }
+
+/* Typographic finish: balanced headings, no one-word last lines */
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
