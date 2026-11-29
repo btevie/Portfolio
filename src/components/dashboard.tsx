@@ -1,6 +1,7 @@
 "use client";
 import { setSearch } from "@/lib/search-intent";
 import { TrendsPanel } from "@/components/analytics-panels";
+import { CountUpMoney } from "@/components/count-up";
 import { DebitWatch } from "@/components/debit-watch";
 import { ContractCountdown } from "@/components/contract-countdown";
 import Link from "next/link";
@@ -226,7 +227,7 @@ export function Dashboard() {
       <section aria-label="Key figures" className="grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] bg-card sm:grid-cols-3">
         {([
           ["Possible overcharges", m.atStake[0] ? formatMoney(m.atStake[0].amount, m.atStake[0].currency) : formatMoney(0, cur), "/invoices?status=attention", "text-warn", m.atStake.length > 1 ? `Also ${m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}` : "Possible, not confirmed. You decide on each invoice."],
-          ["Received or credited", formatMoney(m.recovered, cur), "/recovery", "text-ok", pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Recovery page.` : "Only what you marked as received or applied")],
+          ["Received or credited", <CountUpMoney key="rc" value={m.recovered.toFixed(2)} currency={cur} />, "/recovery", "text-ok", pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Recovery page.` : "Only what you marked as received or applied")],
           ["Past due", String(state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && paymentStatusAt(i) === "overdue").length), "/invoices", "", null],
         ] as const).map(([label, value, href, tone, note]) => (
           <Link key={label} href={href} className={`${label === "Past due" ? "max-sm:hidden " : ""}block px-4 py-3 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}>
