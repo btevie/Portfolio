@@ -31,7 +31,7 @@ export function paymentGuardFindings(inv: Invoice, ctx: AuditContext): AuditFind
           classification: "LIKELY_ERROR",
           severity: "high",
           title: `Invalid IBAN checksum (${iban})`,
-          explanation: `The IBAN "${iban}" printed on this invoice fails the ISO 13616 Mod-97 mathematical check-digit test, indicating a typo or tampered payment instruction.`,
+          explanation: `The IBAN "${iban}" printed on this invoice fails the ISO 13616 Mod-97 mathematical check-digit test. That means a typo or a changed payment instruction.`,
           expected: "Valid ISO 13616 Mod-97 IBAN",
           actual: iban,
           difference: "Failed Mod-97 checksum",
