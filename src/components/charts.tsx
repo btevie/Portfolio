@@ -16,6 +16,7 @@ export function Sparkline({ values, tone = "neutral", className }: { values: num
       <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={stroke} stopOpacity="0.32" /><stop offset="100%" stopColor={stroke} stopOpacity="0" /></linearGradient></defs>
       <polyline points={`0,${h} ${pts} ${w},${h}`} fill={`url(#${gid})`} stroke="none" />
       <polyline points={pts} fill="none" stroke={stroke} strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={w} cy={h - 2 - ((values[values.length - 1] - min) / span) * (h - 4)} r="2.25" fill={stroke} />
     </svg>
   );
 }
