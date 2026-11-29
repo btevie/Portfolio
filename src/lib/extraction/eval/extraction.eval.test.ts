@@ -3,6 +3,7 @@ import { parseText } from "../parsers";
 import { reconcile } from "../reconcile";
 import { cleanOcrLines } from "../ocr-clean";
 import { pdfLinesToText } from "../pdf-layout";
+import { isCreditDocument } from "../credit";
 import { CORPUS } from "./corpus";
 
 /**
@@ -41,4 +42,5 @@ describe("extraction eval (regex path)", () => {
     for (const f of FIELDS) if (score[f].n) expect(score[f].ok / score[f].n, f).toBeGreaterThanOrEqual(MIN[f]);
   });
   it("never reconciles with a wrong total", () => { expect(wrongButConfident).toBe(0); });
+  it("keeps credit notes flagged as credits", () => { for (const c of CORPUS.filter((x) => /creditnota/i.test(x.name))) expect(isCreditDocument(c.text), c.name).toBe(true); });
 });
