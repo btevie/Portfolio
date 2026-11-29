@@ -15,6 +15,16 @@ const KEYWORD = /^(sub\s*-?\s*total|total(?:\s+due)?|amount\s+due|balance\s+due|
 
 /** Dutch and German bills write day-month-year: "03-11-2026" is 3 November. Only used where a Dutch/German label proves the convention. */
 const dayFirst = (v: string) => { const m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(v.trim()); return m && +m[1] <= 31 && +m[2] <= 12 ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : v; };
+const MONTHS: Record<string, number> = { jan: 1, januari: 1, january: 1, januar: 1, janvier: 1, feb: 2, februari: 2, february: 2, februar: 2, fevrier: 2, mar: 3, mrt: 3, maart: 3, march: 3, marz: 3, maerz: 3, mars: 3, apr: 4, april: 4, avril: 4, may: 5, mei: 5, mai: 5, jun: 6, juni: 6, june: 6, juin: 6, jul: 7, juli: 7, july: 7, juillet: 7, aug: 8, augustus: 8, august: 8, aout: 8, sep: 9, sept: 9, september: 9, septembre: 9, oct: 10, okt: 10, oktober: 10, october: 10, octobre: 10, nov: 11, november: 11, novembre: 11, dec: 12, dez: 12, december: 12, dezember: 12, decembre: 12 };
+/** "12 Nov 2026", "12 november 2026", "Nov 12, 2026" as an ISO date; anything else is left exactly as written. */
+export function textDate(v: string): string {
+  const t = v.trim().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\./g, "");
+  const m = /^(\d{1,2})(?:st|nd|rd|th|e)?\s+([a-z]{3,9})\s+(\d{4})$/.exec(t) ?? /^([a-z]{3,9})\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/.exec(t);
+  if (!m) return v;
+  const [day, mon, year] = /^\d/.test(m[1]) ? [m[1], m[2], m[3]] : [m[2], m[1], m[3]];
+  const month = MONTHS[mon];
+  return month && +day >= 1 && +day <= 31 ? `${year}-${String(month).padStart(2, "0")}-${day.padStart(2, "0")}` : v;
+}
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
 const stripMoney = (s: string) => s.replace(/\b[A-Z]{3}\b/g, "").replace(/[€$£¥]/g, "").replace(/\s+/g, "");
 /** "9,00", "1.234,56" and "1,234.56" as numbers. Only used to add up several tax lines; single values pass through as written. */
@@ -64,6 +74,9 @@ const LABELS: [RegExp, string][] = [
   [/^total(?!\s*(?:before|so\s+far|excl|ex\.|net|vat|tax|gst|for\b))\s*[:]?\s*(.+)$/i, "Total"],
 ];
 
+/** Lines that carry a number with decimals but are not charges: contact details, account numbers, dates, page counters. */
+const NOT_A_CHARGE = /\b(iban|bic|swift|btw|vat\s*(no|nr|number)|kvk|tel|phone|fax|account|rekening|page|pagina|date|datum|due|vervaldatum|invoice|factuur|reference|kenmerk|customer|klant)\b/i;
+
 export function pdfLinesToText(inputLines: string[]): string {
   const rawLines = inputLines.slice(0, 5_000).map((l) => (l.length > MAX_LINE_CHARS ? l.slice(0, MAX_LINE_CHARS) : l));
   const lines = rawLines.flatMap((r) => splitLabelled(r)).map(clean).filter(Boolean);
@@ -99,7 +112,7 @@ export function pdfLinesToText(inputLines: string[]): string {
         const cur = (m[1].match(/\b[A-Z]{3}\b/g) ?? []).find(isCurrency) ?? (/€/.test(m[1]) ? "EUR" : /£/.test(m[1]) ? "GBP" : undefined);
         if (cur) put("Currency", cur);
       }
-      if (key.endsWith(" NL")) put(key.slice(0, -3), dayFirst(v)); else put(key, v);
+      if (key.endsWith(" NL")) put(key.slice(0, -3), textDate(dayFirst(v))); else put(key, /date$/i.test(key) ? textDate(v) : v);
       matched = true;
       break;
     }
@@ -114,6 +127,10 @@ export function pdfLinesToText(inputLines: string[]): string {
     if (desc && /[A-Za-z]/.test(desc)) {
       if (nums.length >= 3) { const [q, u, t] = nums.slice(-3); out.push(`${desc} | ${q} | ${u} | ${t}`); continue; }
       if (nums.length === 2 && nums[0] === nums[1]) { out.push(`${desc} | 1 | ${nums[0]} | ${nums[1]}`); continue; }
+      // A description followed by one price ("Electricity usage 312 kWh  € 84,20"): utility bills, receipts and phone screenshots list
+      // charges this way, with no quantity or unit price. The price must have two decimals, so dates, ids and page numbers are not taken for charges.
+      const label = desc.replace(/\s*[€$£¥]\s*$/, "").trim();
+      if (nums.length === 1 && /^(?:\d{1,3}(?:[.,]\d{3})+|\d{1,9})[.,]\d{2}$/.test(nums[0]) && label.replace(/[^A-Za-z]/g, "").length >= 3 && !NOT_A_CHARGE.test(label)) { out.push(`${label} | 1 | ${nums[0]} | ${nums[0]}`); continue; }
     }
   }
   dropRollupRows(out);

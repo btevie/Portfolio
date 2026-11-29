@@ -17,6 +17,11 @@ export function seedHoneytoken(storage: StorageLike, force = false): void {
 
 /** Returns true if the watcher was installed. `onTrip` should lock the vault. */
 export function installHoneytoken(onTrip: (how: string) => void, root: Root = globalThis as unknown as Root): boolean {
+  // React runs effects twice in development (and remounts on hot reload). A second install must not wrap the proxy in another
+  // proxy or seed through it: reading the decoy through our own watcher is what used to set the alarm off by itself.
+  const marker = Symbol.for("overbill.honeytoken");
+  const mark = root as Root & { [k: symbol]: unknown };
+  if (mark[marker]) { mark[marker] = onTrip; return true; }
   let real: StorageLike | undefined;
   try { real = root.localStorage; } catch { return false; }
   if (!real) return false;
@@ -28,8 +33,9 @@ export function installHoneytoken(onTrip: (how: string) => void, root: Root = gl
     lastTrip = Date.now();
     try { root.dispatchEvent?.(new CustomEvent("overbill:security-event", { detail: { at: Date.now(), kind: "honeytoken", how } })); } catch { /* no DOM */ }
     seedHoneytoken(target, true); // a new decoy, so the alarm can fire again
-    onTrip(how);
+    (mark[marker] as typeof onTrip)(how);
   };
+  mark[marker] = onTrip;
   const proxy = new Proxy(target as object, {
     get(t, prop) {
       if (prop === HONEY_KEY) { trip("property read"); return Reflect.get(t, prop, t); }

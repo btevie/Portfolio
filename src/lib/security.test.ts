@@ -926,6 +926,15 @@ describe("Z4 honeytoken canary", () => {
     (root.localStorage as unknown as Record<string, unknown>)[HONEY_KEY];
     expect(trips).toEqual(["getItem"]); // one alarm per burst
   });
+  it("installing twice (React strict mode) does not trip itself and still guards", () => {
+    const st = memStorage(); const root: Record<string, unknown> = { localStorage: st };
+    const trips: string[] = [];
+    installHoneytoken((h) => trips.push(h), root as never);
+    installHoneytoken((h) => trips.push(h), root as never);
+    expect(trips).toEqual([]);
+    (root.localStorage as typeof st).getItem(HONEY_KEY);
+    expect(trips).toEqual(["getItem"]);
+  });
   it("does not trip on storage events (our own re-seed in another tab must not set tabs off)", () => {
     const st = memStorage(); let handler: ((e: { key: string | null }) => void) | undefined;
     const root = { localStorage: st, addEventListener: (_t: string, f: (e: { key: string | null }) => void) => { handler = f; } };
