@@ -78,7 +78,7 @@ export function LineChart({ points, average, currency, ariaLabel }: { points: Po
             <text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="12" fill="var(--muted-foreground)" style={{ fontVariantNumeric: "tabular-nums" }}>{fmt(t)}</text>
           </g>
         ))}
-        {band && <g><rect x={L} width={W - L - R} y={y(band[1])} height={Math.max(2, y(band[0]) - y(band[1]))} fill="var(--chart-1)" fillOpacity="0.07" /><line x1={L} x2={W - R} y1={y(band[1])} y2={y(band[1])} stroke="var(--chart-1)" strokeOpacity="0.45" strokeDasharray="4 4" /><line x1={L} x2={W - R} y1={y(band[0])} y2={y(band[0])} stroke="var(--chart-1)" strokeOpacity="0.45" strokeDasharray="4 4" /><text x={L + 6} y={y(band[1]) + 13} textAnchor="start" fontSize="11" fill="var(--muted-foreground)">Normal vendor range</text></g>}
+        {band && <g><rect x={L} width={W - L - R} y={y(band[1])} height={Math.max(2, y(band[0]) - y(band[1]))} fill="var(--chart-1)" fillOpacity="0.07" /><line x1={L} x2={W - R} y1={y(band[1])} y2={y(band[1])} stroke="var(--chart-1)" strokeOpacity="0.45" strokeDasharray="4 4" /><line x1={L} x2={W - R} y1={y(band[0])} y2={y(band[0])} stroke="var(--chart-1)" strokeOpacity="0.45" strokeDasharray="4 4" /><text x={L + 6} y={y(band[1]) + 13} textAnchor="start" fontSize="12" fill="var(--muted-foreground)">Normal vendor range</text></g>}
         {average ? <line x1={L} x2={W - R} y1={y(average)} y2={y(average)} stroke="var(--foreground)" strokeDasharray="5 4" strokeOpacity="0.4" /> : null}
         <polygon fill={`url(#${gid})`} points={`${x(0)},${H - B} ${line} ${x(points.length - 1)},${H - B}`} />
         <polyline fill="none" stroke="var(--chart-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" points={line} />

@@ -176,7 +176,7 @@ function Figure({ label, hint, value, tone }: { label: string; hint: string; val
     <div className="rounded-xl border bg-card p-3">
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className={`num mt-0.5 text-base font-semibold ${tone === "ok" ? "text-ok" : ""}`}>{value}</dd>
-      <dd className="mt-0.5 text-[11px] leading-tight text-muted-foreground">{hint}</dd>
+      <dd className="mt-0.5 text-xs leading-tight text-muted-foreground">{hint}</dd>
     </div>
   );
 }

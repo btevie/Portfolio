@@ -67,7 +67,7 @@ export function TrendsPanel() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data}>
                 <CartesianGrid vertical={false} stroke="var(--color-border, #8884)" strokeOpacity={0.5} strokeDasharray="1 4" />
-                <XAxis dataKey="month" tick={{ fontSize: 11 }} /><YAxis width={48} tick={{ fontSize: 11 }} />
+                <XAxis dataKey="month" tick={{ fontSize: 12 }} /><YAxis width={48} tick={{ fontSize: 12 }} />
                 <RTooltip formatter={(v) => formatMoney(String(v), active.currency)} labelFormatter={(l) => `${l}: click to open a flagged bill`} />
                 <Bar dataKey="total" onClick={(p: { payload?: { flaggedIds?: string[]; invoiceIds?: string[] } }) => { const id = p.payload?.flaggedIds?.[0] ?? p.payload?.invoiceIds?.[0]; if (id) router.push(`/invoices/${id}`); }} cursor="pointer">
                   {data.map((m) => <Cell key={m.month} fill={m.flagged ? "var(--color-warn, #d97706)" : "var(--chart-1, #4f46e5)"} />)}

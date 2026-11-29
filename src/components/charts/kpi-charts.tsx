@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 
 export interface Series { key: string; label: string; slot?: 1 | 2 | 3 | 4 | 5 }
 const color = (s: Series, i: number) => `var(--chart-${s.slot ?? (i % 5) + 1})`;
-const AXIS = { fill: "var(--color-subtle)", fontSize: 11 };
+const AXIS = { fill: "var(--color-subtle)", fontSize: 12 };
 const defaultFormat = (v: number) => v.toLocaleString();
 
 /* ---- card (title is a real heading) ---- */

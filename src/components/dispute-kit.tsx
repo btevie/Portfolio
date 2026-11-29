@@ -229,7 +229,7 @@ function StageTabs({ stage, onChange }: { stage: DisputeStage; onChange: (s: Dis
           <button key={st.id} type="button" role="tab" aria-selected={active} onClick={() => onChange(st.id)}
             className={cn("relative min-h-11 cursor-pointer rounded-full px-2 py-1.5 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:min-h-10", active ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
             {active && <motion.span layoutId="dispute-stage-pill" transition={SPRING} className="absolute inset-0 rounded-full bg-primary" />}
-            <span className="relative block text-[11px] leading-tight font-semibold opacity-80">{st.day}</span>
+            <span className="relative block text-xs leading-tight font-semibold opacity-80">{st.day}</span>
             <span className="relative block text-xs leading-tight font-semibold sm:text-sm">{st.name}</span>
           </button>
         );

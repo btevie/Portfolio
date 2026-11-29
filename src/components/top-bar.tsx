@@ -14,7 +14,7 @@ export function TopBar() {
   const [q, setQ] = useState("");
 
 
-  const nav = "grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+  const nav = "grid size-9 pointer-coarse:size-11 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
   return (
     <div className="sticky top-0 z-30 hidden h-14 items-center gap-3 border-b bg-background px-6 lg:flex">
       <button type="button" aria-label="Back" onClick={() => router.back()} className={nav}><ChevronLeft className="size-5" aria-hidden /></button>
@@ -25,12 +25,12 @@ export function TopBar() {
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <input ref={box} id="top-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search invoices, vendors or findings"
             className="h-10 w-full rounded-lg border border-input bg-card pr-14 pl-10 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" />
-          <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded border px-1.5 py-0.5 text-[11px] text-muted-foreground">⌘ K</kbd>
+          <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded border px-1.5 py-0.5 text-xs text-muted-foreground">⌘ K</kbd>
         </div>
       </form>
       <BackupNudge />
       <NotificationBell />
-      <UserMenu size={36} />
+      <UserMenu size={44} />
     </div>
   );
 }

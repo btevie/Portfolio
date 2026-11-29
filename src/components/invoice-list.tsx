@@ -38,7 +38,7 @@ function VendorAvatar({ name, className }: { name: string; className?: string })
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   // Hue lives in a CSS variable so the pastel adapts to the theme: light chip on light cards, deep chip on dark cards.
-  return <span aria-hidden style={{ "--h": h } as React.CSSProperties} className={cn("grid size-9 shrink-0 place-items-center rounded-full bg-[oklch(0.86_0.09_var(--h))] text-[11px] font-bold text-[oklch(0.28_0.07_var(--h))] dark:bg-[oklch(0.36_0.07_var(--h))] dark:text-[oklch(0.92_0.06_var(--h))]", className)}>{initials}</span>;
+  return <span aria-hidden style={{ "--h": h } as React.CSSProperties} className={cn("grid size-9 shrink-0 place-items-center rounded-full bg-[oklch(0.86_0.09_var(--h))] text-xs font-bold text-[oklch(0.28_0.07_var(--h))] dark:bg-[oklch(0.36_0.07_var(--h))] dark:text-[oklch(0.92_0.06_var(--h))]", className)}>{initials}</span>;
 }
 
 const monthLabel = (iso: string) => { const t = parseISO(iso); return t ? new Date(t).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) : "Undated"; };
@@ -199,12 +199,12 @@ export function InvoiceList() {
               <Link href="/recovery" aria-label={stake.top ? `Possible overcharges ${formatMoney(stake.top[1], stake.top[0])}. Open recovery tracker` : "No possible overcharges. Open recovery tracker"}
                 className={cn("relative block h-full overflow-hidden rounded-lg px-2.5 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3",
                   stake.tone === "bad" ? "bg-card text-warn ring-1 ring-line" : stake.tone === "warn" ? "bg-warn-bg text-warn ring-1 ring-warn-line" : "bg-primary text-primary-foreground")}>
-                <div className="relative flex items-start justify-between"><p className="text-[11px] opacity-90">{stake.top ? "Possible overcharges" : "Nothing flagged"}</p>
+                <div className="relative flex items-start justify-between"><p className="text-xs opacity-90">{stake.top ? "Possible overcharges" : "Nothing flagged"}</p>
                   <ArrowUpRight className="hidden size-3.5 opacity-70 sm:block" aria-hidden /></div>
                 {stake.top ? (
                   <>
                     <p className="num relative text-sm font-semibold tracking-tight sm:text-base"><CountUp value={Number(stake.top[1])} format={(n) => formatMoney(n.toFixed(2), stake.top![0])} /></p>
-                    {stake.others.length > 0 && <p className="relative mt-0.5 truncate text-[11px] opacity-80">+ {stake.others.join(", ")}</p>}
+                    {stake.others.length > 0 && <p className="relative mt-0.5 truncate text-xs opacity-80">+ {stake.others.join(", ")}</p>}
                   </>
                 ) : <p className="relative text-sm font-semibold">No possible overcharges</p>}
               </Link>
@@ -214,8 +214,8 @@ export function InvoiceList() {
               { label: "Nothing flagged", value: counts.clear, hint: "Not a guarantee", tone: "text-ok" },
             ]).map((c, i) => (
               <motion.div key={c.label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1], delay: 0.06 * (i + 1) }} className={cn(card, "flex min-w-0 flex-col justify-between rounded-lg px-2.5 py-1.5 sm:px-3")}>
-                <p className="text-[11px] leading-tight text-muted-foreground">{c.label}</p>
-                <div className="flex items-baseline gap-2"><p className="num text-sm font-semibold tracking-tight sm:text-base"><CountUp value={c.value} /></p><p className={cn("hidden truncate text-[11px] font-medium sm:block", c.tone)}>{c.hint}</p></div>
+                <p className="text-xs leading-tight text-muted-foreground">{c.label}</p>
+                <div className="flex items-baseline gap-2"><p className="num text-sm font-semibold tracking-tight sm:text-base"><CountUp value={c.value} /></p><p className={cn("hidden truncate text-xs font-medium sm:block", c.tone)}>{c.hint}</p></div>
               </motion.div>
             ))}
           </section>
@@ -273,7 +273,7 @@ export function InvoiceList() {
                               <Link href={`/invoices/${invoice.id}`} className="flex min-h-[4.5rem] items-center gap-3.5 rounded-xl px-1.5 py-3.5 outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
                                 <VendorAvatar name={invoice.vendorName} />
                                 <div className="min-w-0 flex-1">
-                                  <p className="line-clamp-2 text-sm font-semibold leading-snug">{invoice.vendorName}{invoice.medical && <>{" "}<span className="inline-flex items-center gap-1 rounded-md bg-sky-600/10 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Medical</span></>}</p>
+                                  <p className="line-clamp-2 text-sm font-semibold leading-snug">{invoice.vendorName}{invoice.medical && <>{" "}<span className="inline-flex items-center gap-1 rounded-md bg-sky-600/10 px-1.5 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Medical</span></>}</p>
                                   <p className="mt-0.5 truncate text-xs text-muted-foreground">{invoice.extraction === "mock" && <span className="mr-1.5 font-semibold text-warn">Simulated:</span>}{finding ? finding.title : `${invoice.number}, ${fmtDate(invoice.date)}`}</p>
                                 </div>
                                 <div className="flex shrink-0 flex-col items-end gap-1"><p className="num text-sm font-semibold leading-tight">{formatMoney(invoice.total, invoice.currency)}</p>
@@ -297,7 +297,7 @@ export function InvoiceList() {
                   <tbody className="divide-y divide-line">
                     {pageRows.map(({ invoice, classification, finding, amountAtRisk }, i) => (
                       <MotionRow key={invoice.id} i={i} href={`/invoices/${invoice.id}`} className="group cursor-pointer transition-colors hover:bg-primary-soft/35">
-                        <td className="px-5 py-4"><Link href={`/invoices/${invoice.id}`} className="font-semibold text-ink hover:text-primary hover:underline">{invoice.vendorName}</Link>{invoice.medical && <span className="ml-2"><span className="inline-flex items-center gap-1 rounded-md bg-sky-600/10 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Medical</span></span>}<div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground"><span>{invoice.number}, {fmtDate(invoice.date)}</span>{invoice.extraction === "mock" ? <Pill tone="warn" title="Figures are a scripted demo example, not read from your file">Simulated</Pill> : invoice.source === "upload" && <Pill tone="primary">Uploaded</Pill>}</div></td>
+                        <td className="px-5 py-4"><Link href={`/invoices/${invoice.id}`} className="font-semibold text-ink hover:text-primary hover:underline">{invoice.vendorName}</Link>{invoice.medical && <span className="ml-2"><span className="inline-flex items-center gap-1 rounded-md bg-sky-600/10 px-1.5 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Medical</span></span>}<div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground"><span>{invoice.number}, {fmtDate(invoice.date)}</span>{invoice.extraction === "mock" ? <Pill tone="warn" title="Figures are a scripted demo example, not read from your file">Simulated</Pill> : invoice.source === "upload" && <Pill tone="primary">Uploaded</Pill>}</div></td>
                         <td className="max-w-[320px] px-3 py-4"><p className="truncate text-sm text-ink">{invoice.isCredit ? "Credit note, not payable, not counted as spend" : finding?.title ?? "Nothing flagged"}</p>{!invoice.isCredit && paymentStatusAt(invoice) === "overdue" && <p className="mt-0.5 text-xs font-medium text-bad">Past due</p>}</td>
                         <td className="num px-3 py-4 text-right"><span className="font-semibold">{formatMoney(invoice.total, invoice.currency)}</span>{amountAtRisk.gt(0) && <p className="mt-0.5 text-xs font-medium text-warn">{formatMoney(amountAtRisk, invoice.currency)} possible overcharge</p>}</td>
                         <td className="px-5 py-4"><Link href={`/invoices/${invoice.id}`} className="inline-flex items-center gap-2">{invoice.isCredit ? (creditPos.get(invoice.id) ? <CreditStatusPill status={creditPos.get(invoice.id)!.status} /> : <Pill tone="info">Credit note</Pill>) : isSimulated(invoice) ? <Pill tone="bad">Simulated</Pill> : <ClassBadge value={classification} size="sm" />}<ArrowUpRight className="size-3.5 text-subtle opacity-0 transition-opacity group-hover:opacity-100" aria-hidden /></Link></td>

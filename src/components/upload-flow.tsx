@@ -353,7 +353,7 @@ function ScanProgress({ job }: { job: Job }) {
           const now = i === active && job.state === "running";
           return (
             <li key={label} aria-current={now ? "step" : undefined} className={cn("flex items-center gap-2.5 text-sm transition-colors", now ? "text-foreground" : done ? "text-muted-foreground" : "text-muted-foreground/70")}>
-              <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold transition-colors", done ? "bg-primary text-primary-foreground" : now ? "bg-primary/15 text-primary ring-1 ring-primary/40" : "bg-muted text-muted-foreground")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span>
+              <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold transition-colors", done ? "bg-primary text-primary-foreground" : now ? "bg-primary/15 text-primary ring-1 ring-primary/40" : "bg-muted text-muted-foreground")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span>
               <span>{label}{now ? "…" : ""}</span>
             </li>
           );

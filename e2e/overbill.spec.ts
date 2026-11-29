@@ -243,7 +243,8 @@ test("13. settings can be changed and persist", async ({ page }) => {
   await page.getByText("Strict", { exact: true }).click();
   await page.getByRole("button", { name: "Reminders" }).click();
   await page.getByRole("switch", { name: "Overdue reviews" }).click();
-  await page.reload();
+  await page.reload(); // the open section is kept in the address bar, so this comes back on Reminders
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Profile" }).click();
   await expect(page.getByRole("button", { name: "Preferred currency" })).toContainText("(USD)");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Sam Tester");
   await page.getByRole("button", { name: "Checks" }).click();

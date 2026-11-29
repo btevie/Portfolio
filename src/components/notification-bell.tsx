@@ -83,9 +83,9 @@ export function NotificationBell({ className }: { className?: string }) {
     <div ref={wrap} className="relative">
       <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
         onClick={() => setOpen((v) => !v)}
-        className={cn("relative grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}>
+        className={cn("relative grid size-9 pointer-coarse:size-11 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}>
         <Bell className="size-5" aria-hidden />
-        {ready && unread > 0 && <span aria-hidden className="absolute -top-0.5 -right-0.5 grid min-h-[18px] min-w-[18px] place-items-center rounded-full bg-bad px-1 text-[10px] leading-none font-bold text-white ring-2 ring-background">{unread > 99 ? "99+" : unread}</span>}
+        {ready && unread > 0 && <span aria-hidden className="absolute -top-0.5 -right-0.5 grid min-h-[18px] min-w-[18px] place-items-center rounded-full bg-bad px-1 text-xs leading-none font-bold text-white ring-2 ring-background">{unread > 99 ? "99+" : unread}</span>}
       </button>
       <AnimatePresence>
         {open && (
@@ -116,7 +116,7 @@ export function NotificationBell({ className }: { className?: string }) {
             </div>
             <footer className="border-t px-4 py-2">
               <button type="button" onClick={exportCalendar} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><CalendarPlus className="size-4" aria-hidden />Add deadlines to your calendar</button>
-              <p className="px-2 text-[11px] text-muted-foreground">Your phone or Mac will remind you. Nothing is sent anywhere.</p>
+              <p className="px-2 text-xs text-muted-foreground">Your phone or Mac will remind you. Nothing is sent anywhere.</p>
             </footer>
           </motion.section>
         )}
