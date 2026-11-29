@@ -19,7 +19,8 @@ export async function sha256Canonical(value: unknown): Promise<string> {
 export async function appendEntry(log: readonly TamperEntry[], event: Record<string, unknown>, at: string): Promise<TamperEntry[]> {
   const prev = log.length ? log[log.length - 1].hash : GENESIS;
   const seq = log.length;
-  return [...log, { seq, at, event, prev, hash: await sha256Canonical({ seq, at, event, prev }) }];
+  const snapshot = JSON.parse(canonicalize(event)) as Record<string, unknown>; // hash and store the same detached copy, so a later edit by the caller cannot change what was hashed
+  return [...log, { seq, at, event: snapshot, prev, hash: await sha256Canonical({ seq, at, event: snapshot, prev }) }];
 }
 
 /** Index of the first broken entry, or -1 when the whole chain checks out. Hashes are compared in constant time. */
@@ -90,7 +91,7 @@ export function saveChain(state: Pick<AppState, "invoices" | "vendors">): void {
 
 /** Compares the saved ledger with the data as it is now. No ledger yet (first run, or an older version) is fine. */
 export function verifyChain(state: Pick<AppState, "invoices" | "vendors">, stored: LedgerRow[] | null): { ok: true } | { ok: false; reason: "changed" | "removed" | "added" } {
-  if (!stored || stored.length === 0) return { ok: true };
+  if (!stored) return { ok: true }; // no ledger yet; an empty one is a real baseline: any record then present was added
   const now = buildChain(state), byId = new Map(now.map((r) => [r.id, r.h]));
   const was = new Set(stored.map((r) => r.id));
   // Chain hashes depend on everything before them, so compare per record by re-hashing each alone.
