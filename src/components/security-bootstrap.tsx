@@ -6,6 +6,7 @@ import { installEgressFirewall } from "@/lib/security-firewall";
 import { installHoneytoken } from "@/lib/honeytoken";
 import { loadChain, saveChain, verifyStateChain } from "@/lib/state-ledger";
 import { lockNow } from "@/components/lock-gate";
+import { vaultEnabled } from "@/lib/data/vault-session";
 
 // Runs as soon as this module loads in the browser, before the app's own code makes any request.
 if (typeof window !== "undefined") installEgressFirewall();
@@ -15,7 +16,7 @@ export function SecurityBootstrap() {
   const [alert, setAlert] = useState<string | null>(null);
 
   useEffect(() => {
-    installHoneytoken(() => { void lockNow(); setAlert("Something read a hidden decoy secret in this browser's storage, so Overbill locked itself. If you did not expect this, a browser extension or injected script may be snooping on your data."); });
+    installHoneytoken(() => { if (vaultEnabled()) void lockNow(); setAlert("Something read a hidden decoy entry in this browser's storage" + (vaultEnabled() ? ", so Overbill locked itself" : "") + ". Browser extensions and developer tools can cause this; if you did not expect it, check your extensions."); });
     const verdict = verifyStateChain(getSnapshotState(), loadChain());
     if (!verdict.ok) queueMicrotask(() => setAlert("Your saved data changed outside Overbill (a record was " + (verdict.reason === "changed" ? "edited" : verdict.reason) + "). If you did not do this, check your browser extensions and restore from a backup before paying anything."));
     const onEvent = (e: Event) => { const d = (e as CustomEvent<{ kind?: string; target?: string }>).detail; if (d?.kind === "egress_blocked") setAlert(`A script tried to send data to ${d.target}. Overbill blocked it. If you did not expect this, a browser extension or a compromised page may be at work.`); };

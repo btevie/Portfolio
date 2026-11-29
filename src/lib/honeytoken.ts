@@ -21,7 +21,10 @@ export function installHoneytoken(onTrip: (how: string) => void, root: Root = gl
   if (!real) return false;
   const target = real;
   seedHoneytoken(target);
+  let lastTrip = 0;
   const trip = (how: string) => {
+    if (Date.now() - lastTrip < 5_000) return; // one alarm per burst
+    lastTrip = Date.now();
     try { root.dispatchEvent?.(new CustomEvent("overbill:security-event", { detail: { at: Date.now(), kind: "honeytoken", how } })); } catch { /* no DOM */ }
     seedHoneytoken(target, true); // a new decoy, so the alarm can fire again
     onTrip(how);
@@ -35,6 +38,6 @@ export function installHoneytoken(onTrip: (how: string) => void, root: Root = gl
     },
   });
   try { Object.defineProperty(root, "localStorage", { get: () => proxy, configurable: true }); } catch { return false; }
-  root.addEventListener?.("storage", (e) => { if (e.key === HONEY_KEY) trip("changed by another tab"); });
+  // A "storage" event only reports a write, and our own re-seed in another tab is a write too: reacting to it made open tabs set each other off. Reads are what matter.
   return true;
 }

@@ -926,13 +926,13 @@ describe("Z4 honeytoken canary", () => {
     (root.localStorage as unknown as Record<string, unknown>)[HONEY_KEY];
     expect(trips).toEqual(["getItem", "property read"]);
   });
-  it("trips when another tab changes the decoy", () => {
+  it("does not trip on storage events (our own re-seed in another tab must not set tabs off)", () => {
     const st = memStorage(); let handler: ((e: { key: string | null }) => void) | undefined;
     const root = { localStorage: st, addEventListener: (_t: string, f: (e: { key: string | null }) => void) => { handler = f; } };
     const trips: string[] = [];
     installHoneytoken((h) => trips.push(h), root as never);
     handler!({ key: "other" }); expect(trips).toEqual([]);
-    handler!({ key: HONEY_KEY }); expect(trips).toEqual(["changed by another tab"]);
+    handler?.({ key: HONEY_KEY }); expect(trips).toEqual([]);
   });
 });
 
