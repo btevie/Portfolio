@@ -56,15 +56,15 @@ export function InvoiceDetail({ id }: { id: string }) {
   const exposure = invoiceExposure(open, inv.total);
   const usual = audit.comparison.reliable && audit.comparison.sampleSize > 0;
   const verdict = ok
-    ? (usual ? `Looks good — ${m(inv.total)} matches your usual ${inv.vendorName} bill.` : `Looks good — nothing unusual in ${m(inv.total)}.`)
-    : `${cls === "LIKELY_ERROR" ? "Hold payment" : "Check before you pay"} — ${formatMoney(exposure, inv.currency)} may be overcharged${open[0] ? `: ${open[0].title}` : ""}.`;
+    ? (usual ? `Looks good: ${m(inv.total)} matches your usual ${inv.vendorName} bill.` : `Looks good: nothing unusual in ${m(inv.total)}.`)
+    : `${cls === "LIKELY_ERROR" ? "Hold payment" : "Check before you pay"}: ${formatMoney(exposure, inv.currency)} may be overcharged${open[0] ? `: ${open[0].title}` : ""}.`;
 
   return (
     <>
       <p className="-mt-2 mb-4 text-sm"><Link href="/invoices" className="inline-flex min-h-11 items-center gap-0.5 rounded-full bg-card pr-3 pl-2 text-xs text-foreground ring-1 ring-border transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"><ChevronLeft className="size-3.5" aria-hidden />Invoices</Link></p>
       <PageHeader
-        title={<>{inv.vendorName}<span className="sr-only"> · </span><span className="mt-0.5 block text-base font-normal text-muted-foreground sm:ml-2 sm:inline sm:text-2xl">{inv.number}</span></>}
-        description={inv.isCredit ? "Credit note · money owed to you · not a bill to pay" : cls === "CLEAR" ? (audit.findings.some((f) => !f.informational) ? "All findings are resolved or dismissed." : audit.findings.length ? "Nothing wrong found. One check could not run: see the notice below."  : "Everything looks consistent with the checks we ran. That is not a guarantee.") : undefined}
+        title={<>{inv.vendorName}<span className="sr-only">, </span><span className="mt-0.5 block text-base font-normal text-muted-foreground sm:ml-2 sm:inline sm:text-2xl">{inv.number}</span></>}
+        description={inv.isCredit ? "Credit note, money owed to you, not a bill to pay" : cls === "CLEAR" ? (audit.findings.some((f) => !f.informational) ? "All findings are resolved or dismissed." : audit.findings.length ? "Nothing wrong found. One check could not run: see the notice below."  : "Everything looks consistent with the checks we ran. That is not a guarantee.") : undefined}
         actions={<>
           <span className="max-sm:hidden">{inv.isCredit ? <Pill tone="info">Credit note</Pill> : isSimulated(inv) ? <Pill tone="bad">Simulated, not your bill</Pill> : <ClassBadge value={cls} />}</span>
           {!inv.isCredit && !isSimulated(inv) && <SplitBill inv={inv} checked={ok} />}
@@ -197,7 +197,7 @@ export function InvoiceDetail({ id }: { id: string }) {
         {noteFor && <DisputeKitEditor key={noteFor.map((f) => f.id).join()} inv={inv} findings={noteFor} onDone={() => setNoteFor(null)} />}
       </Modal>
       <Modal open={confirmDelete} onClose={() => setConfirmDelete(false)} title="Delete this invoice?">
-        <p className="text-sm text-muted-foreground">This removes the invoice and its findings. Recovery cases are kept.</p>
+        <p className="text-sm text-muted-foreground">This removes the invoice and its findings. Disputes are kept.</p>
         <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setConfirmDelete(false)}>Cancel</Button><Button variant="danger" onClick={() => { actions.deleteInvoice(inv.id); router.push("/invoices"); }}>Delete invoice</Button></div>
       </Modal>
     </>
@@ -205,9 +205,9 @@ export function InvoiceDetail({ id }: { id: string }) {
 }
 
 const TONE = {
-  CLEAR: { ring: "border-ok-line", bg: "bg-gradient-to-br from-ok-bg/80 to-card/60", text: "text-ok", label: "Clear", Icon: CheckCircle2 },
-  REVIEW_NEEDED: { ring: "border-warn-line", bg: "bg-gradient-to-br from-warn-bg/80 to-card/60", text: "text-warn", label: "Review needed", Icon: TriangleAlert },
-  LIKELY_ERROR: { ring: "border-bad-line", bg: "bg-gradient-to-br from-bad-bg/80 to-card/60", text: "text-bad", label: "Likely error", Icon: TriangleAlert },
+  CLEAR: { ring: "border-ok-line", bg: "bg-ok-bg", text: "text-ok", label: "Clear", Icon: CheckCircle2 },
+  REVIEW_NEEDED: { ring: "border-warn-line", bg: "bg-warn-bg", text: "text-warn", label: "Review needed", Icon: TriangleAlert },
+  LIKELY_ERROR: { ring: "border-bad-line", bg: "bg-bad-bg", text: "text-bad", label: "Likely error", Icon: TriangleAlert },
 } as const;
 
 /** The verdict first: one status banner, the euro impact in plain English, and the single next step. */
@@ -215,21 +215,21 @@ function VerdictHero({ cls, ok, open, exposure, money, verdict, paid, onDispute 
   const t = TONE[ok ? "CLEAR" : cls === "CLEAR" ? "REVIEW_NEEDED" : cls];
   const stake = D(exposure).gt(0);
   const headline = ok ? "Clear to pay" : stake ? `${money(exposure)} may be overcharged` : "Something needs a second look";
-  const plain = ok ? verdict.replace(/^Looks good — /, "") : `${cls === "LIKELY_ERROR" ? "Hold payment until this is sorted. " : "Check before you pay. "}${open[0] ? open[0].title + "." : ""}${open.length > 1 ? ` Plus ${open.length - 1} more.` : ""}`;
+  const plain = ok ? verdict.replace(/^Looks good: /, "") : `${cls === "LIKELY_ERROR" ? "Hold payment until this is sorted. " : "Check before you pay. "}${open[0] ? open[0].title + "." : ""}${open.length > 1 ? ` Plus ${open.length - 1} more.` : ""}`;
   return (
     <motion.section aria-label="Verdict" data-verdict={ok ? "CLEAR" : cls} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
-      className={cn("relative mb-4 overflow-hidden rounded-xl border p-4 backdrop-blur-md sm:mb-6 sm:p-6", t.ring, t.bg)}>
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      className={cn("relative mb-3 overflow-hidden rounded-xl border p-3 sm:mb-4 sm:p-4", t.ring, t.bg)}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold", t.ring, t.text)}><t.Icon className="size-3.5" aria-hidden />{t.label}</p>
-          <p className="mt-3 font-heading text-2xl font-semibold tracking-tight text-balance sm:text-3xl" role="heading" aria-level={2}>{headline}</p>
-          <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">{plain}</p>
+          <p className={cn("inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold", t.ring, t.text)}><t.Icon className="size-3.5" aria-hidden />{t.label}</p>
+          <p className="mt-2 font-heading text-base leading-snug font-semibold tracking-tight text-balance sm:text-lg" role="heading" aria-level={2}>{headline}</p>
+          <p className="mt-0.5 max-w-xl text-sm text-muted-foreground">{plain}</p>
         </div>
-        {!ok && stake && <p className={cn("num font-heading text-4xl font-semibold tracking-tight sm:text-5xl", t.text)} aria-hidden><CountUp value={Number(exposure)} format={(n) => money(n.toFixed(2))} /></p>}
+        {!ok && stake && <p className={cn("num font-heading text-xl font-semibold tracking-tight sm:text-2xl", t.text)} aria-hidden><CountUp value={Number(exposure)} format={(n) => money(n.toFixed(2))} /></p>}
       </div>
-      <div className="mt-5">
+      <div className="mt-3">
         {open.length > 0 ? (
-          <Button variant="primary" className="w-full sm:w-auto sm:px-7" onClick={onDispute}><MailPlus className="size-4" aria-hidden />{stake ? `Dispute ${money(exposure)} overcharge` : "Draft a question to the vendor"}</Button>
+          <Button variant="primary" className="w-full sm:w-auto sm:px-5" onClick={onDispute}><MailPlus className="size-4" aria-hidden />{stake ? `Dispute ${money(exposure)} overcharge` : "Draft a question to the vendor"}</Button>
         ) : ok && !paid ? (
           <LinkButton href="/pay-run" variant="primary" className="w-full sm:w-auto sm:px-7"><CheckCircle2 className="size-4" aria-hidden />Confirm &amp; clear for Pay Run</LinkButton>
         ) : (
@@ -307,14 +307,14 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
 
   return (
     <Card interactive className={cn("overflow-hidden rounded-xl", dismissed && !f.informational && "opacity-70")}>
-      <div className="p-4 sm:p-6">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
+      <div className="p-3 sm:p-4">
+        <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
           {simulated && <Pill tone="bad">Simulated, not your bill</Pill>}<ClassBadge value={f.classification} size="sm" /><SeverityPill value={f.severity} />{(() => { const b = findingBasis(f); return <span title={b.detail}><Pill tone={b.kind === "estimate" ? "warn" : "info"}>{b.label}</Pill></span>; })()}
           {f.informational ? <Pill tone="info">Notice, not an error</Pill> : decision === "confirmed" ? <Pill tone="bad">Confirmed error</Pill> : decision === "dismissed" ? <Pill>Dismissed</Pill> : null}
         </div>
         <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0"><h3 className="font-heading text-base font-semibold tracking-tight text-balance sm:text-lg">{f.title}</h3><p className="mt-1 text-sm text-muted-foreground">Difference: <span className="num font-semibold text-foreground">{f.difference}</span></p></div>
-          {D(f.amountAtRisk).gt(0) ? <div className="shrink-0 text-right"><p className={cn("num font-heading text-xl font-semibold tracking-tight sm:text-2xl", f.classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{formatMoney(f.amountAtRisk, inv.currency)}</p><p className="text-xs text-muted-foreground">at stake</p></div> : <span className="num shrink-0 text-sm text-muted-foreground">No amount at stake</span>}
+          <div className="min-w-0"><h3 className="font-heading text-sm font-semibold tracking-tight text-balance sm:text-base">{f.title}</h3><p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">Difference: <span className="num font-semibold text-foreground">{f.difference}</span></p></div>
+          {D(f.amountAtRisk).gt(0) ? <div className="shrink-0 text-right"><p className={cn("num font-heading text-base font-semibold tracking-tight sm:text-lg", f.classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{formatMoney(f.amountAtRisk, inv.currency)}</p><p className="text-xs text-muted-foreground">at stake</p></div> : <span className="num shrink-0 text-sm text-muted-foreground">No amount at stake</span>}
         </div>
         <ComparisonBar f={f} tone={f.classification === "LIKELY_ERROR" ? "bad" : "warn"} />
         <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-3 inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border/50 bg-muted/50 px-3 text-sm font-medium text-foreground transition-colors hover:border-emerald-500/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
@@ -374,7 +374,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
             {(f.ruleId === "price_history" || f.ruleId === "unexpected_fee") && !state.settings.exceptions.some((e) => e.vendorId === inv.vendorId && e.ruleId === f.ruleId) && <Button size="sm" onClick={() => { actions.addVendorException(inv.vendorId, f.ruleId as "price_history" | "unexpected_fee", `Expected from invoice ${inv.number}`); }}>Expected: don&apos;t flag this for {inv.vendorName}</Button>}
             {decision !== "dismissed" ? <Button size="sm" onClick={() => setAsking(true)} aria-expanded={asking}>Dismiss: this is expected</Button> : <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
             <Button size="sm" onClick={onNote}><MailPlus className="size-3.5" aria-hidden />Draft note</Button>
-            {record ? <LinkButton href={`/recovery?case=${encodeURIComponent(record.id)}`} size="sm">Open case: {STATUS_LABEL[record.status]}{(() => { const a = nextAction(record, today()); return a && a.overdueDays > 0 ? " · follow-up overdue" : ""; })()}</LinkButton>
+            {record ? <LinkButton href={`/recovery?case=${encodeURIComponent(record.id)}`} size="sm">Open case: {STATUS_LABEL[record.status]}{(() => { const a = nextAction(record, today()); return a && a.overdueDays > 0 ? ", follow-up overdue" : ""; })()}</LinkButton>
               : D(f.amountAtRisk).gt(0) && <Button size="sm" onClick={() => actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" })}>Track in Recovery</Button>}
           </div></>)}
         </div></Reveal>
@@ -403,7 +403,7 @@ function SourceNotice({ inv }: { inv: Invoice }) {
   if (info.kind === "sample") return <p className="mb-4 text-xs text-muted-foreground">{info.label}. {info.detail}</p>;
   return (
     <details className="mb-3 text-xs">
-      <summary className="min-h-9 cursor-pointer py-2 text-muted-foreground"><span className="font-medium text-foreground">{info.label}</span> · how reliable?</summary>
+      <summary className="min-h-9 cursor-pointer py-2 text-muted-foreground"><span className="font-medium text-foreground">{info.label}</span>, how reliable?</summary>
       <p className="text-muted-foreground">{info.detail}</p>
       {unc.length > 0 && <p className="mt-1 text-muted-foreground">You confirmed the {unc.join(", ")} during review because Overbill was unsure.</p>}
     </details>
@@ -436,7 +436,7 @@ function EvidenceBlock({ guide, simulated }: { guide: ReturnType<typeof findingG
 /** Medical bills are marked at the top, but the long checklist stays folded so the page isn't crowded. */
 function MedicalNotice({ inv }: { inv: Invoice }) {
   return (
-    <details className="mb-3 rounded-xl border-l-4 border-l-sky-600 bg-sky-600/10 ring-1 ring-sky-600/30">
+    <details className="mb-3 rounded-xl bg-sky-600/10 ring-1 ring-sky-600/30">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-semibold text-sky-800 dark:text-sky-200">
         <HeartPulse className="size-4 shrink-0" aria-hidden /><span className="min-w-0 flex-1">{MEDICAL_TITLE}</span><span className="shrink-0 text-xs font-normal">Checklist</span>
       </summary>
