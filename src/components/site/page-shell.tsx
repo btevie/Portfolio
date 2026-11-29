@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-const FOOTER = [["How it works", "/how-it-works"], ["Help", "/help"], ["Your data", "/data"], ["Privacy", "/privacy"], ["Terms", "/terms"]] as const;
+const FOOTER = [["How it works", "/how-it-works"], ["Help", "/help"], ["Your data", "/data"], ["Pricing", "/pricing"], ["Privacy", "/privacy"], ["Terms", "/terms"]] as const;
 
 export function SiteFooter() {
   return (

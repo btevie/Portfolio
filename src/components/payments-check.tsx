@@ -3,6 +3,8 @@
 import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useCan } from "@/lib/license";
+import { UpgradeCard } from "@/components/upgrade";
 import { ChevronLeft, CircleCheck, Landmark, TriangleAlert } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
 import { actions, useAppState } from "@/lib/data/store";
@@ -36,6 +38,7 @@ function loadDismissed(): Set<string> { try { const v = JSON.parse(localStorage.
 function saveDismissed(s: Set<string>) { try { localStorage.setItem(DISMISS_KEY, JSON.stringify([...s].slice(-500))); } catch { /* storage unavailable: dismissals last for this visit only */ } }
 
 export function PaymentsCheck() {
+  const canTrack = useCan("bank-track");
   const state = useAppState();
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [convention, setConvention] = useState<SignConvention | undefined>();
@@ -199,9 +202,10 @@ export function PaymentsCheck() {
                 </>
               ) : <p className="mt-3 text-xs text-muted-foreground">No invoice on file matches, so this can’t be tracked in Recovery. Check whether it should have been one payment.</p>}
 
+              {d.invoice && !canTrack && <UpgradeCard feature="bank-track" className="mt-3" />}
               <div className="mt-3 flex flex-wrap justify-end gap-2">
                 <Button onClick={() => addTo(d.id)}>Dismiss, this is expected</Button>
-                {d.invoice && <Button variant="primary" disabled={tracked.has(d.id)} onClick={() => track(d)}>{tracked.has(d.id) ? "Added to Recovery" : "Track in Recovery"}</Button>}
+                {d.invoice && (canTrack ? <Button variant="primary" disabled={tracked.has(d.id)} onClick={() => track(d)}>{tracked.has(d.id) ? "Added to Recovery" : "Track in Recovery"}</Button> : null)}
               </div>
             </article>
           ))}

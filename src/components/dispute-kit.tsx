@@ -4,7 +4,10 @@ import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { copySensitive } from "@/lib/clipboard";
-import { CalendarPlus, Check, ClipboardCopy, Share2, MailPlus, Printer } from "lucide-react";
+import Link from "next/link";
+import { CalendarPlus, Check, ClipboardCopy, Lock, Share2, MailPlus, Printer } from "lucide-react";
+import { useCan } from "@/lib/license";
+import { UpgradeCard } from "@/components/upgrade";
 import { celebrate } from "@/lib/celebrate";
 import { D } from "@/lib/audit/money";
 import { useAudited } from "@/lib/data/hooks";
@@ -30,6 +33,8 @@ const ALL = "all";
  */
 export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; findings: AuditFinding[]; onDone: () => void }) {
   const canShare = useCanShare();
+  const canSend = useCan("dispute-send");
+  const canPack = useCan("dispute-pack");
   const { state } = useAudited();
   const sender = state.user.name;
   const [scope, setScope] = useState<string>(findings.length === 1 ? findings[0].id : ALL);
@@ -188,7 +193,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           <h3 className="mt-5 text-sm font-semibold">Evidence to attach <span className="font-normal text-muted-foreground">(amounts in {inv.currency})</span></h3>
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm">{kit.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul>
           <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"><strong className="text-foreground">What we can’t be sure about:</strong> {kit.uncertainty}</p>
-          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph><Button size="sm" onClick={printPack}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button></div></div>
+          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph>{canPack ? <Button size="sm" onClick={printPack}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div></div>
         </Disclosure>
       )}
 
@@ -197,11 +202,14 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
       {step === 2 && (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Overbill never sends anything for you. Pick how you want to send it. We’ll move this bill to Disputes and remind you in 7 days.</p>
+          <p className="text-sm text-muted-foreground">Overbill never sends anything for you, and this is information, not legal advice. Pick how you want to send it. We’ll move this bill to Disputes and remind you in 7 days.</p>
+          {!canSend && <UpgradeCard feature="dispute-send" />}
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
+            {canSend && <>
             <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
             {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
             <CopyMorph done={copied === "ok"} className="min-h-11" onClick={async () => { if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>
+            </>}
             <Button className="min-h-11" onClick={() => setStep(1)}>Back</Button>
           </div>
           <p role="status" className="min-h-5 text-sm text-bad">{copied === "fail" && "Couldn't access the clipboard. Go back, select the text and copy it yourself."}</p>

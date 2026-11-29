@@ -23,6 +23,9 @@ export default function Terms() {
           <li>CSV files and pasted text are read for real.</li>
         </ul>
       </Section>
+      <Section title="Paid plans">
+        <p>Paid plans unlock features that act on a finding, such as sending a dispute and tracking recoveries. Overbill takes no share of money you get back. A licence key is checked on your device and is not tied to an account.</p>
+      </Section>
       <Section title="Your responsibility">
         <p>You decide what to pay and what to send. Do not use Overbill as your only control. It is provided as is, without warranty, and its makers are not liable for losses that follow from relying on it.</p>
       </Section>

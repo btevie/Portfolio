@@ -1,0 +1,34 @@
+import { execFileSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+import { planAllows, REASON_TEXT, verifyLicense } from "./license";
+
+const make = (...a: string[]) => execFileSync("node", ["scripts/make-license.mjs", ...a], { encoding: "utf8" }).trim();
+
+describe("licence keys", () => {
+  it("accepts a signed pro key and reads its plan", async () => {
+    const r = await verifyLicense(make("pro", "--name", "Test"));
+    expect(r.ok && r.license.plan).toBe("pro");
+  });
+  it("accepts a practice key", async () => { expect((await verifyLicense(make("practice"))).ok).toBe(true); });
+  it("rejects an edited payload", async () => {
+    const [h, , s] = make("pro").split(".");
+    const forged = Buffer.from(JSON.stringify({ v: 1, plan: "practice", id: "x", issued: "2026-01-01" })).toString("base64url");
+    expect(await verifyLicense(`${h}.${forged}.${s}`)).toEqual({ ok: false, reason: "signature" });
+  });
+  it("rejects garbage and truncated keys", async () => {
+    for (const k of ["", "hello", "OB1.a.b", "OB1..", "XX1.a.b", "OB1." + "a".repeat(3000) + ".b"]) expect((await verifyLicense(k)).ok, k.slice(0, 10)).toBe(false);
+  });
+  it("rejects a key signed by someone else", async () => {
+    expect(await verifyLicense(make("pro"), new Date(), "A".repeat(43))).toMatchObject({ ok: false });
+  });
+  it("honours expiry", async () => {
+    const k = make("pro", "--days", "30");
+    expect((await verifyLicense(k)).ok).toBe(true);
+    expect(await verifyLicense(k, new Date(Date.now() + 40 * 864e5))).toEqual({ ok: false, reason: "expired" });
+  });
+  it("free plan gets no paid features; pro gets them", () => {
+    expect(planAllows("free", "dispute-send")).toBe(false);
+    expect(planAllows("pro", "bank-track")).toBe(true);
+    expect(Object.keys(REASON_TEXT)).toHaveLength(4);
+  });
+});

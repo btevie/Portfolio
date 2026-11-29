@@ -3,7 +3,7 @@ import { downloadBlob } from "@/lib/download";
 import { markBackedUp, useBackupAge } from "@/lib/backup";
 import { AnimatePresence, motion } from "framer-motion";
 import { useState, useSyncExternalStore } from "react";
-import { Bell, Check, Download, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
+import { Bell, Check, KeyRound, Download, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
 import { RULE_META } from "@/lib/audit/engine";
 import { actions, useAppState } from "@/lib/data/store";
 import type { Currency, RuleId, Sensitivity } from "@/lib/types";
@@ -20,6 +20,7 @@ import { forgetLocalFlags } from "@/lib/get-started";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Disclosure, Field, fieldClass, Modal, PageHeader, Toggle } from "@/components/ui";
 import { Group, Row, Segmented, SettingsNav } from "@/components/settings-parts";
+import { PlanGroup } from "@/components/plan-group";
 import { subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
 
 const CURRENCY_OPTIONS = CURRENCIES.map((c) => ({ value: c, label: `${currencyName(c)} (${c})` }));
@@ -30,6 +31,7 @@ const TABS = [
   { value: "monitoring", label: "Checks", icon: SlidersHorizontal },
   { value: "reminders", label: "Reminders", icon: Bell },
   { value: "privacy", label: "Privacy & data", icon: ShieldCheck },
+  { value: "plan", label: "Plan", icon: KeyRound },
 ] as const;
 type Tab = (typeof TABS)[number]["value"];
 
@@ -165,6 +167,8 @@ export function SettingsView() {
                   <div className="px-4"><Toggle id="r-reply" label="Vendor replies" description="A dispute that has had no update for a while." checked={st.reminders.vendorReply} onChange={(v) => actions.updateSettings({ reminders: { ...st.reminders, vendorReply: v } })} /></div>
                 </Group>
               )}
+
+              {tab === "plan" && <PlanGroup />}
 
               {tab === "privacy" && (<>
                 <div>
