@@ -15,8 +15,8 @@ export type SelectOption = { value: string; label: string; hint?: string };
  * Themed dropdown. A native <select> opens an OS-styled list that ignores the app theme (often dark on a light page)
  * and can appear far from the button, so this draws its own. `searchable` adds a filter box for long lists.
  */
-export function SelectMenu({ id, label, value, options, onChange, searchable = false, className }: {
-  id?: string; label: string; value: string; options: SelectOption[]; onChange: (v: string) => void; searchable?: boolean; className?: string;
+export function SelectMenu({ id, label, value, options, onChange, searchable = false, className, disabled = false, compact = false, title }: {
+  id?: string; label: string; value: string; options: SelectOption[]; onChange: (v: string) => void; searchable?: boolean; className?: string; disabled?: boolean; compact?: boolean; title?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -109,10 +109,11 @@ export function SelectMenu({ id, label, value, options, onChange, searchable = f
 
   return (
     <div ref={root} className={cn("relative", className)}>
-      <button ref={trigger} id={id} type="button" aria-label={label} aria-haspopup="listbox" aria-expanded={open}
+      <button ref={trigger} id={id} type="button" aria-label={label} disabled={disabled} title={title} aria-haspopup="listbox" aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }}
-        className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-input bg-transparent px-3 text-left text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring">
+        className={cn("flex w-full cursor-pointer items-center justify-between gap-2 text-left text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+          compact ? "h-9 rounded-full border-0 bg-muted px-3.5" : "h-11 rounded-xl border border-input bg-transparent px-3")}>
         <span className="min-w-0 truncate">{current?.label ?? value}</span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
       </button>

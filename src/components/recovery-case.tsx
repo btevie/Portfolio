@@ -1,4 +1,5 @@
 "use client";
+import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useState } from "react";
 import { motion } from "framer-motion";
@@ -72,8 +73,8 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
         <SheetTitle className="text-base leading-snug">{r.title}</SheetTitle>
         <SheetDescription>
           {r.vendorId && vendorExists ? <Link href={`/vendors/${r.vendorId}`} className="text-primary hover:underline">{r.vendorName}</Link> : r.vendorName}
-          {r.invoiceId && <> · <Link href={`/invoices/${r.invoiceId}${r.findingId ? `?finding=${encodeURIComponent(r.findingId)}` : ""}`} className="text-primary hover:underline">View invoice and finding</Link></>}
-          {!r.invoiceId && <> · Added by hand, not linked to a finding</>}
+          {r.invoiceId && <>, <Link href={`/invoices/${r.invoiceId}${r.findingId ? `?finding=${encodeURIComponent(r.findingId)}` : ""}`} className="text-primary hover:underline">View invoice and finding</Link></>}
+          {!r.invoiceId && <>, Added by hand, not linked to a finding</>}
         </SheetDescription>
       </SheetHeader>
 
@@ -105,7 +106,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
 
         {act && (
           <section aria-label="Next action" className={`rounded-xl border p-3.5 ${act.tone === "bad" ? "border-bad/40 bg-bad-bg" : "bg-muted/40"}`}>
-            <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase"><CalendarClock className="size-3.5" aria-hidden />Next action{act.overdueDays > 0 && <span className="text-bad normal-case">· {act.overdueDays} day{act.overdueDays === 1 ? "" : "s"} overdue</span>}</p>
+            <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><CalendarClock className="size-3.5" aria-hidden />Next action{act.overdueDays > 0 && <span className="text-bad">({act.overdueDays} day{act.overdueDays === 1 ? "" : "s"} overdue)</span>}</p>
             <p className="mt-1 text-sm font-medium">{act.label}</p>
             {!done && (
               <div className="mt-3 flex items-end gap-2">
@@ -140,7 +141,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
                 <li key={e.id} className="relative">
                   <span aria-hidden className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-card bg-primary" />
                   <p className="text-sm font-medium">{EVENT_LABEL[e.kind]}{e.amount && <span className="num ml-2 font-semibold text-ok">{formatMoney(e.amount, r.currency)}</span>}</p>
-                  <p className="text-xs text-muted-foreground">{fmtDate(e.date ?? e.at.slice(0, 10))}{e.kind === "credit_issued" && e.date ? " (expected)" : ""}{e.reference ? ` · Ref ${e.reference}` : ""}</p>
+                  <p className="text-xs text-muted-foreground">{fmtDate(e.date ?? e.at.slice(0, 10))}{e.kind === "credit_issued" && e.date ? " (expected)" : ""}{e.reference ? `, Ref ${e.reference}` : ""}</p>
                   {e.text && e.kind !== "status" && <p className="mt-1 text-sm break-words whitespace-pre-wrap">{e.text}</p>}
                   {e.kind === "status" && <p className="mt-0.5 text-xs text-muted-foreground">{e.text}</p>}
                 </li>
@@ -237,7 +238,7 @@ function CorrectionForm({ r }: { r: RecoveryRecord }) {
         <p className="text-xs text-muted-foreground">The original entry stays in the timeline and your correction is added beside it. If this reopens the case, it moves back to waiting for the rest.</p>
         {fields.length > 1 && (
           <Field label="Which amount" htmlFor={`fix-which-${r.id}`}>
-            <select id={`fix-which-${r.id}`} className={fieldClass} value={field} onChange={(e) => setField(e.target.value as "applied" | "received")}>{fields.map((x) => <option key={x.id} value={x.id}>{x.label} (now {formatMoney(x.now.toFixed(2), r.currency)})</option>)}</select>
+            <SelectMenu id={`fix-which-${r.id}`} label="Which amount" value={field} onChange={(v) => setField(v as "applied" | "received")} options={fields.map((x) => ({ value: x.id, label: `${x.label} (now ${formatMoney(x.now.toFixed(2), r.currency)})` }))} />
           </Field>
         )}
         <Field label={`Correct total for ${current.label.toLowerCase()} (${r.currency}), currently ${formatMoney(current.now.toFixed(2), r.currency)}`} htmlFor={`fix-amt-${r.id}`}><input id={`fix-amt-${r.id}`} inputMode="decimal" className={fieldClass} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 10.00" /></Field>

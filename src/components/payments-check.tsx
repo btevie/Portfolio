@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, CircleCheck, Landmark, TriangleAlert } from "lucide-react";
@@ -111,7 +112,7 @@ export function PaymentsCheck() {
         <p className="mt-1 text-sm text-muted-foreground">Drop a bank or card statement (CSV). Overbill compares it with your invoices to suggest payments that may have been made more than once. The file is read on this device and never uploaded or saved.</p>
       </header>
 
-      <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional · or press Ctrl/Cmd+V to paste rows · up to 5 MB" />
+      <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional, or press Ctrl/Cmd+V to paste rows, up to 5 MB" />
       <details className="mt-3 rounded-xl bg-card p-4 ring-1 ring-border">
         <summary className="min-h-11 cursor-pointer text-sm font-medium">Or paste rows from your bank&apos;s website or a spreadsheet</summary>
         <label htmlFor="stmt-paste" className="sr-only">Statement rows</label>
@@ -129,7 +130,7 @@ export function PaymentsCheck() {
           <p className="mt-1 text-sm text-foreground/80">{file?.name} has a single Amount column, so it doesn&apos;t say whether an amount is money out or money in. Banks differ (most bank accounts show payments as negative, most card statements show purchases as positive and refunds as negative), and a wrong guess would show a refund as a payment. Pick one; Overbill remembers it for files with these column names.</p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             {(["negative-out", "positive-out"] as const).map((c) => (
-              <Button key={c} variant={parsed.suggested === c ? "primary" : "secondary"} className="h-auto min-h-11 whitespace-normal py-2 text-left" onClick={() => { if (file) rememberConvention(file.text, c); setConvention(c); }}>{c === "positive-out" ? "Positive amounts are payments I made (typical for card statements)" : "Negative amounts are payments I made (typical for bank accounts)"}{parsed.suggested === c ? " · looks like this file" : ""}</Button>
+              <Button key={c} variant={parsed.suggested === c ? "primary" : "secondary"} className="h-auto min-h-11 whitespace-normal py-2 text-left" onClick={() => { if (file) rememberConvention(file.text, c); setConvention(c); }}>{c === "positive-out" ? "Positive amounts are payments I made (typical for card statements)" : "Negative amounts are payments I made (typical for bank accounts)"}{parsed.suggested === c ? ", looks like this file" : ""}</Button>
             ))}
           </div>
         </section>
@@ -153,7 +154,7 @@ export function PaymentsCheck() {
               <ul className="mt-2 divide-y divide-line text-sm">
                 {subs.map((x) => (
                   <li key={x.key} className="py-2">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-medium">{x.name}</span><span className="num text-muted-foreground">{x.latest.toFixed(2)} / month · {x.perYear.toFixed(2)} / year · {x.months} months</span></div>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-medium">{x.name}</span><span className="num text-muted-foreground">{x.latest.toFixed(2)} / month, {x.perYear.toFixed(2)} / year, {x.months} months</span></div>
                     {x.leaks.map((l, i) => <p key={i} className="mt-1 flex items-start gap-1.5 text-warn"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{l.kind === "price_rise" ? "Price rise" : "Charged twice"}: {l.detail} {l.kind === "price_rise" ? `About ${l.impact.toFixed(2)} more per year.` : `Possibly ${l.impact.toFixed(2)} too much.`}</span></p>)}
                   </li>
                 ))}
@@ -177,7 +178,7 @@ export function PaymentsCheck() {
               <ul className="mt-1 divide-y divide-line rounded-xl bg-muted/60 text-sm">
                 {d.txs.map((t) => (
                   <li key={t.line} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
-                    <span className="min-w-0 flex-1 basis-48"><span className="block text-xs text-muted-foreground">{fmtDate(t.date)} · row {t.line}</span><span className="block break-words">{t.description}</span></span>
+                    <span className="min-w-0 flex-1 basis-48"><span className="block text-xs text-muted-foreground">{fmtDate(t.date)}, row {t.line}</span><span className="block break-words">{t.description}</span></span>
                     <span className="num font-medium">{d.invoice ? formatMoney(t.amount, d.invoice.currency) : t.amount}</span>
                     <button type="button" className="min-h-11 cursor-pointer text-xs font-semibold text-primary hover:underline" aria-label={`Not part of this: ${t.description} on ${fmtDate(t.date)}`} onClick={() => set(setRemoved, (p: Set<number>) => new Set(p).add(t.line))}>Not part of this</button>
                   </li>
@@ -188,13 +189,11 @@ export function PaymentsCheck() {
                 <>
                   <h3 className="eyebrow mt-3">Related invoice</h3>
                   <div className="mt-1 rounded-xl bg-muted/60 px-3 py-2 text-sm">
-                    <Link href={`/invoices/${d.invoice.id}`} className="font-semibold text-primary hover:underline">{d.invoice.vendorName} · {d.invoice.number}</Link>
-                    <p className="num text-xs text-muted-foreground">Dated {fmtDate(d.invoice.date)} · total {formatMoney(d.invoice.total, d.invoice.currency)}</p>
+                    <Link href={`/invoices/${d.invoice.id}`} className="font-semibold text-primary hover:underline">{d.invoice.vendorName}, {d.invoice.number}</Link>
+                    <p className="num text-xs text-muted-foreground">Dated {fmtDate(d.invoice.date)}, total {formatMoney(d.invoice.total, d.invoice.currency)}</p>
                     {(d.alternatives?.length ?? 0) > 1 && (
                       <label className="mt-2 block text-xs text-muted-foreground">Wrong invoice? Link another from this vendor
-                        <select className="mt-1 h-11 w-full cursor-pointer rounded-lg bg-card px-2 text-sm text-foreground ring-1 ring-border" value={d.invoice.id} onChange={(e) => set(setRelinked, (p: Map<string, string>) => new Map(p).set(d.id, e.target.value))}>
-                          {d.alternatives!.map((i) => <option key={i.id} value={i.id}>{i.number} · {fmtDate(i.date)} · {formatMoney(i.total, i.currency)}</option>)}
-                        </select></label>
+                        <SelectMenu label="Link another invoice from this vendor" className="mt-1" value={d.invoice.id} onChange={(v) => set(setRelinked, (p: Map<string, string>) => new Map(p).set(d.id, v))} options={d.alternatives!.map((i) => ({ value: i.id, label: `${i.number}, ${fmtDate(i.date)}, ${formatMoney(i.total, i.currency)}` }))} /></label>
                     )}
                   </div>
                 </>
@@ -224,7 +223,7 @@ export function PaymentsCheck() {
             <details className="rounded-xl bg-card p-4 ring-1 ring-border">
               <summary className="min-h-11 cursor-pointer text-sm font-semibold">{parsed.incoming.length} incoming row{parsed.incoming.length === 1 ? "" : "s"} ignored</summary>
               <p className="mt-1 text-xs text-muted-foreground">Read as money received under the sign setting above. If these are really your payments, switch the setting.</p>
-              <ul className="mt-2 divide-y divide-line text-sm">{parsed.incoming.slice(0, 50).map((t) => <li key={t.line} className={cn("flex justify-between gap-3 py-1.5")}><span className="min-w-0 break-words">{fmtDate(t.date)} · {t.description}</span><span className="num shrink-0">{t.amount}</span></li>)}</ul>
+              <ul className="mt-2 divide-y divide-line text-sm">{parsed.incoming.slice(0, 50).map((t) => <li key={t.line} className={cn("flex justify-between gap-3 py-1.5")}><span className="min-w-0 break-words">{fmtDate(t.date)}, {t.description}</span><span className="num shrink-0">{t.amount}</span></li>)}</ul>
             </details>
           )}
           <p className="text-xs text-muted-foreground">These are possible double payments, not confirmed ones. Partial payments, deposits and instalments can look alike. Overbill never contacts your bank or vendor, Dismissals are remembered in this browser until you choose &quot;Undo all&quot;. Removed payments and changed invoice links last only until you leave this page.</p>

@@ -63,7 +63,7 @@ export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobi
           <motion.div key="dup" className="absolute top-[26%] left-[1%] z-10 hidden sm:block" initial={{ opacity: 0, x: -24, scale: 0.9 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: -16, scale: 0.95 }} transition={{ type: "spring", stiffness: 160, damping: 16 }}>
             <div className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-slate-900 shadow-lg">
               <span className="grid size-7 place-items-center rounded-full bg-green-100 text-green-700"><Check className="size-4" /></span>
-              <div className="leading-tight"><p className="text-xs font-semibold">Duplicate caught</p><p className="text-[10px] text-slate-500">before you paid it</p></div>
+              <div className="leading-tight"><p className="text-xs font-semibold">Duplicate caught</p><p className="text-[11px] text-slate-600">before you paid it</p></div>
             </div>
           </motion.div>
         )}
@@ -71,7 +71,7 @@ export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobi
           <motion.div key="back" className="absolute top-[52%] left-[0%] z-10 hidden sm:block" initial={{ opacity: 0, x: 24, scale: 0.9 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 16, scale: 0.95 }} transition={{ type: "spring", stiffness: 160, damping: 16 }}>
             <div className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-slate-900 shadow-lg">
               <span className="grid size-7 place-items-center rounded-full bg-slate-100 text-slate-700"><ArrowUpRight className="size-4" /></span>
-              <div className="leading-tight"><p className="text-xs font-semibold tabular-nums">€192.40 back</p><p className="text-[10px] text-slate-500">example, recovered so far</p></div>
+              <div className="leading-tight"><p className="text-xs font-semibold">Overcharge disputed</p><p className="text-[11px] text-slate-600">with a ready-to-send note</p></div>
             </div>
           </motion.div>
         )}

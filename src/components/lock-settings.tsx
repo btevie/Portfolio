@@ -1,4 +1,5 @@
 "use client";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { useState, useSyncExternalStore } from "react";
 import { Download, LockKeyhole } from "lucide-react";
@@ -61,7 +62,7 @@ export function LockSettings() {
           {on ? (
             <div className="mt-3 space-y-3">
               <label className="block text-sm font-medium" htmlFor="idle-min">Lock after
-                <select id="idle-min" className={`${fieldClass} mt-1.5 max-w-48`} value={minutes} onChange={(e) => setIdleMinutes(Number(e.target.value))}>{[1, 5, 15, 30].map((n) => <option key={n} value={n}>{n} minute{n === 1 ? "" : "s"} of inactivity</option>)}</select>
+                <SelectMenu id="idle-min" label="Lock after" className="mt-1.5 max-w-64" value={String(minutes)} onChange={(v) => setIdleMinutes(Number(v))} options={[1, 5, 15, 30].map((n) => ({ value: String(n), label: `${n} minute${n === 1 ? "" : "s"} of inactivity` }))} />
               </label>
               <p className="text-xs text-muted-foreground">It also locks when this tab has been out of sight for a minute.</p>
               <div className="flex flex-wrap gap-2"><Button variant="primary" className="min-h-11" onClick={() => void lockNow()}>Lock now</Button><Button className="min-h-11" disabled={busy} onClick={turnOff}>Turn the lock off</Button></div>

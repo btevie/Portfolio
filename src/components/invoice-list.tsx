@@ -1,4 +1,5 @@
 "use client";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { setSearch, useSearch } from "@/lib/search-intent";
 
 import Link from "next/link";
@@ -203,7 +204,7 @@ export function InvoiceList() {
                 {stake.top ? (
                   <>
                     <p className="num relative text-sm font-semibold tracking-tight sm:text-base"><CountUp value={Number(stake.top[1])} format={(n) => formatMoney(n.toFixed(2), stake.top![0])} /></p>
-                    {stake.others.length > 0 && <p className="relative mt-0.5 truncate text-[11px] opacity-80">+ {stake.others.join(" · ")}</p>}
+                    {stake.others.length > 0 && <p className="relative mt-0.5 truncate text-[11px] opacity-80">+ {stake.others.join(", ")}</p>}
                   </>
                 ) : <p className="relative text-sm font-semibold">No possible overcharges</p>}
               </Link>
@@ -245,14 +246,9 @@ export function InvoiceList() {
 
             <div className="mt-2 grid grid-cols-2 gap-2">
               <label className="min-w-0"><span className="sr-only">Filter by vendor</span>
-                <select value={vendorFilter} onChange={(e) => set("vendor", e.target.value)} className="h-9 text-xs w-full min-w-0 cursor-pointer rounded-full bg-muted px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <option value="">All vendors</option>
-                  {[...state.vendors].sort((a, b) => a.name.localeCompare(b.name)).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-                </select></label>
+                <SelectMenu compact label="Filter by vendor" value={vendorFilter} onChange={(v) => set("vendor", v)} options={[{ value: "", label: "All vendors" }, ...[...state.vendors].sort((a, b) => a.name.localeCompare(b.name)).map((v) => ({ value: v.id, label: v.name }))]} /></label>
               <label className="min-w-0"><span className="sr-only">Filter by payment status{status === "credits" ? " (not available for credit notes, which are not payable)" : ""}</span>
-                <select value={payFilter} disabled={status === "credits"} title={status === "credits" ? "Credit notes are not payable, so payment status does not apply" : undefined} onChange={(e) => set("pay", e.target.value)} className="h-9 text-xs disabled:cursor-not-allowed disabled:opacity-50 w-full min-w-0 cursor-pointer rounded-full bg-muted px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <option value="">Any payment status</option><option value="unpaid">Unpaid</option><option value="overdue">Past due</option><option value="paid">Paid (set by you)</option>
-                </select></label>
+                <SelectMenu compact label="Filter by payment status" disabled={status === "credits"} title={status === "credits" ? "Credit notes are not payable, so payment status does not apply" : undefined} value={payFilter} onChange={(v) => set("pay", v)} options={[{ value: "", label: "Any payment status" }, { value: "unpaid", label: "Unpaid" }, { value: "overdue", label: "Past due" }, { value: "paid", label: "Paid (set by you)" }]} /></label>
             </div>
 
             {status === "credits" && (
@@ -278,12 +274,12 @@ export function InvoiceList() {
                                 <VendorAvatar name={invoice.vendorName} />
                                 <div className="min-w-0 flex-1">
                                   <p className="line-clamp-2 text-sm font-semibold leading-snug">{invoice.vendorName}{invoice.medical && <>{" "}<span className="inline-flex items-center gap-1 rounded-md bg-sky-600/10 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Medical</span></>}</p>
-                                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{invoice.extraction === "mock" && <span className="mr-1.5 font-semibold text-warn">Simulated ·</span>}{finding ? finding.title : `${invoice.number} · ${fmtDate(invoice.date)}`}</p>
+                                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{invoice.extraction === "mock" && <span className="mr-1.5 font-semibold text-warn">Simulated:</span>}{finding ? finding.title : `${invoice.number}, ${fmtDate(invoice.date)}`}</p>
                                 </div>
                                 <div className="flex shrink-0 flex-col items-end gap-1"><p className="num text-sm font-semibold leading-tight">{formatMoney(invoice.total, invoice.currency)}</p>
                                   {amountAtRisk.gt(0)
                                     ? <span className={cn("num text-xs font-medium", "text-warn")}>{formatMoney(amountAtRisk, invoice.currency)}<span className="max-[420px]:sr-only"> possible overcharge</span><span aria-hidden className="min-[421px]:hidden"> possible</span></span>
-                                    : <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", invoice.isCredit ? (creditPos.get(invoice.id)?.status === "settled" ? "text-ok" : "text-warn") : paymentStatusAt(invoice) === "overdue" ? "text-bad" : classification === "CLEAR" ? "text-ok" : "text-warn")}><span aria-hidden className="size-1.5 rounded-full bg-current" />{invoice.isCredit ? `Credit · ${creditPos.get(invoice.id)?.status === "settled" ? "settled" : creditPos.get(invoice.id)?.status === "unmatched" ? "unmatched" : "to confirm"}` : isSimulated(invoice) ? "Simulated example" : paymentStatusAt(invoice) === "overdue" ? "Past due" : classification === "CLEAR" ? "Clear" : "Review"}</span>}
+                                    : <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", invoice.isCredit ? (creditPos.get(invoice.id)?.status === "settled" ? "text-ok" : "text-warn") : paymentStatusAt(invoice) === "overdue" ? "text-bad" : classification === "CLEAR" ? "text-ok" : "text-warn")}><span aria-hidden className="size-1.5 rounded-full bg-current" />{invoice.isCredit ? `Credit, ${creditPos.get(invoice.id)?.status === "settled" ? "settled" : creditPos.get(invoice.id)?.status === "unmatched" ? "unmatched" : "to confirm"}` : isSimulated(invoice) ? "Simulated example" : paymentStatusAt(invoice) === "overdue" ? "Past due" : classification === "CLEAR" ? "Clear" : "Review"}</span>}
                                 </div>
                               </Link>
                             </motion.div>
@@ -301,8 +297,8 @@ export function InvoiceList() {
                   <tbody className="divide-y divide-line">
                     {pageRows.map(({ invoice, classification, finding, amountAtRisk }, i) => (
                       <MotionRow key={invoice.id} i={i} onClick={() => router.push(`/invoices/${invoice.id}`)} className="group cursor-pointer transition-colors hover:bg-primary-soft/35">
-                        <td className="px-5 py-4"><Link href={`/invoices/${invoice.id}`} className="font-semibold text-ink hover:text-primary hover:underline">{invoice.vendorName}</Link>{invoice.medical && <span className="ml-2"><span className="inline-flex items-center gap-1 rounded-md bg-sky-600/10 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Medical</span></span>}<div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground"><span>{invoice.number} · {fmtDate(invoice.date)}</span>{invoice.extraction === "mock" ? <Pill tone="warn" title="Figures are a scripted demo example, not read from your file">Simulated</Pill> : invoice.source === "upload" && <Pill tone="primary">Uploaded</Pill>}</div></td>
-                        <td className="max-w-[320px] px-3 py-4"><p className="truncate text-sm text-ink">{invoice.isCredit ? "Credit note · not payable · not counted as spend" : finding?.title ?? "Nothing flagged"}</p>{!invoice.isCredit && paymentStatusAt(invoice) === "overdue" && <p className="mt-0.5 text-xs font-medium text-bad">Past due</p>}</td>
+                        <td className="px-5 py-4"><Link href={`/invoices/${invoice.id}`} className="font-semibold text-ink hover:text-primary hover:underline">{invoice.vendorName}</Link>{invoice.medical && <span className="ml-2"><span className="inline-flex items-center gap-1 rounded-md bg-sky-600/10 px-1.5 py-0.5 text-[11px] font-semibold text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Medical</span></span>}<div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground"><span>{invoice.number}, {fmtDate(invoice.date)}</span>{invoice.extraction === "mock" ? <Pill tone="warn" title="Figures are a scripted demo example, not read from your file">Simulated</Pill> : invoice.source === "upload" && <Pill tone="primary">Uploaded</Pill>}</div></td>
+                        <td className="max-w-[320px] px-3 py-4"><p className="truncate text-sm text-ink">{invoice.isCredit ? "Credit note, not payable, not counted as spend" : finding?.title ?? "Nothing flagged"}</p>{!invoice.isCredit && paymentStatusAt(invoice) === "overdue" && <p className="mt-0.5 text-xs font-medium text-bad">Past due</p>}</td>
                         <td className="num px-3 py-4 text-right"><span className="font-semibold">{formatMoney(invoice.total, invoice.currency)}</span>{amountAtRisk.gt(0) && <p className="mt-0.5 text-xs font-medium text-warn">{formatMoney(amountAtRisk, invoice.currency)} possible overcharge</p>}</td>
                         <td className="px-5 py-4"><Link href={`/invoices/${invoice.id}`} className="inline-flex items-center gap-2">{invoice.isCredit ? (creditPos.get(invoice.id) ? <CreditStatusPill status={creditPos.get(invoice.id)!.status} /> : <Pill tone="info">Credit note</Pill>) : isSimulated(invoice) ? <Pill tone="bad">Simulated</Pill> : <ClassBadge value={classification} size="sm" />}<ArrowUpRight className="size-3.5 text-subtle opacity-0 transition-opacity group-hover:opacity-100" aria-hidden /></Link></td>
                       </MotionRow>

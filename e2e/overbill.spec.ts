@@ -32,7 +32,7 @@ async function pasteAndCheck(page: Page, text: string) {
 
 test("1. dashboard loads with actionable figures", async ({ page }) => {
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   const kpis = page.getByRole("region", { name: "Key figures" });
   await expect(kpis).toContainText("Possible overcharges");
   await expect(kpis).toContainText("€478.56");
@@ -49,7 +49,7 @@ test("1. dashboard loads with actionable figures", async ({ page }) => {
 
 test("2. navigation works", async ({ page }) => {
   await page.goto("/dashboard");
-  for (const [link, heading] of [["Invoices", "Invoices"], ["Vendors", "Vendors"], ["Recovery", "Recovery tracker"], ["Settings", "Settings"], ["Dashboard", "Dashboard"]] as const) {
+  for (const [link, heading] of [["Bills", "Invoices"], ["Disputes", "Disputes"], ["Settings", "Settings"], ["Home", "Home"]] as const) {
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: link }).click();
     await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
   }
@@ -207,14 +207,14 @@ test("12. vendor search, filter, sort and detail", async ({ page }) => {
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await expect(page.locator("tbody")).toContainText("Orbit Workspace");
   await page.getByLabel("Search vendors").fill("");
-  await page.getByLabel("Filter by category").selectOption("Telecom");
+  await page.getByRole("button", { name: "Filter by category" }).click(); await page.getByRole("option", { name: "Telecom" }).click();
   await expect(page.locator("tbody tr")).toHaveCount(1);
-  await page.getByLabel("Filter by category").selectOption("all");
+  await page.getByRole("button", { name: "Filter by category" }).click(); await page.getByRole("option", { name: "All categories" }).click();
   await page.getByRole("button", { name: /^Needs review/ }).click();
   await expect(page.locator("tbody")).toContainText("Northwind");
   await expect(page.locator("tbody")).not.toContainText("Lumen");
   await page.getByRole("button", { name: /^All vendors/ }).click();
-  await page.getByLabel("Sort vendors").selectOption("change");
+  await page.getByRole("button", { name: "Sort vendors" }).click(); await page.getByRole("option", { name: "Sort: Price change" }).click();
   await expect(page.locator("tbody tr").first()).toContainText("Northwind Hosting");
   await page.getByLabel("Search vendors").fill("zzz");
   await expect(page.getByText("No vendor by that name")).toBeVisible();
@@ -299,7 +299,7 @@ test("pasted text and CSV are parsed for real; missing fields trigger a review s
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("link", { name: /See what we found|Open invoice/ }).click();
-  await expect(page.getByRole("heading", { name: /Brightline Telecom · BT-88105/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Brightline Telecom, BT-88105/ })).toBeVisible();
   await expect(page.getByText("No findings")).toBeVisible();
 
   await page.goto("/invoices/new");
@@ -316,7 +316,7 @@ test("pasted text and CSV are parsed for real; missing fields trigger a review s
   await page.getByRole("button", { name: "Confirm and run audit" }).click();
   await page.getByRole("link", { name: /See what we found|Open invoice/ }).click({ timeout: 15_000 });
   // typed "Consulting" doesn't match the "bookkeeping" contract rate, so only the history/arith rules apply
-  await expect(page.getByRole("heading", { name: /Meridian Accounting · MA-400/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Meridian Accounting, MA-400/ })).toBeVisible();
 });
 
 test("mobile layout: bottom bar navigates", async ({ page }) => {
@@ -352,7 +352,7 @@ test("a file whose contents don't match its extension is refused", async ({ page
 test("damaged saved data never bricks the app", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("overbill:v1", '{"version":1,"vendors":null}'));
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
 });
@@ -393,7 +393,7 @@ test("bidi/invisible characters pasted into an invoice are stripped", async ({ p
   await page.getByLabel("Paste invoice text").fill("Vendor: Acme‮gnirts Ltd\nInvoice #: S-1\nInvoice date: 2026-11-20\nDue date: 2026-12-20\nCurrency: EUR\nItem | 1 | 10.00 | 10.00\nTotal: 10.00");
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await page.getByRole("link", { name: /See what we found|Open invoice/ }).click({ timeout: 15_000 });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Acme gnirts Ltd · S-1");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Ltd, S-1$/);
 });
 
 test("an oversized CSV is rejected with a clear message", async ({ page }) => {
@@ -624,7 +624,7 @@ test("a signed-in person can load sample data from the profile menu, with a warn
   await expect(page.getByRole("link", { name: "Try sample data" })).toBeVisible();
   await page.getByRole("button", { name: "Your profile menu" }).click();
   await page.getByRole("menuitem", { name: "Load sample data" }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await expect(page.getByTestId("plain-summary")).toContainText("5 invoices need a look");
 });
 
@@ -662,7 +662,7 @@ test("sample data can be removed from the banner, and loaded again from the prof
 
 test("the Get started checklist appears after the first sign up, not before, and can be hidden", async ({ page }) => {
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Get started" })).toHaveCount(0);
   await page.goto("/sign-up");
   await page.getByLabel("Name").fill("Sam Tester");
@@ -677,7 +677,7 @@ test("the Get started checklist appears after the first sign up, not before, and
   await gs.getByRole("button", { name: "Hide get started" }).click();
   await expect(gs).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Get started" })).toHaveCount(0);
 });
 

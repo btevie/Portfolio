@@ -1,4 +1,5 @@
 "use client";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { setSearch, useSearch } from "@/lib/search-intent";
 import Link from "next/link";
 import { DuplicateVendors } from "@/components/vendor-extras";
@@ -68,8 +69,8 @@ export function VendorList() {
             <Search className="pointer-events-none absolute top-3 left-3 size-4 text-subtle" aria-hidden />
             <input aria-label="Search vendors" enterKeyHint="search" placeholder="Search vendors" value={q} onChange={(e) => setSearch("vendors", e.target.value)} className={`${fieldClass} pl-9`} />
           </div>
-          <select aria-label="Filter by category" value={category} onChange={(e) => set("category", e.target.value)} className={cn(fieldClass, "hidden w-auto sm:block")}><option value="all">All categories</option>{categories.map((c) => <option key={c}>{c}</option>)}</select>
-          <select aria-label="Sort vendors" value={sort} onChange={(e) => set("sort", e.target.value)} className={cn(fieldClass, "hidden w-auto sm:block")}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>Sort: {v}</option>)}</select>
+          <SelectMenu label="Filter by category" value={category} onChange={(v) => set("category", v)} className="hidden w-48 sm:block" options={[{ value: "all", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))]} />
+          <SelectMenu label="Sort vendors" value={sort} onChange={(v) => set("sort", v)} className="hidden w-52 sm:block" options={Object.entries(SORTS).map(([k, v]) => ({ value: k, label: `Sort: ${v}` }))} />
           <div role="group" aria-label="View" className="hidden rounded-lg border bg-card p-0.5 sm:flex">{([["grid", LayoutGrid, "Cards"], ["table", Rows3, "Table"]] as const).map(([v, Icon, label]) => <button key={v} type="button" aria-pressed={view === v} aria-label={`${label} view`} onClick={() => setView(v)} className={cn("grid size-8 cursor-pointer place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}><Icon className="size-4" aria-hidden /></button>)}</div>
         </div>
         {state.vendors.length === 0 ? (
