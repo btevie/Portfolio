@@ -47,13 +47,12 @@ function score(scanned: string[], known: string[]) {
 export function suggestVendor(scannedName: string, knownNames: readonly string[]): string | null {
   const scanned = tokens(scannedName);
   if (scanned.length === 0) return null;
-  const key = normalizeVendor(collapseRepeatedWords(scannedName));
   let best: { name: string; s: number } | null = null;
   for (const name of new Set(knownNames)) {
-    if (normalizeVendor(name) === key) return null;
+    if (normalizeVendor(name) === normalizeVendor(scannedName)) return null; // already spelled like a known vendor
     const k = tokens(name);
     const { explained, covered, hit } = score(scanned, k);
-    if (hit < Math.min(2, k.length) || explained < 0.75 || covered < 0.4) continue;
+    if (hit < Math.min(2, k.length) || explained < 0.75 || covered < 0.5) continue;
     const s = explained + covered;
     if (!best || s > best.s) best = { name, s };
   }
