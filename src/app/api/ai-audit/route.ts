@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { aiExtractInvoice } from "@/billAuditor";
+import { ollamaFetch } from "@/lib/extraction/ollama-fetch";
 import { isMedicalText } from "@/lib/extraction/medical-text";
 import { safeJsonParse } from "@/lib/safe-json";
 import { MAX_TEXT_CHARS } from "@/lib/extraction/types";
@@ -45,7 +46,7 @@ async function readCapped(req: NextRequest, max: number): Promise<string | null>
 export async function GET(req: NextRequest) {
   if (!isLocal(req)) return refuse();
   try {
-    const r = await fetch("http://localhost:11434/api/tags", { signal: AbortSignal.timeout(2000) });
+    const r = await ollamaFetch("http://localhost:11434/api/tags", {}, { timeoutMs: 2000 });
     const j = (await r.json()) as { models?: { name: string }[] };
     const has = (j.models ?? []).some((m) => m.name.startsWith("llama3.2"));
     return NextResponse.json({ ok: has, message: has ? "Ollama is running with llama3.2." : "Ollama is running, but the model is missing. Run: ollama pull llama3.2" });

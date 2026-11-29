@@ -1,0 +1,64 @@
+"use client";
+
+import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { useMemo, useState } from "react";
+import { Download, Share2 } from "lucide-react";
+import { useAppState } from "@/lib/data/store";
+import { recoveryStats } from "@/lib/data/selectors";
+import { savingsHeadline } from "@/lib/savings-card";
+import { Button } from "@/components/ui";
+
+/** A shareable "savings receipt": amounts and counts only, no vendor, invoice or personal details. */
+export function SavingsCard() {
+  const state = useAppState();
+  const cur = state.settings.currency;
+  // Scripted demo cases are not the person's money: leave them out so a card is never shared with example figures.
+  const mine = useMemo(() => state.recovery.filter((r) => r.source !== "demo"), [state.recovery]);
+  const stats = useMemo(() => recoveryStats(mine, cur), [mine, cur]);
+  const real = state.invoices.filter((i) => i.source === "upload" && !i.isCredit);
+  const card = savingsHeadline({ currency: cur, recovered: stats.recovered.toFixed(2), flagged: stats.potential.plus(stats.disputed).toFixed(2), billsChecked: real.length, casesRecovered: mine.filter((r) => r.status === "recovered" && r.currency === cur).length });
+  const [msg, setMsg] = useState("");
+  if (card.empty) return null;
+  const text = `${card.headline}. ${card.sub}`;
+
+  function png() {
+    const c = document.createElement("canvas"); c.width = 1080; c.height = 1080;
+    const x = c.getContext("2d")!;
+    x.fillStyle = "#0f172a"; x.fillRect(0, 0, 1080, 1080);
+    x.fillStyle = "#22c55e"; x.fillRect(80, 120, 120, 10);
+    x.fillStyle = "#f8fafc"; x.font = "bold 72px system-ui, sans-serif";
+    wrap(x, card.headline, 80, 280, 920, 90);
+    x.fillStyle = "#94a3b8"; x.font = "40px system-ui, sans-serif";
+    wrap(x, card.sub, 80, 700, 920, 56);
+    x.fillStyle = "#22c55e"; x.font = "bold 44px system-ui, sans-serif"; x.fillText("Overbill", 80, 980);
+    c.toBlob((b) => { if (!b) return; downloadBlob(b, "overbill-savings.png"); });
+  }
+  async function share() {
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(text); setMsg("Copied to clipboard."); }
+    } catch { /* cancelled */ }
+  }
+
+  return (
+    <section aria-label="Savings card" className="mb-4 rounded-2xl bg-slate-900 p-5 text-slate-50 ring-1 ring-border">
+      <div className="h-1 w-8 rounded bg-green-500" aria-hidden />
+      <p className="mt-3 text-xl font-semibold leading-snug" data-testid="savings-headline">{card.headline}</p>
+      <p className="mt-1 text-sm text-slate-400">{card.sub}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button size="sm" onClick={png}><Download className="size-4" aria-hidden />Save image</Button>
+        <Button size="sm" onClick={() => void share()}><Share2 className="size-4" aria-hidden />Share</Button>
+        <span role="status" className="text-xs text-slate-400">{msg || "No vendor names or personal details are included."}</span>
+      </div>
+    </section>
+  );
+}
+
+function wrap(x: CanvasRenderingContext2D, text: string, left: number, top: number, width: number, lineHeight: number) {
+  let line = "", y = top;
+  for (const w of text.split(" ")) {
+    const t = line ? `${line} ${w}` : w;
+    if (x.measureText(t).width > width && line) { x.fillText(line, left, y); line = w; y += lineHeight; } else line = t;
+  }
+  if (line) x.fillText(line, left, y);
+}

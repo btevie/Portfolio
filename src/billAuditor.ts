@@ -4,6 +4,7 @@ import { z } from "zod";
 import Papa from "papaparse";
 import type { ExtractedInvoice } from "./lib/extraction/types";
 import { looseAmount } from "./lib/extraction/loose";
+import { ollamaFetch } from "./lib/extraction/ollama-fetch";
 import { AiInvoiceSchema, GUARD_SYSTEM_RULES, assertAiAllowed, cleanAiText, loopbackOllamaUrl, wrapBillText } from "./lib/extraction/ai-guard";
 
 /** Locale-safe amount: "14,50" is 14.50 (parseFloat would silently read it as 14). */
@@ -14,7 +15,10 @@ const MODEL = process.env.OVERBILL_LOCAL_MODEL || "llama3.2";
 // Fixed to this computer. Never built from user input, so a setting or a document cannot redirect bills elsewhere.
 const OLLAMA_BASE = "http://localhost:11434/v1";
 if (!loopbackOllamaUrl(OLLAMA_BASE)) throw new Error("The AI endpoint must be Ollama on this computer.");
-const openai = new OpenAI({ baseURL: OLLAMA_BASE, apiKey: "ollama", maxRetries: 0, timeout: 120_000 });
+// Every request the client makes goes through the loopback policy (no redirects, no credentials, no referrer, time-limited).
+// Generation on a local model legitimately takes longer than a status check, so it gets a longer limit than the 8 s default.
+const guardedFetch = ((input: RequestInfo | URL, init?: RequestInit) => ollamaFetch(typeof input === "string" || input instanceof URL ? input : input.url, init, { timeoutMs: 120_000 })) as typeof fetch;
+const openai = new OpenAI({ baseURL: OLLAMA_BASE, apiKey: "ollama", maxRetries: 0, timeout: 120_000, fetch: guardedFetch });
 
 const ExtractedInvoiceZodSchema = z.object({
   vendorName: z.string().describe("Company, hospital, utility, or vendor name"),
@@ -58,10 +62,11 @@ export async function extractBillText(input: string, fileType: "text" | "csv"): 
 
 export async function aiExtractInvoice(
   input: string,
-  fileType: "text" | "csv" = "text"
+  fileType: "text" | "csv" = "text",
+  meta: { medical?: boolean } = {},
 ): Promise<ExtractedInvoice | null> {
   // Hard stop, before anything is built or sent: health documents never reach a model.
-  assertAiAllowed({ text: input });
+  assertAiAllowed({ text: input, medical: meta.medical });
   const cleanText = await extractBillText(input, fileType);
   assertAiAllowed({ text: cleanText });
   const today = new Date().toISOString().slice(0, 10);

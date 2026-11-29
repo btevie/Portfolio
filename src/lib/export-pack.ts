@@ -1,3 +1,5 @@
+import { getSubtle } from "./crypto-guard";
+import { timingSafeEqualStrings } from "./crypto/constant-time";
 import type { Audits } from "./data/selectors";
 import { isOpen } from "./data/selectors";
 import { extractionInfo, isSimulated } from "./evidence";
@@ -31,8 +33,17 @@ export function findingsCsv(state: AppState, audits: Audits, opts: { includeMedi
 }
 
 export async function sha256Hex(text: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  const buf = await getSubtle().digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Checks a CSV against the sha256 in its manifest, comparing the digests in constant time. */
+export async function verifyManifest(csv: string, manifestJson: string): Promise<boolean> {
+  try {
+    const m = JSON.parse(manifestJson) as { sha256?: unknown };
+    if (typeof m.sha256 !== "string") return false;
+    return timingSafeEqualStrings(await sha256Hex(csv), m.sha256.toLowerCase());
+  } catch { return false; }
 }
 
 /** A small manifest to ship next to the CSV. The hash shows the file was not changed afterwards. It does not prove who made it. */

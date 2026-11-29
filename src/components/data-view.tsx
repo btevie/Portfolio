@@ -1,4 +1,5 @@
 "use client";
+import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { markBackedUp } from "@/lib/backup";
 import { Download, FileSpreadsheet, Lock, RotateCcw, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -14,9 +15,7 @@ import { auditAll } from "@/lib/data/selectors";
 import { buildManifest, findingsCsv } from "@/lib/export-pack";
 
 function download(name: string, text: string, type: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  downloadBlob(text, name, type);
 }
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -56,9 +55,7 @@ export function DataView() {
 
   function backup() {
     const blob = new Blob([JSON.stringify({ ...s, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "overbill-backup.json"; a.click(); markBackedUp();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    downloadBlob(blob, "overbill-backup.json"); markBackedUp();
     setMsg({ ok: true, text: "Backup downloaded." });
   }
 

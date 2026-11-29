@@ -1,4 +1,5 @@
 "use client";
+import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { useRef, useState } from "react";
 import { Download, LockKeyhole, Share2, Upload } from "lucide-react";
 import { markBackedUp } from "@/lib/backup";
@@ -23,10 +24,7 @@ export function EncryptedBackup({ state }: { state: AppState }) {
     setBusy(true); setMsg(null);
     try {
       const sealed = await encryptBackup(JSON.stringify({ ...state, exportedAt: new Date().toISOString() }), pass);
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([sealed], { type: "application/json" }));
-      a.download = "overbill-backup.encrypted.json"; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadBlob(sealed, "overbill-backup.encrypted.json", "application/json");
       markBackedUp();
       setMsg({ ok: true, text: "Encrypted backup downloaded. Keep the passphrase safe: it can't be recovered." });
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't create the backup." }); }

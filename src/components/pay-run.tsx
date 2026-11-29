@@ -1,5 +1,6 @@
 "use client";
 
+import { downloadBlob, openBlobInTab } from "@/lib/download";
 import Link from "next/link";
 import { CashFlowView } from "@/components/cash-flow";
 import { useMemo } from "react";
@@ -53,18 +54,14 @@ export function PayRun() {
   function exportCalendar() {
     const flagged = new Set(hold.map((r) => r.invoice.id));
     const blob = new Blob([dueDatesCalendar([...ready, ...hold].map((r) => r.invoice), flagged)], { type: "text/calendar" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "overbill-due-dates.ics"; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    downloadBlob(blob, "overbill-due-dates.ics");
   }
 
   function exportReady() {
     const head = ["vendor", "invoice_number", "due_date", "currency", "amount"];
     const lines = ready.map(({ invoice: i }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, i.total]));
     const blob = new Blob([[head.join(","), ...lines].join("\n")], { type: "text/csv" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = `overbill-pay-run-${today()}.csv`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    downloadBlob(blob, `overbill-pay-run-${today()}.csv`);
   }
 
   /** What to hold, and why, for whoever pays the bills. Amounts are possible, not confirmed. */
@@ -72,9 +69,7 @@ export function PayRun() {
     const head = ["vendor", "invoice_number", "due_date", "currency", "invoice_total", "possible_overcharge_not_confirmed", "why_held"];
     const lines = hold.map(({ invoice: i, open, exposure, wait }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, i.total, exposure.toFixed(2), [...(wait.length ? [`Medical bill, not ticked yet: ${wait.join("; ")}`] : []), ...open.map((f) => f.title)].join(" | ") || "Audit not available yet"]));
     const blob = new Blob([[safeCsvRow(head), ...lines].join("\n")], { type: "text/csv" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = `overbill-hold-list-${today()}.csv`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    downloadBlob(blob, `overbill-hold-list-${today()}.csv`);
   }
 
   if (ready.length + hold.length === 0) {

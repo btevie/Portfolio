@@ -1,4 +1,5 @@
 "use client";
+import { downloadBlob, openBlobInTab } from "@/lib/download";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, CalendarPlus, CheckCheck, Clock3, MessageCircle } from "lucide-react";
@@ -74,10 +75,7 @@ export function NotificationBell({ className }: { className?: string }) {
   const markAllRead = () => persistRead(reminders.map((n) => n.id));
   const exportCalendar = () => {
     // Built on this device and handed to the OS calendar, which then delivers the reminders (no server, no push subscription).
-    const url = URL.createObjectURL(new Blob([buildIcs(upcomingDeadlines(state, audits))], { type: "text/calendar" }));
-    const a = Object.assign(document.createElement("a"), { href: url, download: "overbill-deadlines.ics" });
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(buildIcs(upcomingDeadlines(state, audits)), "overbill-deadlines.ics", "text/calendar");
   };
   const icon = (kind: string) => kind === "due" ? Clock3 : kind === "reply" ? MessageCircle : Bell;
 

@@ -5,6 +5,7 @@ import { isCurrency, SYMBOLS } from "../currencies";
 import type { Currency } from "../types";
 import { cleanText } from "./sanitize";
 import { looseRead } from "./loose";
+import { hasMixedScriptHomograph } from "../iban-guard";
 import { splitLabelled } from "./split-labelled";
 import { dayFirstToIso, detectLocale, parseLocaleAmount, type NumberLocale } from "./locale";
 import { looksMedical } from "../medical";
@@ -97,7 +98,8 @@ function finalize(p: {
   const taxAmount = p.taxAmount ?? (taxInclusive ? str2(embeddedTax) : taxableGroups.size ? str2(estimatedTax) : "0.00");
   const total = p.total ?? str2(D(subtotal).minus(discounts).plus(D(taxAmount)).plus(fees));
   const low: FieldKey[] = [];
-  if (!vendorName) low.push("vendorName");
+  const homograph = vendorName !== undefined && hasMixedScriptHomograph(vendorName);
+  if (!vendorName || homograph) low.push("vendorName");
   if (!number) low.push("number");
   if (!p.date || parseISO(p.date) === null) low.push("date");
   // A due date before the invoice date is a misread, not a fact: leave it out and ask.
@@ -105,9 +107,13 @@ function finalize(p: {
   if (!p.dueDate || parseISO(p.dueDate) === null || dueBeforeInvoice) low.push("dueDate");
   if (!p.currency?.trim() || ["$", "¥"].includes(p.currency.trim())) low.push("currency");
   if (p.total === undefined) low.push("total");
+  const finNotes = [
+    ...(homograph ? ["The vendor name mixes Latin letters with look-alike Cyrillic or Greek ones, a common trick to fake a payee. Check the name and the account number against a bill you trust."] : []),
+    ...(dueBeforeInvoice ? [`The due date (${p.dueDate}) is before the invoice date (${p.date}), so it was not accepted. Enter it by hand.`] : []),
+  ];
   return {
     vendorName: vendorName ?? "", number: number ?? "", date: p.date ?? "", dueDate: dueBeforeInvoice ? "" : p.dueDate ?? "",
-    ...(dueBeforeInvoice ? { notes: [`The due date (${p.dueDate}) is before the invoice date (${p.date}), so it was not accepted. Enter it by hand.`] } : {}),
+    ...(finNotes.length ? { notes: finNotes } : {}),
     currency: currency ?? p.defaultCurrency, lines: p.lines,
     subtotal, discounts: str2(discounts), fees: str2(fees), taxAmount, taxRate: p.taxRate, total, lowConfidence: low, method: p.method,
     ...(looksMedical(vendorName ?? "", p.lines.map((l) => l.description)) ? { medical: true } : {}),

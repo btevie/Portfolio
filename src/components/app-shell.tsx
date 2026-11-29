@@ -1,4 +1,5 @@
 "use client";
+import { isLocked } from "@/lib/data/vault-session";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -23,6 +24,7 @@ function Mark({ className }: { className?: string }) {
 }
 
 import { GlobalDrop } from "@/components/global-drop";
+import { WhatsNew } from "@/components/whats-new";
 
 const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone"]);
 
@@ -47,10 +49,13 @@ function Privacy() {
   const { collapsed } = useSidebar();
   if (collapsed) return <ShieldCheck className="size-4 text-muted-foreground" aria-label="Your data stays in this browser" />;
   return (
-    <p className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
-      <ShieldCheck className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
-      <span>Your data stays in this browser.</span>
-    </p>
+    <>
+      <p className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
+        <span>Your data stays in this browser.</span>
+      </p>
+      <WhatsNew />
+    </>
   );
 }
 
@@ -96,6 +101,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); };
   }, []);
   useEffect(() => { document.documentElement.dataset.hydrated = "1"; }, []);
+  // Back/forward cache: the browser may restore a frozen copy of a page, decrypted data included, after the vault has locked. Reload instead.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted && isLocked()) window.location.reload(); };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   if (PUBLIC_PATHS.has(path)) return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
 

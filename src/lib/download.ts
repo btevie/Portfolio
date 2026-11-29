@@ -1,0 +1,30 @@
+/**
+ * Every object URL goes through here so it is always revoked: a leaked blob URL keeps the whole file (an invoice, a backup) alive in
+ * memory for the life of the tab, and stays readable by any script that learns the address.
+ */
+export function downloadBlob(data: Blob | string, filename: string, type = "application/octet-stream"): void {
+  const blob = typeof data === "string" ? new Blob([data], { type }) : data;
+  const url = URL.createObjectURL(blob);
+  try {
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.append(a);
+    try { a.click(); } finally { a.remove(); }
+  } finally {
+    URL.revokeObjectURL(url); // the browser has already started the save; the address is not needed any more
+  }
+}
+
+/** Opens a generated page in a new tab. The tab needs the address to load, so it is revoked once it has (or after a short cap, or at once on failure). */
+export function openBlobInTab(html: string, type = "text/html"): void {
+  const url = URL.createObjectURL(new Blob([html], { type }));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    window.open(url, "_blank", "noopener,noreferrer");
+    timer = setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  } catch (e) {
+    URL.revokeObjectURL(url);
+    if (timer) clearTimeout(timer);
+    throw e;
+  }
+}

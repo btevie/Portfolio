@@ -1,4 +1,6 @@
 "use client";
+import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { SavingsCard } from "@/components/savings-card";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -60,9 +62,7 @@ export function Recovery() {
   const stats = useMemo(() => recoveryStats(state.recovery, cur), [state.recovery, cur]);
   function openReport(redact: boolean) {
     const html = savingsReportHtml(state, auditAll(state), { redact });
-    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    window.open(url, "_blank", "noopener,noreferrer");
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    openBlobInTab(html);
   }
   const wide = useWide();
   const recShare = Number(stats.recovered.plus(stats.potential).gt(0) ? stats.recovered.div(stats.recovered.plus(stats.potential)).times(100) : 0);
@@ -86,6 +86,8 @@ export function Recovery() {
           {otherCur.length} open case{otherCur.length === 1 ? " is" : "s are"} in other currencies, so {otherCur.length === 1 ? "it isn't" : "they aren't"} in the {cur} totals below: {[...new Set(otherCur.map((r) => r.currency))].map((c) => `${formatMoney(otherCur.filter((r) => r.currency === c).reduce((t, r) => t.plus(D(r.amount)), D(0)), c)}`).join(" · ")}. Overbill never converts currencies.
         </p>
       )}
+
+      <SavingsCard />
 
       <Card role="region" aria-label="Recovery figures" className="mb-4 grid grid-cols-2 max-sm:[&>div:nth-child(2)]:hidden max-sm:[&>div:nth-child(4)]:hidden xl:grid-cols-4 [&>div]:border-b [&>div]:border-line [&>div:nth-child(odd)]:border-r xl:[&>div]:border-b-0 xl:[&>div:not(:last-child)]:border-r">
         {([

@@ -1,12 +1,14 @@
 "use client";
+import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { useState, useSyncExternalStore } from "react";
 import { Download, LockKeyhole } from "lucide-react";
 import { markBackedUp } from "@/lib/backup";
 import { getSnapshotState } from "@/lib/data/store";
-import { disableVault, enableVault, idleMinutes, setIdleMinutes, subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
+import { disableVault, enableVault, enableVaultWithPasskey, idleMinutes, setIdleMinutes, subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
 import { encryptBackup, MIN_PASSPHRASE, passphraseProblem } from "@/lib/vault";
 import { Button, fieldClass } from "@/components/ui";
 import { lockNow } from "@/components/lock-gate";
+import { passkeySupported } from "@/lib/data/passkey";
 
 /** Optional encryption at rest, auto-lock and a lock-now button. Turning it on needs a saved encrypted backup first. */
 export function LockSettings() {
@@ -25,9 +27,7 @@ export function LockSettings() {
     setBusy(true); setMsg(null);
     try {
       const sealed = await encryptBackup(JSON.stringify({ ...getSnapshotState(), exportedAt: new Date().toISOString() }), pass);
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([sealed], { type: "application/json" })); a.download = "overbill-backup.encrypted.json"; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadBlob(sealed, "overbill-backup.encrypted.json", "application/json");
       markBackedUp(); setSaved(true);
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't create the backup." }); }
     setBusy(false);
@@ -36,6 +36,12 @@ export function LockSettings() {
     setBusy(true); setMsg(null);
     try { await enableVault(pass, JSON.stringify(getSnapshotState())); setPass(""); setAgain(""); setSaved(false); setUnderstood(false); setMsg({ ok: true, text: "The lock is on. Your data on this device is now encrypted." }); }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't turn the lock on." }); }
+    setBusy(false);
+  }
+  async function turnOnPasskey() {
+    setBusy(true); setMsg(null);
+    try { await enableVaultWithPasskey(JSON.stringify(getSnapshotState())); setPass(""); setAgain(""); setSaved(false); setUnderstood(false); setMsg({ ok: true, text: "The lock is on, tied to your passkey. Keep the backup file: if the passkey is lost, only that backup can restore your data." }); }
+    catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't set up the passkey." }); }
     setBusy(false);
   }
   async function turnOff() {
@@ -70,6 +76,7 @@ export function LockSettings() {
               <div className="flex flex-wrap items-center gap-3"><Button className="min-h-11" disabled={!ready || busy} onClick={backup}><Download className="size-4" aria-hidden />1. Download a backup with this passphrase</Button>{saved && <span role="status" className="text-sm text-ok">Backup downloaded. Keep it somewhere safe.</span>}</div>
               <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />I understand that if I forget this passphrase, my data on this device cannot be opened by anyone.</label>
               <Button variant="primary" className="min-h-11" disabled={!ready || !saved || !understood || busy} onClick={turnOn}>2. Turn the lock on</Button>
+              {passkeySupported() && <Button className="min-h-11" disabled={!saved || !understood || busy} onClick={turnOnPasskey}>2b. Or turn it on with a passkey (Touch ID, Face ID, security key)</Button>}
             </div>
           )}
           {msg && <p role="status" className={msg.ok ? "mt-2 text-sm text-ok" : "mt-2 text-sm text-bad"}>{msg.text}</p>}

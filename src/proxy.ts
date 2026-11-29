@@ -13,7 +13,7 @@ export function proxy(request: NextRequest) {
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'unsafe-inline'${google ? " https://accounts.google.com/gsi/style" : ""}`,
-    `img-src 'self' data: blob: https://lh3.googleusercontent.com`,
+    `img-src 'self' data: blob:${google ? " https://lh3.googleusercontent.com" : ""}`,
     ...(google ? ["frame-src https://accounts.google.com/gsi/"] : []),
     "font-src 'self' data:",
     `connect-src 'self' http://localhost:11434 http://127.0.0.1:11434${isDev ? " ws: wss:" : ""}${google ? " https://accounts.google.com/gsi/" : ""}`,
@@ -22,15 +22,20 @@ export function proxy(request: NextRequest) {
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    // Strings can no longer reach HTML, script or script-URL sinks except through the default policy in /tt-init.js.
+    "require-trusted-types-for 'script'",
+    "trusted-types default nextjs#bundler",
   ].join("; ");
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
+  // Invoices and medical bills must never sit in the browser's disk cache (or a back/forward cache entry).
+  response.headers.set("Cache-Control", "no-store, max-age=0, must-revalidate");
   return response;
 }
 
 export const config = {
-  matcher: [{ source: "/((?!_next/static|_next/image|favicon.ico|ocr/).*)", missing: [{ type: "header", key: "next-router-prefetch" }, { type: "header", key: "purpose", value: "prefetch" }] }],
+  matcher: [{ source: "/((?!_next/static|_next/image|favicon.ico|ocr/|sandbox/).*)", missing: [{ type: "header", key: "next-router-prefetch" }, { type: "header", key: "purpose", value: "prefetch" }] }],
 };

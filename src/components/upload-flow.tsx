@@ -1,4 +1,5 @@
 "use client";
+import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { celebrate, haptic } from "@/lib/celebrate";
 import { useSearchParams } from "next/navigation";
 import { PastePreview } from "@/components/paste-preview";
@@ -47,11 +48,7 @@ const STAGES = [
 ];
 const CHECKS = ["Arithmetic errors", "Tax", "Duplicate invoices", "Duplicate line items", "Dates and payment terms", "Price history", "Contract rates", "Unexpected fees"];
 function downloadCsvTemplate() {
-  const url = URL.createObjectURL(new Blob([CSV_TEMPLATE], { type: "text/csv" }));
-  const a = document.createElement("a");
-  a.href = url; a.download = "overbill-invoice-template.csv";
-  document.body.append(a); a.click(); a.remove();
-  URL.revokeObjectURL(url);
+  downloadBlob(CSV_TEMPLATE, "overbill-invoice-template.csv", "text/csv");
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const kb = (n: number) => (n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
@@ -163,6 +160,8 @@ export function UploadFlow() {
       for (const s of STAGES.slice(2)) { patch(job.id, { progress: s.at, stage: s.label }); await sleep(60); }
       const { invoice, newVendor } = buildInvoice(extracted, getSnapshotState());
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
+      // A contract end date printed on the bill becomes the vendor's renewal date, unless the person already set one.
+      if (extracted.contractEnd && extracted.contractEnd >= new Date().toISOString().slice(0, 10)) { const v = getSnapshotState().vendors.find((x) => x.id === invoice.vendorId); if (v && !v.contract?.renewalDate) actions.updateVendor(v.id, { contract: { ...v.contract, renewalDate: extracted.contractEnd } }); }
       patch(job.id, { state: "done", progress: 100, stage: "Done", invoiceId: invoice.id, file: undefined, extracted: undefined });
     } catch (e) {
       haptic([40, 60, 40]); // a short double buzz: this one did not work
@@ -246,6 +245,14 @@ export function UploadFlow() {
                 <Camera className="size-5" aria-hidden />Snap a bill
                 <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of an invoice" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
+              <details className="rounded-lg bg-muted/60 px-3 py-2 text-sm" data-testid="email-tip">
+                <summary className="min-h-9 cursor-pointer font-medium">Tip: check a whole year of bills in seconds</summary>
+                <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
+                  <li>In Gmail, Apple Mail or Outlook, search for <code className="rounded bg-card px-1">factuur OR invoice OR zorgnota</code>.</li>
+                  <li>Select the results and drag them here (Apple Mail, Outlook), or save them as .eml files first (Gmail: ⋮ then Download message).</li>
+                  <li>With 4+ months of history Overbill can spot price creep and sudden jumps. Up to {MAX_FILES} files at once.</li>
+                </ol>
+              </details>
               <div className="pointer-fine:block hidden"><PhoneLink onFile={(f) => void addFiles([f])} /></div>
               <p role="note" className="text-xs leading-relaxed text-muted-foreground">CSV, pasted text, text PDFs and saved emails are read directly. Photos and scans are read with on-device text recognition (OCR), which can misread a digit, so you confirm every field first. Nothing is uploaded. <a className="-my-3 inline-block py-3 font-medium text-foreground underline underline-offset-2" href="#privacy-demo-limits">Privacy &amp; demo limits</a></p>
             </>

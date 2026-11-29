@@ -1,4 +1,5 @@
 import { pdfLinesToText } from "./pdf-layout";
+import { stripImageMetadata } from "./strip-exif";
 import { keepCreditSignal } from "./credit";
 import { cleanOcrLines, diagnoseOcr, scoreOcr } from "./ocr-clean";
 import { preprocessForOcr, VisionRejected } from "./vision-preprocess";
@@ -27,10 +28,13 @@ const report = (fraction: number, stage: string) => {
  * read wins; a sideways or upside-down page is tried in every orientation. Look-alike characters inside amounts
  * (O/0, l/1, S/5, B/8) are repaired. Results are still less reliable than a text PDF, so callers send them to confirmation.
  */
+/** Every image is re-encoded through a canvas before it is read or previewed, so EXIF GPS and camera details never go further. */
+const stripAll = (images: Blob[]) => Promise.all(images.map(stripImageMetadata));
+
 export async function ocrToText(images: Blob[]): Promise<string> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new OcrError("Reading this photo took too long, so we stopped. Try a smaller or sharper image, crop to the bill, or use a PDF with selectable text.")), OCR_TIMEOUT_MS); });
-  try { return await Promise.race([ocrCore(images), limit]); } finally { clearTimeout(timer); }
+  try { return await Promise.race([stripAll(images).then(ocrCore), limit]); } finally { clearTimeout(timer); }
 }
 
 async function ocrCore(images: Blob[]): Promise<string> {

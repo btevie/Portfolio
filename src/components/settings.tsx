@@ -1,4 +1,5 @@
 "use client";
+import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { markBackedUp } from "@/lib/backup";
 import { AnimatePresence, motion } from "framer-motion";
 import { useState, type ReactNode } from "react";
@@ -70,9 +71,7 @@ export function SettingsView() {
 
   function exportData() {
     const blob = new Blob([JSON.stringify({ ...s, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "overbill-export.json"; a.click(); markBackedUp();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    downloadBlob(blob, "overbill-export.json"); markBackedUp();
     setMsg("Exported your data as JSON.");
   }
 

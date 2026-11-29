@@ -1,3 +1,5 @@
+import { getSubtle, randomBytes } from "./crypto-guard";
+import { timingSafeEqualStrings as timingSafeEqual } from "./crypto/constant-time";
 /**
  * Device-local password check for the profile. Only a salted PBKDF2 hash is kept; it is a gate on this browser profile's UI,
  * not encryption (the Lock feature in Settings encrypts the data). Failed attempts are rate-limited.
@@ -9,18 +11,15 @@ const LEGACY_ITER = 310_000;
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 async function hash(pw: string, salt: Uint8Array, iterations = ITER): Promise<string> {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
-  return b64(new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: salt as BufferSource, iterations, hash: "SHA-256" }, base, 256)));
-}
-/** Compares without stopping at the first differing character. */
-function timingSafeEqual(a: string, b: string): boolean {
-  let d = a.length ^ b.length;
-  for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-  return d === 0;
+  const subtle = getSubtle();
+  const bytes = new TextEncoder().encode(pw);
+  let base: CryptoKey;
+  try { base = await subtle.importKey("raw", bytes, "PBKDF2", false, ["deriveBits"]); } finally { bytes.fill(0); }
+  return b64(new Uint8Array(await subtle.deriveBits({ name: "PBKDF2", salt: salt as BufferSource, iterations, hash: "SHA-256" }, base, 256)));
 }
 export const hasPassword = () => { try { return localStorage.getItem(KEY) !== null; } catch { return false; } };
 export async function setPassword(pw: string): Promise<void> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const salt = randomBytes(16);
   localStorage.setItem(KEY, JSON.stringify({ salt: b64(salt), i: ITER, h: await hash(pw, salt) }));
   localStorage.removeItem(FAIL);
 }

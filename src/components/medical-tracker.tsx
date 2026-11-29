@@ -1,4 +1,5 @@
 "use client";
+import { downloadBlob, openBlobInTab } from "@/lib/download";
 import Link from "next/link";
 import { useState } from "react";
 import { CalendarPlus, ClipboardCheck, Copy, FileText, Lock, Trash2 } from "lucide-react";
@@ -14,9 +15,7 @@ import { UnfilledNotice } from "@/components/unfilled";
 import { Button, Disclosure, Field, fieldClass, Modal } from "@/components/ui";
 
 function download(name: string, text: string, type: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  downloadBlob(text, name, type);
 }
 
 /**
