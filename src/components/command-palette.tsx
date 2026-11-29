@@ -30,10 +30,10 @@ export function CommandPalette() {
     const go = (href: string) => () => router.push(href);
     const pages: Item[] = [
       { id: "p-new", label: "Check an invoice", hint: "Paste or upload", icon: Upload, run: go("/invoices/new") },
-      { id: "p-dash", label: "Dashboard", icon: LayoutDashboard, run: go("/dashboard") },
+      { id: "p-dash", label: "Home", icon: LayoutDashboard, run: go("/dashboard") },
       { id: "p-inv", label: "Invoices", icon: FileText, run: go("/invoices") },
       { id: "p-ven", label: "Vendors", icon: Store, run: go("/vendors") },
-      { id: "p-rec", label: "Recovery", icon: PiggyBank, run: go("/recovery") },
+      { id: "p-rec", label: "Disputes", icon: PiggyBank, run: go("/recovery") },
       { id: "p-pay", label: "Pay run", icon: Wallet, run: go("/pay-run") },
       { id: "p-set", label: "Settings", icon: Settings, run: go("/settings") },
       { id: "p-acc", label: "Export findings for your accountant", hint: "Data", icon: FileSpreadsheet, run: go("/data") },

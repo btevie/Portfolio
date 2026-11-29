@@ -20,6 +20,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: "Overbill", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
+  openGraph: { title: "Overbill", description: "Know what changed, what looks wrong, and what you could be overpaying, before you pay.", siteName: "Overbill", type: "website", images: [{ url: "/logo.jpg", width: 1024, height: 1024, alt: "Overbill" }] },
+  twitter: { card: "summary", title: "Overbill", description: "Check invoices for overcharges before you pay.", images: ["/logo.jpg"] },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f8fafc" }, { media: "(prefers-color-scheme: dark)", color: "#020617" }], colorScheme: "dark light" };

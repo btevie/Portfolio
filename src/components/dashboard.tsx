@@ -162,7 +162,7 @@ export function Dashboard() {
   if (!state.invoices.some((i) => !i.isCredit)) {
     return (
       <>
-        <PageHeader title="Dashboard" />
+        <PageHeader title="Home" />
         {creditBanner}
         <Card><EmptyState icon={Inbox} title="Your invoice history starts here" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary"><Upload className="size-4" />Upload your first invoice</LinkButton><LinkButton href="/demo">Try sample data</LinkButton></div>}>
           Upload your first bill to establish a baseline and catch unexpected charges.
@@ -184,7 +184,7 @@ export function Dashboard() {
   return (
     <div className="grid w-full min-w-0 gap-4 sm:gap-4">
       <div className="mb-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Home</h1>
         <p className="mt-1.5 max-w-3xl text-sm text-muted-foreground" data-testid="plain-summary">
           {m.needsReview.length > 0
             ? <>{m.needsReview.length} invoice{m.needsReview.length === 1 ? " needs" : "s need"} a look{m.atStake.length > 0 && <>. About <strong className="num font-semibold text-ink">{stakeText}</strong> may be overcharged{m.atStake.length > 1 && <> (separate totals per currency)</>}</>}.</>

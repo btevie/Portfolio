@@ -163,7 +163,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         {copied === "ok" && <span className="text-ok">Copied to clipboard.</span>}
         {copied === "evidence" && <span className="text-ok">Evidence copied to clipboard.</span>}
         {copied === "fail" && <span className="text-bad">Couldn&apos;t access the clipboard. Select the text and copy it yourself.</span>}
-        {logged && <span className="text-ok"> Logged as disputed in Recovery.</span>}
+        {logged && <span className="text-ok"> Logged as disputed in Disputes.</span>}
       </p>
 
       {finding && kit && stage === "day0" && (

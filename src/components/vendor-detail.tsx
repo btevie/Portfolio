@@ -159,7 +159,7 @@ export function VendorDetail({ id }: { id: string }) {
 
           <Disclosure title="Monitoring">
             <div className="divide-y divide-line px-5">
-              <Toggle id="mon-enabled" label="Monitor this vendor" description="Include price changes in Dashboard trend alerts. Existing invoice findings stay visible." checked={vendor.monitoring.enabled} onChange={(v) => actions.updateVendor(vendor.id, { monitoring: { ...vendor.monitoring, enabled: v } })} />
+              <Toggle id="mon-enabled" label="Monitor this vendor" description="Include price changes in Home trend alerts. Existing invoice findings stay visible." checked={vendor.monitoring.enabled} onChange={(v) => actions.updateVendor(vendor.id, { monitoring: { ...vendor.monitoring, enabled: v } })} />
               <Toggle id="mon-notify" label="Notify me of anomalies" description="Show this vendor’s review and due-date reminders in the notification bell." checked={vendor.monitoring.notify} onChange={(v) => actions.updateVendor(vendor.id, { monitoring: { ...vendor.monitoring, notify: v } })} />
               <Toggle id="mon-variable" label="Usage-based billing" description="Charges vary; thresholds are widened 3×." checked={vendor.billing === "variable"} onChange={(v) => actions.updateVendor(vendor.id, { billing: v ? "variable" : "fixed" })} />
               <div className="py-3"><label htmlFor="mon-cat" className="mb-1.5 block text-sm font-medium">Category</label><SelectMenu id="mon-cat" label="Category" value={vendor.category} onChange={(v) => actions.updateVendor(vendor.id, { category: v as VendorCategory })} options={CATEGORIES.map((c) => ({ value: c, label: c }))} /></div>
