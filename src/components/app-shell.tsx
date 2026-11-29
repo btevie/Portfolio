@@ -114,7 +114,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow">Skip to content</a>
 
         {/* Desktop: collapsible 21st sidebar */}
-        <div className="sticky top-0 hidden h-screen lg:block">
+        <div data-no-print className="sticky top-0 hidden h-screen lg:block">
           <Sidebar aria-label="Primary" width={248}>
             <SidebarHeader><Brand /><span className="ml-auto flex items-center gap-1"><ThemeToggle /><SidebarToggle /></span></SidebarHeader>
             <SidebarNav><NavItems path={path} /></SidebarNav>
@@ -125,7 +125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="min-w-0 flex-1">
           <TopBar />
           {/* Mobile: top bar + sheet */}
-          <div className="sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center justify-between bg-background/90 px-5 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
+          <div data-no-print className="sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center justify-between bg-background px-5 pt-[env(safe-area-inset-top)] lg:hidden">
             <Link href="/dashboard" className="flex min-h-11 items-center gap-2.5"><Mark className="size-7" /><span className="text-base font-semibold tracking-tight">Overbill</span></Link>
             <div className="flex items-center"><ThemeToggle className="soft-pill size-10 rounded-full" /><div className="ml-1"><NotificationBell className="size-10" /></div>
               <div className="ml-2"><UserMenu size={40} /></div></div>

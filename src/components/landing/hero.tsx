@@ -56,7 +56,7 @@ export function Hero() {
         <div id="top" className="flex flex-col justify-center py-8 lg:flex-1 lg:pt-0 lg:pb-28">
           <div className="relative w-fit">
           <div aria-hidden className="pointer-events-none absolute top-1/2 left-[calc(66%+1.25rem)] z-10 hidden w-[11rem] -translate-y-[62%] -scale-x-100 lg:block"><Swirl /></div>
-          <h1 className="text-[2.6rem] leading-[1.08] font-semibold tracking-tight sm:text-6xl xl:text-[4.25rem]">
+          <h1 className="-ml-[0.03em] text-[2.6rem] leading-[1.08] font-semibold tracking-tight sm:text-6xl xl:text-[4.25rem]">
             {LINES.map((line, li) => (
               <span key={li} className="block">
                 {line.map((w, i) => (

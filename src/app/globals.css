@@ -279,3 +279,17 @@ input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:foc
   box-shadow: 0 0 0 1000px var(--card) inset;
   transition: background-color 9999s ease-out 0s;
 }
+
+/* Text selection: a soft brand tint that keeps selected text readable in both themes (not the browser's neon blue). */
+::selection { background: rgb(16 185 129 / 0.28); color: inherit; }
+
+/* Printing an invoice or report: paper colours, no app chrome, no shadows, links shown as plain text, rows never split across pages. */
+@media print {
+  html, body { background: #fff !important; color: #000 !important; color-scheme: light; }
+  nav, aside, header[role="banner"], [role="search"], [role="dialog"], [data-no-print], .fixed, button, [aria-label="Main"] { display: none !important; }
+  * { box-shadow: none !important; text-shadow: none !important; animation: none !important; transition: none !important; }
+  main, article { max-width: none !important; padding: 0 !important; margin: 0 !important; }
+  tr, li, .soft, section { break-inside: avoid; }
+  a { color: inherit !important; text-decoration: none !important; }
+  @page { margin: 14mm; }
+}

@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "no-referrer" },
           // Every sensor and device API is off. Passkeys (WebAuthn) stay available to this site only, for the optional hardware-backed lock.
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=(), ambient-light-sensor=(), xr-spatial-tracking=(), idle-detection=(), screen-wake-lock=(), clipboard-read=(), autoplay=(), encrypted-media=(), picture-in-picture=(), sync-xhr=(), browsing-topics=(), interest-cohort=(), publickey-credentials-create=(self), publickey-credentials-get=(self)" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=(), xr-spatial-tracking=(), idle-detection=(), screen-wake-lock=(), clipboard-read=(), autoplay=(), encrypted-media=(), picture-in-picture=(), sync-xhr=(), publickey-credentials-create=(self), publickey-credentials-get=(self)" },
           { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }, // ignored over plain http; applies when served via HTTPS
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
@@ -36,7 +36,7 @@ const nextConfig: NextConfig = {
         // make no requests at all. CORP is cross-origin because a sandboxed frame without allow-same-origin counts as another origin.
         source: "/sandbox/:path*",
         headers: [
-          { key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" },
+          { key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "no-referrer" },
