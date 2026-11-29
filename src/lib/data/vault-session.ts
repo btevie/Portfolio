@@ -67,9 +67,13 @@ export const isLocked = () => vaultEnabled() && !isUnlocked();
 const dropKey = () => { const k = key; key = null; passkeyHeader = null; kdf = KDF_PASSPHRASE; if (k !== null) void cryptoClient.drop(k).catch(() => {}); };
 
 async function seal(json: string): Promise<string> {
-  if (key === null) throw new Error("locked");
-  const { iv, data } = await cryptoClient.encrypt(key, json, aad(VERSION, kdf === KDF_PASSKEY ? 0 : iters, kdf)); // fresh 96-bit IV inside the worker
-  return JSON.stringify({ format: FORMAT, version: VERSION, kdf, iterations: kdf === KDF_PASSKEY ? 0 : iters, salt: saltB64, ...(kdf === KDF_PASSKEY ? passkeyHeader : {}), iv: b64(iv), data: b64(data) });
+  const k = key;
+  if (k === null) throw new Error("locked");
+  // The header is captured before the await: a lock or erase that runs while the worker encrypts must not leave ciphertext next to reset metadata.
+  const method = kdf, iterations = method === KDF_PASSKEY ? 0 : iters, salt = saltB64, header = method === KDF_PASSKEY ? passkeyHeader : null;
+  const { iv, data } = await cryptoClient.encrypt(k, json, aad(VERSION, iterations, method)); // fresh 96-bit IV inside the worker
+  if (key !== k) throw new Error("locked"); // the session changed while encrypting: this envelope is never written
+  return JSON.stringify({ format: FORMAT, version: VERSION, kdf: method, iterations, salt, ...(header ?? {}), iv: b64(iv), data: b64(data) });
 }
 
 async function open(envelope: string, handle: number): Promise<string> {
@@ -80,13 +84,18 @@ async function open(envelope: string, handle: number): Promise<string> {
 }
 
 /** Turns the lock on. The plaintext copy is removed only after the sealed copy has been read back and matches. */
-export async function enableVault(passphrase: string, currentJson: string): Promise<void> {
+/** `currentJson` may be a function: it is called after the key exists, so edits made in another tab while the key was being derived are included. */
+export type Snapshot = string | (() => string);
+const snap = (s: Snapshot) => (typeof s === "function" ? s() : s);
+
+export async function enableVault(passphrase: string, snapshot: Snapshot): Promise<void> {
   const weak = passphraseProblem(passphrase);
   if (weak) throw new Error(weak);
   const salt = randomBytes(16);
   iters = ITERATIONS; kdf = KDF_PASSPHRASE; passkeyHeader = null;
   key = await cryptoClient.derive({ kind: "pbkdf2", secret: passphrase, salt, iterations: ITERATIONS });
   saltB64 = b64(salt);
+  const currentJson = snap(snapshot);
   const sealed = await seal(currentJson);
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
   await store(sealed);
@@ -173,12 +182,13 @@ export const setIdleMinutes = (n: number) => { try { window.localStorage.setItem
 
 
 /** Turns the lock on with a hardware-backed passkey (WebAuthn PRF) instead of a passphrase. Needs a click. */
-export async function enableVaultWithPasskey(currentJson: string): Promise<void> {
+export async function enableVaultWithPasskey(snapshot: Snapshot): Promise<void> {
   const header = await createPasskey();
   const salt = randomBytes(16);
   const secret = await passkeyPrf(header.credentialId, header.prfSalt);
   kdf = KDF_PASSKEY; iters = 0; passkeyHeader = header; saltB64 = b64(salt);
   key = await cryptoClient.derive({ kind: "prf", secret, salt, info: `${FORMAT}|v${VERSION}` });
+  const currentJson = snap(snapshot); // read only now: the passkey prompt can stay open for a long time, and another tab may have saved meanwhile
   const sealed = await seal(currentJson);
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
   await store(sealed);

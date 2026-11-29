@@ -17,7 +17,12 @@ const OLLAMA_BASE = "http://localhost:11434/v1";
 if (!loopbackOllamaUrl(OLLAMA_BASE)) throw new Error("The AI endpoint must be Ollama on this computer.");
 // Every request the client makes goes through the loopback policy (no redirects, no credentials, no referrer, time-limited).
 // Generation on a local model legitimately takes longer than a status check, so it gets a longer limit than the 8 s default.
-const guardedFetch = ((input: RequestInfo | URL, init?: RequestInit) => ollamaFetch(typeof input === "string" || input instanceof URL ? input : input.url, init, { timeoutMs: 120_000 })) as typeof fetch;
+// A `Request` carries its own method, headers, body and signal: they are copied across (an explicit `init` still wins), so a POST never loses its payload.
+const guardedFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (typeof input === "string" || input instanceof URL) return ollamaFetch(input, init, { timeoutMs: 120_000 });
+  const own: RequestInit = { method: input.method, headers: input.headers, signal: input.signal, ...(input.body ? { body: await input.clone().text() } : {}) };
+  return ollamaFetch(input.url, { ...own, ...init }, { timeoutMs: 120_000 });
+}) as typeof fetch;
 const openai = new OpenAI({ baseURL: OLLAMA_BASE, apiKey: "ollama", maxRetries: 0, timeout: 120_000, fetch: guardedFetch });
 
 const ExtractedInvoiceZodSchema = z.object({

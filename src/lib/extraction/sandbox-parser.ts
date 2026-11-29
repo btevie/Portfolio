@@ -6,6 +6,10 @@ import { parseEmlOffThread } from "./parse-offthread";
  * page's storage, DOM or network, under a hard time limit and size cap. If the sandbox cannot be created at all (no DOM, as in
  * tests) the isolated worker is used instead. A sandbox that times out or fails is a hard stop: the same hostile bytes are never
  * handed to the main thread to "try again".
+ *
+ * Honest limit of the time limit: it is a timer on this page. Where the browser runs a sandboxed frame in its own process (Chrome on
+ * desktop does) the page stays responsive and the frame is destroyed when the timer fires. Where it shares this thread, a parse that
+ * never returns would also hold up the timer; the 25 MB size cap and the parser's depth and part limits are what bound that case.
  */
 export const SANDBOX_TIMEOUT_MS = 15_000;
 export const SANDBOX_MAX_BYTES = 25 * 1024 * 1024;

@@ -2,7 +2,8 @@
  * Honeytoken canary. A decoy "admin session token" sits in localStorage under a tempting name. Overbill itself never reads it, so
  * anything that does (a malicious script or extension sweeping storage for secrets) trips the alarm: the vault is locked at once and
  * a security event is raised. `localStorage` is replaced by a proxy that watches reads of that one key, including `getItem`,
- * property access and `Object.entries`; changes from another tab arrive through the `storage` event.
+ * property access and `Object.entries`. Only READS in this tab count: a `storage` event reports a write (including another tab's re-seed),
+ * so listening to it would make open tabs set each other off in a loop.
  */
 export const HONEY_KEY = "overbill:admin-session-token";
 type StorageLike = { getItem(k: string): string | null; setItem(k: string, v: string): void };

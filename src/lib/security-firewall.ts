@@ -34,6 +34,8 @@ export function egressVerdict(rawUrl: string, body: unknown, ctx: EgressContext)
   if (OLLAMA.has(u.origin) && !u.username && !u.password) {
     if (medicalLock) return "medical data may never leave the app";
     if (typeof body === "string" && isMedicalText(body)) return "medical text may never be sent to a model";
+    // A body the guard cannot read as text (a stream, Blob or buffer) could hold a medical bill, so it is not sent to a model.
+    if (body !== undefined && body !== null && typeof body !== "string") return "request body cannot be inspected for medical data";
     return null;
   }
   if (u.origin === GOOGLE && (ctx.now ?? Date.now()) < googleUntil) return null;
@@ -51,7 +53,7 @@ function block(target: string, reason: string): never {
 }
 
 interface Root {
-  fetch?: typeof fetch; XMLHttpRequest?: { prototype: { open: (...a: never[]) => unknown } };
+  fetch?: typeof fetch; XMLHttpRequest?: { prototype: { open: (...a: never[]) => unknown; send?: (...a: never[]) => unknown } };
   navigator?: { sendBeacon?: (url: string | URL, data?: BodyInit | null) => boolean };
   location?: { origin: string };
 }
@@ -68,21 +70,37 @@ export function installEgressFirewall(root: Root = globalThis as unknown as Root
 
   if (typeof root.fetch === "function") {
     const real = root.fetch.bind(root);
-    lock(root, "fetch", function guardedFetch(input: RequestInfo | URL, init?: RequestInit) {
+    lock(root, "fetch", async function guardedFetch(input: RequestInfo | URL, init?: RequestInit) {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
-      const why = egressVerdict(url, init?.body, ctx());
-      if (why) { try { block(url, why); } catch (e) { return Promise.reject(e); } }
+      // The body that will really be sent: an explicit one wins, otherwise a Request carries its own (read from a clone, never consumed).
+      let body: unknown = init?.body;
+      if ((body === undefined || body === null) && typeof Request !== "undefined" && input instanceof Request && input.body) {
+        try { body = await input.clone().text(); } catch { body = input.body; }
+      }
+      const why = egressVerdict(url, body, ctx());
+      if (why) block(url, why);
       return real(input, init);
     });
   }
   const proto = root.XMLHttpRequest?.prototype;
   if (proto && typeof proto.open === "function") {
     const real = proto.open;
+    // Each request remembers where it is going, so the policy is checked again at `send`, with the real payload and the lock state of that moment.
+    const targets = new WeakMap<object, string>();
     lock(proto, "open", function guardedOpen(this: unknown, method: string, url: string | URL, ...rest: never[]) {
       const why = egressVerdict(String(url), undefined, ctx());
       if (why) block(String(url), why);
+      if (this && typeof this === "object") targets.set(this, String(url));
       return (real as (...a: unknown[]) => unknown).call(this, method, url, ...rest);
     });
+    const realSend = proto.send;
+    if (typeof realSend === "function") {
+      lock(proto, "send", function guardedSend(this: unknown, body?: unknown) {
+        const url = this && typeof this === "object" ? targets.get(this) : undefined;
+        if (url !== undefined) { const why = egressVerdict(url, body, ctx()); if (why) block(url, why); }
+        return (realSend as (...a: unknown[]) => unknown).call(this, body);
+      });
+    }
   }
   const nav = root.navigator;
   if (nav && typeof nav.sendBeacon === "function") {

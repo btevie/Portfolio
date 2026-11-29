@@ -34,13 +34,13 @@ export function LockSettings() {
   }
   async function turnOn() {
     setBusy(true); setMsg(null);
-    try { await enableVault(pass, JSON.stringify(getSnapshotState())); setPass(""); setAgain(""); setSaved(false); setUnderstood(false); setMsg({ ok: true, text: "The lock is on. Your data on this device is now encrypted." }); }
+    try { await enableVault(pass, () => JSON.stringify(getSnapshotState())); setPass(""); setAgain(""); setSaved(false); setUnderstood(false); setMsg({ ok: true, text: "The lock is on. Your data on this device is now encrypted." }); }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't turn the lock on." }); }
     setBusy(false);
   }
   async function turnOnPasskey() {
     setBusy(true); setMsg(null);
-    try { await enableVaultWithPasskey(JSON.stringify(getSnapshotState())); setPass(""); setAgain(""); setSaved(false); setUnderstood(false); setMsg({ ok: true, text: "The lock is on, tied to your passkey. Keep the backup file: if the passkey is lost, only that backup can restore your data." }); }
+    try { await enableVaultWithPasskey(() => JSON.stringify(getSnapshotState())); setPass(""); setAgain(""); setSaved(false); setUnderstood(false); setMsg({ ok: true, text: "The lock is on, tied to your passkey. Keep the backup file: if the passkey is lost, only that backup can restore your data." }); }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't set up the passkey." }); }
     setBusy(false);
   }

@@ -20,10 +20,10 @@ export interface ChartCardProps extends Omit<React.HTMLAttributes<HTMLElement>, 
 }
 export function ChartCard({ title, subtitle, actions, className, children, ...rest }: ChartCardProps) {
   return (
-    <figure className={cn("m-0 grid content-start gap-3 rounded-xl bg-surface p-4 sm:p-5 text-ink ring-1 ring-border shadow-xs", className)} {...rest}>
+    <figure className={cn("m-0 grid content-start gap-3 rounded-xl border border-border/50 bg-card/80 p-4 text-ink backdrop-blur-md transition-colors hover:border-emerald-500/30 sm:p-6", className)} {...rest}>
       <figcaption className="flex items-start justify-between gap-3">
         <div className="grid gap-0.5">
-          <h2 className="text-sm font-semibold tracking-[-0.01em] text-ink">{title}</h2>
+          <h2 className="font-heading text-sm font-semibold tracking-tight text-ink">{title}</h2>
           {subtitle && <span className="text-sm text-muted-foreground">{subtitle}</span>}
         </div>
         {actions}
@@ -48,7 +48,7 @@ interface TipProps { active?: boolean; payload?: { dataKey?: unknown; name?: unk
 function ChartTooltip({ active, payload, label, series, format, labelFormat }: TipProps) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="min-w-[150px] rounded-lg bg-raised px-3 py-2 text-xs text-ink shadow-lg ring-1 ring-border">
+    <div className="min-w-[150px] rounded-lg border border-border/50 bg-popover/95 px-3 py-2 text-xs text-ink shadow-lg backdrop-blur-md">
       {label !== undefined && <p className="mb-1.5 font-semibold">{labelFormat ? labelFormat(String(label)) : String(label)}</p>}
       <ul className="grid gap-1">
         {payload.map((p, n) => {
@@ -93,7 +93,7 @@ export function AreaTrend<T extends Record<string, unknown>>({ data, xKey, serie
           <AreaChart accessibilityLayer={false} data={data} margin={{ top: 6, right: 6, bottom: 0, left: 0 }}>
             <defs>{series.map((s, i) => (
               <linearGradient key={s.key} id={`${id}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color(s, i)} stopOpacity={0.12} /><stop offset="100%" stopColor={color(s, i)} stopOpacity={0.12} />
+                <stop offset="0%" stopColor={color(s, i)} stopOpacity={0.3} /><stop offset="100%" stopColor={color(s, i)} stopOpacity={0} />
               </linearGradient>))}</defs>
             <CartesianGrid vertical={false} stroke="var(--color-line)" />
             <XAxis dataKey={xKey as string} tickLine={false} axisLine={false} tick={AXIS} tickMargin={8} tickFormatter={xFormat} minTickGap={16} />

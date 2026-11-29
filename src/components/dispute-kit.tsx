@@ -62,17 +62,21 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   // Most mail apps cap the link length, so a long note is trimmed here; "Copy to clipboard" always has the full text.
   const mailto = safeMailto(later?.subject ?? opzeg?.subject ?? kit?.subject ?? `Invoice ${inv.number}: query about charges`, text);
 
-  async function copyText(value: string, ok: "ok" | "evidence") {
+  async function copyText(value: string, ok: "ok" | "evidence"): Promise<boolean> {
     try {
       await copySensitive(value); // cleared again after 60 s
       setCopied(ok);
+      return true;
     } catch {
       // Fall back to a throwaway textarea holding exactly the requested value (the visible note may hold something else).
       const ta = document.createElement("textarea");
       ta.value = value; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;opacity:0;pointer-events:none";
       document.body.appendChild(ta); ta.select();
-      try { setCopied(document.execCommand("copy") ? ok : "fail"); } catch { setCopied("fail"); }
+      let done = false;
+      try { done = document.execCommand("copy"); } catch { done = false; }
+      setCopied(done ? ok : "fail");
       ta.remove();
+      return done;
     }
   }
 
@@ -197,7 +201,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
             <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
             {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
-            <CopyMorph done={copied === "ok"} className="min-h-11" onClick={async () => { await copyText(text, "ok"); logDisputed(); }}>Copy</CopyMorph>
+            <CopyMorph done={copied === "ok"} className="min-h-11" onClick={async () => { if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>
             <Button className="min-h-11" onClick={() => setStep(1)}>Back</Button>
           </div>
           <p role="status" className="min-h-5 text-sm text-bad">{copied === "fail" && "Couldn't access the clipboard. Go back, select the text and copy it yourself."}</p>

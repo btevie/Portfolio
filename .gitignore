@@ -23,6 +23,20 @@
 # misc
 .DS_Store
 *.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+id_rsa*
+id_ed25519*
+
+# local backups and data dumps: they hold real invoices and must never be committed
+overbill-backup*
+*.encrypted.json
+overbill-export*
+*.sqlite
+*.db
 
 # debug
 npm-debug.log*

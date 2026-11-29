@@ -2,9 +2,10 @@
 import { setSearch } from "@/lib/search-intent";
 import { TrendsPanel } from "@/components/analytics-panels";
 import { DebitWatch } from "@/components/debit-watch";
+import { ContractCountdown } from "@/components/contract-countdown";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { GET_STARTED_EVENT, getStartedVisible, hideGetStarted } from "@/lib/get-started";
 import { ArrowRight, Check, Download, HeartPulse, CheckCircle2, Circle, Inbox, Upload, X } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
@@ -13,6 +14,7 @@ import { actionQueue, dashboardMetrics, nextActions, paymentStatusAt, pendingCre
 import { useBackupAge } from "@/lib/backup";
 import { ChartCard } from "@/components/charts/kpi-charts";
 import { SpendCard } from "@/components/spend-card";
+import { ChartEmpty } from "@/components/charts";
 import { creditBalanceByCurrency, creditsToResolve, formatBalances } from "@/lib/credits";
 import { isSimulated } from "@/lib/evidence";
 import { Card, Disclosure, EmptyState, LinkButton, PageHeader } from "@/components/ui";
@@ -48,6 +50,19 @@ export const URGENCY = {
   paid: { label: "Already paid", cls: "bg-muted text-muted-foreground ring-line" },
 } as const;
 
+const SAMPLE_MONTHS = [["Jun", 1180, 0], ["Jul", 1215, 0], ["Aug", 1190, 163], ["Sep", 1260, 0], ["Oct", 1240, 40], ["Nov", 1295, 0]].map(([label, total, flagged]) => ({ label: label as string, total: total as number, flagged: flagged as number }));
+
+/** First-launch trend: an empty canvas with a one-click preview of what the spending trend will look like. */
+function EmptyTrend({ format }: { format: (n: number) => string }) {
+  const [on, setOn] = useState(false);
+  return (
+    <section aria-label="Spending trend preview" className="mt-4">
+      {on ? <><div className="mb-2 flex items-center justify-between gap-3"><p className="rounded-full border border-sky-600/30 bg-sky-600/10 px-2.5 py-0.5 text-xs font-medium text-sky-700 dark:border-sky-400/30 dark:bg-sky-400/10 dark:text-sky-300">Sample history, not your data</p><button type="button" onClick={() => setOn(false)} className="min-h-9 cursor-pointer text-sm font-medium text-primary hover:underline">Hide sample</button></div><SpendCard months={SAMPLE_MONTHS} format={format} /></>
+        : <ChartEmpty title="Your spending trend will appear here" onPreview={() => setOn(true)}>Each invoice adds a point, and unusual months stand out.</ChartEmpty>}
+    </section>
+  );
+}
+
 export function whenText(a: NextAction) {
   if (a.days === null) return "No due date";
   if (a.kind === "followup") return a.dated ? (a.days! < 0 ? `Date in ${-a.days!} day${a.days === -1 ? "" : "s"}` : a.days === 0 ? "Date is today" : `Follow-up ${a.days} day${a.days === 1 ? "" : "s"} overdue`) : `Quiet for ${a.days} days`;
@@ -74,8 +89,8 @@ function NextActions({ actions }: { actions: NextAction[] }) {
         <h2 id="attn-h" className="text-sm font-semibold tracking-[-0.01em]">Start here: what to do next</h2>
         <Link href="/todo" className="-my-3 inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline">See all {actions.length}</Link>
       </div>
-      <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr] lg:gap-0 lg:overflow-hidden lg:rounded-xl lg:bg-card lg:ring-1 lg:ring-line">
-        <article className="flex flex-col gap-3 self-start rounded-xl bg-card p-4 ring-1 ring-line sm:gap-4 sm:p-6 lg:h-full lg:self-stretch lg:rounded-none lg:ring-0">
+      <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr] lg:gap-0 lg:overflow-hidden lg:rounded-xl lg:bg-card lg:border lg:border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)]">
+        <article className="flex flex-col gap-3 self-start rounded-xl bg-card p-4 border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] sm:gap-4 sm:p-6 lg:h-full lg:self-stretch lg:rounded-none lg:border-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${URGENCY[lead.urgency].cls}`}>{URGENCY[lead.urgency].label}</span>
             <span className="text-xs text-muted-foreground">{whenText(lead)}</span>
@@ -93,7 +108,7 @@ function NextActions({ actions }: { actions: NextAction[] }) {
           <LinkButton href={lead.href} variant="primary" className="w-full sm:w-fit">{lead.cta}<ArrowRight className="size-4" aria-hidden /></LinkButton>
         </article>
 
-        <div className="rounded-xl bg-card p-3 ring-1 ring-line sm:p-4 lg:rounded-none lg:border-l lg:border-line lg:bg-transparent lg:py-5 lg:pr-5 lg:pl-4 lg:ring-0">
+        <div className="rounded-xl bg-card p-3 border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] sm:p-4 lg:rounded-none lg:border-0 lg:border-l lg:border-line lg:bg-transparent lg:py-5 lg:pr-5 lg:pl-4 lg:border-0">
           <div className="flex items-center justify-between rounded-xl bg-muted/70 px-3 py-2 text-xs text-muted-foreground"><span>Up next</span><Link href="/pay-run" className="-my-2 inline-flex min-h-11 items-center font-medium text-primary">Open pay run</Link></div>
           {more.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">That&apos;s the only item right now.</p> : (
             <ol className="mt-1">
@@ -152,6 +167,7 @@ export function Dashboard() {
         <Card><EmptyState icon={Inbox} title="Your invoice history starts here" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary"><Upload className="size-4" />Upload your first invoice</LinkButton><LinkButton href="/demo">Try sample data</LinkButton></div>}>
           Upload your first bill to establish a baseline and catch unexpected charges.
         </EmptyState></Card>
+        <EmptyTrend format={whole} />
         <section aria-label="Try a messy example" className="mt-4">
           <h2 className="mb-2 text-sm font-semibold">Or see it work on something messy</h2>
           <ul className="grid gap-2 sm:grid-cols-3">
@@ -177,6 +193,7 @@ export function Dashboard() {
       </div>
 
       <DebitWatch />
+      <ContractCountdown />
 
       {hasOwnData && backupDays !== undefined && (backupDays === null || backupDays >= 30) && (
         <Link href="/data" className="flex items-center gap-2 rounded-xl bg-muted px-3.5 py-2.5 text-sm transition-transform active:scale-[0.98]">
@@ -206,7 +223,7 @@ export function Dashboard() {
 
       {/* 2 · Figure cards: one bold, the rest soft */}
       {/* 2 · Key figures: one ruled strip, not a card grid */}
-      <section aria-label="Key figures" className="grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl bg-card ring-1 ring-line sm:grid-cols-3">
+      <section aria-label="Key figures" className="grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] bg-card sm:grid-cols-3">
         {([
           ["Possible overcharges", m.atStake[0] ? formatMoney(m.atStake[0].amount, m.atStake[0].currency) : formatMoney(0, cur), "/invoices?status=attention", "text-warn", m.atStake.length > 1 ? `Also ${m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(" · ")}` : "Possible, not confirmed. You decide on each invoice."],
           ["Received or credited", formatMoney(m.recovered, cur), "/recovery", "text-ok", pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Recovery page.` : "Only what you marked as received or applied")],

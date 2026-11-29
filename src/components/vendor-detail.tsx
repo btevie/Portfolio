@@ -16,7 +16,7 @@ import { parseISO } from "@/lib/audit/normalize";
 import type { Vendor, VendorCategory } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { Button, Card, ClassBadge, Disclosure, EmptyState, Field, fieldClass, LinkButton, MotionRow, PageHeader, Pill, SectionHeader, Toggle } from "@/components/ui";
-import { LineChart } from "@/components/charts";
+import { ChartEmpty, LineChart, sampleHistory } from "@/components/charts";
 import { statusTone } from "@/components/vendor-list";
 
 const CATEGORIES: VendorCategory[] = ["Infrastructure", "Cloud usage", "Telecom", "Workspace", "Software", "Professional services", "Other"];
@@ -26,6 +26,7 @@ export function VendorDetail({ id }: { id: string }) {
   const s = stats.find((x) => x.vendor.id === id);
   const [expected, setExpected] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
+  const [sample, setSample] = useState(false);
   const [rate, setRate] = useState({ match: "", unitPrice: "", unit: "hour" });
   const [rateErr, setRateErr] = useState("");
   const recurring = useMemo(() => (s ? detectRecurring(s.unique) : null), [s]);
@@ -37,7 +38,7 @@ export function VendorDetail({ id }: { id: string }) {
   const m = (v: string | number) => formatMoney(v, cur);
   const rates = state.contractRates.filter((r) => r.vendorId === vendor.id);
   const expectedValue = expected ?? vendor.expectedAmount ?? "";
-  const points = s.unique.map((i) => ({ label: new Date(i.date + "T00:00:00Z").toLocaleString("en", { month: "short", timeZone: "UTC" }), value: Number(i.total), flagged: (audits[i.id]?.findings.length ?? 0) > 0 }));
+  const points = s.unique.map((i) => ({ label: new Date(i.date + "T00:00:00Z").toLocaleString("en", { month: "short", timeZone: "UTC" }), value: Number(i.total), date: fmtDate(i.date), flagged: (audits[i.id]?.findings.length ?? 0) > 0 }));
   const avg = s.unique.length ? s.unique.reduce((a, i) => a + Number(i.total), 0) / s.unique.length : null;
 
   function saveExpected() {
@@ -71,9 +72,13 @@ export function VendorDetail({ id }: { id: string }) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
           <Card>
-            <SectionHeader title="Price history" description="Total per invoice. Dashed line is the average." />
+            <SectionHeader title="Price history" description="Total per invoice. Shaded band is the normal vendor range; dashed line is the average." />
             <div className="px-5 pt-3 pb-4">
-              {s.unique.length < 2 ? <EmptyState icon={Store} title="Not enough history">Not enough history yet. Upload more invoices from this vendor.</EmptyState>
+              {s.unique.length < 2 && !sample ? <ChartEmpty title="Not enough history yet" onPreview={() => setSample(true)}>Upload more invoices from this vendor and the trend, with its normal range, appears here.</ChartEmpty>
+                : sample && s.unique.length < 2 ? <>
+                  <div className="mb-3 flex items-center justify-between gap-3"><Pill tone="info">Sample history, not your data</Pill><button type="button" onClick={() => setSample(false)} className="min-h-9 cursor-pointer text-sm font-medium text-primary hover:underline">Hide sample</button></div>
+                  <LineChart points={sampleHistory()} average={124} currency={cur} ariaLabel="Sample price history, not real invoices: steady around 120 with one spike in June" />
+                </>
                 : <LineChart points={points} average={avg} currency={cur} ariaLabel={`${vendor.name} invoice totals: ${points.map((p) => `${p.label} ${p.value}`).join(", ")}`} />}
             </div>
           </Card>

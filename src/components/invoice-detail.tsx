@@ -21,6 +21,7 @@ import { MEDICAL_CHECKLIST, MEDICAL_INTRO, MEDICAL_TITLE } from "@/lib/medical";
 import { ruleCoverage } from "@/lib/coverage";
 import type { AuditFinding, FindingDecision, Invoice } from "@/lib/types";
 import { DisputeKitEditor } from "@/components/dispute-kit";
+import { SplitBill } from "@/components/split-bill";
 import { MedicalTracker } from "@/components/medical-tracker";
 import { buildDisputeKit } from "@/lib/dispute-kit";
 import { CreditTracker, LinkedCredits } from "@/components/credit-tracker";
@@ -66,6 +67,7 @@ export function InvoiceDetail({ id }: { id: string }) {
         description={inv.isCredit ? "Credit note · money owed to you · not a bill to pay" : cls === "CLEAR" ? (audit.findings.some((f) => !f.informational) ? "All findings are resolved or dismissed." : audit.findings.length ? "Nothing wrong found. One check could not run: see the notice below."  : "Everything looks consistent with the checks we ran. That is not a guarantee.") : undefined}
         actions={<>
           <span className="max-sm:hidden">{inv.isCredit ? <Pill tone="info">Credit note</Pill> : isSimulated(inv) ? <Pill tone="bad">Simulated, not your bill</Pill> : <ClassBadge value={cls} />}</span>
+          {!inv.isCredit && !isSimulated(inv) && <SplitBill inv={inv} checked={ok} />}
           <Button variant="secondary" className="text-bad" onClick={() => setConfirmDelete(true)} aria-label="Delete invoice"><Trash2 className="size-4" aria-hidden /></Button>
         </>}
       />
@@ -91,7 +93,7 @@ export function InvoiceDetail({ id }: { id: string }) {
         {audit.findings.length === 0 ? (
           <p className="flex items-start gap-2 rounded-xl border border-border/50 bg-muted/60 px-4 py-3 text-sm text-muted-foreground"><Check className="mt-0.5 size-4 shrink-0" aria-hidden /><span><strong className="font-semibold text-foreground">No findings.</strong> That is not proof the invoice is right. Compare it with your contract or order if something feels off.</span></p>
         ) : (
-          <div className="space-y-4 sm:space-y-6">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><FindingCard f={f} inv={inv} simulated={simulated} first={f.id === open[0]?.id} onNote={() => setNoteFor([f])} /></MotionBlock>)}</div>
+          <div className="space-y-4 sm:space-y-6">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><FindingCard f={f} inv={inv} simulated={simulated} onNote={() => setNoteFor([f])} /></MotionBlock>)}</div>
         )}
       </section>
       {!simulated && !inv.isCredit && <Disclosure className="mb-4" title="Which checks ran" subtitle="Coverage and the optional AI second opinion">
@@ -285,7 +287,7 @@ function ComparisonBar({ f, tone }: { f: AuditFinding; tone: "warn" | "bad" }) {
   );
 }
 
-function FindingCard({ f, inv, onNote, first, simulated }: { f: AuditFinding; inv: Invoice; onNote: () => void; first?: boolean; simulated?: boolean }) {
+function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invoice; onNote: () => void; simulated?: boolean }) {
   const guide = findingGuide(f, inv);
   const { state } = useAudited();
   const sp = useSearchParams();

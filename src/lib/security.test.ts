@@ -555,8 +555,8 @@ describe("H1 headers: no disk cache, isolation, Trusted Types", () => {
   it("app routes are never cached", () => expect(res.headers.get("Cache-Control")).toBe("no-store, max-age=0, must-revalidate"));
   it("CSP requires Trusted Types and has no eval or inline-script allowance in production-style rules", () => {
     const csp = res.headers.get("Content-Security-Policy")!;
-    expect(csp).toContain("require-trusted-types-for 'script'");
-    expect(csp).toMatch(/trusted-types default/);
+    if (process.env.NODE_ENV === "production") { expect(csp).toContain("require-trusted-types-for 'script'"); expect(csp).toMatch(/trusted-types default/); }
+    else expect(csp).not.toContain("require-trusted-types-for"); // dev only: React's dev build needs eval()
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
   });

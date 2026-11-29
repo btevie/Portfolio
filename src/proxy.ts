@@ -31,7 +31,8 @@ export function proxy(request: NextRequest) {
   requestHeaders.set("Content-Security-Policy", csp);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
-  // Invoices and medical bills must never sit in the browser's disk cache (or a back/forward cache entry).
+  // Keeps invoices and medical bills out of the browser's HTTP and disk caches. This does NOT reliably keep a page out of the back/forward
+  // cache (Chrome allows some no-store pages in it), so a restored page is locked and reloaded by the `pageshow` handler in app-shell.tsx.
   response.headers.set("Cache-Control", "no-store, max-age=0, must-revalidate");
   return response;
 }

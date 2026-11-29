@@ -1,3 +1,4 @@
+import { deepFreeze } from "../freeze";
 import type {
   AuditFinding, Classification, ContractRate, ISODate, Invoice, RuleId, Sensitivity, Vendor,
 } from "../types";
@@ -64,11 +65,11 @@ export type Rule = (invoice: Invoice, ctx: AuditContext) => AuditFinding[];
 
 export const SENSITIVITY_SCALE: Record<Sensitivity, number> = { relaxed: 1.5, balanced: 1, strict: 0.6 };
 
-export const DEFAULT_CONFIG: AuditConfig = {
+export const DEFAULT_CONFIG: AuditConfig = deepFreeze({
   thresholds: { info: 5, review: 10, high: 20 },
   variableMultiplier: 3,
   sensitivityScale: 1,
   roundingTolerance: "0.01",
   minHistory: 2,
   disabledRules: [],
-};
+});

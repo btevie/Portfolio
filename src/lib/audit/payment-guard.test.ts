@@ -25,3 +25,15 @@ describe("bank account change warning", () => {
     expect(swaps(all, all[2])).toHaveLength(0);
   });
 });
+
+describe("an invalid IBAN is reported, a valid one is not", () => {
+  const checks = (target: Invoice) => paymentGuardFindings(target, { today: "2026-11-26", invoices: [target], contractRates: [], config: DEFAULT_CONFIG }).filter((f) => f.id.includes("iban-mod97"));
+  it("flags a spaced IBAN with wrong check digits", () => {
+    const bad = inv(1, "IBAN: NL91 ABNA 0417 1643 01");
+    expect(checks(bad)).toHaveLength(1);
+  });
+  it("stays quiet for the valid control, written with or without spaces", () => {
+    expect(checks(inv(1, NL))).toHaveLength(0);
+    expect(checks(inv(1, "NL91 ABNA 0417 1643 00"))).toHaveLength(0);
+  });
+});

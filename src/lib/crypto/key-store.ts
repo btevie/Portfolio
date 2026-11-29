@@ -23,9 +23,12 @@ export async function deriveAesKey(passphrase: string, salt: Uint8Array, iterati
 export class KeyStore {
   private keys = new Map<number, CryptoKey>();
   private next = 1;
+  /** Bumped by `clear()`. A derivation that was still running when the session was cleared must not put a usable key back. */
+  private epoch = 0;
 
   async derive(spec: KeySpec): Promise<number> {
     const subtle = getSubtle();
+    const epoch = this.epoch;
     let key: CryptoKey;
     if (spec.kind === "pbkdf2") {
       key = await deriveAesKey(spec.secret, spec.salt, spec.iterations);
@@ -35,6 +38,7 @@ export class KeyStore {
         key = await subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: spec.salt as BufferSource, info: new TextEncoder().encode(spec.info) as BufferSource }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
       } finally { spec.secret.fill(0); }
     }
+    if (epoch !== this.epoch) throw new Error("locked"); // cleared while the key was being derived: the late result is discarded
     const handle = this.next++;
     this.keys.set(handle, key);
     return handle;
@@ -49,7 +53,7 @@ export class KeyStore {
   }
 
   /** A fresh 96-bit random IV every call. The plaintext bytes are zeroed as soon as the cipher has used them. */
-  async encrypt(handle: number, plaintext: string, aad: Uint8Array | null): Promise<{ iv: Uint8Array; data: Uint8Array }> {
+  async encrypt(handle: number, plaintext: string, aad: Uint8Array | null): Promise<{ iv: Uint8Array<ArrayBuffer>; data: Uint8Array<ArrayBuffer> }> {
     const subtle = getSubtle();
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const plain = new TextEncoder().encode(plaintext);
@@ -67,5 +71,5 @@ export class KeyStore {
   }
 
   drop(handle: number) { this.keys.delete(handle); }
-  clear() { this.keys.clear(); }
+  clear() { this.epoch++; this.keys.clear(); }
 }

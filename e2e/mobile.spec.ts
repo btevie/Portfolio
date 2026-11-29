@@ -93,7 +93,7 @@ for (const phone of PHONES) {
     test("dispute dialog: fits the screen, text fields are 16px, actions stay visible", async ({ page }) => {
       await page.goto("/demo");
       await page.goto("/invoices/inv-orbit-resend");
-      await page.getByRole("button", { name: /Fix this/ }).click();
+      await page.getByRole("button", { name: /Dispute .* overcharge|Draft a question/ }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       await noSidewaysScroll(page);

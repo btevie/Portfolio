@@ -55,11 +55,13 @@ function parseOcr(text: string, cur: Currency): ExtractedInvoice {
 
 /** A PDF with a text layer is read directly; a scan is drawn and read with OCR, then every field must be confirmed. */
 async function extractPdf(data: ArrayBuffer, cur: Currency): Promise<ExtractedInvoice> {
+  // The same size and time limits as a PDF dropped directly: an attachment inside an email is just as untrusted.
+  assertFileSize(data.byteLength);
   try {
-    return withCredit(await pdfToText(data), (t) => parseText(t, cur, "pdf"));
+    return withCredit(canonicalizeText(await withDeadline(pdfToText(data), "PDF")), (t) => parseText(t, cur, "pdf"));
   } catch (e) {
     if (!(e instanceof NoTextLayerError)) throw e;
-    return parseOcr(await ocrToText(await pdfToImages(data)), cur);
+    return parseOcr(canonicalizeText(await ocrToText(await withDeadline(pdfToImages(data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"))), cur);
   }
 }
 

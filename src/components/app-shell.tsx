@@ -1,5 +1,5 @@
 "use client";
-import { isLocked } from "@/lib/data/vault-session";
+import { lockVault, vaultEnabled } from "@/lib/data/vault-session";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -24,7 +24,6 @@ function Mark({ className }: { className?: string }) {
 }
 
 import { GlobalDrop } from "@/components/global-drop";
-import { WhatsNew } from "@/components/whats-new";
 
 const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone"]);
 
@@ -49,13 +48,10 @@ function Privacy() {
   const { collapsed } = useSidebar();
   if (collapsed) return <ShieldCheck className="size-4 text-muted-foreground" aria-label="Your data stays in this browser" />;
   return (
-    <>
-      <p className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
-        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
-        <span>Your data stays in this browser.</span>
-      </p>
-      <WhatsNew />
-    </>
+    <p className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
+      <ShieldCheck className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
+      <span>Your data stays in this browser.</span>
+    </p>
   );
 }
 
@@ -103,7 +99,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => { document.documentElement.dataset.hydrated = "1"; }, []);
   // Back/forward cache: the browser may restore a frozen copy of a page, decrypted data included, after the vault has locked. Reload instead.
   useEffect(() => {
-    const onShow = (e: PageTransitionEvent) => { if (e.persisted && isLocked()) window.location.reload(); };
+    // A page restored from the back/forward cache was frozen: it never saw another tab lock the vault or its own idle timer expire, and its
+    // in-memory key is still there. So a restored page is always locked first (the key is dropped), then reloaded, whatever isLocked() says.
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted && vaultEnabled()) { lockVault(); window.location.reload(); } };
     window.addEventListener("pageshow", onShow);
     return () => window.removeEventListener("pageshow", onShow);
   }, []);

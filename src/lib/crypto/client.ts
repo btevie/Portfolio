@@ -6,6 +6,10 @@ import { KeyStore, type KeySpec } from "./key-store";
  */
 let worker: Worker | null = null;
 let broken = false;
+/** True once the worker has handed out a key handle. From then on we never fall back to inline: those handles would be meaningless there. */
+let issued = false;
+/** Rejected into calls that were waiting when the worker failed to start (as opposed to a real crypto error). */
+class WorkerStartFailed extends Error { constructor() { super("The crypto worker could not start."); this.name = "WorkerStartFailed"; } }
 let nextId = 1;
 const pending = new Map<number, { ok: (v: unknown) => void; fail: (e: Error) => void }>();
 const inline = new KeyStore();
@@ -21,7 +25,8 @@ function get(): Worker | null {
       pending.delete(e.data.id);
       if (e.data.ok) p.ok(e.data.value); else p.fail(new Error(e.data.error));
     };
-    w.onerror = () => { broken = true; worker = null; w.terminate(); for (const p of pending.values()) p.fail(new Error("worker")); pending.clear(); };
+    // A script that fails to load reports here, after the constructor has already succeeded. Before any handle exists, switch to the inline store.
+    w.onerror = () => { broken = true; worker = null; w.terminate(); if (!issued) mode = "inline"; for (const p of pending.values()) p.fail(new WorkerStartFailed()); pending.clear(); };
     worker = w;
     return w;
   } catch { broken = true; return null; }
@@ -49,7 +54,15 @@ export const cryptoClient = {
       const transfer: Transferable[] = [];
       const copy: KeySpec = spec.kind === "prf" ? { ...spec, secret: spec.secret.slice(), salt: spec.salt.slice() } : { ...spec, salt: spec.salt.slice() };
       if (copy.kind === "prf") transfer.push(copy.secret.buffer);
-      try { return await need(call<number>({ op: "derive", spec: copy }, transfer)); } finally { if (spec.kind === "prf") spec.secret.fill(0); }
+      try {
+        const h = await need(call<number>({ op: "derive", spec: copy }, transfer));
+        issued = true;
+        return h;
+      } catch (e) {
+        // The worker never started and nothing was issued: the same key store runs inline instead (the caller's secret is still intact here).
+        if (e instanceof WorkerStartFailed && !issued) return await inline.derive(spec);
+        throw e;
+      } finally { if (spec.kind === "prf") spec.secret.fill(0); }
     }
     return inline.derive(spec);
   },
