@@ -1,12 +1,15 @@
 import { MAX_INPUT_CHARS } from "./limits";
+import { assertFileSize, HARD_MAX_PDF_PAGES, withDeadline } from "./deadline";
+import { canonicalizeText } from "./sanitize";
 import type { Currency } from "../types";
 import { parseCsv, parseText } from "./parsers";
 import { absoluteAmounts, isCreditDocument } from "./credit";
-import { parseEmlOffThread } from "./parse-offthread";
+import { parseEmlSandboxed } from "./sandbox-parser";
 import { pdfLinesToText } from "./pdf-layout";
 import { NoTextLayerError, PdfPageLimitError, pdfToImages, pdfToText } from "./pdf";
 import { ocrToText, lastOcrRows } from "./ocr";
 import { applyArithmeticRepair } from "./ocr-arithmetic";
+import { findContractEnd } from "../contract-end";
 import { lastOcrRepairs } from "./ocr-clean";
 import { reconcile } from "./reconcile";
 import { statementToText } from "./statement";
@@ -72,7 +75,9 @@ export function extractInvoice(input: ExtractionInput, ctx: { defaultCurrency: C
 async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
   lastText = "";
   try {
-    return await extractCore(input, ctx);
+    const out = await extractCore(input, ctx);
+    const contractEnd = out.contractEnd ?? findContractEnd(lastText);
+    return contractEnd ? { ...out, contractEnd } : out;
   } catch (e) {
     // Opt-in only (Settings): when the on-device reader fails on text it did read, a local AI model on this computer gets one try.
     const text = lastText;
@@ -88,16 +93,17 @@ async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Curren
 async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
   if (input.kind === "text") {
     if (input.text.length > MAX_TEXT_CHARS) throw new Error(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`);
-    return withCredit(input.text, (t) => parseText(t, ctx.defaultCurrency));
+    return withCredit(canonicalizeText(input.text), (t) => parseText(t, ctx.defaultCurrency));
   }
   if (input.name.toLowerCase().endsWith(".csv") && (input.text ?? "").length > MAX_INPUT_CHARS) throw new Error("This CSV is too large to read safely. Split it into smaller files.");
-  if (input.name.toLowerCase().endsWith(".csv")) return withCredit(input.text ?? "", (t) => parseCsv(t, ctx.defaultCurrency));
+  if (input.name.toLowerCase().endsWith(".csv")) return withCredit(canonicalizeText(input.text ?? ""), (t) => parseCsv(t, ctx.defaultCurrency));
   if (input.name.toLowerCase().endsWith(".eml") && input.data) {
     // A saved email: use its PDF attachment if there is one, otherwise the text of the message itself.
-    const mail = await parseEmlOffThread(input.data);
+    assertFileSize(input.data.byteLength);
+    const mail = await withDeadline(parseEmlSandboxed(input.data), "email");
     if (mail.pdfs[0]) return extractPdf(mail.pdfs[0].data, ctx.defaultCurrency);
     if (!mail.text) throw new Error("This email has no readable text or PDF attachment. Save the invoice itself, or paste its text.");
-    const body = mail.text.slice(0, MAX_TEXT_CHARS);
+    const body = canonicalizeText(mail.text).slice(0, MAX_TEXT_CHARS);
     try {
       return withCredit(body, (t) => parseText(t, ctx.defaultCurrency, "text"));
     } catch (e) {
@@ -111,25 +117,27 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
   }
   if (input.name.toLowerCase().endsWith(".pdf") && input.data) {
     let text: string | null = null;
+    assertFileSize(input.data.byteLength); // before the try: a too-large file must say so, not "could not be opened"
     try {
-      text = await pdfToText(input.data);
+      text = await withDeadline(pdfToText(input.data), "PDF");
     } catch (e) {
       if (e instanceof NoTextLayerError) {
         // A scan: draw the pages and read them with OCR, then insist on confirmation.
-        const scanned = await ocrToText(await pdfToImages(input.data));
-        return parseOcr(scanned, ctx.defaultCurrency);
+        const scanned = await ocrToText(await withDeadline(pdfToImages(input.data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
+        return parseOcr(canonicalizeText(scanned), ctx.defaultCurrency);
       }
       if (e instanceof PdfPageLimitError) throw e;
       // A PDF pdf.js cannot open at all (encrypted or corrupt) is refused. Overbill never shows made-up figures for a real file.
       throw new Error("This PDF could not be opened (it may be password-protected or damaged). Remove the password and try again, or paste the text or use a CSV.");
     }
     // The file opened: anything wrong with its contents is the user's to fix, so it must never be replaced by demo data.
-    if (text !== null) return withCredit(text, (t) => parseText(t, ctx.defaultCurrency, "pdf"));
+    if (text !== null) return withCredit(canonicalizeText(text), (t) => parseText(t, ctx.defaultCurrency, "pdf"));
   }
   if (IMAGE.test(input.name) && input.data) {
     const type = /\.png$/i.test(input.name) ? "image/png" : /\.webp$/i.test(input.name) ? "image/webp" : "image/jpeg";
+    assertFileSize(input.data.byteLength);
     const text = await ocrToText([new Blob([input.data], { type })]);
-    return parseOcr(text, ctx.defaultCurrency);
+    return parseOcr(canonicalizeText(text), ctx.defaultCurrency);
   }
   throw new Error("This file type can't be read. Use a PDF, photo, CSV or saved email, or paste the text.");
 }

@@ -5,6 +5,7 @@
  * and the Google account does not protect your data: anyone using this browser profile can still open it.
  */
 import { safeJsonParse } from "./safe-json";
+import { allowGoogleSignIn } from "./security-firewall";
 
 export const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
 
@@ -42,6 +43,7 @@ function decode(jwt: string): Record<string, unknown> | null {
 
 /** Opens Google's prompt. Resolves with the signed-in profile, or rejects with a message fit to show the user. */
 export async function signInWithGoogle(): Promise<GoogleProfile> {
+  allowGoogleSignIn(); // the firewall lets accounts.google.com through only for this click
   if (!GOOGLE_CLIENT_ID) throw new Error("Google sign-in is not set up yet.");
   await loadGsi();
   return new Promise<GoogleProfile>((resolveRaw, rejectRaw) => {

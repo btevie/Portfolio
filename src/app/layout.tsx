@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { PwaRegister } from "@/components/pwa-register";
 import { MirrorRestore } from "@/components/mirror-restore";
 import { LockGate } from "@/components/lock-gate";
+import { SecurityBootstrap } from "@/components/security-bootstrap";
 import { StorageGate } from "@/components/storage-gate";
 import { cn } from "@/lib/utils";
 import { headers } from "next/headers";
@@ -27,11 +28,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const nonce = (await headers()).get("x-nonce") ?? undefined; // per-request CSP nonce set in proxy.ts (also makes pages render per request)
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning className={cn("h-full", "antialiased", "font-sans", firaSans.variable, firaCode.variable, manrope.variable)}>
-      <head suppressHydrationWarning>{/* Blocking on purpose: sets the theme before first paint. Same-origin file, nonce-checked by the CSP. */}{/* eslint-disable-next-line @next/next/no-sync-scripts */}
-        <script nonce={nonce} src="/theme-init.js" suppressHydrationWarning /></head>
+      <head suppressHydrationWarning>{/* Blocking on purpose: sets the theme before first paint. Same-origin file, nonce-checked by the CSP. */}{/* eslint-disable @next/next/no-sync-scripts */}
+        <script nonce={nonce} src="/tt-init.js" suppressHydrationWarning />
+        <script nonce={nonce} src="/theme-init.js" suppressHydrationWarning />{/* eslint-enable @next/next/no-sync-scripts */}</head>
       <body className="min-h-full">
         <LockGate>
           <StorageGate>
+            <SecurityBootstrap />
             <AppShell>{children}</AppShell>
             <PwaRegister />
             <MirrorRestore />

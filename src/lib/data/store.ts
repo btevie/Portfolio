@@ -1,4 +1,5 @@
 "use client";
+import { saveChain } from "../state-ledger";
 import { useSyncExternalStore } from "react";
 import type {
   AppState, ContractRate, ExceptionRuleId, FindingDecision, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
@@ -52,6 +53,7 @@ export function flushSave() {
   if (!dirty || state === null) return;
   dirty = false;
   const failed = !repo.save(state);
+  if (!failed) saveChain(state); // tamper-evident ledger, refreshed with every successful save
   if (failed !== status.saveFailed) setStatus({ ...status, saveFailed: failed });
 }
 

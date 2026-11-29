@@ -15,18 +15,36 @@ const nextConfig: NextConfig = {
   },
   // Invoices are sensitive: never let them be framed or sniffed, and keep referrers private.
   async headers() {
-    return [{
-      source: "/:path*",
-      headers: [
-        { key: "X-Frame-Options", value: "DENY" },
-        { key: "X-Content-Type-Options", value: "nosniff" },
-        { key: "Referrer-Policy", value: "no-referrer" },
-        { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), interest-cohort=()" },
-        { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }, // ignored over plain http; applies when served via HTTPS
-        { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-        { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
-      ],
-    }];
+    return [
+      {
+        // Everything except the parser sandbox (below).
+        source: "/((?!sandbox/).*)",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          // Every sensor and device API is off. Passkeys (WebAuthn) stay available to this site only, for the optional hardware-backed lock.
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=(), ambient-light-sensor=(), xr-spatial-tracking=(), idle-detection=(), screen-wake-lock=(), clipboard-read=(), autoplay=(), encrypted-media=(), picture-in-picture=(), sync-xhr=(), browsing-topics=(), interest-cohort=(), publickey-credentials-create=(self), publickey-credentials-get=(self)" },
+          { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }, // ignored over plain http; applies when served via HTTPS
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+        ],
+      },
+      {
+        // The null-origin parser frame (public/sandbox). It may be framed by this site only, may load only its own script, and can
+        // make no requests at all. CORP is cross-origin because a sandboxed frame without allow-same-origin counts as another origin.
+        source: "/sandbox/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+          { key: "Cache-Control", value: "no-store, max-age=0, must-revalidate" },
+        ],
+      },
+    ];
   },
 };
 

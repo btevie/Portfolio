@@ -1,4 +1,7 @@
 "use client";
+import { randomBytes } from "../crypto-guard";
+import { cryptoClient } from "../crypto/client";
+import { createPasskey, passkeyPrf } from "./passkey";
 import { kvDelete, kvGet, kvSet, mirrorClear } from "./idb-mirror";
 import { passphraseProblem } from "../vault";
 import { safeJsonParse } from "../safe-json";
@@ -15,7 +18,10 @@ const IDLE_KEY = "overbill:vault-idle";
 const FORMAT = "overbill-vault-at-rest";
 const ITERATIONS = 600_000;
 const VERSION = 2;
-const aad = (version: number, iterations: number) => new TextEncoder().encode(`${FORMAT}|v${version}|PBKDF2-SHA256|AES-256-GCM|${iterations}`) as BufferSource;
+const KDF_PASSPHRASE = "PBKDF2-SHA256", KDF_PASSKEY = "WEBAUTHN-PRF-HKDF-SHA256";
+type Kdf = typeof KDF_PASSPHRASE | typeof KDF_PASSKEY;
+/** The header is authenticated: format, version, key-derivation method and cost are all bound into the ciphertext. */
+const aad = (version: number, iterations: number, kdf: Kdf = KDF_PASSPHRASE) => new TextEncoder().encode(`${FORMAT}|v${version}|${kdf}|AES-256-GCM|${iterations}`);
 const SEALED_IDB = "vault-sealed";
 /** localStorage holds about 5 MB for the whole site, so a sealed copy bigger than this goes to IndexedDB and localStorage keeps a small pointer. */
 const inlineLimit = (): number => { try { const n = Number(window.localStorage.getItem("overbill:vault-inline-limit")); return n > 0 ? n : 3_000_000; } catch { return 3_000_000; } };
@@ -28,7 +34,7 @@ async function store(envelope: string) {
   }
   const x = JSON.parse(envelope);
   await kvSet(SEALED_IDB, envelope); // written first: the pointer is only switched once the data is safe
-  window.localStorage.setItem(SEALED_KEY, JSON.stringify({ format: FORMAT, version: VERSION, iterations: x.iterations, salt: x.salt, inIdb: true }));
+  window.localStorage.setItem(SEALED_KEY, JSON.stringify({ format: FORMAT, version: VERSION, kdf: x.kdf, iterations: x.iterations, salt: x.salt, credentialId: x.credentialId, prfSalt: x.prfSalt, inIdb: true }));
 }
 
 /** The full sealed envelope, wherever it is kept. */
@@ -39,7 +45,10 @@ async function readSealed(): Promise<string | null> {
   return raw;
 }
 
-let key: CryptoKey | null = null;
+/** Handle to a key held inside the crypto worker. This thread never has the key itself. */
+let key: number | null = null;
+let kdf: Kdf = KDF_PASSPHRASE;
+let passkeyHeader: { credentialId: string; prfSalt: string } | null = null;
 let saltB64 = "";
 let iters = ITERATIONS; // iteration count the in-memory key was derived with
 const listeners = new Set<() => void>();
@@ -51,37 +60,35 @@ const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 export function vaultEnabled(): boolean { try { return window.localStorage.getItem(SEALED_KEY) !== null; } catch { return false; } }
 export const isUnlocked = () => key !== null;
+/** How this device is locked, so the unlock screen can offer the right button. */
+export function vaultKdf(): "passphrase" | "passkey" | null { try { const raw = window.localStorage.getItem(SEALED_KEY); if (raw === null) return null; return (safeJsonParse(raw) as { kdf?: string }).kdf === KDF_PASSKEY ? "passkey" : "passphrase"; } catch { return null; } }
 export const isLocked = () => vaultEnabled() && !isUnlocked();
 
-async function derive(passphrase: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt as BufferSource, iterations, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-}
+const dropKey = () => { const k = key; key = null; passkeyHeader = null; kdf = KDF_PASSPHRASE; if (k !== null) void cryptoClient.drop(k).catch(() => {}); };
 
 async function seal(json: string): Promise<string> {
-  if (!key) throw new Error("locked");
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const data = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(VERSION, iters) }, key, new TextEncoder().encode(json)));
-  return JSON.stringify({ format: FORMAT, version: VERSION, iterations: iters, salt: saltB64, iv: b64(iv), data: b64(data) });
+  if (key === null) throw new Error("locked");
+  const { iv, data } = await cryptoClient.encrypt(key, json, aad(VERSION, kdf === KDF_PASSKEY ? 0 : iters, kdf)); // fresh 96-bit IV inside the worker
+  return JSON.stringify({ format: FORMAT, version: VERSION, kdf, iterations: kdf === KDF_PASSKEY ? 0 : iters, salt: saltB64, ...(kdf === KDF_PASSKEY ? passkeyHeader : {}), iv: b64(iv), data: b64(data) });
 }
 
-async function open(envelope: string, k: CryptoKey): Promise<string> {
-  const x = safeJsonParse(envelope) as { version?: number; iterations: number; iv: string; data: string };
+async function open(envelope: string, handle: number): Promise<string> {
+  const x = safeJsonParse(envelope) as { version?: number; kdf?: string; iterations: number; iv: string; data: string };
   // Version 2 binds the header as authenticated data (tampering or downgrade fails); version 1 data from older builds still opens and is resealed as 2 on the next save.
-  const params: AesGcmParams = x.version === VERSION ? { name: "AES-GCM", iv: unb64(x.iv) as BufferSource, additionalData: aad(VERSION, x.iterations) } : { name: "AES-GCM", iv: unb64(x.iv) as BufferSource };
-  return new TextDecoder().decode(await crypto.subtle.decrypt(params, k, unb64(x.data) as BufferSource));
+  const method: Kdf = x.kdf === KDF_PASSKEY ? KDF_PASSKEY : KDF_PASSPHRASE;
+  return cryptoClient.decrypt(handle, unb64(x.iv), unb64(x.data), x.version === VERSION ? aad(VERSION, x.iterations, method) : null);
 }
 
 /** Turns the lock on. The plaintext copy is removed only after the sealed copy has been read back and matches. */
 export async function enableVault(passphrase: string, currentJson: string): Promise<void> {
   const weak = passphraseProblem(passphrase);
   if (weak) throw new Error(weak);
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  iters = ITERATIONS;
-  key = await derive(passphrase, salt, ITERATIONS);
+  const salt = randomBytes(16);
+  iters = ITERATIONS; kdf = KDF_PASSPHRASE; passkeyHeader = null;
+  key = await cryptoClient.derive({ kind: "pbkdf2", secret: passphrase, salt, iterations: ITERATIONS });
   saltB64 = b64(salt);
   const sealed = await seal(currentJson);
-  if ((await open(sealed, key)) !== currentJson) { key = null; throw new Error("The lock could not be verified, so nothing was changed."); }
+  if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
   await store(sealed);
   window.localStorage.removeItem(PLAIN_KEY);
   await mirrorClear();
@@ -97,13 +104,15 @@ export async function unlockVault(passphrase: string): Promise<string> {
   if (!x.salt || !Number.isInteger(x.iterations) || x.iterations! < 100_000 || x.iterations! > 5_000_000) throw new Error("The locked data on this device is damaged.");
   const wait = lockWait();
   if (wait > 0) throw new Error(`Too many wrong attempts. Try again in ${wait} seconds.`);
-  const k = await derive(passphrase, unb64(x.salt), x.iterations!);
+  if ((x as { kdf?: string }).kdf === KDF_PASSKEY) throw new Error("This lock uses a passkey. Use “Unlock with passkey”.");
+  const k = await cryptoClient.derive({ kind: "pbkdf2", secret: passphrase, salt: unb64(x.salt), iterations: x.iterations! });
   const sealed = await readSealed();
-  if (!sealed) throw new Error("The locked data on this device is damaged.");
+  if (!sealed) { void cryptoClient.drop(k); throw new Error("The locked data on this device is damaged."); }
   let json: string;
-  try { json = await open(sealed, k); } catch { noteFail(); throw new Error("Wrong passphrase."); }
+  try { json = await open(sealed, k); } catch { void cryptoClient.drop(k); noteFail(); throw new Error("Wrong passphrase."); }
   try { window.localStorage.removeItem(FAIL_KEY); } catch { /* ignore */ }
-  key = k; saltB64 = x.salt; iters = x.iterations!; // the caller loads the data, then calls announceUnlocked(), so the app never renders before its data is in
+  dropKey();
+  key = k; saltB64 = x.salt; iters = x.iterations!; kdf = KDF_PASSPHRASE; // the caller loads the data, then calls announceUnlocked(), so the app never renders before its data is in
   return json;
 }
 
@@ -111,7 +120,7 @@ const FAIL_KEY = "overbill:vault-fail";
 function lockWait(): number { try { const f = JSON.parse(window.localStorage.getItem(FAIL_KEY) ?? "{}") as { n?: number; t?: number }; const n = f.n ?? 0; return n < 3 ? 0 : Math.max(0, Math.ceil(((f.t ?? 0) + Math.min(2 ** (n - 3), 300) * 1000 - Date.now()) / 1000)); } catch { return 0; } }
 function noteFail() { try { const f = JSON.parse(window.localStorage.getItem(FAIL_KEY) ?? "{}") as { n?: number }; window.localStorage.setItem(FAIL_KEY, JSON.stringify({ n: (f.n ?? 0) + 1, t: Date.now() })); } catch { /* ignore */ } }
 
-export function lockVault() { key = null; saltB64 = ""; pending = null; if (timer) { clearTimeout(timer); timer = null; } emit(); }
+export function lockVault() { dropKey(); saltB64 = ""; pending = null; if (timer) { clearTimeout(timer); timer = null; } emit(); }
 export const announceUnlocked = () => emit();
 
 let pending: string | null = null;
@@ -120,7 +129,7 @@ let writing: Promise<void> = Promise.resolve();
 
 /** Seals and stores a snapshot. Called by the repository on every save; a no-op while locked, so a locked app can never overwrite the data. */
 export function sealSoon(json: string) {
-  if (!key) return;
+  if (key === null) return;
   pending = json;
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => void flushSeal(), 150);
@@ -130,14 +139,14 @@ export function flushSeal(): Promise<void> {
   if (timer) { clearTimeout(timer); timer = null; }
   const json = pending;
   pending = null;
-  if (json === null || !key) return writing;
+  if (json === null || key === null) return writing;
   writing = writing.then(async () => { try { await store(await seal(json)); } catch { /* storage full: the next save tries again */ } });
   return writing;
 }
 
 /** Turns the lock off: the data is written back as it was before, then the sealed copy is removed. Needs the app unlocked. */
 export async function disableVault(currentJson: string): Promise<void> {
-  if (!key) throw new Error("Unlock first.");
+  if (key === null) throw new Error("Unlock first.");
   await flushSeal();
   try { window.localStorage.setItem(PLAIN_KEY, currentJson); }
   catch {
@@ -148,7 +157,7 @@ export async function disableVault(currentJson: string): Promise<void> {
   }
   window.localStorage.removeItem(SEALED_KEY);
   void kvDelete(SEALED_IDB).catch(() => {});
-  key = null; saltB64 = "";
+  dropKey(); saltB64 = "";
   emit();
 }
 
@@ -156,8 +165,43 @@ export async function disableVault(currentJson: string): Promise<void> {
 export function eraseVault() {
   try { window.localStorage.removeItem(SEALED_KEY); window.localStorage.removeItem(PLAIN_KEY); } catch { /* ignore */ }
   if (typeof indexedDB !== "undefined") void kvDelete(SEALED_IDB).catch(() => {});
-  key = null; pending = null; emit(); void mirrorClear();
+  dropKey(); pending = null; emit(); void mirrorClear();
 }
 
 export const idleMinutes = (): number => { try { const n = Number(window.localStorage.getItem(IDLE_KEY)); return [1, 5, 15, 30].includes(n) ? n : 5; } catch { return 5; } };
 export const setIdleMinutes = (n: number) => { try { window.localStorage.setItem(IDLE_KEY, String(n)); emit(); } catch { /* ignore */ } };
+
+
+/** Turns the lock on with a hardware-backed passkey (WebAuthn PRF) instead of a passphrase. Needs a click. */
+export async function enableVaultWithPasskey(currentJson: string): Promise<void> {
+  const header = await createPasskey();
+  const salt = randomBytes(16);
+  const secret = await passkeyPrf(header.credentialId, header.prfSalt);
+  kdf = KDF_PASSKEY; iters = 0; passkeyHeader = header; saltB64 = b64(salt);
+  key = await cryptoClient.derive({ kind: "prf", secret, salt, info: `${FORMAT}|v${VERSION}` });
+  const sealed = await seal(currentJson);
+  if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
+  await store(sealed);
+  window.localStorage.removeItem(PLAIN_KEY);
+  await mirrorClear();
+  emit();
+}
+
+/** Unlocks a passkey vault. Returns the saved data as JSON, or throws a message safe to show. */
+export async function unlockVaultWithPasskey(): Promise<string> {
+  const raw = window.localStorage.getItem(SEALED_KEY);
+  if (!raw) throw new Error("Nothing is locked on this device.");
+  let x: { kdf?: string; salt?: string; credentialId?: string; prfSalt?: string };
+  try { x = safeJsonParse(raw) as typeof x; } catch { throw new Error("The locked data on this device is damaged."); }
+  if (x.kdf !== KDF_PASSKEY || !x.salt || !x.credentialId || !x.prfSalt) throw new Error("This lock does not use a passkey.");
+  const sealed = await readSealed();
+  if (!sealed) throw new Error("The locked data on this device is damaged.");
+  let secret: Uint8Array;
+  try { secret = await passkeyPrf(x.credentialId, x.prfSalt); } catch (e) { throw new Error(e instanceof Error && /PRF/.test(e.message) ? e.message : "The passkey was not confirmed."); }
+  const k = await cryptoClient.derive({ kind: "prf", secret, salt: unb64(x.salt), info: `${FORMAT}|v${VERSION}` });
+  let json: string;
+  try { json = await open(sealed, k); } catch { void cryptoClient.drop(k); throw new Error("That passkey does not open this data."); }
+  dropKey();
+  key = k; saltB64 = x.salt; iters = 0; kdf = KDF_PASSKEY; passkeyHeader = { credentialId: x.credentialId, prfSalt: x.prfSalt };
+  return json;
+}

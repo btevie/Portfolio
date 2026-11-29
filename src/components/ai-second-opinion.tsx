@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Invoice } from "@/lib/types";
 import { AiBlocked, assertAiAllowed, cleanAiText, loopbackOllamaUrl } from "@/lib/extraction/ai-guard";
 import { safeJsonParse } from "@/lib/safe-json";
+import { setMedicalEgressLock } from "@/lib/security-firewall";
 
 interface AiFinding {
   code?: string;
@@ -21,6 +22,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
   const [endpoint, setEndpoint] = useState("http://localhost:11434/v1/chat/completions");
   const [model, setModel] = useState("qwen2.5:7b");
   const [apiKey, setApiKey] = useState("");
+  useEffect(() => { setMedicalEgressLock(invoice.medical === true); return () => setMedicalEgressLock(false); }, [invoice.medical]); // the egress firewall refuses all model traffic while a medical bill is open
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [findings, setFindings] = useState<AiFinding[] | null>(null);

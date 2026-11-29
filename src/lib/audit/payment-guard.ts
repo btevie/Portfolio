@@ -4,37 +4,14 @@ import { D, formatMoney, str2 } from "./money";
 import type { AuditContext } from "./types";
 import { makeFinding } from "./rules/util";
 
-const IBAN_RX = /\b([A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?)\b/g;
+import { findIbans, isValidIban, normalizeIban } from "../iban-guard";
 
-export function normalizeIban(raw: string): string {
-  return raw.replace(/\s+/g, "").toUpperCase();
-}
-
-/** ISO 13616 Mod-97 IBAN mathematical checksum verification. */
-export function isValidIbanMod97(iban: string): boolean {
-  const clean = normalizeIban(iban);
-  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(clean)) return false;
-  const rearranged = clean.slice(4) + clean.slice(0, 4);
-  let numeric = "";
-  for (const ch of rearranged) {
-    const code = ch.charCodeAt(0);
-    numeric += code >= 65 && code <= 90 ? String(code - 55) : ch;
-  }
-  let rem = 0;
-  for (let i = 0; i < numeric.length; i += 7) {
-    rem = Number(String(rem) + numeric.slice(i, i + 7)) % 97;
-  }
-  return rem === 1;
-}
+export { normalizeIban };
+/** ISO 13616 Mod-97 check plus the country's fixed length, on the normalised (NFKC, no invisible characters) number. */
+export const isValidIbanMod97 = isValidIban;
 
 export function extractIbans(inv: Invoice): string[] {
-  const blob = [inv.number, ...inv.lineItems.map((l) => l.description)].join(" \n ").toUpperCase();
-  const found = new Set<string>();
-  for (const m of blob.matchAll(IBAN_RX)) {
-    const clean = normalizeIban(m[1]);
-    if (clean.length >= 15 && clean.length <= 34) found.add(clean);
-  }
-  return [...found];
+  return findIbans([inv.number, ...inv.lineItems.map((l) => l.description)].join(" \n "));
 }
 
 export function paymentGuardFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
@@ -95,7 +72,7 @@ export function paymentGuardFindings(inv: Invoice, ctx: AuditContext): AuditFind
             key: `iban-swap-${iban}`,
             classification: "LIKELY_ERROR",
             severity: "high",
-            title: `Bank account (IBAN) changed for ${inv.vendorName} — verify before paying`,
+            title: `IBAN Changed — Verify Before Paying (${inv.vendorName})`,
             explanation: `This invoice lists IBAN ${iban}, whereas earlier bills from ${inv.vendorName} used ${knownList}. Sudden IBAN changes are a primary indicator of invoice-hijacking fraud (Business Email Compromise).`,
             expected: knownList,
             actual: iban,

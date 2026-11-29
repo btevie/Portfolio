@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { LockKeyhole } from "lucide-react";
 import { actions, flushSave, getSnapshotState, setRepository } from "@/lib/data/store";
 import { localRepository } from "@/lib/data/repository";
-import { announceUnlocked, eraseVault, flushSeal, idleMinutes, isLocked, lockVault, subscribeLock, unlockVault, vaultEnabled } from "@/lib/data/vault-session";
+import { announceUnlocked, eraseVault, flushSeal, idleMinutes, isLocked, lockVault, subscribeLock, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
 import { Button, fieldClass, Modal } from "@/components/ui";
 
 /** Seals what is pending, forgets the key, and drops the data from memory. The app shows the unlock screen. */
@@ -46,6 +46,7 @@ function UnlockScreen() {
   const [fails, setFails] = useState(0);
   const [wait, setWait] = useState(0);
   const [erase, setErase] = useState(false);
+  const passkey = vaultKdf() === "passkey"; // a hardware-backed lock asks for the passkey, not a passphrase
 
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
 
@@ -54,7 +55,7 @@ function UnlockScreen() {
     if (busy || wait > 0) return;
     setBusy(true); setError("");
     try {
-      const json = await unlockVault(pass);
+      const json = passkey ? await unlockVaultWithPasskey() : await unlockVault(pass);
       if (!actions.restore(json)) { lockVault(); throw new Error("The unlocked data could not be read."); }
       setPass("");
       announceUnlocked();
@@ -71,11 +72,11 @@ function UnlockScreen() {
       <form onSubmit={unlock} className="w-full max-w-sm rounded-xl bg-card p-6 ring-1 ring-line">
         <LockKeyhole className="size-7 text-primary" aria-hidden />
         <h1 className="mt-3 text-xl font-semibold tracking-tight">Overbill is locked</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Your data is encrypted on this device. Enter your passphrase to open it.</p>
-        <label htmlFor="unlock-pass" className="mt-4 mb-1.5 block text-sm font-medium">Passphrase</label>
-        <input id="unlock-pass" type="password" autoComplete="current-password" autoFocus className={fieldClass} value={pass} onChange={(e) => setPass(e.target.value)} />
+        <p className="mt-1 text-sm text-muted-foreground">Your data is encrypted on this device. {passkey ? "Confirm with your passkey (Touch ID, Face ID or security key) to open it." : "Enter your passphrase to open it."}</p>
+        {!passkey && <><label htmlFor="unlock-pass" className="mt-4 mb-1.5 block text-sm font-medium">Passphrase</label>
+        <input id="unlock-pass" type="password" autoComplete="current-password" autoFocus className={fieldClass} value={pass} onChange={(e) => setPass(e.target.value)} /></>}
         {error && <p role="alert" className="mt-2 text-sm text-bad">{error}{wait > 0 ? ` Try again in ${wait}s.` : ""}</p>}
-        <Button type="button" variant="primary" className="mt-4 min-h-11 w-full" disabled={busy || wait > 0 || !pass} onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>{busy ? "Unlocking…" : "Unlock"}</Button>
+        <Button type="button" variant="primary" className="mt-4 min-h-11 w-full" disabled={busy || wait > 0 || (!passkey && !pass)} onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>{busy ? "Unlocking…" : passkey ? "Unlock with passkey" : "Unlock"}</Button>
         <button type="button" onClick={() => setErase(true)} className="mt-4 min-h-11 w-full cursor-pointer text-sm text-muted-foreground hover:text-bad hover:underline">Forgot the passphrase? Erase this device&apos;s data</button>
       </form>
       <Modal open={erase} onClose={() => setErase(false)} title="Erase everything on this device?">

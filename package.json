@@ -9,7 +9,10 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:sandbox": "node scripts/build-sandbox.mjs",
+    "prebuild": "node scripts/build-sandbox.mjs",
+    "predev": "node scripts/build-sandbox.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
