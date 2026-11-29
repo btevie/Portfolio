@@ -25,7 +25,7 @@ import { SplitBill } from "@/components/split-bill";
 import { MedicalTracker } from "@/components/medical-tracker";
 import { buildDisputeKit } from "@/lib/dispute-kit";
 import { CreditTracker, LinkedCredits } from "@/components/credit-tracker";
-import { Button, Card, ClassBadge, CountUp, Disclosure, EmptyState, LinkButton, Modal, MotionBlock, PageHeader, Reveal, Pill, SectionHeader, SeverityPill, SPRING } from "@/components/ui";
+import { Button, Card, ClassBadge, Disclosure, EmptyState, LinkButton, Modal, MotionBlock, PageHeader, Reveal, Pill, SectionHeader, SeverityPill, SPRING } from "@/components/ui";
 
 const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div><dt className="eyebrow">{label}</dt><dd className="num mt-1 text-sm font-semibold">{children}</dd></div>
@@ -86,7 +86,7 @@ export function InvoiceDetail({ id }: { id: string }) {
           <p className="mt-2 text-sm text-muted-foreground">Overbill did not read your file, so there is no real result. The findings below only show what a check looks like on made-up figures. They are not counted in your totals, and you cannot dispute or track them.</p>
         </motion.section>
       ) : (
-        <VerdictHero cls={cls} ok={ok} open={open} exposure={exposure.toFixed(2)} money={m} verdict={verdict} paid={paymentStatus === "paid"} onDispute={() => setNoteFor(open)} />
+        <VerdictHero vendor={inv.vendorName} cls={cls} ok={ok} open={open} exposure={exposure.toFixed(2)} money={m} verdict={verdict} paid={paymentStatus === "paid"} onDispute={() => setNoteFor(open)} />
       )}
       <section aria-labelledby="findings-h" className="mb-4 sm:mb-6">
         <h2 id="findings-h" className="mb-3 font-heading text-base font-semibold tracking-tight">What we found</h2>
@@ -211,31 +211,35 @@ const TONE = {
 } as const;
 
 /** The verdict first: one status banner, the euro impact in plain English, and the single next step. */
-function VerdictHero({ cls, ok, open, exposure, money, verdict, paid, onDispute }: { cls: "CLEAR" | "REVIEW_NEEDED" | "LIKELY_ERROR"; ok: boolean; open: AuditFinding[]; exposure: string; money: (v: string) => string; verdict: string; paid: boolean; onDispute: () => void }) {
+function VerdictHero({ cls, ok, open, exposure, money, verdict, paid, onDispute, vendor }: { cls: "CLEAR" | "REVIEW_NEEDED" | "LIKELY_ERROR"; ok: boolean; open: AuditFinding[]; exposure: string; money: (v: string) => string; verdict: string; paid: boolean; onDispute: () => void; vendor: string }) {
   const t = TONE[ok ? "CLEAR" : cls === "CLEAR" ? "REVIEW_NEEDED" : cls];
   const stake = D(exposure).gt(0);
-  const headline = ok ? "Clear to pay" : stake ? `${money(exposure)} may be overcharged` : "Something needs a second look";
-  const plain = ok ? verdict.replace(/^Looks good: /, "") : `${cls === "LIKELY_ERROR" ? "Hold payment until this is sorted. " : "Check before you pay. "}${open[0] ? open[0].title + "." : ""}${open.length > 1 ? ` Plus ${open.length - 1} more.` : ""}`;
+  // Same plain card as "what to do next" on the dashboard: a small status pill, the vendor, why it matters, the amount, one button.
+  const why = ok ? verdict.replace(/^Looks good: /, "") : `${open[0] ? open[0].title : "Something needs a second look"}${open.length > 1 ? ` (plus ${open.length - 1} more)` : ""}`;
   return (
     <motion.section aria-label="Verdict" data-verdict={ok ? "CLEAR" : cls} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
-      className={cn("relative mb-3 overflow-hidden rounded-xl border p-3 sm:mb-4 sm:p-4", t.ring, t.bg)}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className={cn("inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold", t.ring, t.text)}><t.Icon className="size-3.5" aria-hidden />{t.label}</p>
-          <p className="mt-2 font-heading text-base leading-snug font-semibold tracking-tight text-balance sm:text-lg" role="heading" aria-level={2}>{headline}</p>
-          <p className="mt-0.5 max-w-xl text-sm text-muted-foreground">{plain}</p>
+      className="mb-3 flex flex-col gap-3 rounded-xl border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] bg-card p-4 sm:mb-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1", t.bg, t.text, t.ring.replace("border-", "ring-"))}><t.Icon className="size-3.5" aria-hidden />{t.label}</span>
+        {!ok && <span className="text-xs text-muted-foreground">{cls === "LIKELY_ERROR" ? "Hold payment until this is sorted" : "Check before you pay"}</span>}
+      </div>
+      <div>
+        <h2 className="text-base leading-snug font-semibold tracking-tight sm:text-lg">{ok ? "Clear to pay" : vendor}</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">{ok ? why : <><span className="font-medium text-ink">Why it matters:</span> {why}</>}</p>
+      </div>
+      {!ok && stake && (
+        <div>
+          <p className="text-xs font-medium text-warn">Possible overcharge, not confirmed</p>
+          <p className="num mt-0.5 text-xl leading-none font-semibold" aria-label={`${money(exposure)} possibly overcharged`}>{money(exposure)}</p>
         </div>
-        {!ok && stake && <p className={cn("num font-heading text-xl font-semibold tracking-tight sm:text-2xl", t.text)} aria-hidden><CountUp value={Number(exposure)} format={(n) => money(n.toFixed(2))} /></p>}
-      </div>
-      <div className="mt-3">
-        {open.length > 0 ? (
-          <Button variant="primary" className="w-full sm:w-auto sm:px-5" onClick={onDispute}><MailPlus className="size-4" aria-hidden />{stake ? `Dispute ${money(exposure)} overcharge` : "Draft a question to the vendor"}</Button>
-        ) : ok && !paid ? (
-          <LinkButton href="/pay-run" variant="primary" className="w-full sm:w-auto sm:px-7"><CheckCircle2 className="size-4" aria-hidden />Confirm &amp; clear for Pay Run</LinkButton>
-        ) : (
-          <p className="text-sm text-muted-foreground">{ok ? "Already paid. Nothing more to do." : "All findings are resolved or dismissed."} Not a guarantee. Open a finding&apos;s proof to see what was checked.</p>
-        )}
-      </div>
+      )}
+      {open.length > 0 ? (
+        <Button variant="primary" className="w-full sm:w-fit" onClick={onDispute}><MailPlus className="size-4" aria-hidden />{stake ? `Dispute ${money(exposure)} overcharge` : "Draft a question to the vendor"}</Button>
+      ) : ok && !paid ? (
+        <LinkButton href="/pay-run" variant="primary" className="w-full sm:w-fit"><CheckCircle2 className="size-4" aria-hidden />Confirm &amp; clear for Pay Run</LinkButton>
+      ) : (
+        <p className="text-sm text-muted-foreground">{ok ? "Already paid. Nothing more to do." : "All findings are resolved or dismissed."} Not a guarantee. Open a finding&apos;s proof to see what was checked.</p>
+      )}
     </motion.section>
   );
 }
