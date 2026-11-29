@@ -14,7 +14,7 @@ export function proxy(request: NextRequest) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'unsafe-inline'${google ? " https://accounts.google.com/gsi/style" : ""}`,
     `img-src 'self' data: blob:${google ? " https://lh3.googleusercontent.com" : ""}`,
-    ...(google ? ["frame-src https://accounts.google.com/gsi/"] : []),
+    ...(google ? ["frame-src 'self' https://accounts.google.com/gsi/"] /* 'self' keeps the email parser frame working */ : []),
     "font-src 'self' data:",
     `connect-src 'self' http://localhost:11434 http://127.0.0.1:11434${isDev ? " ws: wss:" : ""}${google ? " https://accounts.google.com/gsi/" : ""}`,
     "worker-src 'self' blob:",
@@ -23,8 +23,8 @@ export function proxy(request: NextRequest) {
     "form-action 'self'",
     "frame-ancestors 'none'",
     // Strings can no longer reach HTML, script or script-URL sinks except through the default policy in /tt-init.js.
-    "require-trusted-types-for 'script'",
-    "trusted-types default nextjs#bundler",
+    // Not in dev: React's dev build runs code from strings to rebuild call stacks, which Trusted Types would block. Production never does.
+    ...(isDev ? [] : ["require-trusted-types-for 'script'", "trusted-types default nextjs#bundler"]),
   ].join("; ");
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);

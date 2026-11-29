@@ -77,10 +77,10 @@ function UnlockScreen() {
         <input id="unlock-pass" type="password" autoComplete="current-password" autoFocus className={fieldClass} value={pass} onChange={(e) => setPass(e.target.value)} /></>}
         {error && <p role="alert" className="mt-2 text-sm text-bad">{error}{wait > 0 ? ` Try again in ${wait}s.` : ""}</p>}
         <Button type="button" variant="primary" className="mt-4 min-h-11 w-full" disabled={busy || wait > 0 || (!passkey && !pass)} onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>{busy ? "Unlocking…" : passkey ? "Unlock with passkey" : "Unlock"}</Button>
-        <button type="button" onClick={() => setErase(true)} className="mt-4 min-h-11 w-full cursor-pointer text-sm text-muted-foreground hover:text-bad hover:underline">Forgot the passphrase? Erase this device&apos;s data</button>
+        <button type="button" onClick={() => setErase(true)} className="mt-4 min-h-11 w-full cursor-pointer text-sm text-muted-foreground hover:text-bad hover:underline">{passkey ? "Lost the passkey?" : "Forgot the passphrase?"} Erase this device&apos;s data</button>
       </form>
       <Modal open={erase} onClose={() => setErase(false)} title="Erase everything on this device?">
-        <p className="text-sm text-muted-foreground">Nobody can recover locked data without the passphrase, including us. Erasing removes it permanently from this browser. A backup file you saved elsewhere still works.</p>
+        <p className="text-sm text-muted-foreground">Nobody can recover locked data without {passkey ? "the passkey" : "the passphrase"}, including us. Erasing removes it permanently from this browser. A backup file you saved elsewhere still works.</p>
         <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setErase(false)}>Cancel</Button><Button variant="danger" onClick={() => { eraseVault(); setRepository(localRepository); setErase(false); }}>Erase everything</Button></div>
       </Modal>
     </main>
