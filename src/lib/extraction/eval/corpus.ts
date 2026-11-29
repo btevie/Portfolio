@@ -60,4 +60,10 @@ export const CORPUS: EvalCase[] = [
     expected: { vendor: "Mobiel Plus B.V.", number: "MP-9001", date: "2026-05-18", total: "30.25", tax: "5.25", lines: ["25.00"] } },
   { name: "NL pharmacy bill, mixed 9% and 21% BTW, inclusive", text: "Apotheek Centrum\nBon 5521 02-05-2026\nParacetamol 3,40\nHoestdrank 6,05\nShampoo 5,00\nTotaal 14,45\nBTW 9% 0,28\nBTW 21% 0,87",
     expected: { vendor: "Apotheek Centrum", number: "5521", date: "2026-05-02", total: "14.45", tax: "1.15", lines: ["3.40", "6.05", "5.00"] } },
+  { name: "NL creditnota reversal (kept positive, flagged as credit elsewhere)", text: "Mobiel Plus B.V.\nCreditnota CN-3301\nDatum 10-05-2026\nAbonnement -25,00\nBTW 21% -5,25\nTotaal -30,25",
+    expected: { vendor: "Mobiel Plus B.V.", date: "2026-05-10", total: "30.25", tax: "5.25", lines: ["25.00"] } },
+  { name: "NL telecom, page-1 total summary plus itemised sub-lines", ocr: true, text: "Zeeland Kabel B.V.\nFactuurnummer: ZK-7712\nFactuurdatum: 04-05-2026\nSamenvatting internet 1 45,00 45,00\nInternet 500 Mbit 1 40,00 40,00\nModemhuur 1 5,00 5,00\nBTW 21% 9,45\nTotaal te betalen 54,45",
+    expected: { vendor: "Zeeland Kabel B.V.", number: "ZK-7712", date: "2026-05-04", currency: "EUR", total: "54.45", tax: "9.45", lines: ["40.00", "5.00"] } },
+  { name: "OCR: look-alike letters in amounts, 'l2,5O'", ocr: true, text: "Bakkerij Zonnebloem\nBon 5533 14-11-2026\nBrood 2 x 3,50 7,00\nKoek 1 x 5,5O 5,5O\nTotaal E12,5O",
+    expected: { vendor: "Bakkerij Zonnebloem", date: "2026-11-14", currency: "EUR", total: "12.50", lines: ["7.00", "5.50"] } },
 ];

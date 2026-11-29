@@ -93,8 +93,8 @@ export function pdfLinesToText(inputLines: string[]): string {
       if (tax[2]) taxAmounts.push(stripMoney(tax[2]));
       continue;
     }
-    const receipt = /^(?:bon|kassabon|receipt)\s*(?:no\.?|nr\.?|#)?\s*[:#]?\s*(\d[\w-]*)(?:\s+(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}))?\s*$/i.exec(l);
-    if (receipt) { put("Invoice #", receipt[1]); if (receipt[2]) put("Invoice date", /^receipt/i.test(l) ? receipt[2] : dayFirst(receipt[2])); continue; }
+    const receipt = /^(?:bon|kassabon|receipt)\s*(?:no\.?|nr\.?|#)?\s*[:#]?\s*(\d[\w-]*)(?:\s+(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}))?\s*$/i.exec(l);
+    if (receipt) { put("Invoice #", receipt[1]); if (receipt[2]) put("Invoice date", /[A-Za-z]/.test(receipt[2]) ? textDate(receipt[2]) : /^receipt/i.test(l) ? receipt[2] : dayFirst(receipt[2])); continue; }
     let matched = false;
     for (const [re, key] of LABELS) {
       const m = re.exec(l);
