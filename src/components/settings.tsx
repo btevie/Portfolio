@@ -11,6 +11,7 @@ import { CURRENCIES, currencyName } from "@/lib/currencies";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { EncryptedBackup } from "@/components/encrypted-backup";
 import { LockSettings } from "@/components/lock-settings";
+import { useUrlParam } from "@/lib/url-state";
 import { DataView } from "@/components/data-view";
 import { LocalAiHelp } from "@/components/local-ai-help";
 
@@ -63,7 +64,7 @@ export function SettingsView() {
   const profile = { name: draft.name ?? s.user.name, company: draft.company ?? s.user.company, email: draft.email ?? s.user.email };
   const setProfile = (p: typeof profile) => setDraft(p);
   const [msg, setMsg] = useState("");
-  const [tab, setTab] = useState<Tab>("account");
+  const [tab, setTab] = useUrlParam<Tab>("tab", TABS.map((t) => t.value), "account"); // the open section survives a refresh and can be linked
   const [picDialog, setPicDialog] = useState(false);
   const [confirm, setConfirm] = useState<null | "reset" | "clear">(null);
   const st = s.settings;
@@ -139,7 +140,7 @@ export function SettingsView() {
               <Card className="divide-y divide-line px-5">
                 {st.exceptions.map((e) => (
                   <div key={e.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                    <span className="min-w-0"><span className="font-medium">{s.vendors.find((v) => v.id === e.vendorId)?.name ?? "Vendor"}</span> · {e.ruleId === "price_history" ? "price changes" : "extra fees"}{e.reason && <span className="block truncate text-xs text-muted-foreground">{e.reason}</span>}</span>
+                    <span className="min-w-0"><span className="font-medium">{s.vendors.find((v) => v.id === e.vendorId)?.name ?? "Vendor"}</span>, {e.ruleId === "price_history" ? "price changes" : "extra fees"}{e.reason && <span className="block truncate text-xs text-muted-foreground">{e.reason}</span>}</span>
                     <Button size="sm" onClick={() => actions.removeVendorException(e.id)}>Flag again</Button>
                   </div>
                 ))}

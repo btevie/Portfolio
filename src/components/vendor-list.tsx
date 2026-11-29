@@ -90,7 +90,7 @@ export function VendorList() {
                 {shown.map((s, i) => {
                   const cur = s.latest?.currency ?? state.settings.currency;
                   return (
-                    <MotionRow key={s.vendor.id} i={i} onClick={() => router.push(`/vendors/${s.vendor.id}`)} className="cursor-pointer transition-colors duration-150 hover:bg-primary-soft/50">
+                    <MotionRow key={s.vendor.id} i={i} href={`/vendors/${s.vendor.id}`} className="cursor-pointer transition-colors duration-150 hover:bg-primary-soft/50">
                       <td className="py-3 pr-3 pl-5 font-semibold"><Link href={`/vendors/${s.vendor.id}`} className="flex items-center gap-2.5 hover:underline" onClick={(e) => e.stopPropagation()}><span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-accent text-xs font-semibold text-accent-foreground">{initials(s.vendor.name)}</span>{s.vendor.name}</Link></td>
                       <td className="px-3 py-3 text-muted-foreground">{s.vendor.category}</td>
                       <td className="num px-3 py-3 text-right">{s.invoiceCount}</td>

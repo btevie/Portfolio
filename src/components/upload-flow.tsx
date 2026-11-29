@@ -1,5 +1,6 @@
 "use client";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { useUrlParam } from "@/lib/url-state";
 import { celebrate, haptic } from "@/lib/celebrate";
 import { useSearchParams } from "next/navigation";
 import { PastePreview } from "@/components/paste-preview";
@@ -59,13 +60,23 @@ function Icon({ name, type }: { name: string; type?: string }) {
   return <FileText className="size-5" aria-hidden />;
 }
 
+/** What the drop zone says once files are in: how many were added and how far along they are, so the result is visible without scrolling. */
+function dropStatus(jobs: Job[]): { title: string; detail?: string } | undefined {
+  if (!jobs.length) return undefined;
+  const n = jobs.length;
+  const count = (s: Job["state"][]) => jobs.filter((j) => s.includes(j.state)).length;
+  const done = count(["done"]), working = count(["running"]), waiting = count(["ready"]), review = count(["review", "mapping"]), bad = count(["failed", "invalid"]);
+  const parts = [done && `${done} checked`, working && `${working} reading`, waiting && `${waiting} waiting`, review && `${review} need${review === 1 ? "s" : ""} your confirmation`, bad && `${bad} couldn't be read`].filter(Boolean) as string[];
+  return { title: `${n} file${n === 1 ? "" : "s"} added`, detail: parts.join(", ") };
+}
+
 export function UploadFlow() {
   const state = useAppState();
   const [jobs, setJobs] = useState<Job[]>([]);
   // Links like /invoices/new?example=1 open the paste box with one of the messy examples filled in.
   const exampleParam = useSearchParams().get("example"); // null when absent: Number(null) would wrongly be 0
   const example = exampleParam === null ? undefined : MESSY_EXAMPLES[Number(exampleParam)];
-  const [tab, setTab] = useState<"files" | "text">(example ? "text" : "files");
+  const [tab, setTab] = useUrlParam<"files" | "text">("tab", ["files", "text"], example ? "text" : "files");
   const [text, setText] = useState(example?.text ?? "");
   const [pasted, setPasted] = useState(false);
 
@@ -85,6 +96,11 @@ export function UploadFlow() {
   }, []);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  // Overlapping runs (a paste during a batch) must not clear "busy" early, and a job is only ever read once.
+  const active = useRef(0);
+  const claimed = useRef(new Set<string>());
+  const begin = () => { active.current += 1; setBusy(true); };
+  const end = () => { active.current = Math.max(0, active.current - 1); if (active.current === 0) setBusy(false); };
   const patch = useCallback((id: string, p: Partial<Job>) => setJobs((js) => js.map((j) => (j.id === id ? { ...j, ...p } : j))), []);
 
   async function addFiles(list: FileList | File[]) {
@@ -107,6 +123,7 @@ export function UploadFlow() {
 
   /** Extract → (optional human review) → store. The File reference is dropped as soon as processing finishes or needs review. */
   async function process(job: Job, override?: ExtractedInvoice, csvText?: string) {
+    if (override === undefined && csvText === undefined) { if (claimed.current.has(job.id)) return; claimed.current.add(job.id); }
     patch(job.id, { state: "running", error: undefined, progress: 4, stage: STAGES[0].label });
     try {
       let extracted = override;
@@ -170,9 +187,8 @@ export function UploadFlow() {
   }
 
   async function runAll() {
-    setBusy(true);
-    for (const j of jobs.filter((x) => x.state === "ready")) await process(j);
-    setBusy(false);
+    begin();
+    try { for (const j of jobs.filter((x) => x.state === "ready")) await process(j); } finally { end(); }
   }
 
   function addText() {
@@ -184,8 +200,8 @@ export function UploadFlow() {
     const made: Job[] = bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `Pasted bill ${n + 1} of ${bills.length}` : "Pasted invoice text", text: b, state: "ready", progress: 0, stage: "" }));
     setJobs((js) => [...js, ...made]);
     setText("");
-    setBusy(true);
-    (async () => { for (const j of made) await process(j); })().finally(() => setBusy(false));
+    begin();
+    (async () => { for (const j of made) await process(j); })().finally(end);
   }
 
   const ready = jobs.filter((j) => j.state === "ready");
@@ -200,8 +216,8 @@ export function UploadFlow() {
     if (t.length > MAX_TEXT_CHARS) { setNotice(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`); return; }
     const job: Job = { id: newId(), name: "Pasted invoice text", text: t, state: "ready", progress: 0, stage: "" };
     setJobs((js) => [...js, job]);
-    setBusy(true);
-    process(job).finally(() => setBusy(false));
+    begin();
+    process(job).finally(end);
   };
   useEffect(() => { intake.current = handleDrop; });
   useEffect(() => {
@@ -238,8 +254,8 @@ export function UploadFlow() {
           {tab === "files" ? (
             <>
               <FileDropzone
-                onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml" inputLabel="Choose invoice files" label="Drag invoices here"
-                hint={`PDF (with text), saved email (.eml), PNG, JPG, WebP or CSV · up to ${MAX_FILES} files · ${MAX_FILE_BYTES / 1024 / 1024} MB each`}
+                onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml" inputLabel="Choose invoice files" label="Drag invoices here" status={dropStatus(jobs)}
+                hint={`PDF (with text), saved email (.eml), PNG, JPG, WebP or CSV, up to ${MAX_FILES} files, ${MAX_FILE_BYTES / 1024 / 1024} MB each`}
               />
               <label className="pointer-fine:hidden inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground active:scale-[0.98]">
                 <Camera className="size-5" aria-hidden />Snap a bill
@@ -315,7 +331,7 @@ function ResultChip({ id }: { id: string }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       {invoice?.isCredit ? <Pill tone="info">Credit note</Pill> : invoice && isSimulated(invoice) ? <Pill tone="bad">Simulated: not your bill</Pill> : <ClassBadge value={c} size="sm" />}
-      <span className="text-sm text-muted-foreground">{invoice?.isCredit ? "Tracked separately · not audited or payable" : invoice && isSimulated(invoice) ? "Your file was not read. This is a demo example, not an audit." : a.findings.some((f) => !f.informational) ? `${a.findings.filter((f) => !f.informational).length} finding${a.findings.filter((f) => !f.informational).length === 1 ? "" : "s"}` : a.findings.length ? "Nothing flagged. One check could not run (see the notice)" : "Nothing flagged by our checks (not a guarantee)"}</span>
+      <span className="text-sm text-muted-foreground">{invoice?.isCredit ? "Tracked separately, not audited or payable" : invoice && isSimulated(invoice) ? "Your file was not read. This is a demo example, not an audit." : a.findings.some((f) => !f.informational) ? `${a.findings.filter((f) => !f.informational).length} finding${a.findings.filter((f) => !f.informational).length === 1 ? "" : "s"}` : a.findings.length ? "Nothing flagged. One check could not run (see the notice)" : "Nothing flagged by our checks (not a guarantee)"}</span>
       <Link href={`/invoices/${id}`} className="inline-flex min-h-11 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">{a.findings.length ? "See what we found" : "Open invoice"}</Link>
     </div>
   );
@@ -363,7 +379,7 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
         <span className="relative mt-0.5 grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg border border-border/50 bg-muted text-primary"><Icon name={job.name} type={job.type} />{job.state === "running" && <span aria-hidden className="scan-beam absolute inset-x-0 top-0 h-full motion-reduce:hidden" />}</span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
-            <p className="truncate text-sm font-medium">{job.name} {job.size ? <span className="font-normal text-muted-foreground">· {kb(job.size)}</span> : null}</p>
+            <p className="truncate text-sm font-medium">{job.name} {job.size ? <span className="font-normal text-muted-foreground">({kb(job.size)})</span> : null}</p>
             {job.state !== "running" && !(busy && job.state === "ready") && <button type="button" onClick={onRemove} aria-label={`Remove ${job.name}`} className="cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-canvas hover:text-ink"><X className="size-4" /></button>}
           </div>
           {job.state === "ready" && <p className="text-sm text-muted-foreground">Ready to check</p>}
@@ -375,7 +391,7 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
           {job.state === "mapping" && job.csv && <MappingForm a={job.csv} onMap={onMap} />}
           {job.state === "review" && job.extracted && <ReviewForm e={job.extracted} onConfirm={onConfirm} />}
           {job.state === "done" && job.invoiceId && <div className="mt-1.5"><ResultChip id={job.invoiceId} /></div>}
-          {job.state === "done" && <p className="mt-1 text-xs text-muted-foreground">File contents not saved · only extracted fields kept (unencrypted, this browser)</p>}
+          {job.state === "done" && <p className="mt-1 text-xs text-muted-foreground">File contents not saved, only extracted fields kept (unencrypted, this browser)</p>}
         </div>
       </div>
     </motion.li>
@@ -387,6 +403,7 @@ const LABELS: Record<FieldKey, string> = { vendorName: "vendor", number: "invoic
 function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: ExtractedInvoice) => void }) {
   const [v, setV] = useState({ vendorName: e.vendorName, number: e.number, date: e.date, dueDate: e.dueDate, currency: e.currency, total: e.total });
   const [medical, setMedical] = useState(Boolean(e.medical));
+  const [done, setDone] = useState(false); // one click, one invoice: a double-click or Enter-then-click must not add it twice
   const [checked, setChecked] = useState(e.lowConfidence.length === 0); // flagged fields must be explicitly reviewed
   const flagged = (k: FieldKey) => e.lowConfidence.includes(k);
   const rec = reconcile(e, v.total.trim().replace(",", "."));
@@ -403,14 +420,14 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   };
   const set = (k: keyof typeof v) => (ev: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: ev.target.value });
   return (
-    <form className="mt-3 rounded-md border border-warn-line bg-warn-bg/40 p-4" onSubmit={(ev) => { ev.preventDefault(); if (valid) onConfirm(finish()); }}>
+    <form className="mt-3 rounded-md border border-warn-line bg-warn-bg/40 p-4" onSubmit={(ev) => { ev.preventDefault(); if (valid && !done) { setDone(true); onConfirm(finish()); } }}>
       <p className="mb-3 flex items-start gap-2 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />Some invoice details couldn&apos;t be extracted confidently. Review the highlighted fields.</p>
       {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-sky-600/10 px-3 py-2 text-sm font-medium text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
       {(e.notes?.length ?? 0) > 0 && <ul className="mb-3 list-disc space-y-1 pl-9 text-xs text-muted-foreground">{e.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
       {e.notes && e.lines.length > 0 && (
         <div className="mb-3 overflow-hidden rounded-md border border-line bg-card text-sm">
           <p className="border-b border-line px-3 py-1.5 text-xs font-medium text-muted-foreground">What Overbill read ({e.lines.length} line{e.lines.length === 1 ? "" : "s"})</p>
-          <ul className="divide-y divide-line">{e.lines.map((l, i) => <li key={i} className="flex items-baseline justify-between gap-3 px-3 py-1.5"><span className="min-w-0"><span className="block truncate">{l.description}</span><span className="num block text-xs text-muted-foreground">{l.quantity} × {l.unitPrice}{l.kind === "fee" ? " · fee" : ""}</span></span><span className="num shrink-0 font-medium">{l.total}</span></li>)}</ul>
+          <ul className="divide-y divide-line">{e.lines.map((l, i) => <li key={i} className="flex items-baseline justify-between gap-3 px-3 py-1.5"><span className="min-w-0"><span className="block truncate">{l.description}</span><span className="num block text-xs text-muted-foreground">{l.quantity} × {l.unitPrice}{l.kind === "fee" ? ", fee" : ""}</span></span><span className="num shrink-0 font-medium">{l.total}</span></li>)}</ul>
           <p className="border-t border-line px-3 py-1.5 text-xs text-muted-foreground">Wrong? Remove this one, fix the text above, and check again.</p>
         </div>
       )}
@@ -423,8 +440,8 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
       <div className="grid gap-3 sm:grid-cols-2">
         <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /></Field></div>
         <div style={{ order: flagged("number") ? 0 : 1 }}><Field label="Invoice number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field></div>
-        <div style={{ order: flagged("date") ? 0 : 1 }}><Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD · blank = today"><input id="rv-date" className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /></Field></div>
-        <div style={{ order: flagged("dueDate") ? 0 : 1 }}><Field label="Due date" htmlFor="rv-due" flagged={flagged("dueDate")} hint="YYYY-MM-DD · blank = 30 days later"><input id="rv-due" className={fieldClass} value={v.dueDate} onChange={set("dueDate")} placeholder="2026-12-25" /></Field></div>
+        <div style={{ order: flagged("date") ? 0 : 1 }}><Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD, blank = today"><input id="rv-date" className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /></Field></div>
+        <div style={{ order: flagged("dueDate") ? 0 : 1 }}><Field label="Due date" htmlFor="rv-due" flagged={flagged("dueDate")} hint="YYYY-MM-DD, blank = 30 days later"><input id="rv-due" className={fieldClass} value={v.dueDate} onChange={set("dueDate")} placeholder="2026-12-25" /></Field></div>
         <div style={{ order: flagged("currency") ? 0 : 1 }}><Field label="Currency" htmlFor="rv-currency" flagged={flagged("currency")}><SelectMenu id="rv-currency" label="Currency" value={v.currency} searchable options={CURRENCIES.map((c) => ({ value: c, label: `${currencyName(c)} (${c})` }))} onChange={(currency) => setV({ ...v, currency })} /></Field></div>
         <div style={{ order: flagged("total") ? 0 : 1 }}><Field label={`Total (${v.currency})`} htmlFor="rv-total" flagged={flagged("total")}><input id="rv-total" inputMode="decimal" className={fieldClass} value={v.total} onChange={set("total")} /></Field></div>
       </div>
@@ -435,7 +452,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
           <span>I checked the highlighted fields ({e.lowConfidence.map((k) => LABELS[k]).join(", ")}) and they match my invoice.</span>
         </label>
       )}
-      <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!valid} onClick={() => valid && onConfirm(finish())}>Confirm and run audit</Button></div>
+      <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!valid || done} onClick={() => { if (!valid || done) return; setDone(true); onConfirm(finish()); }}>{done ? "Checking…" : "Confirm and run audit"}</Button></div>
     </form>
   );
 }

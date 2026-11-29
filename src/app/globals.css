@@ -187,6 +187,7 @@
   body { @apply bg-background text-foreground font-sans antialiased; padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color: transparent; }
   html { -webkit-text-size-adjust: 100%; }
   html, body { overscroll-behavior-y: none; }
+  html { scrollbar-gutter: stable; } /* modals lock scroll; keep the gutter so the page does not jump sideways */
   /* iOS Safari zooms the page when a field under 16px gets focus. Keep every text field at 16px on phones and tablets. */
   @media (max-width: 767px) { input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, select { font-size: 16px !important; } }
   a, button, summary, label, [role=button], [role=tab] { touch-action: manipulation; }
@@ -218,8 +219,8 @@
 /* Soft raised surfaces: a faint top highlight and a long, gentle shadow */
 .soft { background: var(--card); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 14px 32px -18px rgb(30 41 80 / 0.28), 0 2px 8px rgb(30 41 80 / 0.06); }
 .soft-pill { background: var(--card); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 6px 14px -8px rgb(30 41 80 / 0.3), 0 1px 3px rgb(30 41 80 / 0.08); }
-html:not([data-theme="light"]) .soft { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 16px 34px -18px rgb(0 0 0 / 0.9); }
-html:not([data-theme="light"]) .soft-pill { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 6px 14px -8px rgb(0 0 0 / 0.8); }
+html:not([data-theme="light"]) .soft { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 16px 34px -18px rgb(2 6 23 / 0.9); } /* shadows are tinted toward the slate background, never pure black */
+html:not([data-theme="light"]) .soft-pill { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 6px 14px -8px rgb(2 6 23 / 0.8); }
 
 /* Hatched fill: the "not there yet" part of a bar */
 .hatch { background-image: repeating-linear-gradient(135deg, color-mix(in oklch, var(--foreground) 24%, transparent) 0 1.5px, transparent 1.5px 6px); }
@@ -266,3 +267,15 @@ html:not([data-theme="light"]) .soft-pill { box-shadow: inset 0 1px 0 rgb(255 25
 .ghost-float { animation: ghost-float 2s ease-in-out infinite alternate; will-change: transform; }
 @media (hover: hover) { .ghost-float:hover { animation: ghost-wiggle 1.6s ease-in-out infinite; } }
 @media (prefers-reduced-motion: reduce) { .ghost-float, .ghost-float:hover { animation: none; } }
+
+/* Keyboard focus: a clear ring for keyboard users (:focus-visible), none left behind by a mouse click. */
+:where(a, button, input, select, textarea, summary, [role="button"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+:where(a, button, [role="button"], [role="tab"]):focus:not(:focus-visible) { outline: none; }
+
+/* Browser autofill must not paint inputs bright yellow or white-on-white: keep the theme's colours (the long transition defeats Chrome's yellow). */
+input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus, textarea:-webkit-autofill, select:-webkit-autofill {
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+  box-shadow: 0 0 0 1000px var(--card) inset;
+  transition: background-color 9999s ease-out 0s;
+}

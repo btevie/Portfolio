@@ -6,6 +6,7 @@
 import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, ChevronDown, ShieldAlert, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useSpring } from "framer-motion";
 import { useEffect, useRef } from "react";
@@ -89,9 +90,17 @@ export function Delta({ pct, limit = 5 }: { pct: number | null; limit?: number }
 }
 
 /** Table row / list item that staggers in. `i` is the row index (capped so long lists don't lag). */
-export function MotionRow({ i = 0, className, children, onClick }: { i?: number; className?: string; children: ReactNode; onClick?: () => void }) {
+export function MotionRow({ i = 0, className, children, onClick, href }: { i?: number; className?: string; children: ReactNode; onClick?: () => void; href?: string }) {
+  const router = useRouter();
+  // A whole row is clickable, but it behaves like a link: Cmd/Ctrl/Shift-click and middle-click open a new tab, and clicks on the real
+  // links and buttons inside the row are left to them. (The row's own <a> keeps keyboard, right-click "copy link" and hover previews working.)
+  const open = (e: React.MouseEvent) => {
+    if (!href || (e.target as HTMLElement).closest("a,button,input,select,textarea,label")) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) { window.open(href, "_blank", "noopener,noreferrer"); return; }
+    router.push(href);
+  };
   return (
-    <motion.tr onClick={onClick} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: EASE, delay: Math.min(i, 10) * 0.03 }} className={className}>{children}</motion.tr>
+    <motion.tr onClick={href ? open : onClick} onAuxClick={href ? (e) => { if (e.button === 1) open(e); } : undefined} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: EASE, delay: Math.min(i, 10) * 0.03 }} className={className}>{children}</motion.tr>
   );
 }
 export function MotionBlock({ i = 0, className, children }: { i?: number; className?: string; children: ReactNode }) {
@@ -261,7 +270,7 @@ export function Disclosure({ title, subtitle, aside, defaultOpen = false, childr
   const [open, setOpen] = useState(defaultOpen);
   const id = useId();
   return (
-    <section className={cn("overflow-hidden rounded-xl border border-border/50 bg-card/80 backdrop-blur-md transition-colors hover:border-emerald-500/30", className)}>
+    <section className={cn("overflow-hidden rounded-xl border border-border bg-card", className)}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
         className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5">
         <span><span className="block text-sm font-semibold">{title}</span>{subtitle && <span className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</span>}</span>
