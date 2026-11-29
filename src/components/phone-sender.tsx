@@ -15,6 +15,7 @@ export function PhoneSender() {
   const [sent, setSent] = useState(0);
   const [msg, setMsg] = useState("");
   const chan = useRef<RTCDataChannel | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve()); // one transfer at a time: overlapping sends would interleave frames on the channel
 
   useEffect(() => {
     const offer = location.hash.replace(/^#/, "");
@@ -35,9 +36,14 @@ export function PhoneSender() {
     return () => { dead = true; peer.close(); };
   }, []);
 
-  async function send(files: FileList | null) {
+  function send(files: FileList | null) {
     if (!files || !chan.current) return;
-    for (const f of Array.from(files)) {
+    const list = Array.from(files);
+    queue.current = queue.current.then(() => sendAll(list));
+  }
+  async function sendAll(list: File[]) {
+    if (!chan.current) return;
+    for (const f of list) {
       try { await sendFile(chan.current, await shrinkIfHuge(f, 6 * 1024 * 1024), f.name || "phone-photo.jpg"); setSent((n) => n + 1); }
       catch { setMsg("A photo could not be sent. Check you are still connected."); }
     }
@@ -49,7 +55,7 @@ export function PhoneSender() {
       {state === "working" && <p>Pairing with your computer…</p>}
       {state === "answer" && (
         <>
-          <p>Show this code to your computer: scan it with the computer&apos;s camera, or copy it and paste it there.</p>
+          <p>Show this code to your computer: scan it with the computer’s camera, or copy it and paste it there.</p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qr} alt="Pairing code for your computer" width={256} height={256} decoding="async" className="mx-auto size-64 rounded bg-white p-1" />
           <button type="button" className="min-h-11 cursor-pointer font-medium text-primary underline" onClick={() => void navigator.clipboard?.writeText(code)}>Copy code</button>

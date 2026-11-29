@@ -154,7 +154,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       )}
 
       </Disclosure>
-      <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">· edited</span>}</label>
+      <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">(edited)</span>}</label>
       <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={finding ? 13 : 16} className="text-sm leading-relaxed" />
       <BlankChips text={edits[key] ?? generated} fills={fills} onFill={(b, v) => setFills((f) => ({ ...f, [b]: v }))} />
       {dirty && <button type="button" onClick={() => setEdits((m) => { const { [key]: _drop, ...rest } = m; void _drop; return rest; })} className="mt-1 min-h-9 cursor-pointer text-xs font-medium text-primary hover:underline">Reset to the suggested wording</button>}
@@ -162,7 +162,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       <p role="status" className="mt-2 min-h-5 text-sm">
         {copied === "ok" && <span className="text-ok">Copied to clipboard.</span>}
         {copied === "evidence" && <span className="text-ok">Evidence copied to clipboard.</span>}
-        {copied === "fail" && <span className="text-bad">Couldn&apos;t access the clipboard. Select the text and copy it yourself.</span>}
+        {copied === "fail" && <span className="text-bad">Couldn’t access the clipboard. Select the text and copy it yourself.</span>}
         {logged && <span className="text-ok"> Logged as disputed in Disputes.</span>}
       </p>
 
@@ -179,15 +179,15 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
             </ul>
           ) : <p className="mt-1 text-sm text-muted-foreground">This finding is about the whole invoice, not one line.</p>}
 
-          <h3 className="mt-5 text-sm font-semibold">The calculation <span className="font-normal text-muted-foreground">· {kit.rule} check</span></h3>
+          <h3 className="mt-5 text-sm font-semibold">The calculation <span className="font-normal text-muted-foreground">({kit.rule} check)</span></h3>
           <dl className="mt-1.5 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line text-sm sm:grid-cols-4">
             {kit.calculation.map(([k, v]) => <div key={k} className="bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">{k}</dt><dd className={cn("num font-semibold", k === "Difference" && "text-primary")}>{v}</dd></div>)}
           </dl>
           <p className="mt-2 text-sm text-muted-foreground">{kit.why}</p>
 
-          <h3 className="mt-5 text-sm font-semibold">Evidence to attach <span className="font-normal text-muted-foreground">· amounts in {inv.currency}</span></h3>
+          <h3 className="mt-5 text-sm font-semibold">Evidence to attach <span className="font-normal text-muted-foreground">(amounts in {inv.currency})</span></h3>
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm">{kit.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul>
-          <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"><strong className="text-foreground">What we can&apos;t be sure about:</strong> {kit.uncertainty}</p>
+          <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"><strong className="text-foreground">What we can’t be sure about:</strong> {kit.uncertainty}</p>
           <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph><Button size="sm" onClick={printPack}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button></div></div>
         </Disclosure>
       )}
@@ -197,7 +197,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
       {step === 2 && (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Overbill never sends anything for you. Pick how you want to send it. We&apos;ll move this bill to Disputes and remind you in 7 days.</p>
+          <p className="text-sm text-muted-foreground">Overbill never sends anything for you. Pick how you want to send it. We’ll move this bill to Disputes and remind you in 7 days.</p>
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
             <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
             {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
@@ -211,7 +211,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       {step === 3 && (
         <div role="status" className="space-y-3">
           <p className="flex items-center gap-2 text-base font-semibold text-ok"><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. Keep a copy of what you sent and the date." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
-          {stage === "day0" && <p className="text-sm text-muted-foreground">We&apos;ll remind you in 7 days if the vendor hasn&apos;t replied.</p>}
+          {stage === "day0" && <p className="text-sm text-muted-foreground">We’ll remind you in 7 days if the vendor hasn’t replied.</p>}
           <div className="flex flex-wrap gap-2"><a href="/recovery" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
         </div>
       )}
@@ -228,8 +228,8 @@ function StageTabs({ stage, onChange }: { stage: DisputeStage; onChange: (s: Dis
         return (
           <button key={st.id} type="button" role="tab" aria-selected={active} onClick={() => onChange(st.id)}
             className={cn("relative min-h-11 cursor-pointer rounded-full px-2 py-1.5 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:min-h-10", active ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-            {active && <motion.span layoutId="dispute-stage-pill" transition={SPRING} className="absolute inset-0 rounded-full bg-primary shadow-[0_6px_16px_-8px_rgb(16_185_129/0.7)]" />}
-            <span className="relative block text-[11px] leading-tight font-semibold tracking-wide uppercase opacity-80">{st.day}</span>
+            {active && <motion.span layoutId="dispute-stage-pill" transition={SPRING} className="absolute inset-0 rounded-full bg-primary" />}
+            <span className="relative block text-[11px] leading-tight font-semibold opacity-80">{st.day}</span>
             <span className="relative block text-xs leading-tight font-semibold sm:text-sm">{st.name}</span>
           </button>
         );

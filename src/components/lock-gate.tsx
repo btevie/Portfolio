@@ -1,20 +1,26 @@
 "use client";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { LockKeyhole } from "lucide-react";
 import { actions, flushSave, getSnapshotState, setRepository } from "@/lib/data/store";
 import { localRepository } from "@/lib/data/repository";
-import { announceUnlocked, eraseVault, flushSeal, idleMinutes, isLocked, lockVault, subscribeLock, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
+import { announceUnlocked, eraseVault, flushSeal, idleMinutes, lastSealFailed, isLocked, lockVault, subscribeLock, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
 import { Button, fieldClass, Modal } from "@/components/ui";
 
 /** Seals what is pending, forgets the key, and drops the data from memory. The app shows the unlock screen. */
 const lockChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("overbill-lock") : null;
 
-export async function lockNow(broadcast = true) {
-  flushSave(); // batched edits reach the sealed copy before the key is dropped
+/** Returns false, and stays unlocked, when the sealed copy could not be written: locking then would throw away unsaved data. */
+export async function lockNow(broadcast = true): Promise<boolean> {
+  // Drain twice: an edit that lands while the first write is in flight is still sealed before the key is dropped.
+  flushSave();
   await flushSeal();
+  flushSave();
+  await flushSeal();
+  if (lastSealFailed()) return false;
   lockVault();
   setRepository(localRepository); // forget the in-memory copy of the data
   if (broadcast) lockChannel?.postMessage({ type: "lock" }); // every other open tab locks and drops its decrypted copy too
+  return true;
 }
 
 /** While the lock is on and the app is open: lock after inactivity, and when the tab has been hidden for a minute. */
@@ -46,6 +52,7 @@ function UnlockScreen() {
   const [fails, setFails] = useState(0);
   const [wait, setWait] = useState(0);
   const [erase, setErase] = useState(false);
+  const erased = useRef(0); // bumped on erase so an unlock that is still decrypting cannot bring the data back
   const passkey = vaultKdf() === "passkey"; // a hardware-backed lock asks for the passkey, not a passphrase
 
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
@@ -54,8 +61,10 @@ function UnlockScreen() {
     e.preventDefault();
     if (busy || wait > 0) return;
     setBusy(true); setError("");
+    const gen = erased.current;
     try {
       const json = passkey ? await unlockVaultWithPasskey() : await unlockVault(pass);
+      if (gen !== erased.current) { lockVault(); setBusy(false); return; }
       if (!actions.restore(json)) { lockVault(); throw new Error("The unlocked data could not be read."); }
       setPass("");
       announceUnlocked();
@@ -77,11 +86,11 @@ function UnlockScreen() {
         <input id="unlock-pass" type="password" autoComplete="current-password" autoFocus className={fieldClass} value={pass} onChange={(e) => setPass(e.target.value)} /></>}
         {error && <p role="alert" className="mt-2 text-sm text-bad">{error}{wait > 0 ? ` Try again in ${wait}s.` : ""}</p>}
         <Button type="button" variant="primary" className="mt-4 min-h-11 w-full" disabled={busy || wait > 0 || (!passkey && !pass)} onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>{busy ? "Unlocking…" : passkey ? "Unlock with passkey" : "Unlock"}</Button>
-        <button type="button" onClick={() => setErase(true)} className="mt-4 min-h-11 w-full cursor-pointer text-sm text-muted-foreground hover:text-bad hover:underline">{passkey ? "Lost the passkey?" : "Forgot the passphrase?"} Erase this device&apos;s data</button>
+        <button type="button" disabled={busy} onClick={() => setErase(true)} className="mt-4 disabled:opacity-50 min-h-11 w-full cursor-pointer text-sm text-muted-foreground hover:text-bad hover:underline">{passkey ? "Lost the passkey?" : "Forgot the passphrase?"} Erase this device’s data</button>
       </form>
       <Modal open={erase} onClose={() => setErase(false)} title="Erase everything on this device?">
         <p className="text-sm text-muted-foreground">Nobody can recover locked data without {passkey ? "the passkey" : "the passphrase"}, including us. Erasing removes it permanently from this browser. A backup file you saved elsewhere still works.</p>
-        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setErase(false)}>Cancel</Button><Button variant="danger" onClick={() => { eraseVault(); setRepository(localRepository); setErase(false); }}>Erase everything</Button></div>
+        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setErase(false)}>Cancel</Button><Button variant="danger" onClick={() => { erased.current += 1; eraseVault(); setRepository(localRepository); setErase(false); }}>Erase everything</Button></div>
       </Modal>
     </main>
   );

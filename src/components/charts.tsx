@@ -92,7 +92,7 @@ export function LineChart({ points, average, currency, ariaLabel }: { points: Po
         ))}
       </svg>
       {hp && hover !== null && (
-        <div role="presentation" className="pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded-lg border border-border/50 bg-popover/95 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur-md" style={{ left: `${Math.min(Math.max((x(hover) / W) * 100, 14), 86)}%` }}>
+        <div role="presentation" className="pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded-lg border border-border/50 bg-popover px-2.5 py-1.5 text-xs shadow-md" style={{ left: `${Math.min(Math.max((x(hover) / W) * 100, 14), 86)}%` }}>
           <p className="text-muted-foreground">{hp.date ?? hp.label}</p>
           <p className="num font-semibold text-foreground">{fmtExact(hp.value)}{hp.flagged && <span className="ml-1.5 font-normal text-warn">flagged</span>}</p>
         </div>
@@ -105,7 +105,7 @@ export function LineChart({ points, average, currency, ariaLabel }: { points: Po
 export function sampleHistory(): Point[] {
   const totals = [118, 121, 119, 124, 122, 163, 125, 127];
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug"];
-  return totals.map((value, i) => ({ label: months[i], value, flagged: i === 5, date: `1 ${months[i]} 2026 · sample` }));
+  return totals.map((value, i) => ({ label: months[i], value, flagged: i === 5, date: `1 ${months[i]} 2026, sample` }));
 }
 
 /** Empty chart canvas: dotted grid, a ghost trend line and a one-click sample preview, so no screen on first launch feels dead. */

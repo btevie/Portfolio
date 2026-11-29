@@ -14,7 +14,7 @@ export function ContractCountdown() {
   if (!items.length) return null;
   return (
     <section aria-label="Contracts ending soon" className="rounded-xl bg-muted px-3.5 py-3 text-sm" data-testid="contract-countdown">
-      <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><CalendarClock className="size-4" aria-hidden />Contracts ending soon</h2>
+      <h2 className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><CalendarClock className="size-4" aria-hidden />Contracts ending soon</h2>
       <ul className="mt-1.5 space-y-1">
         {items.slice(0, 4).map((c) => (
           <li key={c.vendorId} className={cn(c.urgent && "font-medium")}>

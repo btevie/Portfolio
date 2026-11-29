@@ -46,7 +46,7 @@ export function LocalAiHelp() {
   return (
     <div className="space-y-3 border-t border-line py-4 text-sm" data-testid="local-ai-help">
       <div className="rounded-xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line">
-        <p className="flex items-center gap-2 font-semibold"><CheckCircle2 className="size-4 shrink-0" aria-hidden />You don&apos;t need this</p>
+        <p className="flex items-center gap-2 font-semibold"><CheckCircle2 className="size-4 shrink-0" aria-hidden />You don’t need this</p>
         <p className="mt-1 text-foreground/80">Overbill already works without any AI or extra software. It reads:</p>
         <ul className="mt-1 list-disc space-y-0.5 pl-5 text-foreground/80">{WITHOUT_AI.map((t) => <li key={t}>{t}</li>)}</ul>
         <p className="mt-2 text-foreground/80">The AI helper only gives a second try at a messy bill that the normal reader could not understand. If one still fails, paste its text or upload a CSV instead.</p>
@@ -55,7 +55,7 @@ export function LocalAiHelp() {
       {phone && <p className="flex items-start gap-2 rounded-xl bg-muted px-4 py-3 text-muted-foreground"><MonitorSmartphone className="mt-0.5 size-4 shrink-0" aria-hidden />The AI helper only works on a computer. On a phone you can skip this completely; everything else works the same.</p>}
 
       <details className="rounded-xl ring-1 ring-line">
-        <summary className="min-h-11 cursor-pointer list-none px-4 py-3 font-medium">I&apos;d still like to try it: what is it, and how do I set it up?</summary>
+        <summary className="min-h-11 cursor-pointer list-none px-4 py-3 font-medium">I’d still like to try it: what is it, and how do I set it up?</summary>
         <div className="space-y-4 px-4 pb-4 text-muted-foreground">
           <p>The helper is a free program called <strong className="text-foreground">Ollama</strong>. It runs an AI model on your own computer, so your bills are not sent to anyone online. It needs a computer (not a phone), about 2 GB of space for the download, and a few minutes. Medical documents are never given to it.</p>
           <ol className="space-y-4">

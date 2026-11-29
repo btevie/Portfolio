@@ -35,6 +35,16 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
   const [person, setPerson] = useState(m.forPerson ?? "");
   const [account, setAccount] = useState("");
   const [draft, setDraft] = useState<{ kind: RequestKind; text: string; notes: string[]; subject: string } | null>(null);
+  const [acctInput, setAcctInput] = useState("");
+  /** Applied once, when typing is done: replacing on every keystroke would swap short partial values (a single "1") everywhere they appear in the letter. */
+  function commitAccount() {
+    if (!draft) return;
+    const next = acctInput.trim();
+    if (next === account.trim()) return;
+    const from = account.trim() ? account : "[account number]";
+    setAccount(next);
+    setDraft({ ...draft, text: draft.text.split(from).join(next || "[account number]") });
+  }
   const [copied, setCopied] = useState<"ok" | "fail" | null>(null);
   const [withFigure, setWithFigure] = useState(false);
   const [dl, setDl] = useState({ date: "", label: "", source: "" });
@@ -45,7 +55,7 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
 
   function open(kind: RequestKind, includeFigure = withFigure) {
     const r = buildMedicalRequest(kind, inv, m, state.user.name, { includeStatementFigure: includeFigure });
-    setDraft({ kind, text: `Subject: ${r.subject}\n\n${r.message}`, notes: r.notes, subject: r.subject }); setCopied(null); setAccount("");
+    setDraft({ kind, text: `Subject: ${r.subject}\n\n${r.message}`, notes: r.notes, subject: r.subject }); setCopied(null); setAccount(""); setAcctInput("");
   }
   function saveFigure() {
     const e = actions.updateMedical(inv.id, { patientResponsibility: figure.trim(), statementDate: stmtDate });
@@ -78,21 +88,21 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
           {CHECKS.map((c) => (
             <label key={c.key} className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
               <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={Boolean(m[c.field])} onChange={(e) => tick(c.field, e.target.checked)} />
-              <span><span className="font-medium">{c.label}</span>{m[c.field] && <span className="text-muted-foreground"> · ticked by you on {fmtDate(m[c.field]!)}</span>}<span className="block text-xs text-muted-foreground">{c.why}</span></span>
+              <span><span className="font-medium">{c.label}</span>{m[c.field] && <span className="text-muted-foreground">, ticked by you on {fmtDate(m[c.field]!)}</span>}<span className="block text-xs text-muted-foreground">{c.why}</span></span>
             </label>
           ))}
         </div>
         {held && (
           <div className="mt-2 rounded-xl bg-warn-bg px-3.5 py-3 text-sm text-warn ring-1 ring-warn-line" role="status">
-            <p>This bill waits on the pay run until both are ticked. It is due {fmtDate(inv.dueDate)}, so don&apos;t let it slip past that date without deciding what to do.</p>
-            <Button size="sm" className="mt-2 min-h-11" onClick={() => actions.updateMedical(inv.id, { payAnywayOn: asOf })}>I&apos;ll pay without these checks</Button>
+            <p>This bill waits on the pay run until both are ticked. It is due {fmtDate(inv.dueDate)}, so don’t let it slip past that date without deciding what to do.</p>
+            <Button size="sm" className="mt-2 min-h-11" onClick={() => actions.updateMedical(inv.id, { payAnywayOn: asOf })}>I’ll pay without these checks</Button>
           </div>
         )}
         {m.payAnywayOn && !held && <p className="mt-2 text-xs text-muted-foreground">You chose on {fmtDate(m.payAnywayOn)} to pay without every check. <button type="button" className="min-h-11 cursor-pointer font-medium text-primary hover:underline" onClick={() => actions.updateMedical(inv.id, { payAnywayOn: undefined })}>Undo</button></p>}
       </fieldset>
 
       <div>
-        <h3 className="text-sm font-semibold">What your insurer&apos;s statement says you owe</h3>
+        <h3 className="text-sm font-semibold">What your insurer’s statement says you owe</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">Look for &ldquo;patient responsibility&rdquo; on the statement (EOB). Type it in; Overbill compares two numbers and reads nothing from your insurer.</p>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
           <Field label={`Patient responsibility (${inv.currency})`} htmlFor={`med-pr-${inv.id}`}><input id={`med-pr-${inv.id}`} inputMode="decimal" className={fieldClass} value={figure} onChange={(e) => setFigure(e.target.value)} placeholder="e.g. 120.50" /></Field>
@@ -150,7 +160,7 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
 
       <div className="rounded-xl bg-muted/50 p-3.5 text-sm" role="note">
         <p className="flex items-center gap-2 font-medium"><Lock className="size-4 text-sky-600" aria-hidden />Medical details are sensitive</p>
-        <p className="mt-1 text-muted-foreground">They are saved unencrypted in this browser, so anyone who uses this browser profile could read them. Don&apos;t use Overbill for medical bills on a shared or public computer. <Link href="/data" className="font-medium text-primary hover:underline">Make an encrypted backup</Link> so you can keep a locked copy. Don&apos;t put diagnoses or patient numbers in notes.</p>
+        <p className="mt-1 text-muted-foreground">They are saved unencrypted in this browser, so anyone who uses this browser profile could read them. Don’t use Overbill for medical bills on a shared or public computer. <Link href="/data" className="font-medium text-primary hover:underline">Make an encrypted backup</Link> so you can keep a locked copy. Don’t put diagnoses or patient numbers in notes.</p>
       </div>
 
       <Disclosure title="What these words mean" subtitle="Plain-language, not advice">
@@ -161,15 +171,10 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
         {draft && (
           <div className="space-y-3">
             <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{draft.notes.map((n) => <li key={n}>{n}</li>)}</ul>
-            {m.patientResponsibility && <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={withFigure} onChange={(e) => { setWithFigure(e.target.checked); open(draft.kind, e.target.checked); }} />Mention what my insurer&apos;s statement says I owe ({money(m.patientResponsibility)})</label>}
+            {m.patientResponsibility && <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={withFigure} onChange={(e) => { setWithFigure(e.target.checked); open(draft.kind, e.target.checked); }} />Mention what my insurer’s statement says I owe ({money(m.patientResponsibility)})</label>}
             <Field label="Your account number (optional)" htmlFor="med-account" hint="Fills in [account number] below. It stays in this draft and is not saved.">
-              <input id="med-account" className={fieldClass} value={account} autoComplete="off" onChange={(e) => {
-                const next = e.target.value;
-                // Swap the previous value (or the blank) for the new one, so editing it again keeps working.
-                const from = account.trim() ? account : "[account number]";
-                setAccount(next);
-                setDraft({ ...draft, text: draft.text.split(from).join(next.trim() ? next : "[account number]") });
-              }} />
+              <input id="med-account" className={fieldClass} value={acctInput} autoComplete="off" onChange={(e) => setAcctInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitAccount(); } }} onBlur={commitAccount} />
             </Field>
             <label htmlFor="med-draft" className="sr-only">Draft request</label>
             <textarea id="med-draft" rows={14} className={`${fieldClass} h-auto text-sm leading-relaxed`} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
@@ -205,7 +210,7 @@ function StatementLines({ inv, m }: { inv: Invoice; m: MedicalBill }) {
           <ul className="divide-y divide-line rounded-xl ring-1 ring-line">
             {cmp.rows.map((r, i) => (
               <li key={i} className="px-3.5 py-2.5 text-sm">
-                <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-medium">{r.label}</span><span className="num text-xs text-muted-foreground">{r.billAmount !== undefined && <>Bill {money(r.billAmount)}</>}{r.billAmount !== undefined && r.statementAmount !== undefined && " · "}{r.statementAmount !== undefined && <>Statement {money(r.statementAmount)}</>}</span></p>
+                <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-medium">{r.label}</span><span className="num text-xs text-muted-foreground">{r.billAmount !== undefined && <>Bill {money(r.billAmount)}</>}{r.billAmount !== undefined && r.statementAmount !== undefined && ", "}{r.statementAmount !== undefined && <>Statement {money(r.statementAmount)}</>}</span></p>
                 <p className={`mt-0.5 text-xs ${r.kind === "paired" && r.difference && Number(r.difference) > 0 ? "font-medium text-warn" : "text-muted-foreground"}`}>{r.note}</p>
               </li>
             ))}
@@ -264,7 +269,7 @@ function PlanCard({ inv, m }: { inv: Invoice; m: MedicalBill }) {
   return (
     <Disclosure title="Your plan year" subtitle={plan ? `Deductible and out-of-pocket figures from ${fmtDate(plan.asOf ?? today())}` : "Optional: deductible and out-of-pocket maximum"}>
       <div className="space-y-3 px-5 py-4">
-        <p className="text-xs text-muted-foreground">Copy these from your insurer&apos;s statement or plan summary ({inv.currency}). They are saved once for all your medical bills, and only used to raise questions.</p>
+        <p className="text-xs text-muted-foreground">Copy these from your insurer’s statement or plan summary ({inv.currency}). They are saved once for all your medical bills, and only used to raise questions.</p>
         {inv.currency === "EUR" && (
           <div className="rounded-lg bg-muted/60 p-3">
             <p className="text-sm font-medium">Dutch eigen risico (€{EIGEN_RISICO})</p>

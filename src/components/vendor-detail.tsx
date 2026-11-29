@@ -58,7 +58,7 @@ export function VendorDetail({ id }: { id: string }) {
   return (
     <>
       <p className="mb-1 text-sm"><Link href="/vendors" className="-ml-2 inline-flex min-h-11 items-center rounded-md px-2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">← Vendors</Link></p>
-      <PageHeader title={vendor.name} description={`${vendor.category} · ${vendor.billing === "variable" ? "Usage-based billing, wider tolerances apply" : "Fixed recurring billing"}`} actions={<Pill tone={statusTone(s.status)}>{s.status}</Pill>} />
+      <PageHeader title={vendor.name} description={`${vendor.category}, ${vendor.billing === "variable" ? "Usage-based billing, wider tolerances apply" : "Fixed recurring billing"}`} actions={<Pill tone={statusTone(s.status)}>{s.status}</Pill>} />
 
       <VendorScorecard vendor={vendor} />
       <VendorInsights vendor={vendor} />
@@ -117,7 +117,7 @@ export function VendorDetail({ id }: { id: string }) {
             if (!pb) return null;
             return (
               <Card>
-                <SectionHeader title="Forensic & negotiation profile" description={`Leverage: ${pb.leverageScore} · Forensic variance: ${pb.forensicLabel} (${pb.volatilityPct}%)`} />
+                <SectionHeader title="Forensic & negotiation profile" description={`Leverage: ${pb.leverageScore}, Forensic variance: ${pb.forensicLabel} (${pb.volatilityPct}%)`} />
                 <div className="space-y-3 px-5 py-4 text-sm">
                   <div className="grid grid-cols-2 gap-2 rounded-xl bg-canvas p-3 text-xs">
                     <div><span className="text-muted-foreground">Est. annual spend</span><p className="num mt-0.5 font-semibold">{pb.annualizedSpend}</p></div>
@@ -185,7 +185,7 @@ function ContractCard({ vendor }: { vendor: Vendor }) {
     if (parsed.renewalDate) setRenewal(parsed.renewalDate);
     if (parsed.noticeDays !== undefined) setNotice(String(parsed.noticeDays));
     if (parsed.upliftCapPct) setCap(parsed.upliftCapPct);
-    setMsg({ ok: true, text: `Auto-filled from text (${parsed.matchedNotes.join(" · ")}). Click Save to apply.` });
+    setMsg({ ok: true, text: `Auto-filled from text (${parsed.matchedNotes.join(", ")}). Click Save to apply.` });
   }
 
   function save(e: React.FormEvent) {

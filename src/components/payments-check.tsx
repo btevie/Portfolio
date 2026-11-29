@@ -114,7 +114,7 @@ export function PaymentsCheck() {
 
       <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional, or press Ctrl/Cmd+V to paste rows, up to 5 MB" />
       <details className="mt-3 rounded-xl bg-card p-4 ring-1 ring-border">
-        <summary className="min-h-11 cursor-pointer text-sm font-medium">Or paste rows from your bank&apos;s website or a spreadsheet</summary>
+        <summary className="min-h-11 cursor-pointer text-sm font-medium">Or paste rows from your bank’s website or a spreadsheet</summary>
         <label htmlFor="stmt-paste" className="sr-only">Statement rows</label>
         <Textarea id="stmt-paste" rows={6} value={pasteText} onChange={(e) => setPasteText(e.target.value)} placeholder={"03/11/2026   NORTHWIND HOSTING NW-47   -166.98\n10/11/2026   NORTHWIND HOSTING NW-47   -166.98"} className="mt-2 text-sm" />
         <div className="mt-2 flex justify-end"><Button variant="primary" disabled={!pasteText.trim()} onClick={() => { setFromClipboard(false); loadText(pasteText); }}>Check pasted rows</Button></div>
@@ -127,7 +127,7 @@ export function PaymentsCheck() {
       {parsed?.ambiguous && (
         <section aria-label="Choose how amounts are signed" className="mt-4 rounded-xl bg-warn-bg p-4 text-warn ring-1 ring-warn-line">
           <h2 className="flex items-center gap-2 text-base font-semibold"><TriangleAlert className="size-4 shrink-0" aria-hidden />Which amounts are payments you made?</h2>
-          <p className="mt-1 text-sm text-foreground/80">{file?.name} has a single Amount column, so it doesn&apos;t say whether an amount is money out or money in. Banks differ (most bank accounts show payments as negative, most card statements show purchases as positive and refunds as negative), and a wrong guess would show a refund as a payment. Pick one; Overbill remembers it for files with these column names.</p>
+          <p className="mt-1 text-sm text-foreground/80">{file?.name} has a single Amount column, so it doesn’t say whether an amount is money out or money in. Banks differ (most bank accounts show payments as negative, most card statements show purchases as positive and refunds as negative), and a wrong guess would show a refund as a payment. Pick one; Overbill remembers it for files with these column names.</p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             {(["negative-out", "positive-out"] as const).map((c) => (
               <Button key={c} variant={parsed.suggested === c ? "primary" : "secondary"} className="h-auto min-h-11 whitespace-normal py-2 text-left" onClick={() => { if (file) rememberConvention(file.text, c); setConvention(c); }}>{c === "positive-out" ? "Positive amounts are payments I made (typical for card statements)" : "Negative amounts are payments I made (typical for bank accounts)"}{parsed.suggested === c ? ", looks like this file" : ""}</Button>
@@ -141,10 +141,10 @@ export function PaymentsCheck() {
           <div className="rounded-xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
             <p>Checked <strong className="text-foreground">{parsed.txs.length}</strong> payment{parsed.txs.length === 1 ? "" : "s"} from {file?.name}.
               {parsed.incoming.length > 0 && <> <strong className="text-foreground">{parsed.incoming.length}</strong> incoming (money received, ignored).</>}
-              {parsed.unreadable.length > 0 && <> <strong className="text-foreground">{parsed.unreadable.length}</strong> row{parsed.unreadable.length === 1 ? "" : "s"} couldn&apos;t be read.</>}</p>
+              {parsed.unreadable.length > 0 && <> <strong className="text-foreground">{parsed.unreadable.length}</strong> row{parsed.unreadable.length === 1 ? "" : "s"} couldn’t be read.</>}</p>
             {parsed.convention && <p className="mt-1 text-xs">Reading amounts as: {CONVENTION_LABEL[parsed.convention]}.{" "}
-              {parsed.convention !== "split-columns" && <button type="button" className="min-h-11 cursor-pointer font-semibold text-primary hover:underline" onClick={() => { const next = parsed.convention === "negative-out" ? "positive-out" : "negative-out"; if (file) rememberConvention(file.text, next); setConvention(next); }}>That&apos;s wrong, switch</button>}</p>}
-            <p className="mt-1 text-xs">Statement currency isn&apos;t read: amounts are compared with invoice totals as written, so check the currency matches.</p>
+              {parsed.convention !== "split-columns" && <button type="button" className="min-h-11 cursor-pointer font-semibold text-primary hover:underline" onClick={() => { const next = parsed.convention === "negative-out" ? "positive-out" : "negative-out"; if (file) rememberConvention(file.text, next); setConvention(next); }}>That’s wrong, switch</button>}</p>}
+            <p className="mt-1 text-xs">Statement currency isn’t read: amounts are compared with invoice totals as written, so check the currency matches.</p>
           </div>
 
           {subs.length > 0 && (
@@ -163,7 +163,7 @@ export function PaymentsCheck() {
           )}
 
           {shown.length === 0 ? (
-            <div className="flex items-start gap-2 rounded-xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line"><CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /><p className="text-sm font-medium">No possible double payments found. That only covers payments that name a vendor or invoice number we have on file, so it isn&apos;t proof nothing was paid twice.</p></div>
+            <div className="flex items-start gap-2 rounded-xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line"><CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /><p className="text-sm font-medium">No possible double payments found. That only covers payments that name a vendor or invoice number we have on file, so it isn’t proof nothing was paid twice.</p></div>
           ) : shown.map((d) => (
             <article key={d.id} className="rounded-xl bg-card p-4 ring-1 ring-border">
               <div className="flex flex-wrap items-center gap-2"><Pill tone={TONE[d.strength]}>{STRENGTH_LABEL[d.strength]}</Pill><span className="text-xs text-muted-foreground">Suggestion, not confirmed</span></div>
@@ -197,7 +197,7 @@ export function PaymentsCheck() {
                     )}
                   </div>
                 </>
-              ) : <p className="mt-3 text-xs text-muted-foreground">No invoice on file matches, so this can&apos;t be tracked in Recovery. Check whether it should have been one payment.</p>}
+              ) : <p className="mt-3 text-xs text-muted-foreground">No invoice on file matches, so this can’t be tracked in Recovery. Check whether it should have been one payment.</p>}
 
               <div className="mt-3 flex flex-wrap justify-end gap-2">
                 <Button onClick={() => addTo(d.id)}>Dismiss, this is expected</Button>
@@ -212,8 +212,8 @@ export function PaymentsCheck() {
 
           {parsed.unreadable.length > 0 && (
             <details className="rounded-xl bg-card p-4 ring-1 ring-border">
-              <summary className="min-h-11 cursor-pointer text-sm font-semibold">{parsed.unreadable.length} row{parsed.unreadable.length === 1 ? "" : "s"} couldn&apos;t be read</summary>
-              <p className="mt-1 text-xs text-muted-foreground">These were skipped, so any duplicate among them isn&apos;t shown. Fix them in the file and drop it again.</p>
+              <summary className="min-h-11 cursor-pointer text-sm font-semibold">{parsed.unreadable.length} row{parsed.unreadable.length === 1 ? "" : "s"} couldn’t be read</summary>
+              <p className="mt-1 text-xs text-muted-foreground">These were skipped, so any duplicate among them isn’t shown. Fix them in the file and drop it again.</p>
               <ul className="mt-2 space-y-2 text-sm">{parsed.unreadable.slice(0, 50).map((u) => <li key={u.line} className="rounded-lg bg-muted/60 px-3 py-2"><span className="font-medium">Row {u.line}: </span>{u.reason}<span className="mt-0.5 block break-words text-xs text-muted-foreground">{u.raw}</span></li>)}</ul>
               {parsed.unreadable.length > 50 && <p className="mt-2 text-xs text-muted-foreground">and {parsed.unreadable.length - 50} more.</p>}
             </details>
@@ -226,7 +226,7 @@ export function PaymentsCheck() {
               <ul className="mt-2 divide-y divide-line text-sm">{parsed.incoming.slice(0, 50).map((t) => <li key={t.line} className={cn("flex justify-between gap-3 py-1.5")}><span className="min-w-0 break-words">{fmtDate(t.date)}, {t.description}</span><span className="num shrink-0">{t.amount}</span></li>)}</ul>
             </details>
           )}
-          <p className="text-xs text-muted-foreground">These are possible double payments, not confirmed ones. Partial payments, deposits and instalments can look alike. Overbill never contacts your bank or vendor, Dismissals are remembered in this browser until you choose &quot;Undo all&quot;. Removed payments and changed invoice links last only until you leave this page.</p>
+          <p className="text-xs text-muted-foreground">These are possible double payments, not confirmed ones. Partial payments, deposits and instalments can look alike. Overbill never contacts your bank or vendor, Dismissals are remembered in this browser until you choose “Undo all”. Removed payments and changed invoice links last only until you leave this page.</p>
         </section>
       )}
       {!file && !error && <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Landmark className="size-4" aria-hidden />Tip: export the last 3 months from your online banking.</p>}

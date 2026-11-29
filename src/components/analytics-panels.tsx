@@ -89,8 +89,8 @@ export function TrendsPanel() {
       {f && (
         <section aria-label="Recovery funnel" className="rounded-xl bg-card p-4 ring-1 ring-line" data-testid="funnel">
           <h3 className="text-sm font-semibold">Recovery funnel ({f.currency})</h3>
-          <p className="num mt-1 text-sm">Flagged {f.flagged} → Disputed {f.disputed} → Recovered {f.recovered} · win rate {Math.round(f.winRate * 100)}%</p>
-          <p className="num text-xs text-muted-foreground">Back {formatMoney(f.recoveredAmount, f.currency)} of {formatMoney(f.claimed, f.currency)} claimed{f.roi !== null ? ` · ${(f.roi * 100).toFixed(1)}% of ${formatMoney(f.spendAudited, f.currency)} audited` : ""}</p>
+          <p className="num mt-1 text-sm">Flagged {f.flagged} → Disputed {f.disputed} → Recovered {f.recovered}, win rate {Math.round(f.winRate * 100)}%</p>
+          <p className="num text-xs text-muted-foreground">Back {formatMoney(f.recoveredAmount, f.currency)} of {formatMoney(f.claimed, f.currency)} claimed{f.roi !== null ? `, ${(f.roi * 100).toFixed(1)}% of ${formatMoney(f.spendAudited, f.currency)} audited` : ""}</p>
           {f.daysToRefund.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Days to refund: {f.daysToRefund.map((d) => `${d.vendor} ${d.days}`).join(", ")}</p>}
         </section>
       )}

@@ -49,7 +49,7 @@ export function ProfilePictureDialog({ open, onClose, name }: { open: boolean; o
       <DialogContent className="max-h-[92dvh] gap-0 overflow-y-auto rounded-xl p-6 sm:max-w-xl sm:p-8">
         <DialogHeader className="gap-2">
           <DialogTitle className="text-xl font-semibold sm:text-2xl">Change your profile picture</DialogTitle>
-          <DialogDescription className="text-base">It&apos;ll be updated everywhere you use Overbill on this device.</DialogDescription>
+          <DialogDescription className="text-base">It’ll be updated everywhere you use Overbill on this device.</DialogDescription>
         </DialogHeader>
 
         <div className="my-8 flex flex-col-reverse items-center gap-6 sm:my-10 sm:flex-row sm:justify-between">

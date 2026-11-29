@@ -89,7 +89,7 @@
   --foreground: #f8fafc;
   --card: #0b1120;
   --card-foreground: #f8fafc;
-  --popover: #0b1120;
+  --popover: #121a2c; /* dark elevation: canvas #020617, then card #0b1120, then popover lighter again (surfaces rise by getting lighter, not by shadow) */
   --popover-foreground: #f8fafc;
   --primary: #10b981;
   --primary-foreground: #021a12;
@@ -127,9 +127,9 @@
   --stripe-b: #6c6ff0;
   --background: #f8fafc;
   --foreground: #0b1220;
-  --card: #ffffff;
+  --card: #fdfdfe; /* never pure white: a hair off keeps screens from glaring */
   --card-foreground: #0b1220;
-  --popover: #ffffff;
+  --popover: #fefeff;
   --popover-foreground: #0b1220;
   --primary: #047857;
   --primary-foreground: #ffffff;
@@ -148,7 +148,7 @@
   --chart-3: #d97706;
   --chart-4: #0284c7;
   --chart-5: #cbd5e1;
-  --sidebar: #ffffff;
+  --sidebar: #fdfdfe;
   --sidebar-foreground: #0b1220;
   --sidebar-primary: #047857;
   --sidebar-primary-foreground: #ffffff;
@@ -181,6 +181,10 @@
   html[data-theme="light"] { color-scheme: light; }
   /* Display headings: Manrope. Every digit in the app is tabular so columns align and numbers never jitter. */
   h1, h2, h3, h4 { font-family: var(--font-heading); letter-spacing: -0.02em; font-weight: 600; }
+  /* Tracking tightens as type grows and opens up as it shrinks. */
+  h1 { letter-spacing: -0.03em; }
+  h2 { letter-spacing: -0.025em; }
+  .text-xs.uppercase, .text-\[11px\].uppercase, .text-\[10px\].uppercase { letter-spacing: 0.04em; }
   body { font-variant-numeric: tabular-nums; }
   /* One stroke weight for every lucide icon, whatever the call site passes */
   .lucide { stroke-width: 1.75; }
@@ -293,3 +297,6 @@ input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:foc
   a { color: inherit !important; text-decoration: none !important; }
   @page { margin: 14mm; }
 }
+
+/* Dark mode: a surface catches light from above, so its top edge is a little brighter than its sides and bottom. */
+html:not([data-theme="light"]) [data-slot="card"], html:not([data-theme="light"]) .soft { border-top-color: rgb(255 255 255 / 0.14); }

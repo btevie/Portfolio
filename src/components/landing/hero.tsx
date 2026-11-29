@@ -68,7 +68,7 @@ export function Hero() {
           </h1>
           </div>
           <motion.p initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.85 }} className="mt-5 max-w-[34ch] text-lg leading-relaxed text-muted-foreground sm:mt-6 sm:text-xl">
-            Upload a bill and Overbill checks it against that vendor&apos;s history. Duplicates, price rises and maths errors show up in seconds.
+            Upload a bill and Overbill checks it against that vendor’s history. Duplicates, price rises and maths errors show up in seconds.
           </motion.p>
 
           <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 }} className="mt-7 grid gap-3 sm:mt-9 sm:flex sm:flex-wrap">

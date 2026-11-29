@@ -57,7 +57,7 @@ export function LockSettings() {
       <div className="flex items-start gap-3">
         <LockKeyhole className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">Lock this device&apos;s data {on && <span className="ml-1 rounded-full bg-ok-bg px-2 py-0.5 text-xs font-semibold text-ok ring-1 ring-ok-line">On</span>}</p>
+          <p className="text-sm font-medium">Lock this device’s data {on && <span className="ml-1 rounded-full bg-ok-bg px-2 py-0.5 text-xs font-semibold text-ok ring-1 ring-ok-line">On</span>}</p>
           <p className="text-sm text-muted-foreground">Encrypts your data on this device with a passphrase and asks for it again after inactivity. It protects the saved data, not the app while it is open. There is no recovery if you forget the passphrase.</p>
           {on ? (
             <div className="mt-3 space-y-3">

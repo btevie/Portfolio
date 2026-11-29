@@ -49,7 +49,7 @@ export function CreditTracker({ credit }: { credit: Invoice }) {
       </Card>
 
       <MatchCard pos={pos} />
-      {pos.remaining.gt(0) && <SettleCard pos={pos} />}
+      {pos.remaining.gt(0) && <SettleCard key={credit.id} pos={pos} />}
       <HistoryCard pos={pos} events={history} />
     </section>
   );
@@ -84,7 +84,7 @@ function MatchCard({ pos }: { pos: CreditPosition }) {
             <div className="min-w-56 flex-1">
               <Field label="Related bill" htmlFor="credit-link">
                 <SelectMenu id="credit-link" label="Related bill" value={chosen} onChange={setPick} searchable={options.length > 8}
-                  options={options.map((i) => ({ value: i.id, label: `${i.number} · ${fmtDate(i.date)} · ${formatMoney(i.total, i.currency)}` }))} />
+                  options={options.map((i) => ({ value: i.id, label: `${i.number}, ${fmtDate(i.date)}, ${formatMoney(i.total, i.currency)}` }))} />
               </Field>
             </div>
             <Button variant="primary" onClick={link}><Link2 className="size-4" aria-hidden />Link to this bill</Button>
@@ -140,7 +140,7 @@ function SettleCard({ pos }: { pos: CreditPosition }) {
             <div className="sm:col-span-2">
               <Field label="Applied to which bill?" htmlFor="credit-applied-to">
                 <SelectMenu id="credit-applied-to" label="Applied to which bill" value={target} onChange={setAppliedTo} searchable={bills.length > 8}
-                  options={bills.map((i) => ({ value: i.id, label: `${i.number} · ${fmtDate(i.date)} · ${formatMoney(i.total, i.currency)}` }))} />
+                  options={bills.map((i) => ({ value: i.id, label: `${i.number}, ${fmtDate(i.date)}, ${formatMoney(i.total, i.currency)}` }))} />
               </Field>
               {bills.length === 0 && <p className="mt-1 text-xs text-warn">There is no bill from this vendor to apply it to yet. Add one first, or record a refund instead.</p>}
             </div>
@@ -152,7 +152,7 @@ function SettleCard({ pos }: { pos: CreditPosition }) {
         </div>
         <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
           <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" />
-          <span>I checked my statement, bank or the vendor&apos;s account and this really happened.</span>
+          <span>I checked my statement, bank or the vendor’s account and this really happened.</span>
         </label>
         <div role="alert" className="min-h-5 text-sm text-bad">{err}</div>
         <div role="status" className="text-sm text-ok">{done}</div>
@@ -186,7 +186,7 @@ function HistoryCard({ pos, events }: { pos: CreditPosition; events: CreditEvent
                   <time dateTime={e.at} className="text-xs text-muted-foreground">Recorded {fmtDate(e.at.slice(0, 10))}</time>
                 </div>
                 <p className={`mt-1.5 ${reversedBy.has(e.id) ? "text-muted-foreground line-through" : ""}`}>{e.text}</p>
-                {(e.date || e.reference) && <p className="mt-1 text-xs text-muted-foreground">{e.date && <>Happened {fmtDate(e.date)}</>}{e.date && e.reference && " · "}{e.reference && <>Evidence: <span className="font-medium text-foreground">{e.reference}</span></>}</p>}
+                {(e.date || e.reference) && <p className="mt-1 text-xs text-muted-foreground">{e.date && <>Happened {fmtDate(e.date)}</>}{e.date && e.reference && ", "}{e.reference && <>Evidence: <span className="font-medium text-foreground">{e.reference}</span></>}</p>}
                 {liveIds.has(e.id) && (rev === e.id ? (
                   <div className="mt-2 space-y-2">
                     <label htmlFor={`rev-${e.id}`} className="block text-xs font-medium">Why are you reversing this?</label>
@@ -224,7 +224,7 @@ export function LinkedCredits({ bill }: { bill: Invoice }) {
             return (
               <li key={p.credit.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                 <Link href={`/invoices/${p.credit.id}`} className="font-medium text-primary hover:underline">Credit note {p.credit.number}</Link>
-                <span className="num text-muted-foreground">{formatMoney(p.total, p.credit.currency)}{onThis.gt(0) && <> · {formatMoney(onThis, p.credit.currency)} confirmed applied here</>}</span>
+                <span className="num text-muted-foreground">{formatMoney(p.total, p.credit.currency)}{onThis.gt(0) && <>, {formatMoney(onThis, p.credit.currency)} confirmed applied here</>}</span>
                 <CreditStatusPill status={p.status} />
               </li>
             );

@@ -15,7 +15,7 @@ export function TopBar() {
 
   const nav = "grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
   return (
-    <div className="sticky top-0 z-30 hidden h-14 items-center gap-3 border-b bg-background/90 px-6 backdrop-blur lg:flex">
+    <div className="sticky top-0 z-30 hidden h-14 items-center gap-3 border-b bg-background px-6 lg:flex">
       <button type="button" aria-label="Back" onClick={() => router.back()} className={nav}><ChevronLeft className="size-5" aria-hidden /></button>
       <button type="button" aria-label="Forward" onClick={() => router.forward()} className={nav}><ChevronRight className="size-5" aria-hidden /></button>
       <form role="search" className="mx-auto w-full max-w-xl" onSubmit={(e) => { e.preventDefault(); const t = q.trim(); setSearch("invoices", t); router.push("/invoices"); box.current?.blur(); }}>

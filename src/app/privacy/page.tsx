@@ -8,10 +8,10 @@ export default function Privacy() {
   return (
     <PageShell title="Privacy" intro="Overbill has no server. Everything you enter stays in this browser.">
       <Section title="Where your data lives">
-        <p>Your invoices, vendors, recovery cases and profile are saved in this browser&apos;s local storage. Overbill does not receive them and cannot see them.</p>
+        <p>Your invoices, vendors, recovery cases and profile are saved in this browser’s local storage. Overbill does not receive them and cannot see them.</p>
       </Section>
       <Section title="Optional local AI reader">
-        <p>Off by default. If you switch it on in Settings, text of a bill the normal reader could not understand is sent to an AI model (Ollama) running on this same computer, through this app&apos;s own local address. It never goes to the internet or to Overbill, only works when the app is opened on your own computer, and is never used for medical documents.</p>
+        <p>Off by default. If you switch it on in Settings, text of a bill the normal reader could not understand is sent to an AI model (Ollama) running on this same computer, through this app’s own local address. It never goes to the internet or to Overbill, only works when the app is opened on your own computer, and is never used for medical documents.</p>
       </Section>
       <Section title="What is saved, and what is not">
         <ul>
@@ -30,7 +30,7 @@ export default function Privacy() {
       </Section>
       <Section title="Third parties">
         <p>Overbill has no analytics, advertising or tracking scripts. It never contacts vendors, banks or payment services, and it does not send emails.</p>
-        <p>The one exception is <strong>Sign in with Google</strong>, if it has been switched on for this site. Then signing in loads Google&apos;s sign-in script, Google learns that you visited, and your Google picture is shown from Google&apos;s servers. Your invoices are never sent.</p>
+        <p>The one exception is <strong>Sign in with Google</strong>, if it has been switched on for this site. Then signing in loads Google’s sign-in script, Google learns that you visited, and your Google picture is shown from Google’s servers. Your invoices are never sent.</p>
       </Section>
     </PageShell>
   );

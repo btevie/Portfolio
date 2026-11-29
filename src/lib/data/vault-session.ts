@@ -149,9 +149,13 @@ export function flushSeal(): Promise<void> {
   const json = pending;
   pending = null;
   if (json === null || key === null) return writing;
-  writing = writing.then(async () => { try { await store(await seal(json)); } catch { /* storage full: the next save tries again */ } });
+  writing = writing.then(async () => { try { await store(await seal(json)); sealFailed = false; } catch { sealFailed = true; /* storage full: the next save tries again */ } });
   return writing;
 }
+
+let sealFailed = false;
+/** True when the latest attempt to write the sealed copy failed, so locking now would lose what is only in memory. */
+export const lastSealFailed = (): boolean => sealFailed;
 
 /** Turns the lock off: the data is written back as it was before, then the sealed copy is removed. Needs the app unlocked. */
 export async function disableVault(currentJson: string): Promise<void> {

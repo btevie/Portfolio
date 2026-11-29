@@ -37,7 +37,7 @@ export function SplitBill({ inv, checked }: { inv: Invoice; checked: boolean }) 
           <>
             <textarea readOnly aria-label="Breakdown to share" value={text} rows={10} className="mt-3 w-full rounded-md border border-input bg-background p-3 font-mono text-sm" />
             <p className="mt-1 text-xs text-muted-foreground">{checked ? "This bill has no open issues, so the message says it was checked." : "This bill still has open issues, so the message says it is not yet checked."} Equal shares; leftover cents go to the first names.</p>
-            {copyFailed && <p role="alert" className="mt-2 text-sm text-bad">Couldn&apos;t reach the clipboard. Select the text in the breakdown box above and copy it yourself.</p>}
+            {copyFailed && <p role="alert" className="mt-2 text-sm text-bad">Couldn’t reach the clipboard. Select the text in the breakdown box above and copy it yourself.</p>}
             <div className="mt-3 flex flex-wrap justify-end gap-2">
               <Button onClick={() => void copy()}>{copied ? <Check className="size-4" aria-hidden /> : <ClipboardCopy className="size-4" aria-hidden />}{copied ? "Copied" : "Copy (for Tikkie)"}</Button>
               <a href={whatsappLink(text)} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground"><MessageCircle className="size-4" aria-hidden />WhatsApp</a>

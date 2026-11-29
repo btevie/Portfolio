@@ -102,11 +102,11 @@ function Pairing({ onFile }: { onFile: (f: File) => void }) {
             <li>Point your phone camera at this code and open the link.{" "}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qr} alt="QR code that opens the phone page" width={224} height={224} decoding="async" className="mx-auto my-2 size-56 rounded bg-white p-1" />
-              <span className="block text-xs text-muted-foreground">The phone must be able to open this app&apos;s address ({typeof location !== "undefined" ? location.origin : ""}). On a laptop running Overbill locally, use the laptop&apos;s network address, not localhost.</span>
+              <span className="block text-xs text-muted-foreground">The phone must be able to open this app’s address ({typeof location !== "undefined" ? location.origin : ""}). On a laptop running Overbill locally, use the laptop’s network address, not localhost.</span>
               <button type="button" className="mt-1 min-h-9 cursor-pointer text-xs font-medium text-primary hover:underline" onClick={() => void navigator.clipboard?.writeText(link)}>Copy link instead</button>
             </li>
             <li>The phone shows a second code. Scan it here, or paste it below.
-              <div className="mt-2 flex flex-wrap gap-2"><Button type="button" size="sm" onClick={() => void scan()} disabled={scanning}>Scan with this computer&apos;s camera</Button></div>
+              <div className="mt-2 flex flex-wrap gap-2"><Button type="button" size="sm" onClick={() => void scan()} disabled={scanning}>Scan with this computer’s camera</Button></div>
               {scanning && <video ref={video} muted playsInline className="mt-2 w-full max-w-xs rounded" aria-label="Camera view for reading the phone's code" />}
               <label htmlFor="phone-answer" className="sr-only">Code from your phone</label>
               <Textarea id="phone-answer" rows={3} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Paste the code shown on your phone" className="mt-2 text-xs" />

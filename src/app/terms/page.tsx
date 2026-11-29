@@ -7,7 +7,7 @@ export default function Terms() {
   return (
     <PageShell title="Terms" intro="Plain rules for using this demo. They may change as Overbill grows.">
       <Section title="Findings are flags, not facts">
-        <p>Overbill compares an invoice with the vendor&apos;s past invoices and the rates you entered. It lists what looks wrong. A flag can be mistaken: a price rise may be agreed, and a new fee may be in your contract.</p>
+        <p>Overbill compares an invoice with the vendor’s past invoices and the rates you entered. It lists what looks wrong. A flag can be mistaken: a price rise may be agreed, and a new fee may be in your contract.</p>
         <p>Amounts shown as recoverable are estimates, not promised refunds.</p>
       </Section>
       <Section title="Not advice">

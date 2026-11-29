@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, Sparkles } from "lucide-react";
+import { ChevronDown, FileSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Invoice } from "@/lib/types";
 import { AiBlocked, assertAiAllowed, cleanAiText, loopbackOllamaUrl } from "@/lib/extraction/ai-guard";
@@ -148,7 +148,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" variant="secondary" size="sm" onClick={() => setPreview((p) => !p)} disabled={loading || !host}>
-            <Sparkles className="mr-1.5 size-3.5" aria-hidden />
+            <FileSearch className="mr-1.5 size-3.5" aria-hidden />
             {loading ? "Analyzing invoice…" : "Review what will be sent"}
           </Button>
           {(error ?? endpointError) && <p role="alert" className="text-xs text-bad">{error ?? endpointError}</p>}

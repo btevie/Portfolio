@@ -238,7 +238,7 @@ function VerdictHero({ cls, ok, open, exposure, money, verdict, paid, onDispute,
       ) : ok && !paid ? (
         <LinkButton href="/pay-run" variant="primary" className="w-full sm:w-fit"><CheckCircle2 className="size-4" aria-hidden />Confirm &amp; clear for Pay Run</LinkButton>
       ) : (
-        <p className="text-sm text-muted-foreground">{ok ? "Already paid. Nothing more to do." : "All findings are resolved or dismissed."} Not a guarantee. Open a finding&apos;s proof to see what was checked.</p>
+        <p className="text-sm text-muted-foreground">{ok ? "Already paid. Nothing more to do." : "All findings are resolved or dismissed."} Not a guarantee. Open a finding’s proof to see what was checked.</p>
       )}
     </motion.section>
   );
@@ -335,7 +335,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
               {guide.readingNotes.length > 0 && <div><h4 className="eyebrow">How reliable the reading is</h4><ul className="mt-1 list-disc space-y-1 pl-5">{guide.readingNotes.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
               <div><h4 className="eyebrow">Why we flagged this</h4><ul className="mt-1 list-disc space-y-1 pl-5">{f.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul></div>
               <div><h4 className="eyebrow">How sure are we?</h4><p className="mt-1">{f.confidenceReason}</p></div>
-              <div><h4 className="eyebrow">What we can&apos;t be sure about</h4><p className="mt-1">{f.uncertainty}</p></div>
+              <div><h4 className="eyebrow">What we can’t be sure about</h4><p className="mt-1">{f.uncertainty}</p></div>
             </div>
           </details>
           <div>
@@ -375,7 +375,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
           )}
           <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 sm:flex sm:flex-wrap sm:pt-4 [&>*]:max-sm:min-h-11 [&>*]:max-sm:text-xs">
             {decision !== "confirmed" && <Button size="sm" className="max-sm:col-span-2" onClick={() => decide("confirmed", "Marked as confirmed")}>I agree: confirm this is an error</Button>}
-            {(f.ruleId === "price_history" || f.ruleId === "unexpected_fee") && !state.settings.exceptions.some((e) => e.vendorId === inv.vendorId && e.ruleId === f.ruleId) && <Button size="sm" onClick={() => { actions.addVendorException(inv.vendorId, f.ruleId as "price_history" | "unexpected_fee", `Expected from invoice ${inv.number}`); }}>Expected: don&apos;t flag this for {inv.vendorName}</Button>}
+            {(f.ruleId === "price_history" || f.ruleId === "unexpected_fee") && !state.settings.exceptions.some((e) => e.vendorId === inv.vendorId && e.ruleId === f.ruleId) && <Button size="sm" onClick={() => { actions.addVendorException(inv.vendorId, f.ruleId as "price_history" | "unexpected_fee", `Expected from invoice ${inv.number}`); }}>Expected: don’t flag this for {inv.vendorName}</Button>}
             {decision !== "dismissed" ? <Button size="sm" onClick={() => setAsking(true)} aria-expanded={asking}>Dismiss: this is expected</Button> : <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
             <Button size="sm" onClick={onNote}><MailPlus className="size-3.5" aria-hidden />Draft note</Button>
             {record ? <LinkButton href={`/recovery?case=${encodeURIComponent(record.id)}`} size="sm">Open case: {STATUS_LABEL[record.status]}{(() => { const a = nextAction(record, today()); return a && a.overdueDays > 0 ? ", follow-up overdue" : ""; })()}</LinkButton>
@@ -447,7 +447,7 @@ function MedicalNotice({ inv }: { inv: Invoice }) {
       <div className="px-3 pb-3 text-xs sm:text-sm">
         <p>{MEDICAL_INTRO}</p>
         <ol className="mt-1.5 list-decimal space-y-1 pl-5">{MEDICAL_CHECKLIST.map((c, i) => <li key={i}>{c}</li>)}</ol>
-        <p className="mt-2 text-muted-foreground">Overbill compares figures; it can&apos;t tell whether a treatment or code is right. It is never counted as clear to pay automatically. <button type="button" onClick={() => actions.setMedical(inv.id, false)} className="min-h-9 cursor-pointer font-medium text-foreground underline underline-offset-2">Not a medical bill</button></p>
+        <p className="mt-2 text-muted-foreground">Overbill compares figures; it can’t tell whether a treatment or code is right. It is never counted as clear to pay automatically. <button type="button" onClick={() => actions.setMedical(inv.id, false)} className="min-h-9 cursor-pointer font-medium text-foreground underline underline-offset-2">Not a medical bill</button></p>
       </div>
     </details>
   );

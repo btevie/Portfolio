@@ -44,11 +44,11 @@ export function SavingsCard() {
     <section aria-label="Savings card" className="mb-4 rounded-2xl bg-slate-900 p-5 text-slate-50 ring-1 ring-border">
       <div className="h-1 w-8 rounded bg-green-500" aria-hidden />
       <p className="mt-3 text-xl font-semibold leading-snug" data-testid="savings-headline">{card.headline}</p>
-      <p className="mt-1 text-sm text-slate-400">{card.sub}</p>
+      <p className="mt-1 text-sm text-slate-300">{card.sub}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={png}><Download className="size-4" aria-hidden />Save image</Button>
         <Button size="sm" onClick={() => void share()}><Share2 className="size-4" aria-hidden />Share</Button>
-        <span role="status" className="text-xs text-slate-400">{msg || "No vendor names or personal details are included."}</span>
+        <span role="status" className="text-xs text-slate-300">{msg || "No vendor names or personal details are included."}</span>
       </div>
     </section>
   );

@@ -36,7 +36,9 @@ export function EncryptedBackup({ state }: { state: AppState }) {
    * Safari only opens the sheet inside a tap, and sealing takes a moment, so if the sheet is refused the sealed file waits
    * behind a second "Share backup" tap instead of being thrown away.
    */
-  const [ready, setReady] = useState<File | null>(null);
+  const [readyRaw, setReady] = useState<{ file: File; pass: string; state: AppState } | null>(null);
+  // A sealed file is only reusable while the passphrase and the data it was sealed from are unchanged.
+  const ready = readyRaw && readyRaw.pass === pass && readyRaw.state === state ? readyRaw.file : null;
   async function share() {
     setBusy(true); setMsg(null);
     try {
@@ -47,8 +49,8 @@ export function EncryptedBackup({ state }: { state: AppState }) {
       }
       const r = await shareFile(file, "Overbill encrypted backup");
       if (r === "shared") { markBackedUp(); setReady(null); setMsg({ ok: true, text: "Encrypted backup shared. Keep the passphrase safe: it can't be recovered." }); }
-      else if (r === "cancelled") setReady(file);
-      else if (!ready) { setReady(file); setMsg({ ok: true, text: "Backup sealed. Tap Share backup to choose where it goes." }); }
+      else if (r === "cancelled") setReady({ file, pass, state });
+      else if (!ready) { setReady({ file, pass, state }); setMsg({ ok: true, text: "Backup sealed. Tap Share backup to choose where it goes." }); }
       else { setReady(null); setMsg({ ok: false, text: "This browser can't share files. Use Download instead." }); }
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't create the backup." }); }
     setBusy(false);

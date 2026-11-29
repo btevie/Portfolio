@@ -97,7 +97,7 @@ export function NotificationBell({ className }: { className?: string }) {
             </header>
             <div className="max-h-[min(26rem,calc(100dvh-11rem))] overflow-y-auto overscroll-contain">
               {reminders.length === 0 ? (
-                <div className="px-5 py-10 text-center"><Bell className="mx-auto size-6 text-muted-foreground" aria-hidden /><p className="mt-2 text-sm font-medium">You&apos;re all caught up</p><p className="mt-1 text-xs text-muted-foreground">New reminders will show up here.</p></div>
+                <div className="px-5 py-10 text-center"><Bell className="mx-auto size-6 text-muted-foreground" aria-hidden /><p className="mt-2 text-sm font-medium">You’re all caught up</p><p className="mt-1 text-xs text-muted-foreground">New reminders will show up here.</p></div>
               ) : (
                 <ul aria-label="Current reminders" className="divide-y divide-line">
                   {reminders.map((n) => {

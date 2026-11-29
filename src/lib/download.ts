@@ -28,3 +28,10 @@ export function openBlobInTab(html: string, type = "text/html"): void {
     throw e;
   }
 }
+
+/** Opens a file the person added (a PDF, say) in a new tab. Same short-lived address as above. */
+export function openFileInTab(file: Blob): void {
+  const url = URL.createObjectURL(file);
+  const timer = setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  try { window.open(url, "_blank", "noopener,noreferrer"); } catch (e) { clearTimeout(timer); URL.revokeObjectURL(url); throw e; }
+}

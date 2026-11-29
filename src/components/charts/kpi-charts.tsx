@@ -20,7 +20,7 @@ export interface ChartCardProps extends Omit<React.HTMLAttributes<HTMLElement>, 
 }
 export function ChartCard({ title, subtitle, actions, className, children, ...rest }: ChartCardProps) {
   return (
-    <figure className={cn("m-0 grid content-start gap-3 rounded-xl border border-border/50 bg-card/80 p-4 text-ink backdrop-blur-md transition-colors hover:border-emerald-500/30 sm:p-6", className)} {...rest}>
+    <figure className={cn("m-0 grid content-start gap-3 rounded-xl border border-border bg-card p-4 text-ink sm:p-6", className)} {...rest}>
       <figcaption className="flex items-start justify-between gap-3">
         <div className="grid gap-0.5">
           <h2 className="font-heading text-sm font-semibold tracking-tight text-ink">{title}</h2>
@@ -48,7 +48,7 @@ interface TipProps { active?: boolean; payload?: { dataKey?: unknown; name?: unk
 function ChartTooltip({ active, payload, label, series, format, labelFormat }: TipProps) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="min-w-[150px] rounded-lg border border-border/50 bg-popover/95 px-3 py-2 text-xs text-ink shadow-lg backdrop-blur-md">
+    <div className="min-w-[150px] rounded-lg border border-border bg-popover px-3 py-2 text-xs text-ink shadow-md">
       {label !== undefined && <p className="mb-1.5 font-semibold">{labelFormat ? labelFormat(String(label)) : String(label)}</p>}
       <ul className="grid gap-1">
         {payload.map((p, n) => {

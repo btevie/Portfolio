@@ -25,7 +25,7 @@ import { Button, EmptyState, LinkButton } from "@/components/ui";
 function totals(list: Invoice[]): string {
   const m = new Map<Currency, ReturnType<typeof D>>();
   for (const i of list) m.set(i.currency, (m.get(i.currency) ?? D(0)).plus(D(i.total))); // exact decimal addition, never floating point
-  return [...m.entries()].map(([c, n]) => formatMoney(n.toFixed(2), c)).join(" · ") || "—";
+  return [...m.entries()].map(([c, n]) => formatMoney(n.toFixed(2), c)).join(", ") || "—";
 }
 
 function dueText(due: string): { text: string; late: boolean } {
@@ -138,7 +138,7 @@ export function PayRun() {
               const due = dueText(i.dueDate);
               return (
                 <motion.li key={i.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(k, 8) * 0.03, duration: 0.25 }} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border">
-                  <Link href={`/invoices/${i.id}`} className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{i.vendorName}</p><p className={cn("text-xs", due.late ? "font-medium text-bad" : "text-muted-foreground")}>{i.number} · {due.text} · {fmtDate(i.dueDate)}</p></Link>
+                  <Link href={`/invoices/${i.id}`} className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{i.vendorName}</p><p className={cn("text-xs", due.late ? "font-medium text-bad" : "text-muted-foreground")}>{i.number}, {due.text}, {fmtDate(i.dueDate)}</p></Link>
                   <p className="num shrink-0 text-sm font-semibold">{formatMoney(i.total, i.currency)}</p>
                   <button type="button" onClick={() => actions.setPaymentStatus(i.id, "paid")} className="inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full bg-muted px-3.5 text-sm font-medium transition-transform active:scale-95">Mark paid</button>
                 </motion.li>
@@ -146,7 +146,7 @@ export function PayRun() {
             })}
           </ul>
         )}
-        <p className="mt-3 text-xs text-muted-foreground">&quot;No issues detected&quot; means these checks found nothing unusual. It is not a guarantee. Overbill never makes payments; this list is for you to pay from your own bank.</p>
+        <p className="mt-3 text-xs text-muted-foreground">“No issues detected” means these checks found nothing unusual. It is not a guarantee. Overbill never makes payments; this list is for you to pay from your own bank.</p>
       </section>
 
       <CashFlowView />
@@ -154,12 +154,12 @@ export function PayRun() {
       {watch.length > 0 && (
         <section aria-labelledby="watch-h" className="mt-6" data-testid="recurring-watch">
           <h2 id="watch-h" className="mb-1 text-sm font-semibold">Recurring bills to double-check</h2>
-          <p className="mb-2 text-xs text-muted-foreground">Worked out from each vendor&apos;s own bill dates and totals. These are prompts to look, not proof of a problem.</p>
+          <p className="mb-2 text-xs text-muted-foreground">Worked out from each vendor’s own bill dates and totals. These are prompts to look, not proof of a problem.</p>
           <ul className="space-y-2">
             {watch.map((s) => (
               <li key={`${s.vendorId}-${s.currency}-${s.kind}`} className="rounded-xl bg-card px-4 py-3 ring-1 ring-line">
                 <Link href={`/vendors/${s.vendorId}`} className="block">
-                  <p className="text-sm font-semibold">{s.vendorName} <span className="font-normal text-muted-foreground">· {s.headline}</span></p>
+                  <p className="text-sm font-semibold">{s.vendorName} <span className="font-normal text-muted-foreground">: {s.headline}</span></p>
                   <p className="mt-1 text-xs text-muted-foreground">{s.detail}</p>
                   <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-3">{s.figures.map((f) => <div key={f.label}><dt className="text-muted-foreground">{f.label}</dt><dd className="num font-medium">{f.value}</dd></div>)}</dl>
                 </Link>

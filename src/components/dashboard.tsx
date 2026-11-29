@@ -110,7 +110,7 @@ function NextActions({ actions }: { actions: NextAction[] }) {
 
         <div className="rounded-xl bg-card p-3 border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] sm:p-4 lg:rounded-none lg:border-0 lg:border-l lg:border-line lg:bg-transparent lg:py-5 lg:pr-5 lg:pl-4 lg:border-0">
           <div className="flex items-center justify-between rounded-xl bg-muted/70 px-3 py-2 text-xs text-muted-foreground"><span>Up next</span><Link href="/pay-run" className="-my-2 inline-flex min-h-11 items-center font-medium text-primary">Open pay run</Link></div>
-          {more.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">That&apos;s the only item right now.</p> : (
+          {more.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">That’s the only item right now.</p> : (
             <ol className="mt-1">
               {more.map((a) => (
                 <li key={a.id}>
@@ -140,7 +140,7 @@ export function Dashboard() {
   const backupDays = useBackupAge();
   const medicalUnpaid = state.invoices.filter((i) => i.medical && !i.isCredit && i.paymentStatus !== "paid");
   const hasOwnData = state.invoices.some((i) => i.source !== "demo" && !isSimulated(i)); // scripted examples need no backup
-  const stakeText = m.atStake.map((t) => formatMoney(t.amount, t.currency)).join(" · "); // per currency, never summed
+  const stakeText = m.atStake.map((t) => formatMoney(t.amount, t.currency)).join(", "); // per currency, never summed
   const whole = (v: number) => new Intl.NumberFormat("en-IE", { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(v);
 
   const creditsToDo = useMemo(() => creditsToResolve(state), [state]);
@@ -198,16 +198,16 @@ export function Dashboard() {
       {hasOwnData && backupDays !== undefined && (backupDays === null || backupDays >= 30) && (
         <Link href="/data" className="flex items-center gap-2 rounded-xl bg-muted px-3.5 py-2.5 text-sm transition-transform active:scale-[0.98]">
           <Download className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 flex-1">Your invoices live only in this browser. <strong className="font-semibold">{backupDays === null ? "Download a backup" : `Last backup ${backupDays} days ago. Download a new one`}</strong> so clearing site data can&apos;t erase them.</span>
+          <span className="min-w-0 flex-1">Your invoices live only in this browser. <strong className="font-semibold">{backupDays === null ? "Download a backup" : `Last backup ${backupDays} days ago. Download a new one`}</strong> so clearing site data can’t erase them.</span>
         </Link>
       )}
 
       {creditBanner}
 
       {medicalUnpaid.length > 0 && (
-        <Link href="/invoices" onClick={() => setSearch("invoices", "medical")} className="flex items-start gap-3 rounded-xl border-l-4 border-l-sky-600 bg-sky-600/10 px-4 py-3 text-sm ring-1 ring-sky-600/30 transition-transform active:scale-[0.99]">
+        <Link href="/invoices" onClick={() => setSearch("invoices", "medical")} className="flex items-start gap-3 rounded-xl bg-sky-600/10 px-4 py-3 text-sm ring-1 ring-sky-600/30 transition-transform active:scale-[0.99]">
           <HeartPulse className="mt-0.5 size-5 shrink-0 text-sky-700 dark:text-sky-300" aria-hidden />
-          <span className="min-w-0"><strong className="font-semibold">{medicalUnpaid.length} unpaid medical bill{medicalUnpaid.length === 1 ? "" : "s"}.</strong> Check {medicalUnpaid.length === 1 ? "it" : "each one"} against your insurer&apos;s statement before paying.</span>
+          <span className="min-w-0"><strong className="font-semibold">{medicalUnpaid.length} unpaid medical bill{medicalUnpaid.length === 1 ? "" : "s"}.</strong> Check {medicalUnpaid.length === 1 ? "it" : "each one"} against your insurer’s statement before paying.</span>
         </Link>
       )}
 
@@ -225,7 +225,7 @@ export function Dashboard() {
       {/* 2 · Key figures: one ruled strip, not a card grid */}
       <section aria-label="Key figures" className="grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] bg-card sm:grid-cols-3">
         {([
-          ["Possible overcharges", m.atStake[0] ? formatMoney(m.atStake[0].amount, m.atStake[0].currency) : formatMoney(0, cur), "/invoices?status=attention", "text-warn", m.atStake.length > 1 ? `Also ${m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(" · ")}` : "Possible, not confirmed. You decide on each invoice."],
+          ["Possible overcharges", m.atStake[0] ? formatMoney(m.atStake[0].amount, m.atStake[0].currency) : formatMoney(0, cur), "/invoices?status=attention", "text-warn", m.atStake.length > 1 ? `Also ${m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}` : "Possible, not confirmed. You decide on each invoice."],
           ["Received or credited", formatMoney(m.recovered, cur), "/recovery", "text-ok", pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Recovery page.` : "Only what you marked as received or applied")],
           ["Past due", String(state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && paymentStatusAt(i) === "overdue").length), "/invoices", "", null],
         ] as const).map(([label, value, href, tone, note]) => (

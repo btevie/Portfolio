@@ -1,5 +1,5 @@
 "use client";
-import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { downloadBlob, openFileInTab } from "@/lib/download";
 import { useUrlParam } from "@/lib/url-state";
 import { celebrate, haptic } from "@/lib/celebrate";
 import { useSearchParams } from "next/navigation";
@@ -14,7 +14,7 @@ import { subscribe, takePending, type Dropped } from "@/lib/drop-inbox";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { reconcile } from "@/lib/extraction/reconcile";
-import { Camera, AlertCircle, Check, CheckCircle2, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import { Camera, AlertCircle, Check, CheckCircle2, Download, Eye, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, ShieldCheck, X } from "lucide-react";
 import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification } from "@/lib/data/selectors";
 import { isSimulated } from "@/lib/evidence";
@@ -31,7 +31,7 @@ import { MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, type ExtractedInvoice, type 
 import { sniffFile, validateFile } from "@/lib/extraction/validate";
 import { RULES } from "@/lib/audit/engine";
 import { newId } from "@/lib/ids";
-import { Button, Card, ClassBadge, Field, fieldClass, PageHeader, Pill, SectionHeader, SPRING } from "@/components/ui";
+import { Button, Card, ClassBadge, Field, fieldClass, Modal, PageHeader, Pill, SectionHeader, SPRING } from "@/components/ui";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -40,6 +40,8 @@ import { SelectMenu } from "@/components/ui/select-menu";
 type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping";
 interface Job {
   id: string; name: string; size?: number; type?: string; file?: File; text?: string;
+  /** The file as the person added it, kept in this tab only (never saved or sent) so it can be viewed and downloaded next to its result. */
+  blob?: Blob;
   state: JobState; progress: number; stage: string; error?: string; extracted?: ExtractedInvoice; invoiceId?: string; csv?: CsvAnalysis;
 }
 
@@ -113,7 +115,7 @@ export function UploadFlow() {
       const f = await shrinkIfHuge(orig); // a photo over the size limit is made smaller on this device instead of refused
       if (f !== orig) shrunk++;
       const error = validateFile(f) ?? (await sniffFile(f));
-      return { id: newId(), name: f.name, size: f.size, type: f.type, file: f, state: error ? "invalid" : "ready", progress: 0, stage: "", error: error ?? undefined } as Job;
+      return { id: newId(), name: f.name, size: f.size, type: f.type, file: f, blob: f, state: error ? "invalid" : "ready", progress: 0, stage: "", error: error ?? undefined } as Job;
     }));
     setJobs((js) => [...js, ...next]);
     if (shrunk) setNotice(`${shrunk} large photo${shrunk === 1 ? " was" : "s were"} made smaller on this device so it can be read. Nothing was uploaded.`);
@@ -197,7 +199,7 @@ export function UploadFlow() {
     if (t.length > MAX_TEXT_CHARS) { setNotice(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`); return; }
     // One paste may hold several bills (divider lines, or "Vendor:" repeated): check each as its own invoice.
     const bills = splitBills(t);
-    const made: Job[] = bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `Pasted bill ${n + 1} of ${bills.length}` : "Pasted invoice text", text: b, state: "ready", progress: 0, stage: "" }));
+    const made: Job[] = bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `Pasted bill ${n + 1} of ${bills.length}` : "Pasted invoice text", text: b, blob: new Blob([b], { type: "text/plain" }), type: "text/plain", state: "ready", progress: 0, stage: "" }));
     setJobs((js) => [...js, ...made]);
     setText("");
     begin();
@@ -308,7 +310,7 @@ export function UploadFlow() {
           </Card>
           <Card className="p-4 sm:p-5">
             <h2 id="privacy-demo-limits" className="display flex items-center gap-2 text-base font-semibold"><ShieldCheck className="size-4 text-primary" aria-hidden />Privacy &amp; demo limits</h2>
-            <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-muted-foreground"><li>Files are never saved or uploaded. Everything is read in your browser.</li><li>Extracted fields are stored <strong>unencrypted</strong> in this browser.</li><li>Photos and scans use text recognition (OCR), so you confirm each field before the checks run. A PDF the reader cannot open at all falls back to a labelled demo example.</li></ul>
+            <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-muted-foreground"><li>Files are never saved or uploaded. Everything is read in your browser, and you can view or download each file here until you close the page.</li><li>Extracted fields are stored <strong>unencrypted</strong> in this browser.</li><li>Photos and scans use text recognition (OCR), so you confirm each field before the checks run. A PDF the reader cannot open at all falls back to a labelled demo example.</li></ul>
           </Card>
           <Card className="p-5 text-sm text-muted-foreground max-sm:hidden">
             <h2 className="display mb-1 text-base font-semibold text-ink">CSV format</h2>
@@ -372,6 +374,41 @@ function ScanProgress({ job }: { job: Job }) {
   );
 }
 
+/** Thumbnail, "View" and "Download" for what the person added. The address behind the preview lives only while this row is on screen. */
+function Attachment({ job }: { job: Job }) {
+  const blob = job.blob;
+  const isImage = !!blob && /^image\//.test(job.type ?? "");
+  const [url, setUrl] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!blob || !isImage) return;
+    const u = URL.createObjectURL(blob);
+    queueMicrotask(() => setUrl(u));
+    return () => { URL.revokeObjectURL(u); setUrl(null); };
+  }, [blob, isImage]);
+  if (!blob) return null;
+  const fileName = job.name.includes(".") ? job.name : `${job.name}.txt`;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      {isImage && url && (
+        <button type="button" onClick={() => setOpen(true)} aria-label={`View ${job.name}`} className="cursor-pointer overflow-hidden rounded-lg border border-border bg-muted">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={`Preview of ${job.name}`} className="h-16 w-auto max-w-40 object-cover" />
+        </button>
+      )}
+      <Button size="sm" onClick={() => (isImage ? setOpen(true) : openFileInTab(blob))}><Eye className="size-3.5" aria-hidden />View</Button>
+      <Button size="sm" onClick={() => downloadBlob(blob, fileName, job.type || "application/octet-stream")}><Download className="size-3.5" aria-hidden />Download</Button>
+      {isImage && url && (
+        <Modal open={open} onClose={() => setOpen(false)} title={job.name} wide>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={job.name} className="mx-auto max-h-[70dvh] w-auto max-w-full rounded-lg" />
+          <div className="mt-3 flex justify-end"><Button onClick={() => downloadBlob(blob, fileName, job.type || "application/octet-stream")}><Download className="size-4" aria-hidden />Download</Button></div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
 function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boolean; onRemove: () => void; onConfirm: (e: ExtractedInvoice) => void; onMap: (m: CsvMap) => void }) {
   return (
     <motion.li layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }} className="px-5 py-4" data-state={job.state}>
@@ -391,7 +428,8 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
           {job.state === "mapping" && job.csv && <MappingForm a={job.csv} onMap={onMap} />}
           {job.state === "review" && job.extracted && <ReviewForm e={job.extracted} onConfirm={onConfirm} />}
           {job.state === "done" && job.invoiceId && <div className="mt-1.5"><ResultChip id={job.invoiceId} /></div>}
-          {job.state === "done" && <p className="mt-1 text-xs text-muted-foreground">File contents not saved, only extracted fields kept (unencrypted, this browser)</p>}
+          {job.state !== "invalid" && <Attachment job={job} />}
+          {job.state === "done" && <p className="mt-1 text-xs text-muted-foreground">The file itself is not saved: only the extracted fields are kept (unencrypted, this browser). View or download it here before you close this page.</p>}
         </div>
       </div>
     </motion.li>
@@ -421,7 +459,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const set = (k: keyof typeof v) => (ev: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: ev.target.value });
   return (
     <form className="mt-3 rounded-md border border-warn-line bg-warn-bg/40 p-4" onSubmit={(ev) => { ev.preventDefault(); if (valid && !done) { setDone(true); onConfirm(finish()); } }}>
-      <p className="mb-3 flex items-start gap-2 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />Some invoice details couldn&apos;t be extracted confidently. Review the highlighted fields.</p>
+      <p className="mb-3 flex items-start gap-2 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />Some invoice details couldn’t be extracted confidently. Review the highlighted fields.</p>
       {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-sky-600/10 px-3 py-2 text-sm font-medium text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
       {(e.notes?.length ?? 0) > 0 && <ul className="mb-3 list-disc space-y-1 pl-9 text-xs text-muted-foreground">{e.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
       {e.notes && e.lines.length > 0 && (

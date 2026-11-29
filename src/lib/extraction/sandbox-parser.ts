@@ -7,9 +7,8 @@ import { parseEmlOffThread } from "./parse-offthread";
  * tests) the isolated worker is used instead. A sandbox that times out or fails is a hard stop: the same hostile bytes are never
  * handed to the main thread to "try again".
  *
- * Honest limit of the time limit: it is a timer on this page. Where the browser runs a sandboxed frame in its own process (Chrome on
- * desktop does) the page stays responsive and the frame is destroyed when the timer fires. Where it shares this thread, a parse that
- * never returns would also hold up the timer; the 25 MB size cap and the parser's depth and part limits are what bound that case.
+ * The time limit is real: the parse runs in a worker inside the frame (see sandbox-entry.ts), a separate thread, so a parse that never
+ * returns blocks neither the page nor this timer. When the timer fires the frame is removed and its worker is destroyed with it.
  */
 export const SANDBOX_TIMEOUT_MS = 15_000;
 export const SANDBOX_MAX_BYTES = 25 * 1024 * 1024;
