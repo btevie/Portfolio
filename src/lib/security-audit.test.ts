@@ -28,9 +28,9 @@ describe("A1 secrets and environment hygiene", () => {
   it("no source, config or example file contains a recognisable secret", () => {
     for (const f of [...sourceFiles(), join(ROOT, "next.config.ts"), join(ROOT, ".env.example"), join(ROOT, "package.json")]) expect(readFileSync(f, "utf8"), f).not.toMatch(SECRET);
   });
-  it("only the OAuth client id and a feature switch are public env variables", () => {
+  it("only the OAuth client id, the checkout link and feature switches are public env variables", () => {
     const used = new Set(sourceFiles().flatMap((f) => [...readFileSync(f, "utf8").matchAll(/NEXT_PUBLIC_[A-Z0-9_]+/g)].map((m) => m[0])));
-    expect([...used].sort()).toEqual(["NEXT_PUBLIC_GOOGLE_CLIENT_ID", "NEXT_PUBLIC_OVERBILL_MOCK_EXTRACTION"]);
+    expect([...used].sort()).toEqual(["NEXT_PUBLIC_CHECKOUT_URL", "NEXT_PUBLIC_GOOGLE_CLIENT_ID", "NEXT_PUBLIC_OVERBILL_MOCK_EXTRACTION", "NEXT_PUBLIC_PAYWALL"]);
     expect(read(".env.example")).toMatch(/NEXT_PUBLIC_GOOGLE_CLIENT_ID=\s*$/m); // the example never carries a value
   });
   it(".gitignore blocks env files, keys, certificates and local backup dumps", () => {
@@ -160,7 +160,7 @@ describe("A6 SSRF and medical-AI isolation", () => {
     expect(() => assertAiAllowed({ text: "Eigen risico zorgverzekeraar DBC declaratie huisarts" })).toThrow(AiBlocked);
   });
   it("the AI endpoint is a fixed constant, never built from input", () => {
-    const s = read("src/billAuditor.ts");
+    const s = read("src/lib/extraction/ai/billAuditor.ts");
     expect(s).toMatch(/const OLLAMA_BASE = "http:\/\/localhost:11434\/v1"/);
     expect(s).toMatch(/assertAiAllowed\(\{ text: input/);
   });
