@@ -27,7 +27,7 @@ import { extractInvoice } from "@/lib/extraction";
 import { isLocalAiOn } from "@/lib/extraction/local-ai";
 import { CSV_TEMPLATE, MESSY_EXAMPLES, SAMPLE_TEXT } from "@/lib/extraction/parsers";
 import { analyzeCsv, CSV_FIELDS, mappedText, missingRequired, rememberMapping, type CsvAnalysis, type CsvMap } from "@/lib/extraction/csv-map";
-import { MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey } from "@/lib/extraction/types";
+import { MAX_FILES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey } from "@/lib/extraction/types";
 import { sniffFile, validateFile } from "@/lib/extraction/validate";
 import { RULES } from "@/lib/audit/engine";
 import { newId } from "@/lib/ids";
@@ -49,7 +49,6 @@ const STAGES = [
   { at: 12, label: "Reading document" }, { at: 40, label: "Extracting fields" },
   { at: 70, label: `Running ${RULES.length} checks` }, { at: 92, label: "Comparing with vendor history" },
 ];
-const CHECKS = ["Arithmetic errors", "Tax", "Duplicate invoices", "Duplicate line items", "Dates and payment terms", "Price history", "Contract rates", "Unexpected fees"];
 function downloadCsvTemplate() {
   downloadBlob(CSV_TEMPLATE, "overbill-invoice-template.csv", "text/csv");
 }
@@ -257,7 +256,7 @@ export function UploadFlow() {
             <>
               <FileDropzone
                 onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml" inputLabel="Choose invoice files" label="Drag invoices here" status={dropStatus(jobs)}
-                hint={`PDF (with text), saved email (.eml), PNG, JPG, WebP or CSV, up to ${MAX_FILES} files, ${MAX_FILE_BYTES / 1024 / 1024} MB each`}
+                hint={`PDF, photo, email or CSV · up to ${MAX_FILES} files`}
               />
               <label className="pointer-fine:hidden inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground active:scale-[0.98]">
                 <Camera className="size-5" aria-hidden />Snap a bill
@@ -272,7 +271,7 @@ export function UploadFlow() {
                 </ol>
               </details>
               <div className="pointer-fine:block hidden"><PhoneLink onFile={(f) => void addFiles([f])} /></div>
-              <p role="note" className="text-xs leading-relaxed text-muted-foreground">CSV, pasted text, text PDFs and saved emails are read directly. Photos and scans are read with on-device text recognition (OCR), which can misread a digit, so you confirm every field first. Nothing is uploaded. <a className="-my-3 inline-block py-3 font-medium text-foreground underline underline-offset-2" href="#privacy-demo-limits">Privacy &amp; demo limits</a></p>
+              <p role="note" className="text-xs leading-relaxed text-muted-foreground">Nothing is uploaded. For photos, you check the numbers before anything is tested.</p>
             </>
           ) : (
             <Card className="p-4">
@@ -304,19 +303,16 @@ export function UploadFlow() {
         </div>
 
         <aside className="space-y-3 sm:space-y-4">
-          <Card className="hidden p-5 lg:block">
-            <h2 className="display text-base font-semibold">What we check</h2>
-            <ul className="mt-3 space-y-2">{CHECKS.map((c) => <li key={c} className="flex items-center gap-2 text-sm"><CheckCircle2 className="size-4 text-primary" aria-hidden />{c}</li>)}</ul>
-          </Card>
           <Card className="p-4 sm:p-5">
-            <h2 id="privacy-demo-limits" className="display flex items-center gap-2 text-base font-semibold"><ShieldCheck className="size-4 text-primary" aria-hidden />Privacy &amp; demo limits</h2>
-            <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-muted-foreground"><li>Files are never saved or uploaded. Everything is read in your browser, and you can view or download each file here until you close the page.</li><li>Extracted fields are stored <strong>unencrypted</strong> in this browser.</li><li>Photos and scans use text recognition (OCR), so you confirm each field before the checks run. A PDF the reader cannot open at all falls back to a labelled demo example.</li></ul>
+            <h2 id="privacy-demo-limits" className="display flex items-center gap-2 text-base font-semibold"><ShieldCheck className="size-4 text-primary" aria-hidden />Private on this device</h2>
+            <p className="mt-2 text-sm text-muted-foreground">Your bills are read here in your browser and never uploaded. What we read from them is saved on this device only.</p>
+            <p className="mt-2 text-sm text-muted-foreground">We check the maths, tax, duplicates, prices against your history, and unexpected fees.</p>
           </Card>
-          <Card className="p-5 text-sm text-muted-foreground max-sm:hidden">
-            <h2 className="display mb-1 text-base font-semibold text-ink">CSV format</h2>
-            <button type="button" onClick={downloadCsvTemplate} className="mb-2 inline-flex min-h-11 cursor-pointer items-center font-semibold text-primary hover:underline">Download a CSV template</button>
-            <p>Header row with <code>description, quantity, unit_price</code>; optional <code>vendor, invoice_number, invoice_date, due_date, currency, tax_rate, tax, invoice_total, kind</code> (use <code>fee</code> for fee lines).</p>
-          </Card>
+          <details className="rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-line max-sm:hidden sm:p-5">
+            <summary className="cursor-pointer text-base font-semibold text-ink">Using a spreadsheet (CSV)?</summary>
+            <button type="button" onClick={downloadCsvTemplate} className="mt-2 inline-flex min-h-11 cursor-pointer items-center font-semibold text-primary hover:underline">Download a CSV template</button>
+            <p>Needs a header row with <code>description, quantity, unit_price</code>. Extra columns such as <code>vendor, invoice_date, due_date, currency, tax</code> are optional.</p>
+          </details>
         </aside>
       </div>
     </>
@@ -346,7 +342,7 @@ function ScanProgress({ job }: { job: Job }) {
   const steps = [
     isImage ? "Enhancing image clarity" : "Reading your document",
     "Extracting line items",
-    `Running ${RULES.length} forensic math & legal checks`,
+    `Running ${RULES.length} checks`,
   ];
   const active = job.state === "review" ? 2 : job.progress < 40 ? 0 : job.progress < 70 ? 1 : 2;
   return (

@@ -75,7 +75,7 @@ export function wkiStaircaseFindings(inv: Invoice, ctx: AuditContext): AuditFind
         confidence: "high",
         confidenceReason: "Exact arithmetic calculation against the statutory Dutch BIK sliding scale.",
         uncertainty: "Verify whether the fee covers multiple combined overdue invoices not listed on this single document. The cap is worked out on the invoice total including VAT; if the principal on the original notice is lower, the real cap is lower too.",
-        recommendedAction: "Dispute any amount above the statutory BIK cap—and note that collection fees also require a prior 14-day formal notice (14-dagenbrief) and cannot include 21% VAT if the creditor is VAT-registered.",
+        recommendedAction: "Dispute any amount above the statutory BIK cap. Note that collection fees also require a prior 14-day formal notice (14-dagenbrief) and cannot include 21% VAT if the creditor is VAT-registered.",
         amountAtRisk: str2(excess),
       })
     );

@@ -123,7 +123,7 @@ export const taxRule: Rule = (inv, ctx) => {
       classification: "REVIEW_NEEDED",
       severity: D(inv.taxAmount).gte(scaled(25, inv.currency)) ? "medium" : "low",
       title: `VAT charged by cross-border supplier ${inv.vendorName} (check EU B2B BTW verlegd)`,
-      explanation: `${inv.vendorName} charged ${m(inv.taxAmount)} in VAT. For Dutch VAT-registered businesses (B2B), cross-border EU/international SaaS invoices should normally be billed at 0% reverse-charge (BTW verlegd)—VAT charged in error cannot be reclaimed on a Dutch BTW return.`,
+      explanation: `${inv.vendorName} charged ${m(inv.taxAmount)} in VAT. For Dutch VAT-registered businesses (B2B), cross-border EU/international SaaS invoices should normally be billed at 0% reverse-charge (BTW verlegd). VAT charged in error cannot be reclaimed on a Dutch BTW return.`,
       expected: `0% BTW verlegd (${m("0")})`,
       actual: m(inv.taxAmount),
       difference: formatMoney(inv.taxAmount, inv.currency, { signed: true }),

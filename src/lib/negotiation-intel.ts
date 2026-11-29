@@ -54,22 +54,22 @@ export function buildNegotiationPlaybook(vendor: Vendor, invoices: Invoice[], to
 
   const talkingPoints: string[] = [];
   if (annualized.gte(1000)) {
-    talkingPoints.push(`Projected annual spend is ~${formatMoney(str2(annualized), currency)} across ${valid.length} invoice(s)—use your annual volume to request a 5–10% loyalty discount or rate freeze.`);
+    talkingPoints.push(`Projected annual spend is ~${formatMoney(str2(annualized), currency)} across ${valid.length} invoice(s). Use your annual volume to request a 5–10% loyalty discount or rate freeze.`);
   }
   if (onTimeRatePct >= 80 && valid.length >= 2) {
-    talkingPoints.push(`${onTimeRatePct}% of recorded bills are settled—highlight your reliable payment track record when requesting better payment terms or fee waivers.`);
+    talkingPoints.push(`${onTimeRatePct}% of recorded bills are settled. Highlight your reliable payment track record when requesting better payment terms or fee waivers.`);
   }
   if (priceCreepPct >= 8) {
-    talkingPoints.push(`Net charges have risen +${priceCreepPct}% since your first recorded bill—ask to benchmark your rate against current new-customer pricing.`);
+    talkingPoints.push(`Net charges have risen +${priceCreepPct}% since your first recorded bill. Ask to benchmark your rate against current new-customer pricing.`);
   }
   if (daysToNoticeDeadline !== null && daysToNoticeDeadline >= 0 && daysToNoticeDeadline <= 45) {
-    talkingPoints.push(`Your cancellation notice window closes in ${daysToNoticeDeadline} day(s)—initiate renewal negotiations now while you still have full leverage to switch.`);
+    talkingPoints.push(`Your cancellation notice window closes in ${daysToNoticeDeadline} day(s). Start renewal talks now while you still have full leverage to switch.`);
   }
   if (forecast) {
     talkingPoints.push(`OLS econometric forecast: next bill expected around ${formatMoney(forecast.projectedNext, currency)} (95% CI: ${formatMoney(forecast.ci95Low, currency)}–${formatMoney(forecast.ci95High, currency)}), projecting ${formatMoney(forecast.projectedAnnualBurn, currency)} over the next 12 bills.`);
   }
   if (forensics.anomalyLabel !== "Consistent") {
-    talkingPoints.push(`Billing variance is elevated (${forensics.volatilityPct}% volatility)—request an itemized rate card or fixed monthly cap.`);
+    talkingPoints.push(`Billing variance is elevated (${forensics.volatilityPct}% volatility). Request an itemized rate card or fixed monthly cap.`);
   }
   if (talkingPoints.length === 0) {
     talkingPoints.push(`Pricing and billing cadence are steady across ${valid.length} bill(s). Keep monitoring for silent promo rollovers or unbundled fees.`);

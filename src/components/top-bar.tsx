@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { UserMenu } from "@/components/user-menu";
+import { BackupNudge } from "@/components/backup-nudge";
 import { NotificationBell } from "@/components/notification-bell";
 
 /** Desktop top bar: back and forward, a search box in the middle, and the profile picture at the far right. */
@@ -27,6 +28,7 @@ export function TopBar() {
           <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded border px-1.5 py-0.5 text-[11px] text-muted-foreground">⌘ K</kbd>
         </div>
       </form>
+      <BackupNudge />
       <NotificationBell />
       <UserMenu size={36} />
     </div>

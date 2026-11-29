@@ -239,14 +239,14 @@ test("13. settings can be changed and persist", async ({ page }) => {
   await page.getByLabel("Name", { exact: true }).fill("Sam Tester");
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
-  await page.getByRole("button", { name: "Monitoring" }).click();
+  await page.getByRole("button", { name: "Checks" }).click();
   await page.getByText("Strict", { exact: true }).click();
   await page.getByRole("button", { name: "Reminders" }).click();
   await page.getByRole("switch", { name: "Overdue reviews" }).click();
   await page.reload();
   await expect(page.getByRole("button", { name: "Preferred currency" })).toContainText("(USD)");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Sam Tester");
-  await page.getByRole("button", { name: "Monitoring" }).click();
+  await page.getByRole("button", { name: "Checks" }).click();
   await expect(page.getByRole("radio", { name: /Strict/ })).toBeChecked();
   await page.getByRole("button", { name: "Reminders" }).click();
   await expect(page.getByRole("switch", { name: "Overdue reviews" })).toHaveAttribute("aria-checked", "false");
@@ -259,7 +259,7 @@ test("13b. sensitivity changes how seriously a price increase is rated", async (
   await page.goto("/invoices/inv-northwind-7");
   await expect(page.getByText("Medium severity")).toBeVisible();
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Monitoring" }).click();
+  await page.getByRole("button", { name: "Checks" }).click();
   await page.getByText("Strict", { exact: true }).click();
   await page.goto("/invoices/inv-northwind-7");
   await expect(page.getByText("High severity")).toBeVisible();

@@ -72,7 +72,7 @@ export function paymentGuardFindings(inv: Invoice, ctx: AuditContext): AuditFind
             key: `iban-swap-${iban}`,
             classification: "LIKELY_ERROR",
             severity: "high",
-            title: `IBAN Changed — Verify Before Paying (${inv.vendorName})`,
+            title: `IBAN changed: verify before paying (${inv.vendorName})`,
             explanation: `This invoice lists IBAN ${iban}, whereas earlier bills from ${inv.vendorName} used ${knownList}. Sudden IBAN changes are a primary indicator of invoice-hijacking fraud (Business Email Compromise).`,
             expected: knownList,
             actual: iban,

@@ -117,7 +117,7 @@ export function VendorDetail({ id }: { id: string }) {
             if (!pb) return null;
             return (
               <Card>
-                <SectionHeader title="Forensic & negotiation profile" description={`Leverage: ${pb.leverageScore}, Forensic variance: ${pb.forensicLabel} (${pb.volatilityPct}%)`} />
+                <SectionHeader title="Negotiation profile" description={`Leverage: ${pb.leverageScore}, Billing variance: ${pb.forensicLabel} (${pb.volatilityPct}%)`} />
                 <div className="space-y-3 px-5 py-4 text-sm">
                   <div className="grid grid-cols-2 gap-2 rounded-xl bg-canvas p-3 text-xs">
                     <div><span className="text-muted-foreground">Est. annual spend</span><p className="num mt-0.5 font-semibold">{pb.annualizedSpend}</p></div>

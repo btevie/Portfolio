@@ -1,4 +1,5 @@
 "use client";
+import { BackupNudge } from "@/components/backup-nudge";
 import { lockVault, vaultEnabled } from "@/lib/data/vault-session";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -132,6 +133,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="ml-2"><UserMenu size={40} /></div></div>
           </div>
 
+          <BackupNudge className="mx-4 mt-2 w-fit lg:hidden" />
           {hasSample && (
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b bg-muted/60 px-4 py-1.5 text-center text-xs text-muted-foreground" role="note" data-testid="demo-banner">
               <span><strong className="text-foreground">Demo data.</strong> <span className="max-sm:sr-only">All vendors and amounts are fictional.</span></span>

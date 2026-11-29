@@ -149,7 +149,7 @@ export const duplicateInvoiceRule: Rule = (inv, ctx) => {
             classification: "REVIEW_NEEDED",
             severity: "low",
             title: `Possible split billing: two bills within ${gap} day(s) totaling ${m(str2(combined))}`,
-            explanation: `${inv.vendorName} issued two separate invoices within ${gap} day(s)—${o.number} (${m(o.total)}) and ${inv.number} (${m(inv.total)})—each below ${m(String(threshold))} but combining to ${m(str2(combined))}.`,
+            explanation: `${inv.vendorName} issued two separate invoices within ${gap} day(s): ${o.number} (${m(o.total)}) and ${inv.number} (${m(inv.total)}). Each below ${m(String(threshold))} but combining to ${m(str2(combined))}.`,
             expected: "Consolidated invoice or distinct purchase orders",
             actual: `Split across ${o.number} and ${inv.number}`,
             difference: m(str2(combined)),

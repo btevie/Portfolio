@@ -86,7 +86,7 @@ export function paymentArbitrageFindings(inv: Invoice): AuditFinding[] {
         key: `kredietbeperking-${kbLine.id}`,
         classification: "REVIEW_NEEDED",
         severity: "low",
-        title: `Kredietbeperking surcharge (${m(kbLine.total)}) — deductible if paid on time`,
+        title: `Kredietbeperking surcharge (${m(kbLine.total)}): deductible if paid on time`,
         explanation: `Line "${kbLine.description}" adds a Dutch kredietbeperking surcharge of ${m(kbLine.total)}. Under standard Dutch commercial terms, you are entitled to deduct this surcharge when paying within the stated prompt-payment window.`,
         expected: `Deduct ${m(kbLine.total)} if paid within the prompt-payment period`,
         actual: `${m(kbLine.total)} included in total`,

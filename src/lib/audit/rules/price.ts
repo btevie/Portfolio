@@ -73,7 +73,7 @@ export const priceHistoryRule: Rule = (inv, ctx) => {
       ? "The jump may reflect an expired welcome discount, a scheduled annual indexation, or an upgraded plan tier."
       : "The vendor may have changed their pricing, added seats or services, or applied an indexation clause. Medium confidence at most that this is an error.",
     recommendedAction: promoExpired
-      ? "If an introductory discount or fixed contract just ended, your minimum lock-in period is likely over—contact the provider for a retention discount or switch plans."
+      ? "If an introductory discount or fixed contract just ended, your minimum lock-in period is likely over. Contact the provider for a retention discount or switch plans."
       : "Check whether you were notified of a price change or changed your plan. If not, ask the vendor to explain the increase.",
     amountAtRisk: str2(diff.times(1 + taxFactor)),
   })];

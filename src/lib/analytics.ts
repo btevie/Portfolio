@@ -133,7 +133,7 @@ export function vendorReliability(vendor: Vendor, state: AppState, findingsByInv
   const recovery = cases.length ? won / cases.length : 1;
   const score = Math.max(0, Math.min(100, Math.round(100 * (0.4 * accuracy + 0.25 * stability + 0.2 * creep + 0.15 * recovery))));
   const enough = n >= 3;
-  const label = !enough ? "Too early to rate" : score >= 90 ? "Rock-Solid" : score >= 75 ? "Reliable" : score >= 60 ? "Frequent Creep — Watch Closely" : "Scrutinise Every Bill";
+  const label = !enough ? "Too early to rate" : score >= 90 ? "Very steady" : score >= 75 ? "Reliable" : score >= 60 ? "Prices creeping up" : "Check every bill";
   return { score, label, badge: enough ? `${score}/100 · ${label}` : label, parts: { accuracy, stability, creep, recovery }, enough };
 }
 
