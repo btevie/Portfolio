@@ -1,7 +1,7 @@
-import { it } from "vitest";
+import { it } from "vitest"; import { appendFileSync } from "node:fs";
 import { auditInvoice } from "../engine";
 import { ctx, invoice, line, monthly, vendor } from "./fixtures";
-const show = (name: string, inv: any, hist: any[], v = vendor) => { const r = auditInvoice(inv, ctx([...hist, inv], v)); console.log("##", name, JSON.stringify(r.findings.map((f) => f.id.split(":").slice(1).join(":") + (f.informational ? "(i)" : "") + "/" + f.confidence))); };
+const show = (name: string, inv: any, hist: any[], v = vendor) => { const r = auditInvoice(inv, ctx([...hist, inv], v)); appendFileSync("/private/tmp/claude-501/-Users-btevie/3b83bfa4-f04b-4f73-b5b7-3907a5d0a8d8/scratchpad/out.txt", name + " " + JSON.stringify(r.findings.map((f) => f.id.split(":").slice(1).join(":") + (f.informational ? "(i)" : "") + "/" + f.confidence)) + "\n"); };
 it("x", () => {
   let h = monthly(["100", "100", "100", "100", "100", "100"]);
   show("clean", monthly(["100"], { startMonth: 7 })[0], h);

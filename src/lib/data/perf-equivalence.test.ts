@@ -30,7 +30,7 @@ describe("perf refactors are behaviour-identical", () => {
     let found = 0;
     for (const inv of list) {
       const a = vendorGraphFindings(inv, c), b = vendorGraphRef(inv, c);
-      expect(a.map((f) => f.id + f.key)).toEqual(b.map((f) => f.id + f.key));
+      expect(a.map((f) => f.id + f.title)).toEqual(b.map((f) => f.id + f.title));
       found += a.length;
     }
     expect(found).toBeGreaterThan(0);
