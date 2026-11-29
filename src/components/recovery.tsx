@@ -80,26 +80,26 @@ export function Recovery() {
 
   return (
     <>
-      <PageHeader title="Recovery tracker" description="After you dispute a flagged charge, track it here until the money is back. Amounts are claims you are making, not money received, until you mark a case “Money received”." actions={<><Button onClick={() => openReport(false)}>Savings report</Button><Button onClick={() => openReport(true)} title="Vendor names and case titles are hidden">Share-safe report</Button><Button variant="primary" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />Add case</Button></>} />
+      <PageHeader title="Disputes" description="After you dispute a flagged charge, track it here until the money is back. Amounts are claims you are making, not money received, until you mark a case “Money received”." actions={<><Button onClick={() => openReport(false)}>Savings report</Button><Button onClick={() => openReport(true)} title="Vendor names and case titles are hidden">Share-safe report</Button><Button variant="primary" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />Add case</Button></>} />
       {otherCur.length > 0 && (
         <p role="note" className="mb-3 rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">
-          {otherCur.length} open case{otherCur.length === 1 ? " is" : "s are"} in other currencies, so {otherCur.length === 1 ? "it isn't" : "they aren't"} in the {cur} totals below: {[...new Set(otherCur.map((r) => r.currency))].map((c) => `${formatMoney(otherCur.filter((r) => r.currency === c).reduce((t, r) => t.plus(D(r.amount)), D(0)), c)}`).join(" · ")}. Overbill never converts currencies.
+          {otherCur.length} open case{otherCur.length === 1 ? " is" : "s are"} in other currencies, so {otherCur.length === 1 ? "it isn't" : "they aren't"} in the {cur} totals below: {[...new Set(otherCur.map((r) => r.currency))].map((c) => `${formatMoney(otherCur.filter((r) => r.currency === c).reduce((t, r) => t.plus(D(r.amount)), D(0)), c)}`).join(", ")}. Overbill never converts currencies.
         </p>
       )}
 
       <SavingsCard />
 
-      <Card role="region" aria-label="Recovery figures" className="mb-4 grid grid-cols-2 max-sm:[&>div:nth-child(2)]:hidden max-sm:[&>div:nth-child(4)]:hidden xl:grid-cols-4 [&>div]:border-b [&>div]:border-line [&>div:nth-child(odd)]:border-r xl:[&>div]:border-b-0 xl:[&>div:not(:last-child)]:border-r">
+      <Card role="region" aria-label="Recovery figures" className="mb-3 grid grid-cols-2 max-sm:[&>div:nth-child(2)]:hidden max-sm:[&>div:nth-child(4)]:hidden xl:grid-cols-4 [&>div]:border-b [&>div]:border-line [&>div:nth-child(odd)]:border-r xl:[&>div]:border-b-0 xl:[&>div:not(:last-child)]:border-r">
         {([
           ["Potential savings", Number(stats.potential), (n: number) => formatMoney(n, cur), "Claimed but not received yet. Not money in hand", undefined],
           ["Disputed", Number(stats.disputed), (n: number) => formatMoney(n, cur), "With the vendor right now", undefined],
-          ["Money received", Number(stats.recovered), (n: number) => formatMoney(n, cur), (stats.recovered.gt(0) ? `${formatMoney(stats.received, cur)} refunded · ${formatMoney(stats.applied, cur)} credit applied · ` : "") + (pendingCreditNote(stats, (d) => formatMoney(d, cur)) ?? "Self-reported by you"), "ok"],
-          ["Cases that paid out", stats.rate ?? 0, (n: number) => (stats.rate === null ? "—" : `${Math.round(n)}%`), (stats.resolved ? `${stats.won} of ${stats.resolved} closed cases paid out` : "No closed cases yet") + (stats.pendingCreditCount ? ` · ${stats.pendingCreditCount} credit pending, not counted` : ""), undefined],
-        ] as const).map(([k, v, f, h, tone]) => <Stat key={k} label={k} value={v} format={f} hint={h} tone={tone} aside={k === "Money received" && recShare > 0 ? <ProgressRing pct={recShare} label="Share of claimed money recovered" size={44} /> : undefined} />)}
+          ["Money received", Number(stats.recovered), (n: number) => formatMoney(n, cur), (stats.recovered.gt(0) ? `${formatMoney(stats.received, cur)} refunded, ${formatMoney(stats.applied, cur)} credit applied, ` : "") + (pendingCreditNote(stats, (d) => formatMoney(d, cur)) ?? "Self-reported by you"), "ok"],
+          ["Cases that paid out", stats.rate ?? 0, (n: number) => (stats.rate === null ? "—" : `${Math.round(n)}%`), (stats.resolved ? `${stats.won} of ${stats.resolved} closed cases paid out` : "No closed cases yet") + (stats.pendingCreditCount ? `, ${stats.pendingCreditCount} credit pending, not counted` : ""), undefined],
+        ] as const).map(([k, v, f, h, tone]) => <Stat key={k} compact label={k} value={v} format={f} hint={h} tone={tone} aside={k === "Money received" && recShare > 0 ? <ProgressRing pct={recShare} label="Share of claimed money recovered" size={32} /> : undefined} />)}
       </Card>
 
       {state.recovery.length === 0 ? (
-        <Card><EmptyState icon={PiggyBank} title="Nothing to recover yet" action={<Button variant="primary" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />Add a case</Button>}>Open an invoice you think was overcharged and choose “Track in Recovery”, or add a case yourself with the button above.</EmptyState></Card>
+        <Card><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<Button variant="primary" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />Add a case</Button>}>Open an invoice you think was overcharged and choose “Track in Recovery”, or add a case yourself with the button above.</EmptyState></Card>
       ) : (
         <>
           <div className="max-sm:hidden"><Ledger records={open} cur={cur} total={total} /></div>
@@ -141,7 +141,7 @@ export function Recovery() {
                   <li key={r.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                     <button type="button" onClick={() => setOpenId(r.id)} className="min-w-0 cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <span className="block truncate text-sm font-medium">{r.title}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{r.vendorName} · {formatMoney(r.amount, r.currency)}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{r.vendorName}, {formatMoney(r.amount, r.currency)}</span>
                     </button>
                     <Button size="sm" onClick={() => actions.updateRecovery(r.id, { status: "flagged" })}><RotateCcw className="size-3.5" aria-hidden />Reopen</Button>
                   </li>
@@ -197,7 +197,7 @@ function CaseCard({ r, onOpen, showStage }: { r: RecoveryRecord; onOpen: () => v
         <span className="text-xs text-muted-foreground">{r.vendorName}</span>
       </div>
       <button type="button" onClick={onOpen} className="mt-0.5 block min-h-11 w-full cursor-pointer py-2 text-left text-sm leading-snug font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{r.title}</button>
-      <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2"><span className="num text-base font-semibold">{formatMoney(r.amount, r.currency)}</span><span className="text-xs text-muted-foreground">{showStage ? `${STATUS_LABEL[r.status]} · ` : ""}updated {ago(r.updatedAt)}</span></p>
+      <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2"><span className="num text-base font-semibold">{formatMoney(r.amount, r.currency)}</span><span className="text-xs text-muted-foreground">{showStage ? `${STATUS_LABEL[r.status]}, ` : ""}updated {ago(r.updatedAt)}</span></p>
       {act && <p className={`mt-1.5 text-xs leading-snug ${act.tone === "bad" ? "font-medium text-bad" : "text-muted-foreground"}`}>{act.label}</p>}
       {next && <Button size="sm" variant="secondary" className="mt-2.5 min-h-11 w-full justify-between px-3.5" onClick={() => actions.updateRecovery(r.id, { status: next.to })}>{next.label}<ArrowRight className="size-3.5" aria-hidden /></Button>}
       {!next && OPEN_CASE[r.status] && <Button size="sm" variant="secondary" className="mt-2.5 min-h-11 w-full justify-between px-3.5" onClick={onOpen}>{OPEN_CASE[r.status]}<ArrowRight className="size-3.5" aria-hidden /></Button>}

@@ -68,15 +68,15 @@ export function CountUp({ value, format = (n) => String(Math.round(n)), classNam
 }
 
 /** Dashboard-style KPI cell: eyebrow, count-up value, optional hint. */
-export function Stat({ label, value, format, tone, hint, className, aside }: { label: string; value: number; format?: (n: number) => string; tone?: "ok" | "warn" | "bad"; hint?: ReactNode; className?: string; aside?: ReactNode }) {
+export function Stat({ label, value, format, tone, hint, className, aside, compact }: { label: string; value: number; format?: (n: number) => string; tone?: "ok" | "warn" | "bad"; hint?: ReactNode; className?: string; aside?: ReactNode; compact?: boolean }) {
   return (
-    <div className={cn("p-4 sm:p-6", className)}>
+    <div className={cn(compact ? "px-3 py-2.5 sm:px-4" : "p-4 sm:p-6", className)}>
       <p className="eyebrow !text-xs">{label}</p>
-      <div className="mt-1.5 flex items-center justify-between gap-3">
-        <p className={cn("num font-heading text-2xl font-semibold tracking-tight sm:text-3xl", tone === "ok" && "text-ok", tone === "warn" && "text-warn", tone === "bad" && "text-bad")}><CountUp value={value} format={format} /></p>
+      <div className={cn("flex items-center justify-between gap-3", compact ? "mt-0.5" : "mt-1.5")}>
+        <p className={cn("num font-heading font-semibold tracking-tight", compact ? "text-lg" : "text-2xl sm:text-3xl", tone === "ok" && "text-ok", tone === "warn" && "text-warn", tone === "bad" && "text-bad")}><CountUp value={value} format={format} /></p>
         {aside}
       </div>
-      {hint && <p className="mt-1 hidden text-xs text-muted-foreground sm:block">{hint}</p>}
+      {hint && <p className={cn("hidden text-xs text-muted-foreground sm:block", compact ? "mt-0.5 truncate" : "mt-1")} title={typeof hint === "string" ? hint : undefined}>{hint}</p>}
     </div>
   );
 }
@@ -159,9 +159,9 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: Re
   );
 }
 
-export function EmptyState({ icon: Icon, title, children, action }: { icon: LucideIcon; title: string; children: ReactNode; action?: ReactNode }) {
+export function EmptyState({ icon: Icon, title, children, action, compact }: { icon: LucideIcon; title: string; children: ReactNode; action?: ReactNode; compact?: boolean }) {
   return (
-    <Empty className="py-12">
+    <Empty className={compact ? "py-6" : "py-12"}>
       <EmptyHeader>
         <EmptyMedia variant="icon"><Icon aria-hidden /></EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
