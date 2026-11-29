@@ -9,7 +9,7 @@ import { emptyMedical, validateDeadline, validateEobLine, validateMedicalPatch, 
 import { celebrate } from "../celebrate";
 import { D, formatMoney } from "../audit/money";
 import { applyEvent, caseFigures, MAX_EVENTS, validateEvent, type EventInput } from "../recovery";
-import { hydrateBig, localRepository, needsHydration, onBigDataChanged, type Repository } from "./repository";
+import { hydrateBig, isKnownRaw, localRepository, needsHydration, onBigDataChanged, type Repository } from "./repository";
 import { parseStoredState } from "./validate-state";
 import { createSeedState, recovery as seedRecovery } from "./seed";
 import { addCreditNote, linkCredit, pruneCredits, recordSettlement, reverseSettlement, type CreditResult, type SettlementInput } from "../credits";
@@ -102,7 +102,7 @@ const uid = (p: string) => `${p}-${newId().slice(0, 8)}`;
 if (typeof window !== "undefined") {
   // Another tab wrote new data: adopt it instead of overwriting it with a stale copy on the next save.
   window.addEventListener("storage", (e) => {
-    if (e.key === "overbill:v1") { state = null; listeners.forEach((l) => l()); }
+    if (e.key === "overbill:v1" && !isKnownRaw(e.newValue)) { state = null; listeners.forEach((l) => l()); }
   });
 }
 

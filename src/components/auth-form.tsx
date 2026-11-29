@@ -10,9 +10,10 @@ import { Avatar } from "@/components/avatar";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Modal } from "@/components/ui";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { authPost, useServerSession } from "@/lib/server-auth";
 import { hasPassword, setPassword as savePassword, verifyPassword, waitSeconds } from "@/lib/local-auth";
 
-/** Log in / sign up for a browser-only app: the "account" is the profile saved on this device. The password is stored only as a salted hash and gates this profile; the Lock feature encrypts the data. */
+/** Log in / sign up for a browser-only app: the "account" is the profile saved on this device. The password is stored only as a salted hash and is a convenience gate on this screen, not encryption; only the Lock feature (Settings) encrypts the data. */
 export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   const router = useRouter();
   const appState = useAppState();
@@ -28,6 +29,9 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [picDialog, setPicDialog] = useState(false);
+  const server = useServerSession();
+  const [mfa, setMfa] = useState(false);
+  const [code, setCode] = useState("");
   // On the log-in page, recognise the saved profile as soon as its email is typed and greet them with their picture.
   const recognised = !up && email.trim() !== "" && email.trim().toLowerCase() === user.email.toLowerCase();
 
@@ -36,6 +40,15 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
     const clean = email.trim();
     if (!clean || !password) { setError("Enter both your email and a password."); return; }
     if (!/^\S+@\S+\.\S+$/.test(clean)) { setError("Enter a valid email address."); return; }
+    if (server?.enabled) {
+      // Server login: the password is checked by the server (Argon2id, rate limited). It never touches this browser's storage.
+      const r = await authPost(up ? "signup" : "login", { email: clean, password, ...(up ? { name: name.trim() } : {}) });
+      setPassword("");
+      if (!r.ok) { setError(r.error ?? "Could not sign in."); return; }
+      if (r.stage === "mfa") { setMfa(true); return; }
+      if (r.user) actions.updateUser({ name: r.user.name, email: r.user.email, company: user.company });
+      finish(); return;
+    }
     if (up) {
       if (!name.trim()) { setError("Enter your name."); return; }
       if (password.length < 8) { setError("Use a password of at least 8 characters."); return; }
@@ -46,8 +59,17 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
       const w = waitSeconds();
       if (w > 0) { setError(`Too many attempts. Try again in ${w} seconds.`); return; }
       if (hasPassword()) { if (!(await verifyPassword(password))) { setError("Email or password is incorrect."); return; } }
-      else { if (password.length < 8) { setError("Choose a password of at least 8 characters to protect this profile."); return; } await savePassword(password); }
+      else { if (password.length < 8) { setError("Choose a password of at least 8 characters to guard this local profile."); return; } await savePassword(password); }
     }
+    finish();
+  }
+
+  async function submitCode(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await authPost("login-totp", { code: code.trim() });
+    setCode("");
+    if (!r.ok) { setError(r.error ?? "That code is not right."); if (/sign in again/i.test(r.error ?? "")) setMfa(false); return; }
+    if (r.user) actions.updateUser({ name: r.user.name, email: r.user.email, company: user.company });
     finish();
   }
 
@@ -71,7 +93,16 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
       </header>
 
       <main className="flex flex-1 items-start justify-center py-4 sm:items-center sm:py-8">
-        <CleanMinimalSignIn
+        {mfa ? (
+          <form onSubmit={submitCode} className="w-full max-w-sm space-y-3 rounded-2xl border bg-card p-6" data-testid="mfa-form">
+            <h1 className="text-xl font-semibold">Two-step sign-in</h1>
+            <p className="text-sm text-muted-foreground">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+            <label htmlFor="mfa-code" className="sr-only">Code</label>
+            <input id="mfa-code" autoFocus autoComplete="one-time-code" maxLength={20} value={code} onChange={(e) => { setCode(e.target.value); setError(""); }} className="h-12 w-full rounded-xl border bg-background px-3 text-lg tracking-widest" />
+            {error && <p role="alert" className="text-sm text-bad">{error}</p>}
+            <Button type="submit" variant="primary" className="min-h-11 w-full" disabled={!code.trim()}>Continue</Button>
+          </form>
+        ) : <CleanMinimalSignIn
           mode={mode}
           avatar={recognised ? <Avatar name={user.name} email={user.email} picture={user.picture} size={64} /> : up ? (
             <button type="button" onClick={() => setPicDialog(true)} aria-label="Add a profile picture" className="group relative cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -80,7 +111,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
             </button>
           ) : undefined}
           title={recognised ? `Welcome back, ${user.name.split(" ")[0] || "there"}` : up ? "Set up your profile" : "Welcome back"}
-          subtitle={up ? "Your profile is saved on this device only. The password protects this profile (stored as a hash). Use Lock in Settings to encrypt your data." : "Use the email and password saved on this device."}
+          subtitle={up ? "This is a local profile on this device, not an online account. The password only guards this sign-in screen and does not encrypt your data: turn on Lock in Settings for that." : "Local profile on this device. This password only guards this screen; it does not encrypt your invoices (Lock in Settings does)."}
           notice={notice}
           fields={[
             ...(up ? [{ id: "a-name", label: "Name", autoComplete: "name", value: name, icon: "user" as const, onChange: (v: string) => { setName(v); setError(""); } }] : []),
@@ -88,13 +119,13 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
             { id: "a-password", label: "Password", type: "password", autoComplete: up ? "new-password" : "current-password", value: password, icon: "lock" as const, onChange: (v: string) => { setPassword(v); setError(""); } },
           ]}
           error={error}
-          onForgot={() => { setError(""); setNotice("There is no reset because nothing leaves this device. Sign up again to set a new password."); }}
+          onForgot={() => { setError(""); setNotice("There is no reset because there is no online account: nothing leaves this device. Sign up again to set a new local password (your saved data stays unless you clear it)."); }}
           onGoogle={GOOGLE_CLIENT_ID ? onGoogle : undefined}
           submitLabel={up ? "Sign up" : "Log in"}
           onSubmit={submit}
           altAction={<Link href="/demo" className="inline-flex h-12 items-center justify-center rounded-xl border bg-background text-base font-semibold transition-colors hover:bg-muted">Try sample data</Link>}
           footer={<>{up ? "Already set up? " : "New here? "}<Link href={up ? "/log-in" : "/sign-up"} className="inline-flex min-h-11 items-center px-1 font-semibold text-green-700 hover:underline dark:text-green-500">{up ? "Log in" : "Sign up"}</Link></>}
-        />
+        />}
       </main>
       <ProfilePictureDialog open={picDialog} onClose={() => setPicDialog(false)} name={name || undefined} />
       <Modal open={ask} onClose={() => setAsk(false)} title="Start with sample data?">

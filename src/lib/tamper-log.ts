@@ -72,12 +72,19 @@ export function sha256Sync(text: string): string {
 export interface LedgerRow { id: string; h: string }
 const LEDGER_KEY = "overbill:ledger";
 
+/** Records are replaced, never edited, so each record's canonical JSON is computed once per object; only changed records are re-serialised. */
+const canonCache = new WeakMap<object, string>();
+
 /** One row per saved record (invoices and vendors), each hash chained to the row before it over the canonical JSON of the record. */
 export function buildChain(state: Pick<AppState, "invoices" | "vendors">): LedgerRow[] {
   let prev = GENESIS;
   const rows: LedgerRow[] = [];
   for (const [kind, list] of [["inv", state.invoices], ["ven", state.vendors]] as const) {
-    for (const r of list) { const id = `${kind}:${r.id}`; prev = sha256Sync(`${prev}|${id}|${canonicalize(r)}`); rows.push({ id, h: prev }); }
+    for (const r of list) {
+      let c = canonCache.get(r);
+      if (c === undefined) { c = canonicalize(r); canonCache.set(r, c); }
+      const id = `${kind}:${r.id}`; prev = sha256Sync(`${prev}|${id}|${c}`); rows.push({ id, h: prev });
+    }
   }
   return rows;
 }
@@ -99,6 +106,6 @@ export function verifyChain(state: Pick<AppState, "invoices" | "vendors">, store
     if (!byId.has(r.id)) return { ok: false, reason: "removed" };
   }
   for (const r of now) if (!was.has(r.id)) return { ok: false, reason: "added" };
-  for (let i = 0; i < stored.length; i++) if (!timingSafeEqualStrings(stored[i].h, now.find((x) => x.id === stored[i].id)!.h)) return { ok: false, reason: "changed" };
+  for (let i = 0; i < stored.length; i++) if (!timingSafeEqualStrings(stored[i].h, byId.get(stored[i].id)!)) return { ok: false, reason: "changed" };
   return { ok: true };
 }

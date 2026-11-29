@@ -67,3 +67,6 @@ next-env.d.ts
 /.playwright-mcp/
 training/
 /playwright.tmp.config.ts
+
+# login server database and secret (accounts, hashed sessions, 2FA seeds)
+/.data/

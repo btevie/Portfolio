@@ -11,6 +11,7 @@ import { CURRENCIES, currencyName } from "@/lib/currencies";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { EncryptedBackup } from "@/components/encrypted-backup";
 import { LockSettings } from "@/components/lock-settings";
+import { ServerSecurity } from "@/components/server-security";
 import { useUrlParam } from "@/lib/url-state";
 import { DataView } from "@/components/data-view";
 import { LocalAiHelp } from "@/components/local-ai-help";
@@ -185,6 +186,7 @@ export function SettingsView() {
                   <Row label="Export a copy" hint="Download everything as a JSON file."><Button onClick={exportData}><Download className="size-4" aria-hidden />Export JSON</Button></Row>
                   <EncryptedBackup state={s} />
                   <LockSettings />
+                  <ServerSecurity />
                 </Group>
 
                 <Disclosure title="Restore from a backup or export a CSV" subtitle="Import a backup file, export findings, erase everything"><DataView /></Disclosure>

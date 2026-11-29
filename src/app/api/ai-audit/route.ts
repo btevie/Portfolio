@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { aiExtractInvoice } from "@/billAuditor";
+import { aiExtractInvoice } from "@/lib/extraction/ai/billAuditor";
 import { ollamaFetch } from "@/lib/extraction/ollama-fetch";
-import { isMedicalText } from "@/lib/extraction/medical-text";
+import { looksHealthRelated } from "@/lib/extraction/ai/health-screen";
 import { safeJsonParse } from "@/lib/safe-json";
+import { timingSafeEqualStrings } from "@/lib/crypto/constant-time";
 import { MAX_TEXT_CHARS } from "@/lib/extraction/types";
 
 /**
@@ -27,6 +28,11 @@ const isLocal = (req: NextRequest) => {
   const site = req.headers.get("sec-fetch-site");
   return !site || site === "same-origin" || site === "none";
 };
+/** Optional per-process secret: when OVERBILL_AI_TOKEN is set on the server, callers must present it in x-overbill-token. */
+const tokenOk = (req: NextRequest) => {
+  const want = process.env.OVERBILL_AI_TOKEN;
+  return !want || timingSafeEqualStrings(req.headers.get("x-overbill-token") ?? "", want);
+};
 const refuse = () => NextResponse.json({ ok: false, error: "The local AI reader only works when Overbill is opened on this computer (localhost).", message: "Only available when Overbill runs on this computer." }, { status: 403 });
 
 async function readCapped(req: NextRequest, max: number): Promise<string | null> {
@@ -44,7 +50,7 @@ async function readCapped(req: NextRequest, max: number): Promise<string | null>
 }
 
 export async function GET(req: NextRequest) {
-  if (!isLocal(req)) return refuse();
+  if (!isLocal(req) || !tokenOk(req)) return refuse();
   try {
     const r = await ollamaFetch("http://localhost:11434/api/tags", {}, { timeoutMs: 2000 });
     const j = (await r.json()) as { models?: { name: string }[] };
@@ -56,7 +62,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isLocal(req)) return refuse();
+  if (!isLocal(req) || !tokenOk(req)) return refuse();
   if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return NextResponse.json({ error: "Unsupported content type." }, { status: 415 });
   // Refuse a huge body before reading it: req.json() would buffer all of it first.
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return NextResponse.json({ error: "That request is too large for the AI reader." }, { status: 413 });
@@ -68,7 +74,7 @@ export async function POST(req: NextRequest) {
     if (typeof content !== "string" || !content.trim()) return NextResponse.json({ error: "No bill content provided." }, { status: 400 });
     if (content.length > MAX_TEXT_CHARS) return NextResponse.json({ error: "That text is too long for the AI reader." }, { status: 413 });
     // Health documents are excluded until a GDPR/HIPAA review is done: checked again here so no caller can bypass the page.
-    if (isMedicalText(content)) return NextResponse.json({ error: "Medical documents are not read by the AI reader." }, { status: 422 });
+    if (looksHealthRelated(content)) return NextResponse.json({ error: "Medical documents are not read by the AI reader." }, { status: 422 });
     const extracted = await aiExtractInvoice(content, "text");
     if (!extracted) return NextResponse.json({ error: "The AI reader couldn't make sense of that bill." }, { status: 502 });
     if (extracted.medical) return NextResponse.json({ error: "That looks like a medical document, so the AI result was discarded." }, { status: 422 });

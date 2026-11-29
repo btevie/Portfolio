@@ -15,6 +15,7 @@ import { inflationIndexFindings } from "./inflation-index";
 import { forensicAuditFindings } from "./forensics";
 import type { AuditFinding, AuditRule, Classification, Invoice, RuleId, UserSettings } from "../types";
 import { compareToHistory } from "./history";
+import { D, Decimal } from "./money";
 import { arithmeticRule } from "./rules/arithmetic";
 import { contractRateRule } from "./rules/contract";
 import { datesRule } from "./rules/dates";
@@ -97,4 +98,34 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     comparison: compareToHistory(invoice, ctx),
     rulesRun: active.map((r) => r.id),
   };
+}
+
+/**
+ * Amount at stake as a deduplicated union, not a sum of overlapping findings. Informational findings count for nothing.
+ * Findings are grouped per invoice. Within an invoice, a finding that names an invoice line (see `findingNamesLine`) is
+ * scoped to that line and only the largest amount per line counts; every other finding is invoice-wide and only the
+ * largest of those counts. The invoice total is the larger of (sum of per-line maxima) and (largest invoice-wide amount),
+ * so two detectors reporting the same overcharge on one line are counted once. Pass `invoices` (the ones the findings
+ * belong to) to resolve line ids and cap each invoice at its total; without them every finding is treated as invoice-wide.
+ */
+export function dedupedAmountAtRisk(findings: AuditFinding[], invoices: Invoice[] = []): string {
+  const byInvoice = new Map<string, AuditFinding[]>();
+  for (const f of findings) if (!f.informational && D(f.amountAtRisk).gt(0)) byInvoice.set(f.invoiceId, [...(byInvoice.get(f.invoiceId) ?? []), f]);
+  let grand = D(0);
+  for (const [invoiceId, list] of byInvoice) {
+    const inv = invoices.find((i) => i.id === invoiceId);
+    const lineMax = new Map<string, Decimal>();
+    let wide = D(0);
+    for (const f of list) {
+      const amt = D(f.amountAtRisk);
+      const lines = inv ? inv.lineItems.filter((l) => findingNamesLine(f.id, l.id)).map((l) => l.id) : [];
+      if (lines.length === 0) { if (amt.gt(wide)) wide = amt; continue; }
+      const share = amt.div(lines.length);
+      for (const id of lines) if (share.gt(lineMax.get(id) ?? D(0))) lineMax.set(id, share);
+    }
+    let perInvoice = Decimal.max(wide, [...lineMax.values()].reduce((a, b) => a.plus(b), D(0)));
+    if (inv && D(inv.total).gt(0) && perInvoice.gt(inv.total)) perInvoice = D(inv.total);
+    grand = grand.plus(perInvoice);
+  }
+  return grand.toFixed(2);
 }

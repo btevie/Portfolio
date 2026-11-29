@@ -1,3 +1,4 @@
+import { BIK_STAFFEL_DATA } from "../rules-data";
 import type { AuditFinding, Invoice } from "../types";
 import { priorInvoices } from "./history";
 import { D, Decimal, formatMoney, str2 } from "./money";
@@ -8,35 +9,22 @@ import { makeFinding } from "./rules/util";
 const BIK_WORDS = /\b(incassokosten|buitengerechtelijke\s+kosten|aanmaningskosten|herinneringskosten|administratiekosten\s+incasso|collection\s+fee|dunning\s+fee)\b/i;
 
 /**
- * Exact Dutch statutory sliding scale (staffel) under the Besluit vergoeding voor
- * buitengerechtelijke incassokosten (BIK), including the €40 minimum and €6,775 cap.
+ * Dutch statutory sliding scale (staffel) under the Besluit vergoeding voor buitengerechtelijke incassokosten (BIK), with the
+ * minimum and cap. The bands and limits come from rules-data (dated, with source).
  */
 export function statutoryBikMaxEur(principal: Decimal): Decimal {
   if (principal.lte(0)) return D(0);
+  const cfg = BIK_STAFFEL_DATA[BIK_STAFFEL_DATA.length - 1];
   let fee = D(0);
-
-  const b1 = Decimal.min(principal, D(2500));
-  fee = fee.plus(b1.times("0.15"));
-
-  if (principal.gt(2500)) {
-    const b2 = Decimal.min(principal.minus(2500), D(2500));
-    fee = fee.plus(b2.times("0.10"));
+  let lower = 0;
+  for (const band of cfg.bands) {
+    if (principal.lte(lower)) break;
+    const top = band.upTo === null ? principal : Decimal.min(principal, D(band.upTo));
+    fee = fee.plus(top.minus(lower).times(band.pct));
+    if (band.upTo === null) break;
+    lower = band.upTo;
   }
-  if (principal.gt(5000)) {
-    const b3 = Decimal.min(principal.minus(5000), D(5000));
-    fee = fee.plus(b3.times("0.05"));
-  }
-  if (principal.gt(10000)) {
-    const b4 = Decimal.min(principal.minus(10000), D(190000));
-    fee = fee.plus(b4.times("0.01"));
-  }
-  if (principal.gt(200000)) {
-    const b5 = principal.minus(200000);
-    fee = fee.plus(b5.times("0.005"));
-  }
-
-  const floored = Decimal.max(fee, D(40));
-  return Decimal.min(floored, D(6775));
+  return Decimal.min(Decimal.max(fee, D(cfg.minimumEur)), D(cfg.maximumEur));
 }
 
 export function wkiStaircaseFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
@@ -46,6 +34,9 @@ export function wkiStaircaseFindings(inv: Invoice, ctx: AuditContext): AuditFind
 
   const out: AuditFinding[] = [];
   const m = (v: string) => formatMoney(v, "EUR");
+  // The staffel data is dated: on an invoice from a later year we cannot vouch it is still current.
+  const staffelYear = BIK_STAFFEL_DATA[BIK_STAFFEL_DATA.length - 1].year;
+  const staleStaffel = Number(inv.date.slice(0, 4)) > staffelYear;
 
   const chargedFee = feeLines.reduce((acc, l) => acc.plus(D(l.total)), D(0));
   // The invoice total (VAT included) less the fee. The statutory base can be the amount with or without VAT depending on whether the creditor can reclaim it;
@@ -60,7 +51,7 @@ export function wkiStaircaseFindings(inv: Invoice, ctx: AuditContext): AuditFind
       makeFinding(inv, {
         ruleId: "unexpected_fee",
         key: "nl-bik-staffel-cap",
-        classification: "LIKELY_ERROR",
+        classification: staleStaffel ? "REVIEW_NEEDED" : "LIKELY_ERROR",
         severity: "high",
         title: `Collection fee (${m(str2(chargedFee))}) exceeds Dutch statutory BIK cap (${m(str2(maxAllowed))})`,
         explanation: `Under the Dutch Besluit vergoeding voor buitengerechtelijke incassokosten (BIK), the maximum collection fee on a principal of ${m(str2(principal))} is ${m(str2(maxAllowed))} (15% on first €2,500, min. €40). This invoice charges ${m(str2(chargedFee))} (+${m(str2(excess))} above the legal maximum).`,
@@ -72,8 +63,10 @@ export function wkiStaircaseFindings(inv: Invoice, ctx: AuditContext): AuditFind
           `Statutory BIK sliding-scale maximum: ${m(str2(maxAllowed))}`,
           `Charged collection/dunning lines: ${feeLines.map((l) => `"${l.description}" (${m(l.total)})`).join(", ")}`,
         ],
-        confidence: "high",
-        confidenceReason: "Exact arithmetic calculation against the statutory Dutch BIK sliding scale.",
+        confidence: staleStaffel ? "low" : "medium",
+        confidenceReason: staleStaffel
+          ? `The BIK staffel held is dated ${staffelYear} and this invoice is from a later year, so the cap may have changed. Verify before disputing.`
+          : "Exact arithmetic against the statutory BIK sliding scale, but the principal is inferred from this invoice's total, so the cap is only as reliable as that assumption.",
         uncertainty: "Verify whether the fee covers multiple combined overdue invoices not listed on this single document. The cap is worked out on the invoice total including VAT; if the principal on the original notice is lower, the real cap is lower too.",
         recommendedAction: "Dispute any amount above the statutory BIK cap. Note that collection fees also require a prior 14-day formal notice (14-dagenbrief) and cannot include 21% VAT if the creditor is VAT-registered.",
         amountAtRisk: str2(excess),
@@ -106,7 +99,7 @@ export function wkiStaircaseFindings(inv: Invoice, ctx: AuditContext): AuditFind
             `Earlier collection-fee bills: ${priorBikBills.map((p) => `${p.number} (${p.date})`).join(", ")}`,
             `Current bill: ${inv.number} (${inv.date}) charging ${m(str2(chargedFee))}`,
           ],
-          confidence: "high",
+          confidence: "medium",
           confidenceReason: "Cross-invoice detection of repeated statutory collection charges within a 6-month window.",
           uncertainty: "Separate unrelated contracts with the same vendor may be assessed independently under WKI.",
           recommendedAction: "Ask the vendor or collection agency to recalculate cumulative fees in accordance with the Dutch Wet kwaliteit incassodiensten (WKI) installment cap.",

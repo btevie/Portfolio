@@ -79,3 +79,13 @@ export function fuseHypotheses(hyps: Hypothesis[], cur = "EUR"): Fused {
   if (swapped && consistency(fusedText, cur) >= consistency(best.text, cur)) return { text: fusedText, chosen: `${best.label}+fusion`, notes: [`${swapped} row${swapped === 1 ? "" : "s"} taken from a second read of the image because it was clearer.`], words: best.words };
   return { text: best.text, chosen: best.label, notes: [], words: best.words };
 }
+
+/**
+ * Whether one read of an image is already good enough that the extra preprocessing passes (each a full Tesseract run, the slowest
+ * step in the app) can be skipped. Deliberately strict: the read must be confident, readable, AND every checkable line and the stated
+ * total must reconcile exactly (consistency 1). A read that merely looks clean, or has nothing checkable, still gets the full ensemble.
+ */
+export const FAST_PATH_MIN_CONFIDENCE = 85;
+export function firstReadIsSufficient(h: Hypothesis, goodEnough: number, cur = "EUR"): boolean {
+  return meanConfidence(h.words) >= FAST_PATH_MIN_CONFIDENCE && scoreOcr(h.text) >= goodEnough && consistency(h.text, cur) === 1;
+}

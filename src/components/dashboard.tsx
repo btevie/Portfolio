@@ -11,7 +11,7 @@ import { GET_STARTED_EVENT, getStartedVisible, hideGetStarted } from "@/lib/get-
 import { ArrowRight, Check, Download, HeartPulse, CheckCircle2, Circle, Inbox, Upload, X } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
-import { actionQueue, dashboardMetrics, nextActions, paymentStatusAt, pendingCreditNote, stakeByVendor, type NextAction } from "@/lib/data/selectors";
+import { actionQueue, dashboardMetrics, nextActions, pastDueCount, pendingCreditNote, stakeByVendor, type NextAction } from "@/lib/data/selectors";
 import { useBackupAge } from "@/lib/backup";
 import { ChartCard } from "@/components/charts/kpi-charts";
 import { SpendCard } from "@/components/spend-card";
@@ -143,6 +143,7 @@ export function Dashboard() {
   const hasOwnData = state.invoices.some((i) => i.source !== "demo" && !isSimulated(i)); // scripted examples need no backup
   const stakeText = m.atStake.map((t) => formatMoney(t.amount, t.currency)).join(", "); // per currency, never summed
   const whole = (v: number) => new Intl.NumberFormat("en-IE", { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(v);
+  const wholeSpend = (v: number) => new Intl.NumberFormat("en-IE", { style: "currency", currency: m.spendCurrency, maximumFractionDigits: 0 }).format(v);
 
   const creditsToDo = useMemo(() => creditsToResolve(state), [state]);
   const queue = useMemo(() => actionQueue(state, audits), [state, audits]);
@@ -227,7 +228,7 @@ export function Dashboard() {
         {([
           ["Possible overcharges", m.atStake[0] ? formatMoney(m.atStake[0].amount, m.atStake[0].currency) : formatMoney(0, cur), "/invoices?status=attention", "text-warn", m.atStake.length > 1 ? `Also ${m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}` : "Possible, not confirmed. You decide on each invoice."],
           ["Received or credited", <CountUpMoney key="rc" value={m.recovered.toFixed(2)} currency={cur} />, "/recovery", "text-ok", pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Recovery page.` : "Only what you marked as received or applied")],
-          ["Past due", String(state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && paymentStatusAt(i) === "overdue").length), "/invoices", "", null],
+          ["Past due", String(pastDueCount(state)), "/invoices", "", null],
         ] as const).map(([label, value, href, tone, note]) => (
           <Link key={label} href={href} className={`${label === "Past due" ? "max-sm:hidden " : ""}block px-4 py-3 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}>
             <p className="text-xs text-muted-foreground">{label}</p>
@@ -237,7 +238,8 @@ export function Dashboard() {
         ))}
       </section>
 
-      <SpendCard months={m.monthly} format={whole} />
+      <SpendCard months={m.monthly} format={wholeSpend} />
+      {m.otherCurrencySpendInvoices > 0 && <p className="-mt-2 text-xs text-muted-foreground">Chart shows {m.spendCurrency} only. {m.otherCurrencySpendInvoices} invoice{m.otherCurrencySpendInvoices === 1 ? "" : "s"} in other currencies {m.otherCurrencySpendInvoices === 1 ? "is" : "are"} not included and never added in.</p>}
       <DebitWatch />
 
       {/* 3 · Analytics (tucked away by default to keep the first screen simple) */}

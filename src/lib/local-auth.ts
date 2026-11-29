@@ -2,7 +2,8 @@ import { getSubtle, randomBytes } from "./crypto-guard";
 import { timingSafeEqualStrings as timingSafeEqual } from "./crypto/constant-time";
 /**
  * Device-local password check for the profile. Only a salted PBKDF2 hash is kept; it is a gate on this browser profile's UI,
- * not encryption (the Lock feature in Settings encrypts the data). Failed attempts are rate-limited.
+ * not encryption and not an account: the saved data is readable in localStorage regardless. Only the Lock feature in Settings
+ * (src/lib/vault.ts) encrypts it. Copy that mentions this password must say so. Failed attempts are rate-limited.
  */
 const KEY = "overbill:pw";
 const FAIL = "overbill:pw-fail";

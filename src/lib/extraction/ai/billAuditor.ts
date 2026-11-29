@@ -2,10 +2,10 @@ import OpenAI from "openai";
 import { zodResponseFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import Papa from "papaparse";
-import type { ExtractedInvoice } from "./lib/extraction/types";
-import { looseAmount } from "./lib/extraction/loose";
-import { ollamaFetch } from "./lib/extraction/ollama-fetch";
-import { AiInvoiceSchema, GUARD_SYSTEM_RULES, assertAiAllowed, cleanAiText, loopbackOllamaUrl, wrapBillText } from "./lib/extraction/ai-guard";
+import type { ExtractedInvoice } from "../types";
+import { looseAmount } from "../loose";
+import { ollamaFetch } from "../ollama-fetch";
+import { AiInvoiceSchema, GUARD_SYSTEM_RULES, assertAiAllowed, cleanAiText, loopbackOllamaUrl, wrapBillText } from "../ai-guard";
 
 /** Locale-safe amount: "14,50" is 14.50 (parseFloat would silently read it as 14). */
 const amt = (v: string | undefined): number => Number(looseAmount((v ?? "").replace(/^-/, "")) ?? 0);

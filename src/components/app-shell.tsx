@@ -24,6 +24,8 @@ function Mark({ className }: { className?: string }) {
   );
 }
 
+import { useRouter } from "next/navigation";
+import { useServerSession } from "@/lib/server-auth";
 import { MilestoneWatcher } from "@/components/milestone-watcher";
 import { GlobalDrop } from "@/components/global-drop";
 
@@ -99,6 +101,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); };
   }, []);
   useEffect(() => { document.documentElement.dataset.hydrated = "1"; }, []);
+  // Server login: the server decides. A missing, expired or half-finished (password only) session is sent to the log-in page.
+  const serverSession = useServerSession();
+  const router = useRouter();
+  const needsLogin = !PUBLIC_PATHS.has(path) && serverSession?.enabled === true && serverSession.stage !== "full";
+  useEffect(() => { if (needsLogin) router.replace("/log-in"); }, [needsLogin, router]);
   // Back/forward cache: the browser may restore a frozen copy of a page, decrypted data included, after the vault has locked. Reload instead.
   useEffect(() => {
     // A page restored from the back/forward cache was frozen: it never saw another tab lock the vault or its own idle timer expire, and its
@@ -108,6 +115,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("pageshow", onShow);
   }, []);
 
+  if (needsLogin) return null; // the proxy already turned away visitors with no cookie; this covers an expired or half-finished session
   if (PUBLIC_PATHS.has(path)) return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
 
   return (

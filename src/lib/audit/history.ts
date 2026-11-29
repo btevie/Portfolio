@@ -47,6 +47,18 @@ function vendorIndex(list: Invoice[]): Map<string, Invoice[]> {
   return idx;
 }
 
+const byDate = (a: Invoice, b: Invoice) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
+const sortedVendorCache = new WeakMap<Invoice[], Map<string, Invoice[]>>();
+/** Earlier same-vendor, same-currency invoices (oldest -> newest). Uses the per-list vendor index and a once-per-vendor sort, not a rescan of the whole list per invoice. */
+export function earlierSameVendor(inv: Invoice, ctx: AuditContext): Invoice[] {
+  let m = sortedVendorCache.get(ctx.invoices);
+  if (!m) { m = new Map(); sortedVendorCache.set(ctx.invoices, m); }
+  const key = normalizeVendor(inv.vendorName);
+  let group = m.get(key);
+  if (!group) { group = [...(vendorIndex(ctx.invoices).get(key) ?? [])].sort(byDate); m.set(key, group); }
+  return group.filter((o) => o.id !== inv.id && o.currency === inv.currency && isEarlier(o, inv));
+}
+
 export function priorInvoices(inv: Invoice, ctx: AuditContext): Invoice[] {
   let perList = priorCache.get(ctx.invoices);
   if (!perList) { perList = new Map(); priorCache.set(ctx.invoices, perList); }

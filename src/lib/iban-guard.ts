@@ -5,8 +5,11 @@
  */
 const INVISIBLE = /[\u0000-\u001F\u007F-\u009F­؜᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
 
-/** Total IBAN length per country (the registry's fixed lengths for the countries Overbill users are most likely to meet). */
-const LENGTHS: Record<string, number> = { AD: 24, AT: 20, BE: 16, BG: 22, CH: 21, CY: 28, CZ: 24, DE: 22, DK: 18, EE: 20, ES: 24, FI: 18, FR: 27, GB: 22, GI: 23, GR: 27, HR: 21, HU: 28, IE: 22, IS: 26, IT: 27, LI: 21, LT: 20, LU: 20, LV: 21, MC: 27, MT: 31, NL: 18, NO: 15, PL: 28, PT: 25, RO: 24, SE: 24, SI: 19, SK: 24, SM: 27 };
+/** Total IBAN length per country (the SWIFT IBAN registry's fixed lengths). */
+const LENGTHS: Record<string, number> = { AD: 24, AE: 23, AL: 28, AT: 20, AZ: 28, BA: 20, BE: 16, BG: 22, BH: 22, BI: 27, BR: 29, BY: 28, CH: 21, CR: 22, CY: 28, CZ: 24, DE: 22, DJ: 27, DK: 18, DO: 28, EE: 20, EG: 29, ES: 24, FI: 18, FK: 18, FO: 18, FR: 27, GB: 22, GE: 22, GI: 23, GL: 18, GR: 27, GT: 28, HR: 21, HU: 28, IE: 22, IL: 23, IQ: 23, IS: 26, IT: 27, JO: 30, KW: 30, KZ: 20, LB: 28, LC: 32, LI: 21, LT: 20, LU: 20, LV: 21, LY: 25, MC: 27, MD: 24, ME: 22, MK: 19, MN: 20, MR: 27, MT: 31, MU: 30, NI: 28, NL: 18, NO: 15, OM: 23, PK: 24, PL: 28, PS: 29, PT: 25, QA: 29, RO: 24, RS: 22, RU: 33, SA: 24, SC: 31, SD: 18, SE: 24, SI: 19, SK: 24, SM: 27, SO: 23, ST: 25, SV: 28, TL: 23, TN: 24, TR: 26, UA: 29, VA: 22, VG: 24, XK: 20, YE: 30 };
+
+/** True when the country is in the table, i.e. its length can be verified. */
+export const isKnownIbanCountry = (raw: string): boolean => LENGTHS[normalizeIban(raw).slice(0, 2)] !== undefined;
 
 export function normalizeIban(raw: string): string {
   return raw.normalize("NFKC").replace(INVISIBLE, "").replace(/[\s\-.]/g, "").toUpperCase();
@@ -17,7 +20,7 @@ export function isValidIban(raw: string): boolean {
   const clean = normalizeIban(raw);
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(clean)) return false;
   const want = LENGTHS[clean.slice(0, 2)];
-  if (want !== undefined && clean.length !== want) return false;
+  if (want !== undefined && clean.length !== want) return false; // an unknown country still passes mod-97 here: see ibanVerifiability
   const rearranged = clean.slice(4) + clean.slice(0, 4);
   let rem = 0;
   for (const ch of rearranged) {
@@ -63,4 +66,44 @@ export function hasMixedScriptHomograph(name: string): boolean {
     if (latin && confusable) return true;
   }
   return false;
+}
+
+export type IbanVerifiability = "verified" | "unverifiable-country" | "invalid";
+
+/** "unverifiable-country" means the check digits are fine but the country is not in the length table, so the length was NOT checked: treat as a warning. */
+export function ibanVerifiability(raw: string): IbanVerifiability {
+  if (!isValidIban(raw)) return "invalid";
+  return isKnownIbanCountry(raw) ? "verified" : "unverifiable-country";
+}
+
+export interface IbanChange {
+  /** The new account is not among the prior ones (and there was at least one prior). */
+  changed: boolean;
+  /** The prior IBAN that is closest to the new one (fewest differing characters), when any. */
+  closest: string | null;
+  /** 0-based positions where the normalised new and closest prior IBANs differ (length difference counts as extra positions). */
+  diffPositions: number[];
+  /** True when they differ in 1-3 characters or look identical only before normalisation: a likely look-alike swap, not a different account. */
+  lookAlike: boolean;
+  /** True when the raw text carries invisible/bidi characters or non-ASCII letters or digits that normalisation had to repair. */
+  homoglyphs: boolean;
+}
+
+/** Character positions at which two strings differ (the longer tail counts). */
+export function ibanDiffPositions(a: string, b: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) out.push(i);
+  return out;
+}
+
+/** Compares a new IBAN with the ones seen before, for the UI to highlight what moved. Pure. */
+export function ibanChangedVsHistory(newIban: string, priorIbans: string[]): IbanChange {
+  const n = normalizeIban(newIban);
+  const priors = [...new Set(priorIbans.map(normalizeIban).filter(Boolean))];
+  const homoglyphs = newIban.normalize("NFC") !== newIban.normalize("NFKC") || /[^\x20-\x7E]/.test(newIban.replace(/\s/g, ""));
+  if (priors.length === 0) return { changed: false, closest: null, diffPositions: [], lookAlike: false, homoglyphs };
+  if (priors.includes(n)) return { changed: false, closest: n, diffPositions: [], lookAlike: false, homoglyphs };
+  let closest = priors[0], diff = ibanDiffPositions(n, closest);
+  for (const p of priors.slice(1)) { const d = ibanDiffPositions(n, p); if (d.length < diff.length) { closest = p; diff = d; } }
+  return { changed: true, closest, diffPositions: diff, lookAlike: diff.length <= 3 && n.length === closest.length, homoglyphs };
 }

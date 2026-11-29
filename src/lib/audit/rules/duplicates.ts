@@ -1,7 +1,15 @@
 import type { AuditFinding, Invoice } from "../../types";
 import { scaled } from "../currency-scale";
 
+const tokenCache = new WeakMap<Invoice, Set<string>>();
 function lineTokenSet(inv: Invoice): Set<string> {
+  const hit = tokenCache.get(inv);
+  if (hit) return hit;
+  const set = computeTokens(inv);
+  tokenCache.set(inv, set);
+  return set;
+}
+function computeTokens(inv: Invoice): Set<string> {
   const words = inv.lineItems
     .flatMap((l) => normalizeDescription(l.description).split(/\s+/))
     .filter((w) => w.length >= 3 && !/^\d+$/.test(w));
@@ -16,8 +24,8 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
   return union === 0 ? 0 : intersection / union;
 }
 import { D, formatMoney, str2 } from "../money";
-import { DUPLICATE_COPY_WINDOW_DAYS, isDuplicateCopy, isEarlier } from "../history";
-import { daysBetween, normalizeDescription, normalizeInvoiceNumber, normalizeVendor, parseISO } from "../normalize";
+import { DUPLICATE_COPY_WINDOW_DAYS, earlierSameVendor, isDuplicateCopy } from "../history";
+import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../normalize";
 import type { Rule } from "../types";
 import { makeFinding } from "./util";
 
@@ -25,12 +33,9 @@ const NEAR_WINDOW_DAYS = DUPLICATE_COPY_WINDOW_DAYS;
 
 export const duplicateInvoiceRule: Rule = (inv, ctx) => {
   const out: AuditFinding[] = [];
-  const vendor = normalizeVendor(inv.vendorName);
   const number = normalizeInvoiceNumber(inv.number);
   const m = (v: string) => formatMoney(v, inv.currency);
-  const earlier = ctx.invoices.filter(
-    (o) => o.id !== inv.id && normalizeVendor(o.vendorName) === vendor && o.currency === inv.currency && isEarlier(o, inv),
-  ).sort((a, b) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  const earlier = earlierSameVendor(inv, ctx);
 
   // Missing numbers carry no identity; never treat two blank-number bills as exact duplicates.
   const exact = number ? earlier.find((o) => isDuplicateCopy(o, inv)) : undefined;

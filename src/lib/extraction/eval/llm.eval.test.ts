@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiExtractInvoice } from "../../../billAuditor";
+import { aiExtractInvoice } from "../ai/billAuditor";
 import { reconcile } from "../reconcile";
 import { CORPUS } from "./corpus";
 

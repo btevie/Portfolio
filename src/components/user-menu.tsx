@@ -10,11 +10,13 @@ import { Avatar } from "@/components/avatar";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Modal } from "@/components/ui";
 import { actions, hasOwnData, useAppState } from "@/lib/data/store";
+import { authPost, useServerSession } from "@/lib/server-auth";
 
 /** Profile picture button at the top right. Opens a small menu: change picture, settings, your data, log out. */
 export function UserMenu({ size = 40 }: { size?: number }) {
   const state = useAppState();
   const user = state.user;
+  const serverOn = useServerSession()?.enabled === true;
   const [confirm, setConfirm] = useState(false);
   const hasOwnInvoices = hasOwnData(state);
   const hasSample = state.invoices.some((i) => i.source === "demo");
@@ -56,7 +58,7 @@ export function UserMenu({ size = 40 }: { size?: number }) {
             <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); if (hasSample) actions.removeSample(); else if (hasOwnInvoices) setConfirm(true); else loadSample(); }}><FlaskConical className="size-4 text-muted-foreground" aria-hidden />{hasSample ? "Remove sample data" : "Load sample data"}</button>
             <Link role="menuitem" href="/data" className={item} onClick={() => setOpen(false)}><Database className="size-4 text-muted-foreground" aria-hidden />Your data</Link>
             <div className="my-1 border-t" />
-            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); router.push("/log-in"); }}><UserRound className="size-4 text-muted-foreground" aria-hidden />Switch profile</button>
+            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); void (async () => { await authPost("logout"); if (vaultEnabled()) await lockNow(); router.push("/log-in"); })(); }}><UserRound className="size-4 text-muted-foreground" aria-hidden />{serverOn ? "Log out" : "Switch profile"}</button>
           </motion.div>
         )}
       </AnimatePresence>

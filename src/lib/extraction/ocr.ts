@@ -3,11 +3,11 @@ import { stripImageMetadata } from "./strip-exif";
 import { keepCreditSignal } from "./credit";
 import { cleanOcrLines, diagnoseOcr, scoreOcr } from "./ocr-clean";
 import { preprocessForOcr, VisionRejected } from "./vision-preprocess";
-import { fuseHypotheses, type Hypothesis } from "./ocr-ensemble";
+import { firstReadIsSufficient, fuseHypotheses, type Hypothesis } from "./ocr-ensemble";
 import { columnRows, type OcrWord } from "./ocr-layout";
 
-/** Reading rows (columns kept apart) from the most recent photo or scan, for statement-style bills the line reader cannot use. */
-export let lastOcrRows: string[] = [];
+/** Text plus reading rows (columns kept apart), for statement-style bills the line reader cannot use. */
+export interface OcrResult { text: string; rows: string[] }
 
 export class OcrError extends Error {}
 
@@ -31,27 +31,61 @@ const report = (fraction: number, stage: string) => {
 /** Every image is re-encoded through a canvas before it is read or previewed, so EXIF GPS and camera details never go further. */
 const stripAll = (images: Blob[]) => Promise.all(images.map(stripImageMetadata));
 
-export async function ocrToText(images: Blob[]): Promise<string> {
+export async function ocrToText(images: Blob[]): Promise<string> { return (await ocrRead(images)).text; }
+
+export async function ocrRead(images: Blob[]): Promise<OcrResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new OcrError("Reading this photo took too long, so we stopped. Try a smaller or sharper image, crop to the bill, or use a PDF with selectable text.")), OCR_TIMEOUT_MS); });
   try { return await Promise.race([stripAll(images).then(ocrCore), limit]); } finally { clearTimeout(timer); }
 }
 
-async function ocrCore(images: Blob[]): Promise<string> {
-  report(0.02, "Starting the text reader");
-  const { createWorker, PSM } = await import("tesseract.js");
-  const worker = await createWorker(["nld", "eng"], 1, {
-    workerPath: "/ocr/worker.min.js",
-    corePath: "/ocr/core",
-    langPath: "/ocr/lang",
-    gzip: true,
-    workerBlobURL: false, // a same-origin script, not a blob:, so the security policy can stay strict
-    logger: (m: { status?: string; progress?: number }) => {
-      if (m.status === "recognizing text" && typeof m.progress === "number") report(0.15 + m.progress * 0.8, `Reading text (${Math.round(m.progress * 100)}%)`);
-      else if (m.status && /loading|initializ/i.test(m.status)) report(0.08, "Loading the text reader");
-    },
-  }).catch((e: unknown) => { console.error("OCR start failed", e instanceof Error ? e.name : "error" /* never log what the reader saw */); throw new OcrError("The text reader couldn't start in this browser (it may be low on memory). Close other tabs and try again, or use a PDF with selectable text, a CSV, or paste the text."); });
 
+/**
+ * One Tesseract worker is created lazily and reused across reads (creating one loads the engine and language data every time),
+ * and terminated after a quiet period so it does not hold memory. Reads are serialised: a worker runs one job at a time.
+ */
+type Worker = Awaited<ReturnType<typeof import("tesseract.js")["createWorker"]>>;
+const IDLE_MS = 60_000;
+let workerPromise: Promise<Worker> | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+let active = 0;
+
+async function getWorker(): Promise<Worker> {
+  clearTimeout(idleTimer);
+  active++;
+  if (!workerPromise) {
+    workerPromise = (async () => {
+      const { createWorker } = await import("tesseract.js");
+      return createWorker(["nld", "eng"], 1, {
+        workerPath: "/ocr/worker.min.js",
+        corePath: "/ocr/core",
+        langPath: "/ocr/lang",
+        gzip: true,
+        workerBlobURL: false, // a same-origin script, not a blob:, so the security policy can stay strict
+        logger: (m: { status?: string; progress?: number }) => {
+          if (m.status === "recognizing text" && typeof m.progress === "number") report(0.15 + m.progress * 0.8, `Reading text (${Math.round(m.progress * 100)}%)`);
+          else if (m.status && /loading|initializ/i.test(m.status)) report(0.08, "Loading the text reader");
+        },
+      });
+    })().catch((e: unknown) => { workerPromise = null; active--; console.error("OCR start failed", e instanceof Error ? e.name : "error" /* never log what the reader saw */); throw new OcrError("The text reader couldn't start in this browser (it may be low on memory). Close other tabs and try again, or use a PDF with selectable text, a CSV, or paste the text."); });
+  }
+  return workerPromise;
+}
+
+function scheduleIdleTerminate() {
+  active = Math.max(0, active - 1);
+  if (active > 0) return;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    const p = workerPromise; workerPromise = null;
+    void p?.then((w) => w.terminate()).catch(() => {});
+  }, IDLE_MS);
+}
+
+async function ocrCore(images: Blob[]): Promise<OcrResult> {
+  report(0.02, "Starting the text reader");
+  const { PSM } = await import("tesseract.js");
+  const worker = await getWorker();
   let lastWords: OcrWord[] = [];
   const read = async (img: Blob, psm: string) => {
     await worker.setParameters({ tessedit_pageseg_mode: psm as never, preserve_interword_spaces: "1" });
@@ -64,7 +98,6 @@ async function ocrCore(images: Blob[]): Promise<string> {
   try {
     const pages: string[] = [];
     const pageRows: string[] = [];
-    lastOcrRows = [];
     let dims: { width: number; height: number; contrast: number } | undefined;
     for (const original of images) {
       const hyps: Hypothesis[] = [];
@@ -73,7 +106,10 @@ async function ocrCore(images: Blob[]): Promise<string> {
         dims = { width: pre.width, height: pre.height, contrast: pre.triage.contrast };
         for (const p of onlyFirst ? pre.passes.slice(0, 1) : pre.passes) {
           const text = await read(p.blob, PSM.SINGLE_BLOCK);
-          hyps.push({ label: rotate ? `${p.label}@${rotate}` : p.label, text, words: lastWords });
+          const h = { label: rotate ? `${p.label}@${rotate}` : p.label, text, words: lastWords };
+          hyps.push(h);
+          // Fast path: a first read that already reconciles exactly needs no further passes (the common clean-scan case).
+          if (!onlyFirst && hyps.length === 1 && firstReadIsSufficient(h, GOOD_ENOUGH)) break;
         }
       };
       try { await run(0, false); }
@@ -95,11 +131,10 @@ async function ocrCore(images: Blob[]): Promise<string> {
       pageRows.push(...columnRows(fused.words));
     }
     const lines = cleanOcrLines(pages.join("\n").split(/\r?\n/));
-    lastOcrRows = pageRows;
     const verdict = diagnoseOcr(lines.join("\n"), dims);
     if (!verdict.ok) throw new OcrError(verdict.message);
-    return keepCreditSignal(lines.join("\n"), pdfLinesToText(lines));
+    return { text: keepCreditSignal(lines.join("\n"), pdfLinesToText(lines)), rows: pageRows };
   } finally {
-    await worker.terminate();
+    scheduleIdleTerminate();
   }
 }

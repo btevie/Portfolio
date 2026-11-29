@@ -1,4 +1,4 @@
-import { aiExtractInvoice } from "./billAuditor";
+import { aiExtractInvoice } from "../src/lib/extraction/ai/billAuditor";
 
 async function runTest() {
   const fakeMessyBill = `

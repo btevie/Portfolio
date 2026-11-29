@@ -55,7 +55,7 @@ describe("performance budgets", () => {
     const ms = performance.now() - t0;
     console.log(`audit 500x50 cold: ${ms.toFixed(0)} ms`);
     expect(ms).toBeLessThan(8000); // regression guard with headroom for slow CI machines; measured ~3.9 s on the dev laptop
-  });
+  }, 20_000); // vitest's default 5 s timeout was tighter than this budget and flaked when the whole suite ran in parallel
   it("an unchanged state is never re-audited: the cached pass is effectively free", () => {
     const state = { ...createSeedState(), invoices: bigHistory(200, 20) };
     auditAll(state);

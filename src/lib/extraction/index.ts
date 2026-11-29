@@ -7,7 +7,7 @@ import { absoluteAmounts, isCreditDocument } from "./credit";
 import { parseEmlSandboxed } from "./sandbox-parser";
 import { pdfLinesToText } from "./pdf-layout";
 import { NoTextLayerError, PdfPageLimitError, pdfToImages, pdfToText } from "./pdf";
-import { ocrToText, lastOcrRows } from "./ocr";
+import { ocrRead } from "./ocr";
 import { applyArithmeticRepair } from "./ocr-arithmetic";
 import { findContractEnd } from "../contract-end";
 import { lastOcrRepairs } from "./ocr-clean";
@@ -41,9 +41,9 @@ function flagOcrDoubts(r: ExtractedInvoice): ExtractedInvoice {
 }
 
 /** What a photo gave us when the usual reader found nothing it could use: keep the OCR text's total, say so, and ask for confirmation. */
-function parseOcr(text: string, cur: Currency): ExtractedInvoice {
+function parseOcr(text: string, rows: string[], cur: Currency): ExtractedInvoice {
   // Statements (utility bills and the like) are read by column position first: that reader only answers when the charges add up to the stated amount.
-  const st = lastOcrRows.length ? statementToText(lastOcrRows) : null;
+  const st = rows.length ? statementToText(rows) : null;
   if (st) { try { const r = confirmAll(parseText(st.text, cur, "ocr")); return flagOcrDoubts({ ...r, notes: [...(r.notes ?? []), ...st.notes] }); } catch { /* fall back to the general reader */ } }
   try {
     return flagOcrDoubts(confirmAll(withCredit(text, (t) => parseText(t, cur, "ocr"))));
@@ -61,7 +61,8 @@ async function extractPdf(data: ArrayBuffer, cur: Currency): Promise<ExtractedIn
     return withCredit(canonicalizeText(await withDeadline(pdfToText(data), "PDF")), (t) => parseText(t, cur, "pdf"));
   } catch (e) {
     if (!(e instanceof NoTextLayerError)) throw e;
-    return parseOcr(canonicalizeText(await ocrToText(await withDeadline(pdfToImages(data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"))), cur);
+    const o = await ocrRead(await withDeadline(pdfToImages(data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
+    return parseOcr(canonicalizeText(o.text), o.rows, cur);
   }
 }
 
@@ -125,8 +126,8 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     } catch (e) {
       if (e instanceof NoTextLayerError) {
         // A scan: draw the pages and read them with OCR, then insist on confirmation.
-        const scanned = await ocrToText(await withDeadline(pdfToImages(input.data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
-        return parseOcr(canonicalizeText(scanned), ctx.defaultCurrency);
+        const scanned = await ocrRead(await withDeadline(pdfToImages(input.data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
+        return parseOcr(canonicalizeText(scanned.text), scanned.rows, ctx.defaultCurrency);
       }
       if (e instanceof PdfPageLimitError) throw e;
       // A PDF pdf.js cannot open at all (encrypted or corrupt) is refused. Overbill never shows made-up figures for a real file.
@@ -138,8 +139,8 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
   if (IMAGE.test(input.name) && input.data) {
     const type = /\.png$/i.test(input.name) ? "image/png" : /\.webp$/i.test(input.name) ? "image/webp" : "image/jpeg";
     assertFileSize(input.data.byteLength);
-    const text = await ocrToText([new Blob([input.data], { type })]);
-    return parseOcr(canonicalizeText(text), ctx.defaultCurrency);
+    const o = await ocrRead([new Blob([input.data], { type })]);
+    return parseOcr(canonicalizeText(o.text), o.rows, ctx.defaultCurrency);
   }
   throw new Error("This file type can't be read. Use a PDF, photo, CSV or saved email, or paste the text.");
 }

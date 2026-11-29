@@ -86,9 +86,18 @@ export const BILLING_TRAP_RULES: TrapRule[] = [
     category: "Contract Drift",
     label: "Expired welcome discount / variable rate rollover",
     confidence: "high",
-    patterns: [/welkomstkorting/i, /actiekorting/i, /standaardtarief/i, /variabel tarief/i, /modelcontract/i, /out of contract/i],
+    patterns: [/welkomstkorting/i, /actiekorting/i, /standaardtarief/i, /out of contract/i],
     reason: "Introductory discounts or fixed contracts often roll onto significantly higher standard or variable rates automatically.",
     action: "Since your initial lock-in period has likely ended, contact the provider for a retention discount or switch plans."
+  },
+  {
+    code: "DRIFT_VAST_VARIABEL",
+    category: "Contract Drift",
+    label: "Fixed contract rolled over to a variable tariff",
+    confidence: "medium",
+    patterns: [/variabel(e)? tarief/i, /variabel(e)? ?modelcontract/i, /modelcontract/i],
+    reason: "When a fixed-rate energy or telecom term ends, the contract often rolls over to a variable (model contract) tariff that is higher than a new fixed offer.",
+    action: "Check the end date of your fixed term, compare with current fixed offers and switch or negotiate before paying the variable rate."
   },
   {
     code: "DRIFT_POST_LEASE_RENTAL",
@@ -173,10 +182,17 @@ export const BILLING_TRAP_RULES: TrapRule[] = [
   }
 ];
 
+/** OCR confuses letters with look-alike digits inside words ("steri1isatiet0eslag"). Undo that, only in tokens that mix letters and digits, so "Maand 44" and "14x" are untouched. */
+const LOOKALIKE: Record<string, string> = { "0": "o", "1": "l", "3": "e", "5": "s" };
+export function undoOcrLookalikes(text: string): string {
+  return text.replace(/[\p{L}\p{N}]+/gu, (tok) => (/\p{L}/u.test(tok) && /\d/.test(tok) ? tok.replace(/[0135]/g, (d) => LOOKALIKE[d]) : tok));
+}
+
 export function detectBillingTraps(description: string): BillingTrapMatch[] {
   const cleanDesc = description.trim();
   if (!cleanDesc) return [];
-  return BILLING_TRAP_RULES.filter((rule) => rule.patterns.some((rx) => rx.test(cleanDesc))).map(
+  const repaired = undoOcrLookalikes(cleanDesc);
+  return BILLING_TRAP_RULES.filter((rule) => rule.patterns.some((rx) => rx.test(cleanDesc) || (repaired !== cleanDesc && rx.test(repaired)))).map(
     ({ code, category, label, confidence, reason, action }) => ({
       code,
       category,

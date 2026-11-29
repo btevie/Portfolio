@@ -48,12 +48,17 @@ export async function hydrateBig(): Promise<{ state: AppState; dropped: number }
   return parsed;
 }
 
+/** The last localStorage payload this tab read or wrote, so a storage event carrying the same bytes (another tab re-saving unchanged data) needs no reparse. */
+let lastRaw: string | null = null;
+export const isKnownRaw = (v: string | null): boolean => v !== null && v === lastRaw;
+
 export const localRepository: Repository = {
   load() {
     if (isBig()) return null; // the store waits for hydrateBig()
     try {
       const raw = window.localStorage.getItem(KEY);
       if (!raw) return null;
+      lastRaw = raw;
       return parseStoredState(raw);
     } catch {
       return null;
@@ -73,6 +78,7 @@ export const localRepository: Repository = {
     mirrorSave(json); // second copy in IndexedDB, written even when localStorage is full
     try {
       window.localStorage.setItem(KEY, json);
+      lastRaw = json;
       return true;
     } catch {
       // localStorage is full: IndexedDB has far more room, so move there instead of losing the save.

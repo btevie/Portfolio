@@ -1,8 +1,15 @@
 import { D, formatMoney } from "./audit/money";
+import { EIGEN_RISICO_DATA, lookupYear } from "./rules-data";
 import type { Invoice, MedicalPlan } from "./types";
 
 /** The mandatory Dutch deductible (verplicht eigen risico) for basic health insurance. Check the current year's amount on rijksoverheid.nl. */
-export const EIGEN_RISICO = "385";
+export const EIGEN_RISICO = EIGEN_RISICO_DATA[EIGEN_RISICO_DATA.length - 1].amountEur;
+
+/** Deductible for a calendar year, with `stale` true when we hold no figure for that year (the latest known one is returned, flagged). */
+export function eigenRisicoForYear(year: number): { amount: string; stale: boolean } {
+  const { entry, stale } = lookupYear(EIGEN_RISICO_DATA, year);
+  return { amount: entry?.amountEur ?? EIGEN_RISICO, stale: entry === null || stale };
+}
 
 const ER_LINE = /eigen\s*risico/i;
 /** Care that is paid from basic insurance WITHOUT touching the eigen risico (huisartsenzorg, verloskundige zorg, kraamzorg, wijkverpleging, POH-GGZ). */
@@ -26,7 +33,10 @@ export function eigenRisicoQuestions(inv: Invoice, all: Invoice[], plan: Medical
   const out: string[] = [];
   const m = (n: number | string) => formatMoney(String(n), "EUR");
   const charged = eigenRisicoCharged(inv);
-  const limit = plan?.deductible && plan.currency === "EUR" ? Number(plan.deductible) : Number(EIGEN_RISICO);
+  const invYear = Number(inv.date.slice(0, 4));
+  const statutory = eigenRisicoForYear(invYear);
+  const limit = plan?.deductible && plan.currency === "EUR" ? Number(plan.deductible) : Number(statutory.amount);
+  if (statutory.stale && !(plan?.deductible && plan.currency === "EUR")) out.push(`Overbill has no verified eigen risico amount for ${invYear}; the ${m(statutory.amount)} used here is an older year's figure. Check the current amount on rijksoverheid.nl before relying on the yearly-maximum checks.`);
   const left = plan?.deductible && plan.currency === "EUR" ? Math.max(0, limit - Number(plan.deductibleMet || 0)) : null;
 
   if (charged > 0 && left !== null) {

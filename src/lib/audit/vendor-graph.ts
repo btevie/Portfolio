@@ -5,7 +5,13 @@ import { daysBetween, normalizeDescription, normalizeInvoiceNumber, normalizeVen
 import type { AuditContext } from "./types";
 import { makeFinding } from "./rules/util";
 
+const tokenCache = new WeakMap<Invoice, Set<string>>();
 function tokenSet(inv: Invoice): Set<string> {
+  let t = tokenCache.get(inv);
+  if (!t) { t = computeTokens(inv); tokenCache.set(inv, t); }
+  return t;
+}
+function computeTokens(inv: Invoice): Set<string> {
   return new Set(
     inv.lineItems
       .flatMap((l) => normalizeDescription(l.description).split(/\s+/))
@@ -22,6 +28,25 @@ function overlapScore(a: Set<string>, b: Set<string>): number {
   return hit / Math.min(a.size, b.size);
 }
 
+interface Peer { inv: Invoice; idx: number; t: number; vendor: string }
+const peerCache = new WeakMap<Invoice[], Peer[]>();
+/** Candidate peers (dated, non-credit, non-mock) sorted by date once per list, so each invoice only looks at its +-35 day window. */
+function peersByDate(list: Invoice[]): Peer[] {
+  let p = peerCache.get(list);
+  if (!p) {
+    p = [];
+    list.forEach((o, idx) => {
+      if (o.isCredit || o.extraction === "mock") return;
+      const t = parseISO(o.date);
+      if (t !== null) p!.push({ inv: o, idx, t, vendor: normalizeVendor(o.vendorName) });
+    });
+    p.sort((a, b) => a.t - b.t || a.idx - b.idx);
+    peerCache.set(list, p);
+  }
+  return p;
+}
+const WINDOW_DAYS = 35;
+
 export function vendorGraphFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
   const out: AuditFinding[] = [];
   const myVendor = normalizeVendor(inv.vendorName);
@@ -30,18 +55,18 @@ export function vendorGraphFindings(inv: Invoice, ctx: AuditContext): AuditFindi
   const myTotal = D(inv.total);
   if (myDate === null || myTotal.lte(0)) return out;
 
-  const myTokens = tokenSet(inv);
   const m = (v: string) => formatMoney(v, inv.currency);
 
-  const crossVendorPeers = ctx.invoices.filter(
-    (o) =>
-      o.id !== inv.id &&
-      !o.isCredit &&
-      o.extraction !== "mock" &&
-      o.currency === inv.currency &&
-      normalizeVendor(o.vendorName) !== myVendor &&
-      isEarlier(o, inv)
-  );
+  const sorted = peersByDate(ctx.invoices);
+  const span = (WINDOW_DAYS + 1) * 86_400_000; // generous; the exact gap test below decides
+  let lo = 0, hi = sorted.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid].t < myDate - span) lo = mid + 1; else hi = mid; }
+  const window: Peer[] = [];
+  for (let i = lo; i < sorted.length && sorted[i].t <= myDate + span; i++) window.push(sorted[i]);
+  window.sort((a, b) => a.idx - b.idx); // original list order, so the first match is the same one as before
+  const crossVendorPeers = window.filter(
+    (p) => p.inv.id !== inv.id && p.inv.currency === inv.currency && p.vendor !== myVendor && isEarlier(p.inv, inv)
+  ).map((p) => p.inv);
 
   for (const peer of crossVendorPeers) {
     const peerDate = parseISO(peer.date);
@@ -52,7 +77,7 @@ export function vendorGraphFindings(inv: Invoice, ctx: AuditContext): AuditFindi
     const sameAmount = D(peer.total).eq(myTotal);
     const peerNum = normalizeInvoiceNumber(peer.number);
     const sameRef = myNum.length >= 4 && peerNum === myNum;
-    const lineOverlap = overlapScore(myTokens, tokenSet(peer));
+    const lineOverlap = overlapScore(tokenSet(inv), tokenSet(peer));
 
     if (sameAmount && (sameRef || lineOverlap >= 0.6)) {
       out.push(

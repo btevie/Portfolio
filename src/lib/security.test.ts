@@ -369,7 +369,7 @@ describe("S6 Ollama is loopback only and medical bills never leave", () => {
     const create = vi.fn();
     vi.resetModules();
     vi.doMock("openai", () => ({ default: class { chat = { completions: { parse: create } }; } }));
-    const { aiExtractInvoice } = await import("../billAuditor");
+    const { aiExtractInvoice } = await import("./extraction/ai/billAuditor");
     await expect(aiExtractInvoice("Ziekenhuis Amsterdam patient CPT 99213 eigen risico")).rejects.toThrow(/medical|health/i);
     expect(create).not.toHaveBeenCalled();
     create.mockResolvedValueOnce({ choices: [{ message: { parsed: { vendorName: "Shop", number: "1", date: "2026-01-01", dueDate: "", currency: "EUR", medical: true, lines: [], discounts: "0", taxAmount: "0", total: "1", notes: [] } } }] });
