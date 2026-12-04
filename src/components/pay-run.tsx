@@ -19,6 +19,7 @@ import { isSimulated } from "@/lib/evidence";
 import { cn } from "@/lib/cn";
 import type { Currency, Invoice } from "@/lib/types";
 import { Button, EmptyState, LinkButton } from "@/components/ui";
+import { PriorityList } from "@/components/priority-list";
 
 
 /** Per-currency totals as text. Currencies are never added together. */
@@ -90,6 +91,7 @@ export function PayRun() {
         <p className="mt-2 text-sm"><Link href="/payments" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check a bank statement for double payments</Link></p>
         <p className="mt-1 text-sm"><button type="button" onClick={exportCalendar} className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary hover:underline">Add due dates to your calendar (.ics)</button></p>
       </header>
+      <PriorityList />
 
       <section aria-label="Summary" className="mb-4 grid grid-cols-2 gap-3">
         <div className="rounded-xl bg-ok-bg px-3.5 py-3.5 text-ok ring-1 ring-ok-line"><p className="text-xs">No issues detected</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(ready.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{ready.length} invoice{ready.length === 1 ? "" : "s"}</p></div>

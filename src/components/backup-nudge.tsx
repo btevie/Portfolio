@@ -26,7 +26,7 @@ function dismiss() {
 export function backupNudgeFacts(state: AppState) {
   const bills = state.invoices.filter((i) => i.source === "upload" && !i.isCredit && !isSimulated(i)).length;
   const dispute = state.recovery.some((r) => r.source !== "demo" && (r.status === "disputed" || r.status === "vendor_responded"));
-  return { bills, dispute, show: bills >= 3 || dispute };
+  return { bills, dispute, show: bills >= 1 || dispute };
 }
 
 /** A quiet pill that reminds people their data lives only in this browser. Gone after a recent backup, or when dismissed for the session. */
@@ -36,11 +36,11 @@ export function BackupNudge({ className }: { className?: string }) {
   const hidden = useSyncExternalStore(subscribe, dismissed, () => true);
   const { bills, dispute, show } = backupNudgeFacts(state);
   if (hidden || age === undefined || !show || (age !== null && age < STALE_DAYS)) return null;
-  const text = bills >= 3 ? `${bills} bills saved locally` : "Dispute evidence saved locally";
+  const text = bills >= 1 ? `${bills} bill${bills === 1 ? "" : "s"} saved locally` : "Dispute evidence saved locally";
   return (
     <div className={cn("flex items-center gap-1 rounded-full border border-warn-line bg-warn-bg pr-1 text-xs text-warn", className)} data-testid="backup-nudge">
       <Link href="/data" className="inline-flex min-h-9 items-center gap-1.5 rounded-full pl-3 font-medium hover:underline">
-        <ShieldAlert className="size-3.5 shrink-0" aria-hidden /><span><span className="max-sm:hidden">{text}. </span>{dispute && bills < 3 ? "Download an encrypted backup" : "Download encrypted backup"}</span>
+        <ShieldAlert className="size-3.5 shrink-0" aria-hidden /><span><span className="max-sm:hidden">{text}. </span>{dispute && bills < 1 ? "Download an encrypted backup" : "Download encrypted backup"}</span>
       </Link>
       <button type="button" aria-label="Dismiss backup reminder" onClick={dismiss} className="grid size-8 cursor-pointer place-items-center rounded-full hover:bg-warn/10"><X className="size-3.5" aria-hidden /></button>
     </div>

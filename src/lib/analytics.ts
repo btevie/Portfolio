@@ -2,6 +2,8 @@ import { D, Decimal, formatMoney, isValidDecimal, str2 } from "./audit/money";
 import { daysBetween, normalizeDescription, normalizeVendor, parseISO } from "./audit/normalize";
 import { isSimulated } from "./evidence";
 import { caseFigures } from "./recovery";
+import { creditedByInvoice } from "./credits";
+import { dedupeCopies } from "./data/selectors";
 import type { AppState, AuditFinding, Currency, Invoice, RecoveryRecord, Vendor } from "./types";
 
 const cents = (d: Decimal) => d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
@@ -179,16 +181,19 @@ export interface MonthPoint { month: string; total: number; invoiceIds: string[]
 export interface SpendSeries { currency: Currency; months: MonthPoint[] }
 
 /** Monthly spend per currency: currencies are never added together. A month is flagged when one of its bills has an open or confirmed finding. */
-export function monthlySpend(invoices: Invoice[], findingsByInvoice: Record<string, AuditFinding[]> = {}, decisions: Record<string, string> = {}): SpendSeries[] {
+export function monthlySpend(invoices: Invoice[], findingsByInvoice: Record<string, AuditFinding[]> = {}, decisions: Record<string, string> = {}, credits: AppState["credits"] = []): SpendSeries[] {
   const by = new Map<Currency, Map<string, MonthPoint>>();
-  for (const i of invoices) {
-    if (i.isCredit || isSimulated(i) || parseISO(i.date) === null) continue;
+  const real = invoices.filter((i) => !i.isCredit && !isSimulated(i) && parseISO(i.date) !== null);
+  const flaggedBy = new Set(real.filter((i) => (findingsByInvoice[i.id] ?? []).some((f) => !f.informational && decisions[f.id] !== "dismissed")).map((i) => i.id));
+  const credited = creditedByInvoice({ invoices, credits });
+  // A re-sent copy is the same bill and a credited amount was not spent: the same rules as the Home trend.
+  for (const { invoice: i, flagged } of dedupeCopies(real, flaggedBy)) {
     const month = i.date.slice(0, 7);
     const cm = by.get(i.currency) ?? new Map<string, MonthPoint>();
     const p = cm.get(month) ?? { month, total: 0, invoiceIds: [], flaggedIds: [], flagged: false };
-    p.total = Number(D(p.total).plus(D(i.total)).toFixed(2));
+    p.total = Number(D(p.total).plus(D(i.total)).minus(credited.get(i.id) ?? 0).toFixed(2));
     p.invoiceIds.push(i.id);
-    if ((findingsByInvoice[i.id] ?? []).some((f) => !f.informational && decisions[f.id] !== "dismissed")) { p.flagged = true; p.flaggedIds.push(i.id); }
+    if (flagged) { p.flagged = true; p.flaggedIds.push(i.id); }
     cm.set(month, p); by.set(i.currency, cm);
   }
   return [...by.entries()].map(([currency, m]) => ({ currency, months: [...m.values()].sort((a, b) => a.month.localeCompare(b.month)) }))

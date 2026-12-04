@@ -33,7 +33,7 @@ export function CommandPalette() {
       { id: "p-dash", label: "Home", icon: LayoutDashboard, run: go("/dashboard") },
       { id: "p-inv", label: "Invoices", icon: FileText, run: go("/invoices") },
       { id: "p-ven", label: "Vendors", icon: Store, run: go("/vendors") },
-      { id: "p-rec", label: "Disputes", icon: PiggyBank, run: go("/recovery") },
+      { id: "p-rec", label: "Disputes", icon: PiggyBank, run: go("/disputes") },
       { id: "p-pay", label: "Pay run", icon: Wallet, run: go("/pay-run") },
       { id: "p-set", label: "Settings", icon: Settings, run: go("/settings") },
       { id: "p-acc", label: "Export findings for your accountant", hint: "Data", icon: FileSpreadsheet, run: go("/data") },
@@ -43,8 +43,11 @@ export function CommandPalette() {
     const bills = state.invoices.filter((i) => !i.isCredit);
     const invoices: Item[] = bills.map((i) => ({ id: `i-${i.id}`, label: `${i.vendorName} ${i.number}`.trim(), hint: "Invoice", icon: FileText, run: go(`/invoices/${i.id}`) }));
     const pay: Item[] = bills.filter((i) => i.paymentStatus !== "paid").map((i) => ({ id: `m-${i.id}`, label: `Mark paid: ${i.vendorName} ${i.number}`.trim(), hint: "Action", icon: CheckCheck, run: () => actions.setInvoicePaymentStatus(i.id, "paid") }));
-    return [...pages, ...vendors, ...pay, ...invoices];
-  }, [state.vendors, state.invoices, router]);
+    const disputes: Item[] = state.recovery.map((r) => ({ id: `d-${r.id}`, label: `${r.vendorName}: ${r.title}`, hint: "Dispute", icon: PiggyBank, run: go("/disputes") }));
+    const settings: Item[] = ([["account", "Profile"], ["monitoring", "Checks"], ["reminders", "Reminders"], ["privacy", "Privacy & data"], ["plan", "Plan"]] as const)
+      .map(([tab, name]) => ({ id: `s-${tab}`, label: `Settings: ${name}`, hint: "Setting", icon: Settings, run: go(`/settings?tab=${tab}`) }));
+    return [...pages, ...vendors, ...pay, ...invoices, ...disputes, ...settings];
+  }, [state.vendors, state.invoices, state.recovery, router]);
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();

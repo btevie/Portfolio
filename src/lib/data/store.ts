@@ -11,7 +11,7 @@ import { D, formatMoney } from "../audit/money";
 import { applyEvent, caseFigures, MAX_EVENTS, validateEvent, type EventInput } from "../recovery";
 import { hydrateBig, isKnownRaw, localRepository, needsHydration, onBigDataChanged, type Repository } from "./repository";
 import { parseStoredState } from "./validate-state";
-import { createSeedState, recovery as seedRecovery } from "./seed";
+import { createSeedState, recovery as seedRecovery, createSampleState, type SampleKind } from "./seed";
 import { addCreditNote, linkCredit, pruneCredits, recordSettlement, reverseSettlement, type CreditResult, type SettlementInput } from "../credits";
 
 const SERVER_STATE: AppState = createSeedState();
@@ -320,8 +320,8 @@ export const actions = {
     update((s) => ({ ...s, user: { ...s.user, ...patch } }));
   },
   /** Restore the labelled demo dataset (settings are kept). */
-  resetDemo() {
-    const seed = createSeedState();
+  resetDemo(kind: SampleKind = "demo") {
+    const seed = createSampleState(kind);
     update((s) => ({ ...seed, settings: s.settings, user: s.user.name ? s.user : seed.user }));
   },
   /** Replace everything with a backup file. Returns how many invalid records were skipped, or null if the file is not an Overbill backup. */

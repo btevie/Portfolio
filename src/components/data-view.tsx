@@ -9,6 +9,7 @@ import { chooseBackupFile, currentBackupFile, fileBackupSupported, reconnectBack
 import { actions, hasOwnData, useAppState } from "@/lib/data/store";
 import { parseStoredState } from "@/lib/data/validate-state";
 import { forgetLocalFlags } from "@/lib/get-started";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Button, Modal } from "@/components/ui";
 import { decryptBackup, encryptBackup, isEncryptedBackup, MIN_PASSPHRASE } from "@/lib/crypto-backup";
 import { auditAll } from "@/lib/data/selectors";
@@ -20,11 +21,12 @@ function download(name: string, text: string, type: string) {
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
-export function DataView() {
+export function DataView({ embedded }: { embedded?: boolean }) {
   const s = useAppState();
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [typed, setTyped] = useState("");
   const [confirmSample, setConfirmSample] = useState(false);
   const [includeMedical, setIncludeMedical] = useState(false);
   const [pending, setPending] = useState<{ raw: string; invoices: number; vendors: number; cases: number; dropped: number } | null>(null);
@@ -118,7 +120,7 @@ export function DataView() {
 
   return (
     <div className="space-y-4">
-      <p className="text-base text-muted-foreground sm:text-lg">
+      <p className="text-sm text-muted-foreground">
         Right now: <strong className="text-foreground">{s.invoices.length}</strong> invoices, <strong className="text-foreground">{s.vendors.length}</strong> vendors and <strong className="text-foreground">{s.recovery.length}</strong> recovery cases. Saved details in this browser are not encrypted; backups can be.
       </p>
       <p className="text-sm text-muted-foreground" data-testid="storage-use">
@@ -127,9 +129,9 @@ export function DataView() {
       </p>
       <input ref={file} type="file" accept="application/json,.json" aria-label="Choose backup file" className="sr-only" onChange={(e) => restore(e.target.files?.[0])} />
       <div className="divide-y rounded-xl border">
-        {rows.map((r) => (
+        {rows.filter((r) => !(embedded && r.title === "Erase everything")).map((r) => (
           <div key={r.title} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex gap-3"><r.icon className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden /><div><p className="text-base font-semibold sm:text-lg">{r.title}</p><p className="text-base text-muted-foreground">{r.text}</p></div></div>
+            <div className="flex gap-3"><r.icon className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden /><div><p className="flex items-center gap-1 text-sm font-semibold">{r.title}<InfoTip label={r.title}>{r.text}</InfoTip></p></div></div>
             <div className="[&_button]:w-full sm:[&_button]:w-auto">{r.action}</div>
           </div>
         ))}
@@ -153,9 +155,10 @@ export function DataView() {
         <p className="text-sm text-muted-foreground">Loading the sample set replaces your invoices, credit notes, vendors, agreed rates, review decisions and recovery cases with fictional ones. Your profile and settings stay. Download a backup first if you want to keep what you have.</p>
         <div className="mt-5 grid gap-2 sm:flex sm:justify-end"><Button onClick={() => setConfirmSample(false)}>Cancel</Button><Button onClick={backup}>Download backup first</Button><Button variant="danger" onClick={() => { actions.resetDemo(); setConfirmSample(false); setMsg({ ok: true, text: "Sample data loaded." }); }}>Replace with sample data</Button></div>
       </Modal>
-      <Modal open={confirm} onClose={() => setConfirm(false)} title="Erase all data?">
+      <Modal open={confirm} onClose={() => { setConfirm(false); setTyped(""); }} title="Erase all data?">
         <p className="text-sm text-muted-foreground">This permanently removes all invoices, vendors and recovery cases, and blanks your profile. Download a backup first if you want a copy.</p>
-        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setConfirm(false)}>Cancel</Button><Button variant="danger" onClick={() => { actions.clearAll(); forgetLocalFlags(); setConfirm(false); setMsg({ ok: true, text: "All data erased." }); }}>Erase everything</Button></div>
+        <label htmlFor="erase-word" className="mt-4 block text-sm font-medium">Type DELETE to confirm<input id="erase-word" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border bg-card px-3 text-sm" /></label>
+        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => { setConfirm(false); setTyped(""); }}>Cancel</Button><Button variant="danger" disabled={typed.trim() !== "DELETE"} onClick={() => { actions.clearAll(); forgetLocalFlags(); setTyped(""); setConfirm(false); setMsg({ ok: true, text: "All data erased." }); }}>Erase everything</Button></div>
       </Modal>
     </div>
   );

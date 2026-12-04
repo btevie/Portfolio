@@ -5,8 +5,13 @@ import { daysBetween, parseISO } from "./audit/normalize";
 import type { Invoice, Vendor } from "./types";
 
 export interface NegotiationPlaybook {
-  annualizedSpend: string;
+  /** Null until there are at least two invoices, four weeks or more apart. */
+  annualizedSpend: string | null;
+  annualizedBasis: string | null;
   onTimeRatePct: number;
+  /** Bills in the profile currency, and how many are marked paid. Below 2 bills there is nothing to compare. */
+  billCount: number;
+  settledCount: number;
   priceCreepPct: number;
   forensicLabel: string;
   volatilityPct: number;
@@ -27,8 +32,12 @@ export function buildNegotiationPlaybook(vendor: Vendor, invoices: Invoice[], to
   const totalSpend = valid.reduce((acc, i) => acc.plus(D(i.total)), D(0));
   const firstMs = parseISO(valid[0].date);
   const lastMs = parseISO(valid[valid.length - 1].date);
-  const spanDays = firstMs !== null && lastMs !== null ? Math.max(30, daysBetween(firstMs, lastMs) + 30) : 365;
-  const annualized = totalSpend.times(365).div(spanDays);
+  const gapDays = firstMs !== null && lastMs !== null ? daysBetween(firstMs, lastMs) : 0;
+  const canProject = valid.length >= 2 && gapDays >= 28;
+  // The span includes one more billing month, so two monthly bills count as about two months.
+  const spanDays = gapDays + 30;
+  const annualized = canProject ? totalSpend.times(365).div(spanDays) : D(0);
+  const basis = canProject ? `${formatMoney(str2(totalSpend), currency)} over ${spanDays} days × 365, from ${valid.length} invoices. ${valid.length < 6 ? "Low" : "Moderate"} confidence.` : null;
 
   const settled = valid.filter((i) => i.paymentStatus === "paid");
   const onTimeRatePct = valid.length > 0 ? Math.round((settled.length / valid.length) * 100) : 0;
@@ -68,19 +77,22 @@ export function buildNegotiationPlaybook(vendor: Vendor, invoices: Invoice[], to
   if (forecast) {
     talkingPoints.push(`OLS econometric forecast: next bill expected around ${formatMoney(forecast.projectedNext, currency)} (95% CI: ${formatMoney(forecast.ci95Low, currency)}–${formatMoney(forecast.ci95High, currency)}), projecting ${formatMoney(forecast.projectedAnnualBurn, currency)} over the next 12 bills.`);
   }
-  if (forensics.anomalyLabel !== "Consistent") {
+  if (valid.length >= 2 && forensics.anomalyLabel !== "Consistent") {
     talkingPoints.push(`Billing variance is elevated (${forensics.volatilityPct}% volatility). Request an itemized rate card or fixed monthly cap.`);
   }
   if (talkingPoints.length === 0) {
-    talkingPoints.push(`Pricing and billing cadence are steady across ${valid.length} bill(s). Keep monitoring for silent promo rollovers or unbundled fees.`);
+    talkingPoints.push(valid.length < 2 ? "Only one bill so far, so there is nothing to compare it with. Add the next one to see changes." : `Pricing and billing cadence are steady across ${valid.length} bills. Keep monitoring for silent promo rollovers or unbundled fees.`);
   }
 
   const strong = (annualized.gte(1500) && onTimeRatePct >= 75) || (daysToNoticeDeadline !== null && daysToNoticeDeadline >= 0 && daysToNoticeDeadline <= 45);
   const moderate = valid.length >= 2 || annualized.gte(500);
 
   return {
-    annualizedSpend: formatMoney(str2(annualized), currency),
+    annualizedSpend: canProject ? formatMoney(str2(annualized), currency) : null,
+    annualizedBasis: basis,
     onTimeRatePct,
+    billCount: valid.length,
+    settledCount: settled.length,
     priceCreepPct,
     forensicLabel: forensics.anomalyLabel,
     volatilityPct: forensics.volatilityPct,

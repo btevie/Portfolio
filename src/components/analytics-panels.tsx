@@ -21,12 +21,12 @@ export function VendorInsights({ vendor }: { vendor: Vendor }) {
     return cur && prev ? billBridge(prev, cur) : null;
   }, [mine]);
   const creep = useMemo(() => annualizedCreep(mine), [mine]);
-  if (mine.length === 0) return null;
-  const tone = !rel.enough ? "text-muted-foreground" : rel.score >= 75 ? "text-ok" : rel.score >= 60 ? "text-warn" : "text-bad";
+  if (mine.length === 0 || (!rel.enough && !bridge && !creep)) return null;
+  const tone = rel.score >= 75 ? "text-ok" : rel.score >= 60 ? "text-warn" : "text-bad";
   const wf = bridge ? [["Usage", bridge.usage], ["Unit rate", bridge.rate], ["Fees, tax", bridge.fees]] as const : null;
   return (
     <section aria-label="Vendor insights" className="mb-5 space-y-3 rounded-xl bg-card px-4 py-3 ring-1 ring-line">
-      <p className={`text-sm font-semibold ${tone}`} data-testid="reliability">{rel.badge}</p>
+      {rel.enough && <p className={`text-sm font-semibold ${tone}`} data-testid="reliability">{rel.badge}</p>}
       {bridge && wf && (
         <div data-testid="bridge">
           <p className="text-sm">{bridge.sentence}</p>
@@ -47,7 +47,7 @@ export function TrendsPanel() {
   const { state, audits } = useAudited();
   const router = useRouter();
   const byInv = useMemo(() => Object.fromEntries(Object.entries(audits).map(([id, a]) => [id, a.findings])), [audits]);
-  const series = useMemo(() => monthlySpend(state.invoices, byInv, state.decisions), [state.invoices, byInv, state.decisions]);
+  const series = useMemo(() => monthlySpend(state.invoices, byInv, state.decisions, state.credits), [state.invoices, byInv, state.decisions, state.credits]);
   const funnel = useMemo(() => recoveryFunnel(state.recovery, state.invoices), [state.recovery, state.invoices]);
   const overlaps = useMemo(() => overlappingCoverage(state.invoices), [state.invoices]);
   const [cur, setCur] = useState<string | null>(null);
@@ -83,7 +83,7 @@ export function TrendsPanel() {
               <tbody>{fc.map((p) => <tr key={p.step}><th scope="row" className="text-left font-normal">+{p.step}</th><td className="text-right">{formatMoney(p.mean.toFixed(2), active.currency)}</td><td className="text-right">{Math.round(p.lo80)}–{Math.round(p.hi80)}</td><td className="text-right">{Math.round(p.lo95)}–{Math.round(p.hi95)}</td></tr>)}</tbody>
             </table>
           )}
-          {!fc && <p className="mt-2 text-xs text-muted-foreground">A forecast needs at least 6 months of bills in {active.currency}.</p>}
+          {!fc && <p className="mt-2 text-xs text-muted-foreground">No forecast yet: it needs 6 months with bills in {active.currency}, and you have {active.months.length}.</p>}
         </figure>
       )}
       {f && (

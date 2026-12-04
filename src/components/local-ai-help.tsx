@@ -1,8 +1,8 @@
 "use client";
 import { useState, useSyncExternalStore } from "react";
 import { CheckCircle2, Copy, MonitorSmartphone } from "lucide-react";
-import { localAiStatus } from "@/lib/extraction/local-ai";
-import { Button } from "@/components/ui";
+import { localAiModel, localAiStatus, setLocalAiModel } from "@/lib/extraction/local-ai";
+import { Button, fieldClass } from "@/components/ui";
 
 const noop = () => () => {};
 const onPhone = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -35,11 +35,13 @@ export function LocalAiHelp() {
   const phone = useSyncExternalStore(noop, onPhone, () => false);
   const [check, setCheck] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const stored = useSyncExternalStore(noop, localAiModel, () => "");
+  const [typed, setModel] = useState<string | null>(null);
 
   async function test() {
     setBusy(true);
     const r = await localAiStatus();
-    setCheck({ ok: r.ok, text: r.ok ? "Ready. The AI helper is installed and answering on this computer." : "Not found yet. That's fine: Overbill works without it. If you want it, finish the steps above, keep Ollama open, then check again." });
+    setCheck({ ok: r.ok, text: r.ok ? `Ready. ${r.message}` : `Not ready. ${r.message}` });
     setBusy(false);
   }
 
@@ -63,6 +65,10 @@ export function LocalAiHelp() {
             <li><strong className="text-foreground">2. Download the AI model.</strong> Open Terminal (Mac) or Command Prompt (Windows), paste this and press Enter. It takes a few minutes the first time.<CopyLine text="ollama pull llama3.2" label="download the AI model" /></li>
             <li><strong className="text-foreground">3. Switch it on above, and check.</strong> Turn on the switch, keep Ollama running, and press the button below.</li>
           </ol>
+          <label className="block">Model name (only if you use a different one)
+            <input className={`${fieldClass} mt-1.5`} value={typed ?? stored} maxLength={80} placeholder="llama3.2" onChange={(e) => { setModel(e.target.value); setLocalAiModel(e.target.value); setCheck(null); }} />
+          </label>
+          <p>Ollama is always contacted at localhost:11434, so bills cannot be redirected elsewhere.</p>
           <div className="flex flex-wrap items-center gap-3">
             <Button className="min-h-11" onClick={test} disabled={busy}>{busy ? "Checking…" : "Check that it's ready"}</Button>
             {check && <span role="status" className={check.ok ? "font-medium text-ok" : "text-muted-foreground"}>{check.text}</span>}

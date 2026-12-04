@@ -4,6 +4,7 @@ import { ollamaFetch } from "@/lib/extraction/ollama-fetch";
 import { looksHealthRelated } from "@/lib/extraction/ai/health-screen";
 import { safeJsonParse } from "@/lib/safe-json";
 import { timingSafeEqualStrings } from "@/lib/crypto/constant-time";
+import { DEFAULT_MODEL, modelName } from "@/lib/extraction/model-name";
 import { MAX_TEXT_CHARS } from "@/lib/extraction/types";
 
 /**
@@ -51,13 +52,15 @@ async function readCapped(req: NextRequest, max: number): Promise<string | null>
 
 export async function GET(req: NextRequest) {
   if (!isLocal(req) || !tokenOk(req)) return refuse();
+  const model = modelName(req.nextUrl.searchParams.get("model")) ?? process.env.OVERBILL_LOCAL_MODEL ?? DEFAULT_MODEL;
   try {
     const r = await ollamaFetch("http://localhost:11434/api/tags", {}, { timeoutMs: 2000 });
     const j = (await r.json()) as { models?: { name: string }[] };
-    const has = (j.models ?? []).some((m) => m.name.startsWith("llama3.2"));
-    return NextResponse.json({ ok: has, message: has ? "Ollama is running with llama3.2." : "Ollama is running, but the model is missing. Run: ollama pull llama3.2" });
+    const names = (j.models ?? []).map((m) => m.name);
+    const has = names.some((n) => n === model || n === `${model}:latest`);
+    return NextResponse.json({ ok: has, message: has ? `Ollama is running with ${model}.` : `Ollama is running, but ${model} is missing. Run: ollama pull ${model}${names.length ? `, or use an installed model: ${names.slice(0, 5).join(", ")}` : ""}` });
   } catch {
-    return NextResponse.json({ ok: false, message: "Ollama isn't running on this computer. Install it from ollama.com, then run: ollama pull llama3.2" });
+    return NextResponse.json({ ok: false, message: `Ollama isn't answering on this computer. Open it if installed; otherwise install it from ollama.com and run: ollama pull ${model}` });
   }
 }
 
@@ -70,17 +73,17 @@ export async function POST(req: NextRequest) {
     // The Content-Length header can be absent or false, so the limit is enforced while the body is read.
     const raw = await readCapped(req, MAX_BODY_BYTES);
     if (raw === null) return NextResponse.json({ error: "That request is too large for the AI reader." }, { status: 413 });
-    const { content } = safeJsonParse(raw) as { content?: unknown };
+    const { content, model } = safeJsonParse(raw) as { content?: unknown; model?: unknown };
     if (typeof content !== "string" || !content.trim()) return NextResponse.json({ error: "No bill content provided." }, { status: 400 });
     if (content.length > MAX_TEXT_CHARS) return NextResponse.json({ error: "That text is too long for the AI reader." }, { status: 413 });
     // Health documents are excluded until a GDPR/HIPAA review is done: checked again here so no caller can bypass the page.
     if (looksHealthRelated(content)) return NextResponse.json({ error: "Medical documents are not read by the AI reader." }, { status: 422 });
-    const extracted = await aiExtractInvoice(content, "text");
+    const extracted = await aiExtractInvoice(content, "text", { model: modelName(model) });
     if (!extracted) return NextResponse.json({ error: "The AI reader couldn't make sense of that bill." }, { status: 502 });
     if (extracted.medical) return NextResponse.json({ error: "That looks like a medical document, so the AI result was discarded." }, { status: 422 });
     return NextResponse.json(extracted);
   } catch (err) {
     console.error("AI extraction failed", err instanceof Error ? err.name : "error");
-    return NextResponse.json({ error: "Couldn't reach the local AI (Ollama). Is it running with the llama3.2 model?" }, { status: 502 });
+    return NextResponse.json({ error: "Couldn't reach the local AI (Ollama). Is it running with your chosen model?" }, { status: 502 });
   }
 }

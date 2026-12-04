@@ -220,7 +220,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         <div role="status" className="space-y-3">
           <p className="flex items-center gap-2 text-base font-semibold text-ok"><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. Keep a copy of what you sent and the date." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
           {stage === "day0" && <p className="text-sm text-muted-foreground">We’ll remind you in 7 days if the vendor hasn’t replied.</p>}
-          <div className="flex flex-wrap gap-2"><a href="/recovery" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
+          <div className="flex flex-wrap gap-2"><a href="/disputes" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
         </div>
       )}
     </div>

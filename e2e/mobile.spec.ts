@@ -82,8 +82,9 @@ for (const phone of PHONES) {
     test("medical bill view: no sideways scroll and big touch targets", async ({ page }) => {
       await page.goto("/demo");
       await page.goto("/invoices/inv-lumen-7");
+      await page.getByRole("tab", { name: "Medical & notes" }).click();
       await page.getByRole("button", { name: "Mark it as medical" }).click();
-      const checks = page.getByRole("button", { name: /Your medical checks/ });
+      const checks = page.getByRole("tab", { name: "Medical & notes" });
       if ((await checks.getAttribute("aria-expanded")) !== "true") await checks.click();
       await expect(page.getByTestId("medical-tracker")).toBeVisible();
       await noSidewaysScroll(page);

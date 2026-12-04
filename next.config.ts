@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false, // the floating "N" badge looked like a second profile and covered the sidebar footer
+  async redirects() {
+    return [{ source: "/recovery", destination: "/disputes", permanent: false }];
+  },
   poweredByHeader: false, // no "X-Powered-By: Next.js" banner
   productionBrowserSourceMaps: false, // never ship readable source to browsers
   // Import only the icons and animation modules that are used, instead of whole barrel files.

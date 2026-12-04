@@ -31,13 +31,16 @@ import { MAX_FILES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey } from 
 import { sniffFile, validateFile } from "@/lib/extraction/validate";
 import { RULES } from "@/lib/audit/engine";
 import { newId } from "@/lib/ids";
-import { Button, Card, ClassBadge, Field, fieldClass, Modal, PageHeader, Pill, SectionHeader, SPRING } from "@/components/ui";
+import { findSameBill } from "@/lib/data/fingerprint";
+import { SourceCheck } from "@/components/source-check";
+import { Button, Card, ClassBadge, Field, fieldClass, LinkButton, Modal, PageHeader, Pill, SectionHeader, SPRING } from "@/components/ui";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { KNOWN_UTILITIES, suggestVendor } from "@/lib/extraction/vendor-suggest";
 
-type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping";
+type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping" | "same";
 interface Job {
   id: string; name: string; size?: number; type?: string; file?: File; text?: string;
   /** The file as the person added it, kept in this tab only (never saved or sent) so it can be viewed and downloaded next to its result. */
@@ -66,7 +69,7 @@ function dropStatus(jobs: Job[]): { title: string; detail?: string } | undefined
   if (!jobs.length) return undefined;
   const n = jobs.length;
   const count = (s: Job["state"][]) => jobs.filter((j) => s.includes(j.state)).length;
-  const done = count(["done"]), working = count(["running"]), waiting = count(["ready"]), review = count(["review", "mapping"]), bad = count(["failed", "invalid"]);
+  const done = count(["done", "same"]), working = count(["running"]), waiting = count(["ready"]), review = count(["review", "mapping"]), bad = count(["failed", "invalid"]);
   const parts = [done && `${done} checked`, working && `${working} reading`, waiting && `${waiting} waiting`, review && `${review} need${review === 1 ? "s" : ""} your confirmation`, bad && `${bad} couldn't be read`].filter(Boolean) as string[];
   return { title: `${n} file${n === 1 ? "" : "s"} added`, detail: parts.join(", ") };
 }
@@ -123,7 +126,7 @@ export function UploadFlow() {
   function remove(id: string) { setJobs((js) => js.filter((j) => j.id !== id)); }
 
   /** Extract → (optional human review) → store. The File reference is dropped as soon as processing finishes or needs review. */
-  async function process(job: Job, override?: ExtractedInvoice, csvText?: string) {
+  async function process(job: Job, override?: ExtractedInvoice, csvText?: string, addAnyway = false) {
     if (override === undefined && csvText === undefined) { if (claimed.current.has(job.id)) return; claimed.current.add(job.id); }
     patch(job.id, { state: "running", error: undefined, progress: 4, stage: STAGES[0].label });
     try {
@@ -173,10 +176,15 @@ export function UploadFlow() {
         extracted = applyVendorMemory(extracted, getSnapshotState());
         // A medical bill is always confirmed by the person first: a misread figure here costs the most.
         if (extracted.medical) extracted = { ...extracted, lowConfidence: [...new Set([...extracted.lowConfidence, "vendorName", "date", "total"])] as ExtractedInvoice["lowConfidence"] };
+        // A scanned name that is close to, but not exactly, a vendor you already have (or a common utility) is probably a misread: ask instead of saving it.
+        if (suggestVendor(extracted.vendorName, [...getSnapshotState().vendors.map((x) => x.name), ...KNOWN_UTILITIES]) && !extracted.lowConfidence.includes("vendorName")) extracted = { ...extracted, lowConfidence: [...extracted.lowConfidence, "vendorName"] };
         if (extracted.lowConfidence.length) { patch(job.id, { state: "review", progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
       }
       for (const s of STAGES.slice(2)) { patch(job.id, { progress: s.at, stage: s.label }); await sleep(60); }
       const { invoice, newVendor } = buildInvoice(extracted, getSnapshotState());
+      // Re-adding the very same bill would only create a second record, so that is the person's choice, not the default.
+      const same = addAnyway ? undefined : findSameBill(invoice, getSnapshotState().invoices);
+      if (same) { patch(job.id, { state: "same", progress: 100, stage: "Already saved", invoiceId: same.id, extracted, file: undefined }); return; }
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
       // A contract end date printed on the bill becomes the vendor's renewal date, unless the person already set one.
       if (extracted.contractEnd && extracted.contractEnd >= new Date().toISOString().slice(0, 10)) { const v = getSnapshotState().vendors.find((x) => x.id === invoice.vendorId); if (v && !v.contract?.renewalDate) actions.updateVendor(v.id, { contract: { ...v.contract, renewalDate: extracted.contractEnd } }); }
@@ -293,7 +301,7 @@ export function UploadFlow() {
             <Card>
               <SectionHeader title={`${jobs.length} item${jobs.length === 1 ? "" : "s"}`} description="Files are read on this device and never sent to a server." />
               <ul className="divide-y divide-line">
-                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onConfirm={(e) => process(j, e)} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
+                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onConfirm={(e) => process(j, e)} onAddAnyway={() => { if (j.extracted) void process(j, j.extracted, undefined, true); }} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
               </ul>
               {ready.length > 0 && (
                 <div className="flex justify-end border-t border-line p-4"><Button variant="primary" disabled={busy} onClick={runAll}>{busy ? <LoaderCircle className="ig-spin size-4" aria-hidden /> : null}Read and check {ready.length} invoice{ready.length === 1 ? "" : "s"}</Button></div>
@@ -405,7 +413,7 @@ function Attachment({ job }: { job: Job }) {
   );
 }
 
-function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boolean; onRemove: () => void; onConfirm: (e: ExtractedInvoice) => void; onMap: (m: CsvMap) => void }) {
+function JobRow({ job, busy, onRemove, onConfirm, onMap, onAddAnyway }: { job: Job; busy: boolean; onRemove: () => void; onConfirm: (e: ExtractedInvoice) => void; onMap: (m: CsvMap) => void; onAddAnyway: () => void }) {
   return (
     <motion.li layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }} className="px-5 py-4" data-state={job.state}>
       <div className="flex items-start gap-3">
@@ -422,8 +430,15 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
             <ScanProgress job={job} />
           )}
           {job.state === "mapping" && job.csv && <MappingForm a={job.csv} onMap={onMap} />}
-          {job.state === "review" && job.extracted && <ReviewForm e={job.extracted} onConfirm={onConfirm} />}
+          {job.state === "review" && job.extracted && <><SourceCheck blob={job.blob} name={job.name} extracted={job.extracted} /><ReviewForm e={job.extracted} onConfirm={onConfirm} /></>}
           {job.state === "done" && job.invoiceId && <div className="mt-1.5"><ResultChip id={job.invoiceId} /></div>}
+          {job.state === "same" && job.invoiceId && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted-foreground">You already saved this exact bill, so nothing was added.</span>
+              <LinkButton href={`/invoices/${job.invoiceId}`}>Open saved bill</LinkButton>
+              <Button size="sm" onClick={onAddAnyway}>Add as a second copy</Button>
+            </div>
+          )}
           {job.state !== "invalid" && <Attachment job={job} />}
           {job.state === "done" && <p className="mt-1 text-xs text-muted-foreground">The file itself is not saved: only the extracted fields are kept (unencrypted, this browser). View or download it here before you close this page.</p>}
         </div>
@@ -435,11 +450,13 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
 const LABELS: Record<FieldKey, string> = { vendorName: "vendor", number: "invoice number", date: "invoice date", dueDate: "due date", currency: "currency", total: "total" };
 
 function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: ExtractedInvoice) => void }) {
+  const knownVendors = useAppState().vendors.map((x) => x.name);
   const [v, setV] = useState({ vendorName: e.vendorName, number: e.number, date: e.date, dueDate: e.dueDate, currency: e.currency, total: e.total });
   const [medical, setMedical] = useState(Boolean(e.medical));
   const [done, setDone] = useState(false); // one click, one invoice: a double-click or Enter-then-click must not add it twice
   const [checked, setChecked] = useState(e.lowConfidence.length === 0); // flagged fields must be explicitly reviewed
   const flagged = (k: FieldKey) => e.lowConfidence.includes(k);
+  const vendorHint = suggestVendor(v.vendorName, [...knownVendors, ...KNOWN_UTILITIES]);
   const rec = reconcile(e, v.total.trim().replace(",", "."));
   // Credit notes are kept as positive amounts, but people write them as "-100", so the sign is accepted and dropped there.
   const totalClean = e.isCredit ? v.total.trim().replace(/^[-\u2212]\s*/, "") : v.total.trim();
@@ -472,7 +489,8 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /></Field></div>
+        <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /></Field>
+          {vendorHint && <p className="mt-1 text-xs text-muted-foreground" data-testid="vendor-suggestion">Did you mean <strong className="font-semibold text-ink">{vendorHint}</strong>? <button type="button" className="min-h-9 cursor-pointer font-medium text-primary hover:underline" onClick={() => setV({ ...v, vendorName: vendorHint })}>Use this name</button></p>}</div>
         <div style={{ order: flagged("number") ? 0 : 1 }}><Field label="Invoice number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field></div>
         <div style={{ order: flagged("date") ? 0 : 1 }}><Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD, blank = today"><input id="rv-date" className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /></Field></div>
         <div style={{ order: flagged("dueDate") ? 0 : 1 }}><Field label="Due date" htmlFor="rv-due" flagged={flagged("dueDate")} hint="YYYY-MM-DD, blank = 30 days later"><input id="rv-due" className={fieldClass} value={v.dueDate} onChange={set("dueDate")} placeholder="2026-12-25" /></Field></div>

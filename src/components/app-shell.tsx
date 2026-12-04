@@ -14,7 +14,7 @@ import { NotificationBell } from "@/components/notification-bell";
 import { UserMenu } from "@/components/user-menu";
 import { FileText, LayoutDashboard, PiggyBank, Settings, ShieldCheck, Upload } from "lucide-react";
 import { MotionConfig, motion } from "framer-motion";
-import { actions, usePersistStatus, useAppState } from "@/lib/data/store";
+import { actions, hasOwnData, usePersistStatus, useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
 import { Sidebar, SidebarFooter, SidebarHeader, SidebarItem, SidebarNav, SidebarSection, SidebarToggle, useSidebar } from "@/components/ui/sidebar";
 
@@ -34,7 +34,7 @@ const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/pri
 const NAV = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard, match: ["/dashboard", "/pay-run", "/todo"] },
   { href: "/invoices", label: "Bills", icon: FileText, match: ["/invoices", "/vendors"] },
-  { href: "/recovery", label: "Disputes", icon: PiggyBank, match: ["/recovery"] },
+  { href: "/disputes", label: "Disputes", icon: PiggyBank, match: ["/disputes"] },
   { href: "/settings", label: "Settings", icon: Settings, match: ["/settings"] },
 ];
 
@@ -60,6 +60,7 @@ function Privacy() {
 }
 
 function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void }) {
+  const solid = ["/dashboard", "/invoices", "/vendors"].includes(path); // other screens have their own primary action
   const isActive = (href: string) => path === href || path.startsWith(href + "/");
   const { collapsed } = useSidebar();
   return (
@@ -67,7 +68,7 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
       <div className="px-2 pb-2">
         <Link
           href="/invoices/new" onClick={onNavigate} title={collapsed ? "Check an invoice" : undefined}
-          className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground outline-none transition-colors hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border hover:bg-muted")}
         >
           <Upload className="size-4 shrink-0" aria-hidden />
           {!collapsed && <span>Check an invoice</span>}
@@ -145,11 +146,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {hasSample && (
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b bg-muted/60 px-4 py-1.5 text-center text-xs text-muted-foreground" role="note" data-testid="demo-banner">
               <span><strong className="text-foreground">Demo data.</strong> <span className="max-sm:sr-only">All vendors and amounts are fictional.</span></span>
+              {!hasOwnData(appState) && <label className="inline-flex items-center gap-1.5">Sample set
+                <select className="min-h-10 rounded-full border bg-card px-2 text-foreground pointer-coarse:min-h-11 pointer-coarse:text-base" value="" onChange={(e) => { const v = e.target.value; if (v === "blank") actions.removeSample(); else if (v) actions.resetDemo(v as "demo" | "history" | "clean"); }}>
+                  <option value="">Switch…</option><option value="demo">Full demo</option><option value="history">Price history</option><option value="clean">Nothing wrong</option><option value="blank">Blank</option>
+                </select>
+              </label>}
               <button type="button" onClick={() => actions.removeSample()} className="inline-flex min-h-10 cursor-pointer items-center rounded-full border px-4 text-xs pointer-coarse:min-h-11 font-semibold text-foreground hover:bg-muted">Remove sample data</button>
               {onSampleProfile && <Link href="/sign-up" className="inline-flex min-h-10 items-center pointer-coarse:min-h-11 rounded-full bg-green-700 px-4 text-xs font-semibold text-white hover:bg-green-800">Sign up to save your own</Link>}
             </div>
           )}
-          {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. Export a copy from Settings to keep your data.</div>}
+          {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked, or the data was saved by a newer Overbill and is left untouched). Recent changes will be lost when you close this tab. Export a copy from Settings to keep your data.</div>}
           {persist.dropped > 0 && <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div>}
 
           <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-6 pb-28 sm:px-6 lg:px-10 lg:py-8">

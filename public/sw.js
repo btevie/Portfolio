@@ -1,11 +1,11 @@
 /* Overbill service worker: lets the app open offline. It only caches pages and static files from this same origin,
  * never anything you typed or uploaded (that lives in the browser's own storage, not in these caches). */
-const VERSION = "overbill-v3"; // bumped so every older cache is deleted on activate
+const VERSION = "overbill-v4"; // bumped so every older cache is deleted on activate
 const PAGES = `${VERSION}-pages`;
 const STATIC = `${VERSION}-static`;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(PAGES).then((c) => Promise.all(["/dashboard", "/invoices", "/invoices/new", "/recovery", "/vendors"].map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(PAGES).then((c) => Promise.all(["/dashboard", "/invoices", "/invoices/new", "/disputes", "/vendors"].map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {

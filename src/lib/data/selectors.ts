@@ -44,7 +44,7 @@ export function auditAll(state: AppState): Audits {
   return result;
 }
 
-function auditAllUncached(state: AppState, baseline: BaselinePolicy): Audits {
+export function auditAllUncached(state: AppState, baseline: BaselinePolicy): Audits {
   const config = configFromSettings(state.settings);
   const asOf = today();
   const out: Audits = {};
@@ -433,7 +433,7 @@ export function nextActions(state: AppState, audits: Audits, now = Date.now()): 
   const replyAfter = state.settings.reminders.replyAfterDays;
   for (const c of state.recovery) {
     if (c.status === "dismissed" || c.status === "recovered") continue;
-    const href = `/recovery?case=${encodeURIComponent(c.id)}`;
+    const href = `/disputes?case=${encodeURIComponent(c.id)}`;
     const figs = caseFigures(c);
     const owed = figs.outstanding.gt(0) ? figs.outstanding : D(c.amount);
     const amount = owed.gt(0) ? { value: owed.toFixed(2), currency: c.currency } : null;
@@ -566,7 +566,7 @@ export function activeReminders(state: AppState, audits: Audits, now = Date.now(
   if (r.vendorReply) {
     for (const c of state.recovery.filter((x) => x.status === "disputed" && canNotify(x.vendorId))) {
       const t = Date.parse(c.updatedAt);
-      if (Number.isFinite(t) && (now - t) / day >= r.replyAfterDays) out.push({ id: `reply:${c.id}:${c.updatedAt}`, kind: "reply", text: `No update from ${c.vendorName} for ${Math.floor((now - t) / day)} days on "${c.title}"`, href: "/recovery" });
+      if (Number.isFinite(t) && (now - t) / day >= r.replyAfterDays) out.push({ id: `reply:${c.id}:${c.updatedAt}`, kind: "reply", text: `No update from ${c.vendorName} for ${Math.floor((now - t) / day)} days on "${c.title}"`, href: "/disputes" });
     }
   }
   return out;

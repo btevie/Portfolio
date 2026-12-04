@@ -13,7 +13,7 @@ const test = base.extend({
     await use(page);
   },
 });
-const openDetails = (page: Page) => page.getByRole("button", { name: /Invoice details & history/ }).click();
+const openDetails = (page: Page) => page.getByRole("tab", { name: "Line items" }).click();
 
 const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 demo") });
 
@@ -87,7 +87,13 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
 
   const resent = bill({ vendor: "Harbor Telecom", number: "HT-9001", date: "2026-11-03", lines: ["Business fibre 500/500 | 1 | 49.00 | 49.00"], subtotal: "49.00", tax: "10.29", total: "59.29" });
   await pasteAndCheck(page, resent);
-  await pasteAndCheck(page, resent); // the same bill sent again
+  // The same bill again is not saved twice unless the person asks for it.
+  await page.goto("/invoices/new");
+  await page.getByRole("tab", { name: "Paste text" }).click();
+  await page.getByLabel("Paste invoice text").fill(resent);
+  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  await page.getByRole("button", { name: "Add as a second copy" }).click();
+  await page.getByRole("link", { name: /See what we found|Open invoice/ }).click();
   await expect(page.getByText("Exact duplicate of an invoice you already have")).toBeVisible();
 
   await pasteAndCheck(page, bill({ vendor: "Stackly Software", number: "STK-1", lines: ["Team plan – seats | 12 | 9.50 | 114.00"], subtotal: "114.00", tax: "23.94", total: "150.04" }));
@@ -166,7 +172,7 @@ test("10. dispute note can be edited and copied; nothing is sent", async ({ page
 });
 
 test("11. recovery status can be updated and stats follow", async ({ page }) => {
-  await page.goto("/recovery");
+  await page.goto("/disputes");
   await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€192.40");
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   const sheet = page.getByRole("dialog");
@@ -193,7 +199,7 @@ test("11. recovery status can be updated and stats follow", async ({ page }) => 
 });
 
 test("11b. one click moves a case to its next stage", async ({ page }) => {
-  await page.goto("/recovery");
+  await page.goto("/disputes");
   await expect(page.getByRole("heading", { name: /^Disputed\s*1/ })).toBeVisible();
   await page.getByRole("button", { name: "Mark as disputed" }).click();
   await expect(page.getByRole("heading", { name: /^Disputed\s*2/ })).toBeVisible();
@@ -224,6 +230,7 @@ test("12. vendor search, filter, sort and detail", async ({ page }) => {
   await expect(page.getByRole("img", { name: /invoice totals/ })).toBeVisible();
   await expect(page.getByText(/Looks like a monthly charge/)).toBeVisible();
   // user-defined expected amount drives a new finding
+  await page.getByRole("tab", { name: "Rules & settings" }).click();
   await page.getByRole("button", { name: /What you expect to pay/ }).click();
   await page.getByLabel(/Expected invoice total/).fill("145.20");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -276,7 +283,9 @@ test("14. demo data can be cleared and reset", async ({ page }) => {
 
   await page.goto("/settings");
   await page.getByRole("button", { name: "Privacy & data" }).click();
+  await page.getByRole("button", { name: "Danger zone" }).click();
   await page.getByRole("button", { name: "Delete all data" }).click();
+  await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByText("All data deleted.")).toBeVisible();
   await page.goto("/dashboard");
@@ -409,7 +418,9 @@ test("'Delete all data' also blanks the profile", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Demo User");
   await page.getByRole("button", { name: "Privacy & data" }).click();
+  await page.getByRole("button", { name: "Danger zone" }).click();
   await page.getByRole("button", { name: "Delete all data" }).click();
+  await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await page.getByRole("button", { name: "Profile", exact: true }).click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("");
@@ -440,7 +451,7 @@ test("security headers are sent, the framework isn't advertised, and the CSP doe
   const violations: string[] = [];
   page.on("console", (m) => { if (/content security policy/i.test(m.text())) violations.push(m.text()); });
   page.on("pageerror", (e) => violations.push(String(e)));
-  for (const url of ["/dashboard", "/invoices", "/invoices/inv-orbit-resend", "/invoices/new", "/vendors", "/vendors/v-orbit", "/recovery", "/settings"]) {
+  for (const url of ["/dashboard", "/invoices", "/invoices/inv-orbit-resend", "/invoices/new", "/vendors", "/vendors/v-orbit", "/disputes", "/settings"]) {
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   }
@@ -448,7 +459,7 @@ test("security headers are sent, the framework isn't advertised, and the CSP doe
 });
 
 test("pending credit is not counted as received money or as a paid-out case", async ({ page }) => {
-  await page.goto("/recovery");
+  await page.goto("/disputes");
   const figures = page.getByRole("region", { name: "Recovery figures" });
   await expect(figures).toContainText("€192.40");
   await expect(figures).toContainText("€25.00 in credit issued, not yet applied");
@@ -509,6 +520,7 @@ test("a backup can be downloaded, the data erased, then restored", async ({ page
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download backup" }).click()]);
   const path = await download.path();
   await page.getByRole("button", { name: "Erase all data" }).click();
+  await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Erase everything" }).click();
   await expect(page.getByText("All data erased.")).toBeVisible();
   await expect(page.getByText(/Right now: 0 invoices/)).toBeVisible();
@@ -650,7 +662,7 @@ test("sample data can be removed from the banner, and loaded again from the prof
   await page.getByRole("button", { name: "Remove sample data" }).click();
   await expect(page.getByTestId("demo-banner")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Try sample data" })).toBeVisible();
-  await page.goto("/recovery"); // the sample recovery cases go too
+  await page.goto("/disputes"); // the sample recovery cases go too
   await expect(page.getByText("Nothing to recover yet")).toBeVisible();
   await expect(page.getByText("Duplicate November invoice OW-2211")).toHaveCount(0);
   await page.goto("/dashboard");
@@ -709,7 +721,7 @@ test("/demo asks before replacing data the person created", async ({ page }) => 
 });
 
 test("recovery case timeline: contact, reply, promise, credit applied and refund received stay distinct", async ({ page }) => {
-  await page.goto("/recovery");
+  await page.goto("/disputes");
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("region", { name: "Amounts" })).toContainText("Nothing yet");
@@ -749,7 +761,7 @@ test("a finding can only have one recovery case, and the invoice links to it", a
 
 test("the case timeline fits a phone without sideways scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 });
-  await page.goto("/recovery");
+  await page.goto("/disputes");
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "They promised money" }).click();

@@ -142,8 +142,8 @@ export function Dashboard() {
   const medicalUnpaid = state.invoices.filter((i) => i.medical && !i.isCredit && i.paymentStatus !== "paid");
   const hasOwnData = state.invoices.some((i) => i.source !== "demo" && !isSimulated(i)); // scripted examples need no backup
   const stakeText = m.atStake.map((t) => formatMoney(t.amount, t.currency)).join(", "); // per currency, never summed
-  const whole = (v: number) => new Intl.NumberFormat("en-IE", { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(v);
-  const wholeSpend = (v: number) => new Intl.NumberFormat("en-IE", { style: "currency", currency: m.spendCurrency, maximumFractionDigits: 0 }).format(v);
+  const whole = (v: number) => formatMoney(v.toFixed(2), cur);
+  const exactSpend = (v: number) => formatMoney(v.toFixed(2), m.spendCurrency); // same cents as the invoice it came from
 
   const creditsToDo = useMemo(() => creditsToResolve(state), [state]);
   const queue = useMemo(() => actionQueue(state, audits), [state, audits]);
@@ -227,7 +227,7 @@ export function Dashboard() {
       <section aria-label="Key figures" className="grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] bg-card sm:grid-cols-3">
         {([
           ["Possible overcharges", m.atStake[0] ? formatMoney(m.atStake[0].amount, m.atStake[0].currency) : formatMoney(0, cur), "/invoices?status=attention", "text-warn", m.atStake.length > 1 ? `Also ${m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}` : "Possible, not confirmed. You decide on each invoice."],
-          ["Received or credited", <CountUpMoney key="rc" value={m.recovered.toFixed(2)} currency={cur} />, "/recovery", "text-ok", pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Recovery page.` : "Only what you marked as received or applied")],
+          ["Received or credited", <CountUpMoney key="rc" value={m.recovered.toFixed(2)} currency={cur} />, "/disputes", "text-ok", pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Disputes page.` : "Only what you marked as received or applied")],
           ["Past due", String(pastDueCount(state)), "/invoices", "", null],
         ] as const).map(([label, value, href, tone, note]) => (
           <Link key={label} href={href} className={`${label === "Past due" ? "max-sm:hidden " : ""}block px-4 py-3 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}>
@@ -238,7 +238,7 @@ export function Dashboard() {
         ))}
       </section>
 
-      <SpendCard months={m.monthly} format={wholeSpend} />
+      <SpendCard months={m.monthly} format={exactSpend} />
       {m.otherCurrencySpendInvoices > 0 && <p className="-mt-2 text-xs text-muted-foreground">Chart shows {m.spendCurrency} only. {m.otherCurrencySpendInvoices} invoice{m.otherCurrencySpendInvoices === 1 ? "" : "s"} in other currencies {m.otherCurrencySpendInvoices === 1 ? "is" : "are"} not included and never added in.</p>}
       <DebitWatch />
 

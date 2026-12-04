@@ -15,7 +15,7 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Check an invoice", url: "/invoices/new" },
       { name: "Pay run", url: "/pay-run" },
-      { name: "Recovery", url: "/recovery" },
+      { name: "Recovery", url: "/disputes" },
     ],
     icons: [
       { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },

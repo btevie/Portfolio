@@ -151,3 +151,13 @@ export function createSeedState(): AppState {
     },
   };
 }
+
+export type SampleKind = "demo" | "history" | "clean";
+
+/** Smaller sample sets: one vendor's price history (ending in a rise), or the same history with nothing wrong. */
+export function createSampleState(kind: SampleKind): AppState {
+  const seed = createSeedState();
+  if (kind === "demo") return seed;
+  const own = seed.invoices.filter((i) => i.vendorId === "v-northwind");
+  return { ...seed, vendors: seed.vendors.filter((v) => v.id === "v-northwind"), invoices: kind === "clean" ? own.slice(0, -1) : own, contractRates: [], recovery: [] };
+}

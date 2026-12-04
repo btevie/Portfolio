@@ -14,8 +14,8 @@ const test = base.extend({
 });
 /** The checks sit in a collapsed section on the invoice page: open it if it is closed. */
 async function openChecks(page: import("@playwright/test").Page) {
-  const b = page.getByRole("button", { name: /Your medical checks/ });
-  if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
+  const b = page.getByRole("tab", { name: "Medical & notes" });
+  if ((await b.getAttribute("aria-selected")) !== "true") await b.click();
 }
 
 /** Settings sections are a dropdown on a phone. */
@@ -69,6 +69,7 @@ test("the lock encrypts saved data, asks for the passphrase, and can be turned o
     await page.locator('a[href="/invoices/inv-lumen-7"]').first().click();
   };
   await toLumen();
+  await page.getByRole("tab", { name: "Medical & notes" }).click();
   await page.getByRole("button", { name: "Mark it as medical" }).click();
   await openChecks(page);
   await expect(page.getByTestId("medical-tracker")).toBeVisible();

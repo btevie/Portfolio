@@ -3,6 +3,7 @@ import { createSeedState } from "./seed";
 import { mirrorClear, mirrorSave } from "./idb-mirror";
 import { isLocked, sealSoon, vaultEnabled } from "./vault-session";
 import { parseStoredState } from "./validate-state";
+import { isNewerSchema } from "./migrations";
 import { entityClear, entityKnows, entityLoad, entitySave } from "./entity-store";
 
 /**
@@ -23,6 +24,10 @@ const BIG_KEY = "overbill:big";
 const limit = (): number => { try { const n = Number(window.localStorage.getItem("overbill:big-limit")); return n > 0 ? n : 1_500_000; } catch { return 1_500_000; } };
 const isBig = () => { try { return window.localStorage.getItem(BIG_KEY) === "1"; } catch { return false; } };
 let hydrated = false;
+/** Where a copy of unreadable saved data is kept, so a failed load never costs the person their records. */
+const RESCUE_KEY = "overbill:rescue";
+/** Set when the stored data comes from a newer version: nothing may be written over it. */
+let newerData = false;
 const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("overbill-big") : null;
 let backupTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -59,12 +64,16 @@ export const localRepository: Repository = {
       const raw = window.localStorage.getItem(KEY);
       if (!raw) return null;
       lastRaw = raw;
-      return parseStoredState(raw);
+      newerData = isNewerSchema(raw);
+      const parsed = parseStoredState(raw);
+      if (!parsed) try { window.localStorage.setItem(RESCUE_KEY, raw); } catch { /* the original stays until the next save */ }
+      return parsed;
     } catch {
       return null;
     }
   },
   save(state) {
+    if (newerData) return false; // the store tells the person the save failed
     // With the lock on, data is only ever written sealed, and never while locked (a locked app must not overwrite what it cannot read).
     if (vaultEnabled()) { if (!isLocked()) sealSoon(JSON.stringify(state)); return true; }
     if (needsHydration()) return true; // never overwrite big data that has not been read yet
@@ -88,7 +97,8 @@ export const localRepository: Repository = {
     }
   },
   clear() {
-    try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(BIG_KEY); } catch { /* ignore */ }
+    newerData = false;
+    try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(BIG_KEY); window.localStorage.removeItem(RESCUE_KEY); } catch { /* ignore */ }
     void mirrorClear();
     void entityClear();
   },

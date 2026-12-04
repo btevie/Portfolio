@@ -23,7 +23,7 @@ export function Todo() {
       <PageHeader title="To do" />
       <p className="mb-4 text-sm text-muted-foreground">
         One list for bills to check, medical dates and disputes waiting on a reply. Amounts are possible, not confirmed, and each currency stays separate.{" "}
-        <Link href="/pay-run" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Pay run</Link>, <Link href="/recovery" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Recovery</Link>
+        <Link href="/pay-run" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Pay run</Link>, <Link href="/disputes" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Recovery</Link>
       </p>
       {actions.length === 0 ? (
         <Card className="flex items-center gap-2 p-4 text-sm"><CheckCircle2 className="size-4 text-ok" aria-hidden />Nothing needs you right now. Our checks are not a guarantee.</Card>

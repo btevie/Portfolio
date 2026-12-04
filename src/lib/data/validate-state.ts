@@ -1,3 +1,4 @@
+import { migrate } from "./migrations";
 import { isCurrency } from "../currencies";
 import { MAX_CREDIT_EVENTS } from "../credits";
 import { isValidDecimal, MAX_INT_DIGITS } from "../audit/money";
@@ -20,7 +21,7 @@ const dec = (x: unknown): x is string => typeof x === "string" && !x.trim().star
 const oneOf = <T extends string>(x: unknown, set: readonly T[]): x is T => typeof x === "string" && (set as readonly string[]).includes(x);
 const optDec = (x: unknown) => x === undefined || dec(x);
 
-const CATEGORIES = ["Infrastructure", "Cloud usage", "Telecom", "Workspace", "Software", "Professional services", "Other"] as const;
+const CATEGORIES = ["Medical", "Infrastructure", "Cloud usage", "Telecom", "Workspace", "Software", "Professional services", "Other"] as const;
 const PAYMENT = ["unpaid", "paid", "overdue"] as const;
 const RECOVERY = ["flagged", "disputed", "vendor_responded", "credit_issued", "recovered", "dismissed"] as const;
 const DECISIONS = ["open", "confirmed", "dismissed"] as const;
@@ -161,7 +162,8 @@ export const validPicture = (v: string) => (v.length <= 400_000 && /^data:image\
 export function parseStoredState(raw: string): { state: AppState; dropped: number } | null {
   let x: unknown;
   try { x = safeJsonParse(raw); } catch { return null; }
-  if (!isObj(x) || x.version !== 1) return null;
+  x = migrate(x);
+  if (!isObj(x)) return null;
   const inv = list(x.invoices, invoice, MAX_RECORDS.invoices), ven = list(x.vendors, vendor, MAX_RECORDS.vendors), rt = list(x.contractRates, rate, MAX_RECORDS.contractRates), rec = list(x.recovery, recovery, MAX_RECORDS.recovery);
   if (!inv || !ven || !rt || !rec) return null;
 

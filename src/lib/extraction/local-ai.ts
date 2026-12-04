@@ -17,9 +17,14 @@ export const isLocalAiOn = (): boolean => { try { return onLoopback() && localSt
 export function setLocalAi(on: boolean) { try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* storage blocked: stays off */ } listeners.forEach((l) => l()); }
 export const useLocalAi = (): boolean => useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, isLocalAiOn, () => false);
 
+const MODEL_KEY = "overbill:local-ai-model";
+/** Only the model name is configurable. The address stays fixed to this computer, so a setting can never send bills elsewhere. */
+export const localAiModel = (): string => { try { return localStorage.getItem(MODEL_KEY) ?? ""; } catch { return ""; } };
+export function setLocalAiModel(name: string) { try { localStorage.setItem(MODEL_KEY, name.trim()); } catch { /* storage blocked: default model */ } }
+
 export async function localAiStatus(): Promise<{ ok: boolean; message: string }> {
   try {
-    const r = await fetch("/api/ai-audit", { method: "GET", cache: "no-store" });
+    const r = await fetch(`/api/ai-audit?model=${encodeURIComponent(localAiModel())}`, { method: "GET", cache: "no-store" });
     const j = (await r.json()) as { ok?: boolean; message?: string };
     return { ok: Boolean(j.ok), message: j.message ?? "" };
   } catch { return { ok: false, message: "Couldn't reach the app's local AI helper." }; }
@@ -30,7 +35,7 @@ export class LocalAiSkipped extends Error {}
 export async function localAiExtract(text: string): Promise<ExtractedInvoice> {
   if (!onLoopback()) throw new LocalAiSkipped("The local AI reader only works when Overbill is opened on this computer.");
   if (isMedicalText(text)) throw new LocalAiSkipped("This looks like a medical document, so it was not sent to the AI reader. Paste the lines in the format “description | quantity | unit price | total” or use a CSV.");
-  const r = await fetch("/api/ai-audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text.slice(0, MAX_TEXT_CHARS), fileType: "text" }) });
+  const r = await fetch("/api/ai-audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text.slice(0, MAX_TEXT_CHARS), fileType: "text", model: localAiModel() }) });
   const j = (await r.json().catch(() => ({}))) as ExtractedInvoice & { error?: string };
   if (!r.ok) throw new Error(j.error ?? "The local AI reader failed.");
   return j;
