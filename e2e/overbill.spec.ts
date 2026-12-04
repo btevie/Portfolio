@@ -126,7 +126,7 @@ test("9. finding detail opens and shows evidence, confidence and uncertainty", a
 test("10. dispute note can be edited and copied; nothing is sent", async ({ page }) => {
   await page.goto("/invoices/inv-orbit-resend");
   await page.getByRole("button", { name: "Generate dispute note" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("alertdialog");
   await expect(dialog.getByText("never sends anything")).toBeVisible();
   const box = dialog.getByLabel(/Draft note/);
   await expect(box).toHaveValue(/Hello Orbit Workspace team/);
@@ -191,14 +191,14 @@ test("13. settings can be changed and persist", async ({ page }) => {
   await page.goto("/settings");
   await page.getByLabel("Preferred currency").selectOption("USD");
   await page.getByText("Strict", { exact: true }).click();
-  await page.getByRole("switch", { name: "Weekly digest" }).click();
+  await page.getByRole("switch", { name: "Tax", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Sam Tester");
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Preferred currency")).toHaveValue("USD");
   await expect(page.getByRole("radio", { name: /Strict/ })).toBeChecked();
-  await expect(page.getByRole("switch", { name: "Weekly digest" })).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByRole("switch", { name: "Tax", exact: true })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Sam Tester");
   // currency preference only totals matching invoices; nothing is converted
   await page.goto("/dashboard");
@@ -217,20 +217,20 @@ test("13b. sensitivity changes how seriously a price increase is rated", async (
 test("14. demo data can be cleared and reset", async ({ page }) => {
   await page.goto("/invoices/inv-stackly-4");
   await page.getByRole("button", { name: "Delete invoice" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete invoice" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete invoice" }).click();
   await expect(page).toHaveURL(/\/invoices$/);
   await expect(page.getByText("Stackly Software").first()).toBeHidden();
 
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Delete all data" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
-  await expect(page.getByText("All data deleted.")).toBeVisible();
+  await page.getByRole("button", { name: "Clear all data" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Clear everything" }).click();
+  await expect(page.getByText("All data cleared.")).toBeVisible();
   await page.goto("/dashboard");
   await expect(page.getByText("Your invoice history starts here")).toBeVisible();
 
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Reset demo data" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Reset demo data" }).click();
+  await page.getByRole("button", { name: "Restore demo data" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Restore demo data" }).click();
   await expect(page.getByText("Demo data restored.")).toBeVisible();
   await page.goto("/dashboard");
   await expect(page.getByRole("region", { name: "Key figures" })).toContainText("€478.56");
