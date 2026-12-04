@@ -26,6 +26,24 @@
 
   --radius-md: 8px;
   --radius-lg: 10px;
+
+  /* shadcn/ui tokens, mapped onto the existing Overbill palette (additive; `muted` is intentionally not redefined) */
+  --color-background: #ffffff;
+  --color-foreground: #0f172a;
+  --color-card: #ffffff;
+  --color-card-foreground: #0f172a;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #0f172a;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #f1f5f9;
+  --color-secondary-foreground: #0f172a;
+  --color-muted-foreground: #475569;
+  --color-accent: #eaf0f7;
+  --color-accent-foreground: #1e3a5f;
+  --color-destructive: #991b1b;
+  --color-border: #e4e7eb;
+  --color-input: #cbd5e1;
+  --color-ring: #1e3a5f;
 }
 
 html { color-scheme: light; }
@@ -44,3 +62,8 @@ dialog { color: inherit; }
 
 @keyframes ig-spin { to { transform: rotate(360deg); } }
 .ig-spin { animation: ig-spin 0.9s linear infinite; }
+
+/* shadcn/ui parts expect a default border colour; scoped to them so the rest of the app is unchanged */
+@layer base {
+  [data-slot], [data-slot] * { border-color: var(--color-border); }
+}
