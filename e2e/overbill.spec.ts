@@ -139,18 +139,33 @@ test("10. dispute note can be edited and copied; nothing is sent", async ({ page
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(edited);
 });
 
-test("11. recovery status can be updated and stats follow", async ({ page }) => {
+test("11. recovery stage can be updated, KPIs follow, undo and dismiss work", async ({ page }) => {
   await page.goto("/recovery");
-  await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€192.40");
+  const kpis = page.getByRole("region", { name: "Recovery figures" });
+  await expect(kpis).toContainText("€524.60");
+  await expect(kpis).toContainText("€160.80");
+  await expect(kpis).toContainText("€192.40");
+  await expect(kpis).toContainText("67%");
   const card = page.getByRole("listitem").filter({ hasText: "Duplicate November invoice OW-2211" });
-  await card.getByLabel("Status").selectOption("recovered");
-  await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€531.20");
-  await expect(page.getByRole("button", { name: /Recovered \(3\)/ })).toBeVisible();
+  await card.getByRole("button", { name: /^Recovered.*Set stage/ }).click();
+  await expect(kpis).toContainText("€531.20");
+  await expect(kpis).toContainText("€185.80");
+  await expect(kpis).toContainText("75%");
+  await expect(page.getByRole("tab", { name: /Recovered \(3\)/ })).toBeVisible();
+  await expect(page.getByText("OW-2211: Flagged → Recovered")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).first().click();
+  await expect(kpis).toContainText("€192.40");
+  await card.getByRole("button", { name: /^Disputed.*Set stage/ }).click();
+  await expect(kpis).toContainText("€499.60");
+  await card.getByRole("button", { name: "Dismiss" }).click();
+  await expect(card.getByRole("button", { name: "Reopen" })).toBeVisible();
+  await card.getByRole("button", { name: "Reopen" }).click();
+  await card.getByRole("button", { name: /^Recovered.*Set stage/ }).click();
   await card.getByLabel("Notes").fill("Vendor refunded on 26 Nov.");
   await card.getByLabel("Notes").blur();
-  await expect(card.getByText("Notes saved")).toBeVisible();
+  await expect(page.getByText("Notes saved")).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("listitem").filter({ hasText: "Duplicate November invoice OW-2211" }).getByLabel("Status")).toHaveValue("recovered");
+  await expect(page.getByRole("listitem").filter({ hasText: "Duplicate November invoice OW-2211" }).getByRole("button", { name: /^Recovered\. Set stage/ })).toHaveAttribute("aria-pressed", "true");
   // the finding resolves, so the invoice no longer needs review
   await page.goto("/invoices/inv-orbit-resend");
   await expect(page.getByText("All findings are resolved or dismissed.")).toBeVisible();
