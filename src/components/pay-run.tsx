@@ -1,5 +1,6 @@
 "use client";
 
+import { payTiming } from "@/lib/quant/pay-timing";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import Link from "next/link";
 import { CashFlowView } from "@/components/cash-flow";
@@ -7,6 +8,7 @@ import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { CheckCircle2, Download, PauseCircle, Wallet } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
+import { balanceDue } from "@/lib/bill-ops";
 import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification, invoiceExposure, isOpen, today } from "@/lib/data/selectors";
 import { actions } from "@/lib/data/store";
@@ -24,7 +26,7 @@ import { Button, EmptyState, LinkButton } from "@/components/ui";
 /** Per-currency totals as text. Currencies are never added together. */
 function totals(list: Invoice[]): string {
   const m = new Map<Currency, ReturnType<typeof D>>();
-  for (const i of list) m.set(i.currency, (m.get(i.currency) ?? D(0)).plus(D(i.total))); // exact decimal addition, never floating point
+  for (const i of list) m.set(i.currency, (m.get(i.currency) ?? D(0)).plus(D(balanceDue(i)))); // exact decimal addition, never floating point
   return [...m.entries()].map(([c, n]) => formatMoney(n.toFixed(2), c)).join(", ") || "—";
 }
 
@@ -33,6 +35,16 @@ function dueText(due: string): { text: string; late: boolean } {
   if (!Number.isFinite(days)) return { text: "No due date", late: false };
   if (days < 0) return { text: `${-days} day${days === -1 ? "" : "s"} overdue`, late: true };
   return { text: days === 0 ? "Due today" : `Due in ${days} day${days === 1 ? "" : "s"}`, late: false };
+}
+
+function PayTiming({ invoices }: { invoices: Invoice[] }) {
+  if (!invoices.length) return null;
+  const by = new Map(invoices.map((i) => [i.id, i]));
+  return (
+    <details className="mb-4 rounded-xl bg-card px-4 py-3 ring-1 ring-border"><summary className="cursor-pointer text-sm font-semibold">Suggested pay dates</summary>
+      <ul className="mt-2 space-y-1 text-sm">{payTiming(invoices, today()).map((t) => { const i = by.get(t.invoiceId)!; return <li key={t.invoiceId}><span className="num font-medium">{t.payOn}</span>: {i.vendorName} {formatMoney(balanceDue(i), i.currency)} ({t.reason})</li>; })}</ul>
+    </details>
+  );
 }
 
 /** The weekly ritual: before paying a batch, see what is clear to pay and what to hold. */
@@ -59,7 +71,7 @@ export function PayRun() {
 
   function exportReady() {
     const head = ["vendor", "invoice_number", "due_date", "currency", "amount"];
-    const lines = ready.map(({ invoice: i }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, i.total]));
+    const lines = ready.map(({ invoice: i }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, balanceDue(i)]));
     const blob = new Blob([[head.join(","), ...lines].join("\n")], { type: "text/csv" });
     downloadBlob(blob, `overbill-pay-run-${today()}.csv`);
   }
@@ -67,7 +79,7 @@ export function PayRun() {
   /** What to hold, and why, for whoever pays the bills. Amounts are possible, not confirmed. */
   function exportHold() {
     const head = ["vendor", "invoice_number", "due_date", "currency", "invoice_total", "possible_overcharge_not_confirmed", "why_held"];
-    const lines = hold.map(({ invoice: i, open, exposure, wait }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, i.total, exposure.toFixed(2), [...(wait.length ? [`Medical bill, not ticked yet: ${wait.join("; ")}`] : []), ...open.map((f) => f.title)].join(" | ") || "Audit not available yet"]));
+    const lines = hold.map(({ invoice: i, open, exposure, wait }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, balanceDue(i), exposure.toFixed(2), [...(wait.length ? [`Medical bill, not ticked yet: ${wait.join("; ")}`] : []), ...open.map((f) => f.title)].join(" | ") || "Audit not available yet"]));
     const blob = new Blob([[safeCsvRow(head), ...lines].join("\n")], { type: "text/csv" });
     downloadBlob(blob, `overbill-hold-list-${today()}.csv`);
   }
@@ -97,7 +109,7 @@ export function PayRun() {
       </section>
 
       {credits.length > 0 && (
-        <p className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">You also hold {credits.length} credit note{credits.length === 1 ? "" : "s"} worth {totals(credits)}. Amounts to pay above are the full bills; credits are not subtracted. <Link href="/invoices?status=credits" className="font-medium text-primary hover:underline">Check whether each was applied or refunded</Link>.</p>
+        <p className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">You also hold {credits.length} credit note{credits.length === 1 ? "" : "s"} worth {totals(credits)}. Amounts to pay above are less any part payment; credits are not subtracted. <Link href="/invoices?status=credits" className="font-medium text-primary hover:underline">Check whether each was applied or refunded</Link>.</p>
       )}
 
       {hold.length > 0 && (
@@ -113,7 +125,7 @@ export function PayRun() {
                 <motion.li key={i.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(k, 8) * 0.03, duration: 0.25 }}>
                   <Link href={`/invoices/${i.id}`} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border transition-transform active:scale-[0.98]">
                     <div className="min-w-0"><p className="truncate text-sm font-semibold">{i.vendorName}</p><p className="truncate text-xs text-muted-foreground">{wait.length ? `Medical bill, waiting on you: ${wait.join(" and ")}` : open[0]?.title ?? (i.medical ? "Medical bill: checked by you, with open findings" : i.number)}</p><p className={cn("text-xs font-medium", due.late ? "text-bad" : "text-muted-foreground")}>{due.text}</p></div>
-                    <div className="shrink-0 text-right"><p className="num text-sm font-semibold">{formatMoney(i.total, i.currency)}</p>{exposure.gt(0) && <p className="num text-xs font-medium text-warn">{formatMoney(exposure, i.currency)} possible overcharge</p>}</div>
+                    <div className="shrink-0 text-right"><p className="num text-sm font-semibold">{formatMoney(balanceDue(i), i.currency)}</p>{i.paidAmount && <p className="num text-xs text-muted-foreground">{formatMoney(i.paidAmount, i.currency)} already paid</p>}{exposure.gt(0) && <p className="num text-xs font-medium text-warn">{formatMoney(exposure, i.currency)} possible overcharge</p>}</div>
                   </Link>
                 </motion.li>
               );
@@ -121,6 +133,8 @@ export function PayRun() {
           </ul>
         </section>
       )}
+
+      <PayTiming invoices={ready.map((r) => r.invoice)} />
 
       <section aria-labelledby="ready-h">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -139,7 +153,7 @@ export function PayRun() {
               return (
                 <motion.li key={i.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(k, 8) * 0.03, duration: 0.25 }} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border">
                   <Link href={`/invoices/${i.id}`} className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{i.vendorName}</p><p className={cn("text-xs", due.late ? "font-medium text-bad" : "text-muted-foreground")}>{i.number}, {due.text}, {fmtDate(i.dueDate)}</p></Link>
-                  <p className="num shrink-0 text-sm font-semibold">{formatMoney(i.total, i.currency)}</p>
+                  <p className="num shrink-0 text-sm font-semibold">{formatMoney(balanceDue(i), i.currency)}</p>
                   <button type="button" onClick={() => actions.setPaymentStatus(i.id, "paid")} className="inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full bg-muted px-3.5 text-sm font-medium transition-transform active:scale-95">Mark paid</button>
                 </motion.li>
               );

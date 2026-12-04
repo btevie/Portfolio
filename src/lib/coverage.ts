@@ -9,6 +9,8 @@ export interface RuleCoverage {
   status: "ran" | "limited" | "off";
   /** For limited / off: what is missing, and what would fix it. */
   why?: string;
+  /** Where to supply what is missing, when the person can. */
+  fix?: { label: string; href: string };
 }
 
 /**
@@ -19,24 +21,25 @@ export function ruleCoverage(inv: Invoice, audit: AuditResult, state: AppState):
   const vendor = state.vendors.find((v) => v.id === inv.vendorId);
   const rates = state.contractRates.filter((r) => r.vendorId === inv.vendorId).length;
   const prior = audit.comparison.sampleSize;
+  const addBill = { label: "Add an earlier invoice", href: "/invoices/new" };
   return RULES.map((r): RuleCoverage => {
     const base = { id: r.id, name: r.name };
-    if (state.settings.disabledRules.includes(r.id)) return { ...base, status: "off", why: "You switched this check off in Settings." };
+    if (state.settings.disabledRules.includes(r.id)) return { ...base, status: "off", why: "You switched this check off in Settings.", fix: { label: "Turn it on", href: "/settings?tab=monitoring" } };
     switch (r.id) {
       case "price_history":
-        if (!audit.comparison.reliable) return { ...base, status: "limited", why: `Only ${prior} earlier invoice${prior === 1 ? "" : "s"} from this vendor. It needs more history before it compares prices.` };
+        if (!audit.comparison.reliable) return { ...base, status: "limited", why: `Only ${prior} earlier invoice${prior === 1 ? "" : "s"} from this vendor. It needs more history before it compares prices.`, fix: addBill };
         break;
       case "unexpected_fee":
-        if (prior === 0) return { ...base, status: "limited", why: "No earlier invoices from this vendor to compare fees against." };
+        if (prior === 0) return { ...base, status: "limited", why: "No earlier invoices from this vendor to compare fees against.", fix: addBill };
         break;
       case "contract_rate":
-        if (rates === 0 && !vendor?.expectedAmount && !vendor?.contract?.upliftCapPct) return { ...base, status: "limited", why: "You have not entered an agreed rate, expected amount or price cap for this vendor. Add one on the vendor page." };
+        if (rates === 0 && !vendor?.expectedAmount && !vendor?.contract?.upliftCapPct) return { ...base, status: "limited", why: "You have not entered an agreed rate, expected amount or price cap for this vendor. Add one on the vendor page.", fix: { label: "Add an agreed rate", href: `/vendors/${inv.vendorId}` } };
         break;
       case "tax":
-        if (!inv.taxRate && !inv.lineItems.some((l) => l.taxRate)) return { ...base, status: "limited", why: "No tax rate was stated, so the tax amount could not be recomputed." };
+        if (!inv.taxRate && !inv.lineItems.some((l) => l.taxRate)) return { ...base, status: "limited", why: "No tax rate found on this bill, so the tax amount could not be recomputed." };
         break;
       case "duplicate_invoice":
-        if (state.invoices.filter((i) => i.vendorId === inv.vendorId && i.id !== inv.id && !i.isCredit).length === 0) return { ...base, status: "limited", why: "No other invoices from this vendor to compare against." };
+        if (state.invoices.filter((i) => i.vendorId === inv.vendorId && i.id !== inv.id && !i.isCredit).length === 0) return { ...base, status: "limited", why: "No other invoices from this vendor to compare against.", fix: addBill };
         break;
     }
     return { ...base, status: "ran" };

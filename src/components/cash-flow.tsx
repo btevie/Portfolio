@@ -16,7 +16,7 @@ export function CashFlowView() {
   return (
     <section aria-labelledby="flow-h" className="mt-6" data-testid="cash-flow">
       <h2 id="flow-h" className="mb-1 text-sm font-semibold">What is due, and when</h2>
-      <p className="mb-2 text-xs text-muted-foreground">Unpaid bills as written, by due date. Credit notes and disputes are not subtracted, and currencies are never added together.</p>
+      <p className="mb-2 text-xs text-muted-foreground">Unpaid bills by due date, less any part payment you recorded. Credit notes and disputes are not subtracted, and currencies are never added together.</p>
       {flows.map((f) => {
         const max = Math.max(...f.buckets.map((b) => Number(b.total)), 1);
         return (

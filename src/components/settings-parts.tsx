@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
+import { InfoTip } from "@/components/ui/info-tip";
 import { cn } from "@/lib/cn";
 
 /**
@@ -13,9 +14,8 @@ export function Group({ title, description, children, onSubmit, className }: { t
   const body = "divide-y divide-border rounded-xl border border-border bg-card";
   return (
     <section aria-label={title} className={className}>
-      <h2 className="font-heading text-base font-semibold tracking-tight">{title}</h2>
-      {description && <p className="mt-1 mb-3 max-w-prose text-sm text-muted-foreground">{description}</p>}
-      {onSubmit ? <form onSubmit={onSubmit} className={cn(body, !description && "mt-3")}>{children}</form> : <div className={cn(body, !description && "mt-3")}>{children}</div>}
+      <h2 className="flex items-center gap-1 font-heading text-base font-semibold tracking-tight">{title}{description && <InfoTip label={title}>{description}</InfoTip>}</h2>
+      {onSubmit ? <form onSubmit={onSubmit} className={cn(body, "mt-3")}>{children}</form> : <div className={cn(body, "mt-3")}>{children}</div>}
     </section>
   );
 }
@@ -25,8 +25,7 @@ export function Row({ label, hint, htmlFor, children, danger }: { label: string;
   return (
     <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <div className="min-w-0">
-        {htmlFor ? <label htmlFor={htmlFor} className={cn("text-sm font-medium", danger && "text-bad")}>{label}</label> : <p className={cn("text-sm font-medium", danger && "text-bad")}>{label}</p>}
-        {hint && <p className="mt-0.5 max-w-prose text-sm text-muted-foreground">{hint}</p>}
+        <span className="flex items-center gap-1">{htmlFor ? <label htmlFor={htmlFor} className={cn("text-sm font-medium", danger && "text-bad")}>{label}</label> : <p className={cn("text-sm font-medium", danger && "text-bad")}>{label}</p>}{hint && <InfoTip label={label}>{hint}</InfoTip>}</span>
       </div>
       <div className="shrink-0">{children}</div>
     </div>

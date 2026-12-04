@@ -151,3 +151,25 @@ export function createSeedState(): AppState {
     },
   };
 }
+
+export type SampleKind = "demo" | "history" | "clean" | "duplicate" | "taxerror" | "dispute";
+
+/** Smaller sample sets: one vendor's price history (ending in a rise), or the same history with nothing wrong. */
+export function createSampleState(kind: SampleKind): AppState {
+  const seed = createSeedState();
+  if (kind === "demo") return seed;
+  const own = seed.invoices.filter((i) => i.vendorId === "v-northwind");
+  if (kind === "duplicate" || kind === "taxerror" || kind === "dispute") {
+    const base = own[0];
+    const id = `inv-fx-${kind}`;
+    const line = { id: `${id}-l1`, description: "Periodiek mondonderzoek", quantity: "1", unitPrice: "26.64", total: "26.64", kind: "item" as const, taxRate: "21" };
+    const lines = kind === "duplicate" ? [line, { ...line, id: `${id}-l2` }] : [line];
+    const subtotal = kind === "duplicate" ? "53.28" : "26.64";
+    const tax = kind === "duplicate" ? "11.19" : kind === "taxerror" ? "9.59" : "5.59";
+    const total = kind === "duplicate" ? "64.47" : kind === "taxerror" ? "36.23" : "32.23";
+    const inv = { ...base, id, number: `FX-${kind}`, lineItems: lines, subtotal, discounts: "0.00", fees: "0.00", taxAmount: tax, taxRate: "21", total, paymentStatus: "unpaid" as const };
+    const recovery = kind === "dispute" ? [{ id: "rec-fx", vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: id, title: "Examination billed, partly refunded", amount: "32.23", currency: inv.currency, status: "recovered" as const, notes: "", createdAt: inv.date, updatedAt: inv.date, source: "demo" as const, confirmedAmount: "10.00", recoveredAmount: "10.00" }] : [];
+    return { ...seed, vendors: seed.vendors.filter((v) => v.id === "v-northwind"), invoices: [inv], contractRates: [], recovery, credits: [], decisions: {} };
+  }
+  return { ...seed, vendors: seed.vendors.filter((v) => v.id === "v-northwind"), invoices: kind === "clean" ? own.slice(0, -1) : own, contractRates: [], recovery: [] };
+}

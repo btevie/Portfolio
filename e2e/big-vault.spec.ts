@@ -20,8 +20,7 @@ test("a locked vault too big for localStorage is kept in IndexedDB and opens aga
   await page.addInitScript(() => localStorage.setItem("overbill:vault-inline-limit", "1000")); // stands in for several MB of data
   await page.goto("/demo");
   await page.goto("/settings");
-  await page.getByRole("button", { name: /Settings sections/ }).click();
-  await page.getByRole("option", { name: /Privacy/ }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /Privacy/ }).click();
   const lock = page.getByTestId("lock-settings");
   await lock.scrollIntoViewIfNeeded();
   await lock.getByLabel(/^Passphrase/).fill(PASS);
@@ -41,6 +40,6 @@ test("a locked vault too big for localStorage is kept in IndexedDB and opens aga
   await page.getByLabel("Passphrase").fill(PASS);
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByTestId("unlock-screen")).toHaveCount(0);
-  await page.getByRole("link", { name: /^Invoices/ }).first().click();
+  await page.getByRole("link", { name: /^Bills/ }).first().click();
   await expect(page.locator('a[href="/invoices/inv-lumen-7"]').first()).toBeAttached();
 });

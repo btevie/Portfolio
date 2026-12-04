@@ -2,8 +2,9 @@ import { D, Decimal } from "../audit/money";
 import { normalizeInvoiceNumber, normalizeVendor, parseISO } from "../audit/normalize";
 import type { Invoice } from "../types";
 import { isSimulated } from "../evidence";
+import type { StatementColumns } from "./presets";
 
-export interface BankTx { date: string; description: string; amount: string; line: number }
+export interface BankTx { date: string; description: string; amount: string; line: number; currency?: string }
 /** How much the evidence supports a match. Even "strong" is a suggestion for the user to check, never a confirmed duplicate. */
 export type MatchStrength = "strong" | "medium" | "weak";
 export const STRENGTH_LABEL: Record<MatchStrength, string> = { strong: "Strong match", medium: "Possible match", weak: "Weak match" };
@@ -139,7 +140,7 @@ export function statementSignature(text: string): string {
 const INCOMING_WORDS = /\b(refund|reversal|rebate|cashback|credit note|payment received|deposit|received|incoming|transfer in)\b/i;
 
 /** Reads a bank or card statement CSV. Only money going out is kept; everything else is accounted for in `incoming` / `unreadable`. */
-export function parseStatement(text: string, opts: { convention?: SignConvention } = {}): ParsedStatement {
+export function parseStatement(text: string, opts: { convention?: SignConvention; columns?: StatementColumns } = {}): ParsedStatement {
   const empty = { txs: [], incoming: [], unreadable: [], skipped: 0 };
   // Excel and bank exports commonly prefix UTF-8 CSVs with a BOM. Strip it before delimiter/header detection.
   const content = text.replace(/^\uFEFF/, "");
@@ -149,13 +150,20 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
   if (rows.length < 2) return { ...empty, error: "The file needs a header row and at least one transaction." };
   const head = rows[0].map((h) => h.trim().toLowerCase());
   const find = (re: RegExp) => head.findIndex((h) => re.test(h));
-  const dateI = find(/date|datum|fecha|data\b/);
-  const descIs = head.map((h, i) => (/(description|details|memo|narrative|reference|payee|merchant|name|particulars|omschrijving|beschrijving|verwendungszweck|buchungstext|libell|concepto|descripci)/.test(h) ? i : -1)).filter((i) => i >= 0);
-  const outI = find(/(debit|d[eé]bit|withdrawal|paid out|money out|outgoing|soll|af\b)/);
-  const inI = find(/(credit|cr[eé]dit|deposit|paid in|money in|incoming|haben|bij\b)/);
+  const pick = (name: string | undefined) => (name ? head.indexOf(name.trim().toLowerCase()) : -1);
+  const chosen = opts.columns && { date: pick(opts.columns.date), description: pick(opts.columns.description), amount: pick(opts.columns.amount), currency: pick(opts.columns.currency), reference: pick(opts.columns.reference) };
+  const usePreset = !!chosen && chosen.date >= 0 && chosen.description >= 0 && chosen.amount >= 0;
+  let dateI = find(/date|datum|fecha|data\b/);
+  let descIs = head.map((h, i) => (/(description|details|memo|narrative|reference|payee|merchant|name|particulars|omschrijving|beschrijving|verwendungszweck|buchungstext|libell|concepto|descripci)/.test(h) ? i : -1)).filter((i) => i >= 0);
+  let outI = find(/(debit|d[eé]bit|withdrawal|paid out|money out|outgoing|soll|af\b)/);
+  let inI = find(/(credit|cr[eé]dit|deposit|paid in|money in|incoming|haben|bij\b)/);
   // "Debit Amount" / "Credit Amount" are the split columns, not the single signed Amount column.
   const amountMatch = find(/^(amount|value|sum)\b|\bamount\b/);
-  const amountI = amountMatch === outI || amountMatch === inI ? -1 : amountMatch;
+  let amountI = amountMatch === outI || amountMatch === inI ? -1 : amountMatch;
+  if (usePreset) {
+    dateI = chosen.date; amountI = chosen.amount; outI = -1; inI = -1;
+    descIs = [chosen.description, chosen.reference].filter((n) => n >= 0);
+  }
   if (dateI < 0 || !descIs.length || (amountI < 0 && outI < 0)) {
     // No usable header row (rows copied from a bank website, or an export without headers): work out the columns from the data itself.
     const spaced = content.split(/\r?\n/).filter((l) => l.trim()).map((l) => l.trim().split(/\s{2,}|\t/)); // columns separated by runs of spaces
@@ -188,6 +196,7 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
     if (!r.some((c) => c.trim())) continue;
     const raw = r.map((c) => c.trim()).filter(Boolean).join(" · ").slice(0, 160);
     const date = toDate(r[dateI]);
+    const currency = usePreset && chosen.currency >= 0 ? r[chosen.currency]?.trim().toUpperCase() : undefined;
     const description = descIs.map((i) => r[i]?.trim()).filter(Boolean).join(" ").slice(0, 200);
     let out: string | null = null, inn: string | null = null, unclear = "";
     if (split) {
@@ -208,9 +217,11 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
     }
     if (!date) unclear = unclear || `Date "${(r[dateI] ?? "").trim().slice(0, 20) || "(empty)"}" is not recognised (use YYYY-MM-DD or DD/MM/YYYY)`;
     if (!description) unclear = unclear || "No description";
+    const before = txs.length;
     if (unclear) { unreadable.push({ line, status: "unreadable", reason: unclear, raw }); continue; }
     if (inn !== null && D(inn).gt(0)) incoming.push({ date, description, amount: exact(D(inn)), line });
     else if (out !== null && D(out).gt(0)) txs.push({ date, description, amount: exact(D(out)), line });
+    if (currency && txs.length > before) txs[txs.length - 1].currency = currency;
   }
   return { txs, incoming, unreadable, skipped: unreadable.length, convention };
 }
@@ -221,7 +232,7 @@ const sameVendor = (inv: Invoice, bills: Invoice[]) => bills.filter((b) => b.cur
 const days = (a: string, b: string) => Math.abs(((parseISO(a) ?? 0) - (parseISO(b) ?? 0)) / 86_400_000);
 const words = (s: string) => normalizeVendor(s).split(/\s+/).filter((w) => w.length >= 4);
 
-const sameAmount = (tx: BankTx, inv: Invoice) => D(tx.amount).eq(D(inv.total));
+const sameAmount = (tx: BankTx, inv: Invoice) => D(tx.amount).eq(D(inv.total)) && (!tx.currency || tx.currency === inv.currency);
 function numberInMemo(tx: BankTx, inv: Invoice): boolean {
   const target = normalizeInvoiceNumber(inv.number);
   if (target.length < 3) return false;
@@ -295,7 +306,7 @@ export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): Dupli
   const seen = new Set<number>();
   for (const t of rest) {
     if (seen.has(t.line)) continue;
-    const twins = rest.filter((u) => !seen.has(u.line) && u.amount === t.amount && normalizeVendor(u.description) === normalizeVendor(t.description) && days(u.date, t.date) <= 7);
+    const twins = rest.filter((u) => !seen.has(u.line) && u.amount === t.amount && u.currency === t.currency && normalizeVendor(u.description) === normalizeVendor(t.description) && days(u.date, t.date) <= 7);
     if (twins.length >= 2) {
       twins.forEach((u) => seen.add(u.line));
       out.push({

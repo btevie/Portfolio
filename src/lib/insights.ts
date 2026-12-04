@@ -1,3 +1,4 @@
+import { balanceDue } from "./bill-ops";
 import { D, Decimal } from "./audit/money";
 import { daysBetween, normalizeVendor, parseISO } from "./audit/normalize";
 import { isSimulated } from "./evidence";
@@ -16,7 +17,7 @@ export interface CashFlow { currency: Currency; buckets: CashFlowBucket[]; total
 
 /**
  * Unpaid bills grouped by when they fall due, one table per currency (Overbill never converts). Credit notes and simulated
- * invoices are left out. Totals are what the bills say, not what you will pay: credits and disputes are not netted off.
+ * invoices are left out. Part payments you recorded are subtracted; credits and disputes are not netted off.
  */
 export function cashFlow(invoices: Invoice[], todayIso: string): CashFlow[] {
   const today = parseISO(todayIso);
@@ -32,9 +33,9 @@ export function cashFlow(invoices: Invoice[], todayIso: string): CashFlow[] {
   return [...byCurrency.entries()].map(([currency, list]) => {
     const buckets = FLOW_ORDER.map((bucket) => {
       const inB = list.filter((i) => bucketOf(i) === bucket).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-      return { bucket, invoices: inB, total: inB.reduce((t, i) => t.plus(D(i.total)), D(0)), medical: inB.filter((i) => i.medical).length };
+      return { bucket, invoices: inB, total: inB.reduce((t, i) => t.plus(D(balanceDue(i))), D(0)), medical: inB.filter((i) => i.medical).length };
     }).filter((b) => b.invoices.length > 0);
-    return { currency, buckets, total: list.reduce((t, i) => t.plus(D(i.total)), D(0)) };
+    return { currency, buckets, total: list.reduce((t, i) => t.plus(D(balanceDue(i))), D(0)) };
   }).sort((a, b) => b.total.comparedTo(a.total));
 }
 

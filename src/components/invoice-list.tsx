@@ -196,7 +196,7 @@ export function InvoiceList() {
           {/* Summary: hero + swipeable stat cards (snap-scroll on phones, grid on desktop) */}
           <section aria-label="Summary" className="mb-3 grid grid-cols-[1.35fr_1fr_1fr] gap-2">
             <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} whileTap={{ scale: 0.97 }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }} className="min-w-0">
-              <Link href="/recovery" aria-label={stake.top ? `Possible overcharges ${formatMoney(stake.top[1], stake.top[0])}. Open recovery tracker` : "No possible overcharges. Open recovery tracker"}
+              <Link href="/disputes" aria-label={stake.top ? `Possible overcharges ${formatMoney(stake.top[1], stake.top[0])}. Open recovery tracker` : "No possible overcharges. Open recovery tracker"}
                 className={cn("relative block h-full overflow-hidden rounded-lg px-2.5 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3",
                   stake.tone === "bad" ? "bg-card text-warn ring-1 ring-line" : stake.tone === "warn" ? "bg-warn-bg text-warn ring-1 ring-warn-line" : "bg-primary text-primary-foreground")}>
                 <div className="relative flex items-start justify-between"><p className="text-xs opacity-90">{stake.top ? "Possible overcharges" : "Nothing flagged"}</p>

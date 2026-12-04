@@ -1,3 +1,4 @@
+import { balanceDue } from "./bill-ops";
 import type { Invoice } from "./types";
 
 /** RFC 5545 TEXT escaping. Every line break (CRLF, CR, LF, NEL, LS, PS) becomes \n and other control characters are dropped, so text from a document can never start a new property line. */
@@ -26,7 +27,7 @@ export function dueDatesCalendar(invoices: Invoice[], flagged: Set<string>, stam
         `DTSTAMP:${dtstamp}`,
         `DTSTART;VALUE=DATE:${start}`,
         `DTEND;VALUE=DATE:${end}`,
-        fold(`SUMMARY:${esc(`${hold ? "Review before paying: " : "Pay "}${i.vendorName} ${i.number} (${i.total} ${i.currency})`)}`),
+        fold(`SUMMARY:${esc(`${hold ? "Review before paying: " : "Pay "}${i.vendorName} ${i.number} (${balanceDue(i)} ${i.currency})`)}`),
         fold(`DESCRIPTION:${esc(hold ? "Overbill flagged findings on this invoice. Review them before you pay." : "No issues detected by Overbill's checks. Not a guarantee.")}`),
         "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P2D", "DESCRIPTION:Invoice due in 2 days", "END:VALARM",
         "END:VEVENT",

@@ -27,6 +27,8 @@ export interface ExtractedInvoice {
   notes?: string[];
   /** Set when the user confirms a review step: the fields that had been low-confidence. Kept so the audit can say so. */
   confirmedFields?: FieldKey[];
+  /** The text the figures were read from, shown beside the review form. Never saved with the invoice. */
+  rawText?: string;
   /** How this was produced, shown to the user. */
   method: "mock-demo" | "csv" | "text" | "pdf" | "ocr";
 }

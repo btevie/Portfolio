@@ -3,6 +3,10 @@ import { useState } from "react";
 import { Landmark } from "lucide-react";
 import { debitIncreases, parseBankCsv, type DebitAlert } from "@/lib/direct-debit";
 import { formatMoney } from "@/lib/audit/money";
+import { creditPosition } from "@/lib/credits";
+import { useAppState } from "@/lib/data/store";
+import { parseStatement } from "@/lib/payments/match";
+import { reconcile, type ReconcileIssue } from "@/lib/quant/reconcile";
 import { today } from "@/lib/data/selectors";
 import { Card, Pill } from "@/components/ui";
 
@@ -12,11 +16,18 @@ const MAX_BYTES = 5 * 1024 * 1024;
 export function DebitWatch() {
   const [alerts, setAlerts] = useState<DebitAlert[] | null>(null);
   const [msg, setMsg] = useState("");
+  const [issues, setIssues] = useState<ReconcileIssue[]>([]);
+  const state = useAppState();
 
   async function onFile(f: File | undefined) {
     if (!f) return;
     if (f.size > MAX_BYTES) { setMsg("That file is too large (5 MB max)."); return; }
-    const rows = parseBankCsv(await f.text());
+    const text = await f.text();
+    let st = parseStatement(text);
+    if (st.ambiguous) st = parseStatement(text, { convention: st.suggested ?? "negative-out" });
+    const credits = state.invoices.filter((i) => i.isCredit).map((credit) => ({ credit, remaining: creditPosition(state, credit).remaining.toString() }));
+    setIssues(reconcile(st.txs, state.invoices, credits));
+    const rows = parseBankCsv(text);
     if (!rows.length) { setAlerts(null); setMsg("Couldn't read debits from that file. Use a CSV export from your bank with date, name and amount columns."); return; }
     setMsg(`Read ${rows.length} debits on this device. Nothing was uploaded or saved.`);
     setAlerts(debitIncreases(rows, today()));
@@ -31,6 +42,7 @@ export function DebitWatch() {
           <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
       </div>
       {msg && <p role="status" className="mt-2 text-xs text-muted-foreground">{msg}</p>}
+      {issues.length > 0 && <ul aria-label="Bank and bill mismatches" className="mt-3 divide-y divide-line">{issues.map((i) => <li key={`${i.kind}${i.line}`} className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-sm"><span className="min-w-0">{i.why}</span><Pill tone="warn">{formatMoney(i.amount, state.invoices.find((x) => x.id === i.invoiceId)?.currency ?? "EUR")}</Pill></li>)}</ul>}
       {alerts && (alerts.length === 0 ? <p className="mt-3 text-sm text-ok">No increased debits inside the refund window.</p> : (
         <ul className="mt-3 divide-y divide-line">
           {alerts.map((a) => (

@@ -3,18 +3,19 @@ import { BackupNudge } from "@/components/backup-nudge";
 import { lockVault, vaultEnabled } from "@/lib/data/vault-session";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import { Celebration } from "@/components/celebration";
 import { UndoToast } from "@/components/undo-toast";
 import { CommandPalette } from "@/components/command-palette";
 import { haptic } from "@/lib/celebrate";
 import { ThemeToggle } from "@/components/theme-toggle";
+import type { SampleKind } from "@/lib/data/seed";
 import { TopBar } from "@/components/top-bar";
 import { NotificationBell } from "@/components/notification-bell";
 import { UserMenu } from "@/components/user-menu";
 import { FileText, LayoutDashboard, PiggyBank, Settings, ShieldCheck, Upload } from "lucide-react";
 import { MotionConfig, motion } from "framer-motion";
-import { actions, usePersistStatus, useAppState } from "@/lib/data/store";
+import { actions, hasOwnData, usePersistStatus, useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
 import { Sidebar, SidebarFooter, SidebarHeader, SidebarItem, SidebarNav, SidebarSection, SidebarToggle, useSidebar } from "@/components/ui/sidebar";
 
@@ -34,7 +35,7 @@ const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/pri
 const NAV = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard, match: ["/dashboard", "/pay-run", "/todo"] },
   { href: "/invoices", label: "Bills", icon: FileText, match: ["/invoices", "/vendors"] },
-  { href: "/recovery", label: "Disputes", icon: PiggyBank, match: ["/recovery"] },
+  { href: "/disputes", label: "Disputes", icon: PiggyBank, match: ["/disputes"] },
   { href: "/settings", label: "Settings", icon: Settings, match: ["/settings"] },
 ];
 
@@ -60,6 +61,7 @@ function Privacy() {
 }
 
 function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void }) {
+  const solid = ["/dashboard", "/invoices", "/vendors"].includes(path); // other screens have their own primary action
   const isActive = (href: string) => path === href || path.startsWith(href + "/");
   const { collapsed } = useSidebar();
   return (
@@ -67,7 +69,7 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
       <div className="px-2 pb-2">
         <Link
           href="/invoices/new" onClick={onNavigate} title={collapsed ? "Check an invoice" : undefined}
-          className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground outline-none transition-colors hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border hover:bg-muted")}
         >
           <Upload className="size-4 shrink-0" aria-hidden />
           {!collapsed && <span>Check an invoice</span>}
@@ -85,6 +87,13 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
   );
 }
 
+const RAIL_KEY = "overbill:sidebar-collapsed";
+const railListeners = new Set<() => void>();
+const subscribeRail = (cb: () => void) => { railListeners.add(cb); return () => { railListeners.delete(cb); }; };
+let railFallback = false; // used when storage is blocked
+const readRail = () => { try { return localStorage.getItem(RAIL_KEY) === "1"; } catch { return railFallback; } };
+const setRailed = (v: boolean) => { railFallback = v; try { localStorage.setItem(RAIL_KEY, v ? "1" : "0"); } catch {} railListeners.forEach((l) => l()); };
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const persist = usePersistStatus();
@@ -101,6 +110,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); };
   }, []);
   useEffect(() => { document.documentElement.dataset.hydrated = "1"; }, []);
+  const railed = useSyncExternalStore(subscribeRail, () => readRail(), () => false);
   // Server login: the server decides. A missing, expired or half-finished (password only) session is sent to the log-in page.
   const serverSession = useServerSession();
   const router = useRouter();
@@ -125,7 +135,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Desktop: collapsible 21st sidebar */}
         <div data-no-print className="sticky top-0 hidden h-screen lg:block">
-          <Sidebar aria-label="Primary" width={248}>
+          <Sidebar aria-label="Primary" width={248} collapsed={railed} onCollapsedChange={setRailed}>
             <SidebarHeader><Brand /><span className="ml-auto flex items-center gap-1"><ThemeToggle /><SidebarToggle /></span></SidebarHeader>
             <SidebarNav><NavItems path={path} /></SidebarNav>
             <SidebarFooter><Privacy /></SidebarFooter>
@@ -145,6 +155,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {hasSample && (
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b bg-muted/60 px-4 py-1.5 text-center text-xs text-muted-foreground" role="note" data-testid="demo-banner">
               <span><strong className="text-foreground">Demo data.</strong> <span className="max-sm:sr-only">All vendors and amounts are fictional.</span></span>
+              {!hasOwnData(appState) && <label className="inline-flex items-center gap-1.5">Sample set
+                <select className="min-h-10 rounded-full border bg-card px-2 text-foreground pointer-coarse:min-h-11 pointer-coarse:text-base" value="" onChange={(e) => { const v = e.target.value; if (v === "blank") actions.removeSample(); else if (v) actions.resetDemo(v as SampleKind); }}>
+                  <option value="">Switch…</option><option value="demo">Full demo</option><option value="history">Price history</option><option value="clean">Nothing wrong</option><option value="duplicate">Duplicate line</option><option value="taxerror">Tax error</option><option value="dispute">Disputed and refunded</option><option value="blank">Blank</option>
+                </select>
+              </label>}
               <button type="button" onClick={() => actions.removeSample()} className="inline-flex min-h-10 cursor-pointer items-center rounded-full border px-4 text-xs pointer-coarse:min-h-11 font-semibold text-foreground hover:bg-muted">Remove sample data</button>
               {onSampleProfile && <Link href="/sign-up" className="inline-flex min-h-10 items-center pointer-coarse:min-h-11 rounded-full bg-green-700 px-4 text-xs font-semibold text-white hover:bg-green-800">Sign up to save your own</Link>}
             </div>

@@ -2,7 +2,7 @@
 import { saveChain } from "../state-ledger";
 import { useSyncExternalStore } from "react";
 import type {
-  AppState, ContractRate, ExceptionRuleId, FindingDecision, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
+  AppState, ContractRate, ExceptionRuleId, FindingDecision, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
 } from "../types";
 import { newId } from "../ids";
 import { emptyMedical, validateDeadline, validateEobLine, validateMedicalPatch, validatePlan, visitKey, type DeadlineInput } from "../medical-tracking";
@@ -11,7 +11,10 @@ import { D, formatMoney } from "../audit/money";
 import { applyEvent, caseFigures, MAX_EVENTS, validateEvent, type EventInput } from "../recovery";
 import { hydrateBig, isKnownRaw, localRepository, needsHydration, onBigDataChanged, type Repository } from "./repository";
 import { parseStoredState } from "./validate-state";
-import { createSeedState, recovery as seedRecovery } from "./seed";
+import { clearSnapshot, readSnapshot } from "./snapshot";
+import { applyEdit, carryEdits, validateEdit, validateFx, validatePartial } from "../bill-ops";
+import { normalizeVendor } from "../audit/normalize";
+import { createSeedState, recovery as seedRecovery, createSampleState, type SampleKind } from "./seed";
 import { addCreditNote, linkCredit, pruneCredits, recordSettlement, reverseSettlement, type CreditResult, type SettlementInput } from "../credits";
 
 const SERVER_STATE: AppState = createSeedState();
@@ -97,6 +100,17 @@ function withUndo(label: string, fn: () => void) {
   fn();
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("overbill:undo", { detail: { label, restore: () => commit(before) } }));
 }
+/** Drops whole-visit statement figures that no bill points at any more, so deleting or relabelling bills leaves nothing behind. */
+function pruneVisits(s: AppState): AppState {
+  if (!s.medicalVisits) return s;
+  const used = new Set(Object.values(s.medicalBills ?? {}).map((b) => visitKey(b.visit ?? "")));
+  const kept = Object.entries(s.medicalVisits).filter(([k]) => used.has(k));
+  return kept.length === Object.keys(s.medicalVisits).length ? s : { ...s, medicalVisits: Object.fromEntries(kept) };
+}
+function withStatus(i: Invoice, paymentStatus: "paid" | "unpaid"): Invoice {
+  const { paidAmount: _p, ...rest } = i; void _p;
+  return { ...rest, paymentStatus };
+}
 const uid = (p: string) => `${p}-${newId().slice(0, 8)}`;
 
 if (typeof window !== "undefined") {
@@ -140,17 +154,17 @@ export const actions = {
     }));
   },
   deleteInvoice(id: string) {
-    update((s) => {
+    withUndo("Invoice deleted", () => update((s) => {
       const decisions = Object.fromEntries(Object.entries(s.decisions).filter(([findingId]) => !findingId.startsWith(`${id}:`)));
       const recovery = s.recovery.map((r) => r.invoiceId === id ? { ...r, invoiceId: undefined, findingId: undefined } : r);
       const decisionReasons = Object.fromEntries(Object.entries(s.decisionReasons ?? {}).filter(([findingId]) => !findingId.startsWith(`${id}:`)));
       const { [id]: _gone, ...medicalBills } = s.medicalBills ?? {}; void _gone;
-      return pruneCredits({ ...s, invoices: s.invoices.filter((i) => i.id !== id), decisions, decisionReasons, recovery, medicalBills }, creditCtx());
-    });
+      return pruneVisits(pruneCredits({ ...s, invoices: s.invoices.filter((i) => i.id !== id), decisions, decisionReasons, recovery, medicalBills }, creditCtx()));
+    }));
   },
   /** Folds one vendor into another after the person confirms they are the same company. Invoices, cases, contract rates and exceptions move across; nothing is deleted except the duplicate vendor record. */
   mergeVendors(keepId: string, dropId: string) {
-    update((s) => {
+    withUndo("Vendors merged", () => update((s) => {
       const keep = s.vendors.find((v) => v.id === keepId), drop = s.vendors.find((v) => v.id === dropId);
       if (!keep || !drop || keepId === dropId) return s;
       return {
@@ -161,7 +175,7 @@ export const actions = {
         contractRates: s.contractRates.map((c) => (c.vendorId === dropId ? { ...c, vendorId: keepId } : c)),
         settings: { ...s.settings, exceptions: s.settings.exceptions.map((e) => (e.vendorId === dropId ? { ...e, vendorId: keepId } : e)) },
       };
-    });
+    }));
   },
   /** The person's own call on whether a bill is medical. Medical bills get extra checks and are never marked clear to pay automatically. */
   setMedical(id: string, medical: boolean) {
@@ -169,7 +183,7 @@ export const actions = {
   },
   /** The user's own record of whether they paid. "overdue" is derived from the due date, never stored by hand. */
   setPaymentStatus(id: string, paymentStatus: "paid" | "unpaid") {
-    withUndo(paymentStatus === "paid" ? "Marked paid" : "Marked unpaid", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? { ...i, paymentStatus } : i)) })));
+    withUndo(paymentStatus === "paid" ? "Marked paid" : "Marked unpaid", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? withStatus(i, paymentStatus) : i)) })));
   },
   /** `reason` is the user's own note for dismissing or confirming; it is kept with the decision and cleared when the finding is reopened. */
   /** Medical-bill tracking the person records: checks, the insurer statement figure, deadlines. Returns an error message, or null when saved. */
@@ -180,7 +194,8 @@ export const actions = {
       const before = s.medicalBills?.[invoiceId] ?? emptyMedical();
       const next: MedicalBill = { ...before, ...patch };
       for (const k of Object.keys(next) as (keyof MedicalBill)[]) if (next[k] === "" || next[k] === undefined) delete next[k]; // an empty field means "cleared"
-      return { ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...next, deadlines: next.deadlines ?? [] } } };
+      const out = { ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...next, deadlines: next.deadlines ?? [] } } };
+      return "visit" in patch ? pruneVisits(out) : out;
     });
     return null;
   },
@@ -230,6 +245,34 @@ export const actions = {
     });
     return null;
   },
+  /** The person says they sent a drafted request. Kept with the date so a missing reply can be noticed. */
+  logSentRequest(invoiceId: string, kind: "itemised" | "hold", replyDays = 14) {
+    update((s) => {
+      const before = s.medicalBills?.[invoiceId] ?? emptyMedical();
+      const sentOn = today();
+      if ((before.requests ?? []).some((r) => r.kind === kind && r.sentOn === sentOn && !r.repliedOn)) return s;
+      const replyBy = new Date(Date.parse(`${sentOn}T00:00:00Z`) + replyDays * 86_400_000).toISOString().slice(0, 10);
+      const requests = [...(before.requests ?? []), { id: uid("rq"), kind, sentOn, replyBy }].slice(-50);
+      return { ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, requests } } };
+    });
+  },
+  markRequestReplied(invoiceId: string, requestId: string) {
+    update((s) => {
+      const before = s.medicalBills?.[invoiceId];
+      return before ? { ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, requests: before.requests?.map((r) => (r.id === requestId ? { ...r, repliedOn: today() } : r)) } } } : s;
+    });
+  },
+  /** A tax rate typed by the person for a bill that states none. An empty value removes it again. Returns an error message, or null when saved. */
+  setInvoiceTaxRate(id: string, rate: string): string | null {
+    const v = rate.trim().replace(",", ".");
+    if (v && !(/^\d{1,2}(\.\d{1,3})?$/.test(v))) return "Enter a percentage from 0 to 99.999.";
+    update((s) => ({ ...s, invoices: s.invoices.map((i) => {
+      if (i.id !== id || (i.taxRate !== undefined && !i.taxRateByUser)) return i; // a rate printed on the bill is never overwritten
+      const { taxRate: _r, taxRateByUser: _u, ...rest } = i; void _r; void _u;
+      return v ? { ...rest, taxRate: v, taxRateByUser: true } : rest;
+    }) }));
+    return null;
+  },
   removeMedicalDeadline(invoiceId: string, deadlineId: string) {
     update((s) => {
       const before = s.medicalBills?.[invoiceId];
@@ -244,8 +287,77 @@ export const actions = {
       return { ...s, decisions: { ...s.decisions, [findingId]: decision }, decisionReasons };
     });
   },
+  decideWithUndo(findingId: string, decision: FindingDecision) {
+    if ((current().decisions[findingId] ?? "open") === decision) return;
+    withUndo(decision === "confirmed" ? "Marked as confirmed" : decision === "dismissed" ? "Finding dismissed" : "Finding reopened", () => actions.setDecision(findingId, decision));
+  },
   setInvoicePaymentStatus(id: string, paymentStatus: "paid" | "unpaid") {
-    withUndo(paymentStatus === "paid" ? "Marked paid" : "Marked unpaid", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => i.id === id ? { ...i, paymentStatus } : i) })));
+    withUndo(paymentStatus === "paid" ? "Marked paid" : "Marked unpaid", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => i.id === id ? withStatus(i, paymentStatus) : i) })));
+  },
+  /** Record that part of a bill was paid while the rest stays held or disputed. An empty amount removes it. */
+  setPartialPayment(id: string, amount: string): string | null {
+    const inv = current().invoices.find((i) => i.id === id);
+    if (!inv) return "That bill no longer exists.";
+    const v = amount.trim().replace(",", ".");
+    const error = v ? validatePartial(inv, v) : null;
+    if (error) return error;
+    withUndo(v ? "Part payment recorded" : "Part payment removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => {
+      if (i.id !== id) return i;
+      const { paidAmount: _p, ...rest } = i; void _p;
+      return v ? { ...rest, paidAmount: D(v).toFixed(2) } : rest;
+    }) })));
+    return null;
+  },
+  /** Pin (or with null, remove) an exchange rate the person typed. */
+  pinRate(id: string, pin: FxPin | null): string | null {
+    const inv = current().invoices.find((i) => i.id === id);
+    if (!inv) return "That bill no longer exists.";
+    const error = pin ? validateFx(inv, pin) : null;
+    if (error) return error;
+    withUndo(pin ? "Rate pinned" : "Rate removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => {
+      if (i.id !== id) return i;
+      const { fx: _f, ...rest } = i; void _f;
+      return pin ? { ...rest, fx: pin } : rest;
+    }) })));
+    return null;
+  },
+  /** A hand correction to something the reader got wrong. The original value is kept beside it. */
+  editInvoiceField(id: string, field: string, value: string): string | null {
+    const inv = current().invoices.find((i) => i.id === id);
+    if (!inv) return "That bill no longer exists.";
+    const error = validateEdit(inv, field, value);
+    if (error) return error;
+    withUndo("Bill corrected", () => update((s) => {
+      let vendors = s.vendors, next = applyEdit(inv, field, value, today());
+      if (field === "vendorName" && next !== inv) {
+        let v = vendors.find((x) => normalizeVendor(x.name) === normalizeVendor(next.vendorName));
+        if (!v) { v = { id: uid("v"), name: next.vendorName, category: "Other", billing: "fixed", monitoring: { enabled: true, notify: false } }; vendors = [...vendors, v]; }
+        next = { ...next, vendorId: v.id };
+      }
+      return { ...s, vendors, invoices: s.invoices.map((i) => (i.id === id ? next : i)) };
+    }));
+    return null;
+  },
+  /** Replace an earlier read of a bill with a newer one, keeping the person's corrections, decisions are re-run on the new figures. */
+  replaceEarlierRead(olderId: string, newerId: string) {
+    const older = current().invoices.find((i) => i.id === olderId), newer = current().invoices.find((i) => i.id === newerId);
+    if (!older || !newer) return;
+    withUndo("Earlier copy replaced, your corrections kept", () => update((s) => {
+      const keep = <T,>(r: Record<string, T> | undefined) => Object.fromEntries(Object.entries(r ?? {}).filter(([k]) => !k.startsWith(`${olderId}:`)));
+      const { [olderId]: med, ...medicalBills } = s.medicalBills ?? {};
+      if (med && !medicalBills[newerId]) medicalBills[newerId] = med;
+      return pruneVisits(pruneCredits({ ...s, medicalBills, decisions: keep(s.decisions), decisionReasons: keep(s.decisionReasons),
+        recovery: s.recovery.map((r) => (r.invoiceId === olderId ? { ...r, invoiceId: newerId, findingId: undefined } : r)),
+        invoices: s.invoices.filter((i) => i.id !== olderId).map((i) => (i.id === newerId ? carryEdits(older, i) : i)) }, creditCtx()));
+    }));
+  },
+  /** Put back the data as it was before the last upgrade or before records were skipped. */
+  async restoreSnapshot(): Promise<{ dropped: number } | null> {
+    const snap = await readSnapshot();
+    const parsed = snap ? parseStoredState(snap.raw) : null;
+    if (!parsed) return null;
+    withUndo("Earlier copy restored", () => commit(parsed.state));
+    return { dropped: parsed.dropped };
   },
   addRecovery(r: Omit<RecoveryRecord, "id" | "createdAt" | "updatedAt" | "status"> & { status?: RecoveryStatus }) {
     if (r.findingId) {
@@ -262,7 +374,7 @@ export const actions = {
     if (patch.status === "credit_issued" || patch.status === "recovered") return;
     if (patch.status === "dismissed" && before && (before.status === "credit_issued" || caseFigures(before).promised || caseFigures(before).resolved.gt(0))) return;
     if (before && patch.status && patch.status !== before.status) celebrate({ kind: "step", message: `Moved to ${patch.status.replace("_", " ")}` });
-    update((s) => ({
+    const run = () => update((s) => ({
       ...s,
       recovery: s.recovery.map((r) => {
         if (r.id !== id) return r;
@@ -272,6 +384,7 @@ export const actions = {
         return { ...r, ...(legacy?.legacy ? { recoveredAmount: legacy.received.toFixed(2) } : {}), ...patch, ...(events ? { events } : {}), updatedAt: today() };
       }),
     }));
+    if (before && patch.status && patch.status !== before.status) withUndo(`Case moved to ${patch.status.replace("_", " ")}`, run); else run();
   },
   /** Record something that happened on a case (contact, reply, promise, applied credit, money received). Returns an error message, or null when saved. */
   recordRecoveryEvent(id: string, input: EventInput): string | null {
@@ -301,7 +414,7 @@ export const actions = {
     update((s) => ({ ...s, contractRates: [...s.contractRates, { ...rate, id: uid("cr") }] }));
   },
   removeContractRate(id: string) {
-    update((s) => ({ ...s, contractRates: s.contractRates.filter((r) => r.id !== id) }));
+    withUndo("Agreed rate removed", () => update((s) => ({ ...s, contractRates: s.contractRates.filter((r) => r.id !== id) })));
   },
   /** "Expected, remember this": stop one check from flagging one vendor. Undoable, and removable from Settings. */
   addVendorException(vendorId: string, ruleId: ExceptionRuleId, reason: string) {
@@ -320,9 +433,9 @@ export const actions = {
     update((s) => ({ ...s, user: { ...s.user, ...patch } }));
   },
   /** Restore the labelled demo dataset (settings are kept). */
-  resetDemo() {
-    const seed = createSeedState();
-    update((s) => ({ ...seed, settings: s.settings, user: s.user.name ? s.user : seed.user }));
+  resetDemo(kind: SampleKind = "demo") {
+    const seed = createSampleState(kind);
+    withUndo("Sample data loaded", () => update((s) => ({ ...seed, settings: s.settings, user: s.user.name ? s.user : seed.user })));
   },
   /** Replace everything with a backup file. Returns how many invalid records were skipped, or null if the file is not an Overbill backup. */
   restore(raw: string): { dropped: number } | null {
@@ -333,7 +446,7 @@ export const actions = {
   },
   /** Remove only the fictional sample invoices (and what hangs off them). Anything the person added is kept. */
   removeSample() {
-    update((s) => {
+    withUndo("Sample data removed", () => update((s) => {
       const demo = new Set(s.invoices.filter((i) => i.source === "demo").map((i) => i.id));
       const seedIds = new Set(seedRecovery.map((r) => r.id)); // saved data from before records were labelled
       const invoices = s.invoices.filter((i) => !demo.has(i.id));
@@ -349,17 +462,18 @@ export const actions = {
       const decisions = Object.fromEntries(Object.entries(s.decisions).filter(([findingId]) => !prefixes.some((prefix) => findingId.startsWith(prefix))));
       const decisionReasons = Object.fromEntries(Object.entries(s.decisionReasons ?? {}).filter(([findingId]) => !prefixes.some((prefix) => findingId.startsWith(prefix))));
       const medicalBills = Object.fromEntries(Object.entries(s.medicalBills ?? {}).filter(([invId]) => !demo.has(invId)));
-      return pruneCredits({ ...s, invoices, vendors, decisionReasons, medicalBills, contractRates: s.contractRates.filter((r) => kept.has(r.vendorId) && (!seedRateIds.has(r.id) || stillUsed(r.vendorId))),
+      return pruneVisits(pruneCredits({ ...s, invoices, vendors, decisionReasons, medicalBills, contractRates: s.contractRates.filter((r) => kept.has(r.vendorId) && (!seedRateIds.has(r.id) || stillUsed(r.vendorId))),
         // Sample cases go. A case the person created stays, even if it pointed at a sample invoice: it just loses that link.
-        recovery: s.recovery.filter((r) => !(r.source === "demo" || seedIds.has(r.id))).map((r) => (r.invoiceId && demo.has(r.invoiceId) ? { ...r, invoiceId: undefined, findingId: undefined } : r)), decisions }, creditCtx());
-    });
+        recovery: s.recovery.filter((r) => !(r.source === "demo" || seedIds.has(r.id))).map((r) => (r.invoiceId && demo.has(r.invoiceId) ? { ...r, invoiceId: undefined, findingId: undefined } : r)), decisions }, creditCtx()));
+    }));
   },
   /** Clear the sample set but keep the profile and settings. */
   startEmpty() {
-    update((s) => ({ ...s, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
+    withUndo("Data cleared", () => update((s) => ({ ...s, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} })));
   },
   /** Remove every invoice, vendor and record, and blank the profile. Preferences (currency, sensitivity, toggles) are kept. */
   clearAll() {
+    clearSnapshot(); // "erase everything" must not leave an old copy behind
     update((s) => ({ ...s, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
   },
 };

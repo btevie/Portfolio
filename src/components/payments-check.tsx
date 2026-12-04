@@ -12,15 +12,36 @@ import {
   applyCorrections, CONVENTION_LABEL, findDuplicatePayments, parseStatement, STRENGTH_LABEL, statementSignature,
   type DuplicatePayment, type ParsedStatement, type SignConvention,
 } from "@/lib/payments/match";
+import { headerNames, presetFor, savePreset, type StatementColumns, type StatementPreset } from "@/lib/payments/presets";
 import { findSubscriptions } from "@/lib/payments/subscriptions";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { Button, Pill } from "@/components/ui";
+import { Button, fieldClass, Pill } from "@/components/ui";
 import { Textarea } from "@/components/ui/textarea";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TONE = { strong: "bad", medium: "warn", weak: "neutral" } as const;
+
+const COLUMN_FIELDS = [["date", "Date", true], ["description", "Description", true], ["amount", "Amount", true], ["currency", "Currency", false], ["reference", "Reference", false]] as const;
+
+/** Name the columns once per bank format; the same headers are then read that way automatically. */
+function ColumnPreset({ text, preset, onSaved }: { text: string; preset?: StatementPreset; onSaved: () => void }) {
+  const heads = headerNames(text);
+  const [name, setName] = useState(preset?.name ?? "");
+  const [cols, setCols] = useState<Partial<StatementColumns>>(preset?.columns ?? {});
+  if (heads.length < 3) return null;
+  return (
+    <details className="mt-3 rounded-xl bg-card p-4 ring-1 ring-border">
+      <summary className="min-h-11 cursor-pointer text-sm font-medium">{preset ? `Columns: using your "${preset.name}" preset` : "Columns wrong? Save a preset for this bank"}</summary>
+      <form className="grid gap-2 text-sm sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (cols.date && cols.description && cols.amount) { savePreset(text, { name: name.trim().slice(0, 40) || "My bank", columns: cols as StatementColumns }); onSaved(); } }}>
+        <label className="grid gap-1">Preset name<input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="My bank" /></label>
+        {COLUMN_FIELDS.map(([k, label, required]) => <label key={k} className="grid gap-1">{label} column<select required={required} className={fieldClass} value={cols[k] ?? ""} onChange={(e) => setCols({ ...cols, [k]: e.target.value || undefined })}><option value="">{required ? "Choose" : "None"}</option>{heads.map((h, i) => <option key={`${h}-${i}`} value={h}>{h}</option>)}</select></label>)}
+        <div className="flex flex-wrap items-end gap-2"><Button type="submit">Save preset</Button>{preset && <Button onClick={() => { savePreset(text, null); onSaved(); }}>Delete preset</Button>}</div>
+      </form>
+    </details>
+  );
+}
 
 /** Finds money possibly paid twice by comparing a bank or card statement CSV with the invoices you have checked. Runs on this device. */
 // Which sign convention you chose is remembered per statement format (its column names only), so a bank file asks once.
@@ -70,7 +91,9 @@ export function PaymentsCheck() {
     return () => window.removeEventListener("paste", onPaste);
   }, []);
 
-  const parsed: ParsedStatement | null = useMemo(() => (file ? parseStatement(file.text, { convention }) : null), [file, convention]);
+  const [presetRev, setPresetRev] = useState(0);
+  const preset = useMemo(() => { void presetRev; return file ? presetFor(file.text) : undefined; }, [file, presetRev]);
+  const parsed: ParsedStatement | null = useMemo(() => (file ? parseStatement(file.text, { convention, columns: preset?.columns }) : null), [file, convention, preset]);
   const dups = useMemo(() => (parsed && !parsed.error && !parsed.ambiguous ? findDuplicatePayments(parsed.txs, state.invoices) : []), [parsed, state.invoices]);
   const { shown, dismissed: hidden } = useMemo(() => applyCorrections(dups, { dismissed, removed, relinked }), [dups, dismissed, removed, relinked]);
 
@@ -126,6 +149,8 @@ export function PaymentsCheck() {
       {fromClipboard && file && <p role="status" className="mt-2 inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-xs">Pasted from clipboard</p>}
       {error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}
       {parsed?.error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{parsed.error}</p>}
+
+      {file && <ColumnPreset key={`${file.name}-${presetRev}`} text={file.text} preset={preset} onSaved={() => { setConvention(rememberedConvention(file.text)); setPresetRev((n) => n + 1); }} />}
 
       {parsed?.ambiguous && (
         <section aria-label="Choose how amounts are signed" className="mt-4 rounded-xl bg-warn-bg p-4 text-warn ring-1 ring-warn-line">

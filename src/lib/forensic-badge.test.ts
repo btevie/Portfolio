@@ -28,8 +28,8 @@ describe("backup nudge", () => {
   it("stays quiet on demo data and appears once three real bills are saved", () => {
     expect(backupNudgeFacts(state).show).toBe(false);
     const real = (n: number) => ({ ...state, invoices: state.invoices.slice(0, n).map((i) => ({ ...i, source: "upload" as const, extraction: "text" as const })) });
-    expect(backupNudgeFacts(real(2)).show).toBe(false);
-    expect(backupNudgeFacts(real(3)).show).toBe(true);
+    expect(backupNudgeFacts(real(1)).show).toBe(true);
+    expect(backupNudgeFacts(real(0)).show).toBe(false);
   });
   it("appears for a live dispute even with one bill", () => {
     const s = { ...state, invoices: [], recovery: [{ ...state.recovery[0], source: "user" as const, status: "disputed" as const }] };

@@ -1,4 +1,5 @@
 "use client";
+import { clearSnapshot } from "./snapshot";
 import { randomBytes } from "../crypto-guard";
 import { cryptoClient } from "../crypto/client";
 import { createPasskey, passkeyPrf } from "./passkey";
@@ -99,7 +100,7 @@ export async function enableVault(passphrase: string, snapshot: Snapshot): Promi
   const sealed = await seal(currentJson);
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
   await store(sealed);
-  window.localStorage.removeItem(PLAIN_KEY);
+  window.localStorage.removeItem(PLAIN_KEY); clearSnapshot();
   await mirrorClear();
   emit();
 }
@@ -176,7 +177,7 @@ export async function disableVault(currentJson: string): Promise<void> {
 
 /** Erases the locked data (the "forgot my passphrase" path). */
 export function eraseVault() {
-  try { window.localStorage.removeItem(SEALED_KEY); window.localStorage.removeItem(PLAIN_KEY); } catch { /* ignore */ }
+  try { window.localStorage.removeItem(SEALED_KEY); window.localStorage.removeItem(PLAIN_KEY); clearSnapshot(); } catch { /* ignore */ }
   if (typeof indexedDB !== "undefined") void kvDelete(SEALED_IDB).catch(() => {});
   dropKey(); pending = null; emit(); void mirrorClear();
 }
@@ -196,7 +197,7 @@ export async function enableVaultWithPasskey(snapshot: Snapshot): Promise<void> 
   const sealed = await seal(currentJson);
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
   await store(sealed);
-  window.localStorage.removeItem(PLAIN_KEY);
+  window.localStorage.removeItem(PLAIN_KEY); clearSnapshot();
   await mirrorClear();
   emit();
 }

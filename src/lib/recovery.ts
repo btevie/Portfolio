@@ -41,6 +41,7 @@ export function caseFigures(r: RecoveryRecord): CaseFigures {
 export type EventInput =
   | { kind: "contacted"; date: ISODate; text: string; followUpDate?: ISODate }
   | { kind: "reply"; date: ISODate; text: string; followUpDate?: ISODate }
+  | { kind: "counter"; date: ISODate; amount: string; text: string; followUpDate?: ISODate }
   | { kind: "promise"; date?: ISODate; amount: string; text?: string; reference?: string }
   | { kind: "applied" | "received"; date: ISODate; amount: string; text?: string; reference?: string }
   | { kind: "note"; text: string }
@@ -51,7 +52,7 @@ export function validateEvent(r: RecoveryRecord, e: EventInput, asOf: ISODate): 
   const dateOk = (d: string | undefined) => d !== undefined && parseISO(d) !== null;
   if (r.status === "dismissed") return "Reopen this case before recording an update.";
   // Chasing a promised refund is the normal follow-up, so contact and replies stay allowed while money is still owed.
-  if (r.status === "recovered" && (e.kind === "contacted" || e.kind === "reply")) {
+  if (r.status === "recovered" && (e.kind === "contacted" || e.kind === "reply" || e.kind === "counter")) {
     return "This case is marked as fully recovered. Add a note instead, or record the extra amount you were promised.";
   }
   if ("text" in e && (e.text ?? "").length > 1000) return "Keep the note under 1,000 characters.";
@@ -64,6 +65,13 @@ export function validateEvent(r: RecoveryRecord, e: EventInput, asOf: ISODate): 
     const other = e.field === "applied" ? f.received : f.applied;
     const cap = f.promised ?? f.claimed;
     if (other.plus(D(e.amount)).gt(cap)) return `That would be more than the ${f.promised ? "promised" : "claimed"} ${cap.toFixed(2)}. Record the promised amount first if the vendor agreed to more.`;
+    return null;
+  }
+  if (e.kind === "counter") {
+    if (!isValidDecimal(e.amount) || e.amount.trim().startsWith("-") || D(e.amount).lte(0)) return "Enter the amount they offered.";
+    if (D(e.amount).gt(D(r.amount))) return `An offer cannot be more than the ${D(r.amount).toFixed(2)} claimed.`;
+    if (!dateOk(e.date) || e.date > asOf) return "Enter the date of their offer.";
+    if (e.followUpDate && !dateOk(e.followUpDate)) return "Enter a valid follow-up date.";
     return null;
   }
   if (e.kind === "contacted" || e.kind === "reply") {
@@ -123,6 +131,12 @@ export function applyEvent(r: RecoveryRecord, e: EventInput, asOf: ISODate): Rec
     if (early) move("vendor_responded");
     next.followUpDate = e.followUpDate || undefined;
     next.nextStep = undefined;
+  } else if (e.kind === "counter") {
+    // An offer is not agreement: no promised figure changes until the person records a promise.
+    events.push(ev("counter_offer", e.text.trim() || "Vendor made a counter-offer", { amount: D(e.amount).toFixed(2), date: e.date }));
+    if (early) move("vendor_responded");
+    next.followUpDate = e.followUpDate || addDays(e.date, 7);
+    next.nextStep = "Accept the offer (record it as a promise) or push back";
   } else if (e.kind === "promise") {
     const amount = D(e.amount).toFixed(2);
     events.push(ev("credit_issued", e.text?.trim() || "Vendor promised a refund or credit", { amount, reference: e.reference?.trim() || undefined, date: e.date || undefined }));
@@ -181,4 +195,28 @@ export function nextAction(r: RecoveryRecord, asOf: ISODate): NextAction | null 
     case "credit_issued": return withDue(`Check it arrives${due ? ` by ${due}` : ""}: ${f.outstanding.toFixed(2)} still to come`, `Overdue: ${f.outstanding.toFixed(2)} promised for ${due}, not yet recorded as received`);
     case "recovered": return null;
   }
+}
+
+export type Milestone = "drafted" | "sent" | "awaiting" | "counter" | "money_back" | "closed";
+export const MILESTONES: { id: Milestone; label: string }[] = [
+  { id: "drafted", label: "Drafted" }, { id: "sent", label: "Sent" }, { id: "awaiting", label: "Awaiting reply" },
+  { id: "counter", label: "Counter-offer" }, { id: "money_back", label: "Credit / refund received" }, { id: "closed", label: "Closed" },
+];
+
+/** Where a case stands, and how long it has been open. "Sent" is the day it went out; from the next day it is awaiting a reply. */
+export function caseAging(r: RecoveryRecord, asOf: ISODate): { milestone: Milestone; daysOpen: number; daysQuiet: number } {
+  const events = r.events ?? [];
+  const when = (e: RecoveryEvent) => e.date ?? e.at.slice(0, 10);
+  const since = (d: ISODate) => Math.max(0, daysBetween(parseISO(d) ?? 0, parseISO(asOf) ?? 0));
+  const closed = r.status === "recovered" || r.status === "dismissed";
+  const end = closed ? r.updatedAt : asOf;
+  const daysOpen = Math.max(0, daysBetween(parseISO(r.createdAt) ?? 0, parseISO(end) ?? 0));
+  const talk = events.filter((e) => ["disputed", "vendor_response", "counter_offer", "credit_issued", "applied", "received"].includes(e.kind));
+  const latest = talk[talk.length - 1];
+  const daysQuiet = closed ? 0 : since(latest ? when(latest) : r.createdAt);
+  const figures = caseFigures(r);
+  const lastReply = [...events].reverse().find((e) => e.kind === "counter_offer" || e.kind === "credit_issued");
+  const milestone: Milestone = closed ? "closed" : figures.resolved.gt(0) ? "money_back" : lastReply?.kind === "counter_offer" ? "counter"
+    : r.status === "flagged" ? "drafted" : r.status === "disputed" && daysQuiet === 0 ? "sent" : "awaiting";
+  return { milestone, daysOpen, daysQuiet };
 }

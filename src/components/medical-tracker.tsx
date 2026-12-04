@@ -12,6 +12,9 @@ import { eigenRisicoQuestions, EIGEN_RISICO, planFromRemaining } from "@/lib/eig
 import { buildMedicalRequest, CHECKS, CODE_CHECKS_ASOF, CODE_CHECKS_SOURCE, codeChecks, compareStatementLines, deadlineState, deadlineWhen, emptyMedical, GLOSSARY, insurerGap, needsChecks, nextStep, planQuestions, visitKey, visitSummary, type RequestKind } from "@/lib/medical-tracking";
 import type { Invoice, MedicalBill } from "@/lib/types";
 import { UnfilledNotice } from "@/components/unfilled";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { InfoTip } from "@/components/ui/info-tip";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button, Disclosure, Field, fieldClass, Modal } from "@/components/ui";
 
 function download(name: string, text: string, type: string) {
@@ -69,19 +72,23 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
   const deadlines = [...m.deadlines].sort((a, b) => a.date.localeCompare(b.date));
 
   return (
-    <section aria-label="Your checks on this medical bill" className="mb-5 space-y-4 rounded-xl bg-card p-4 ring-1 ring-line sm:p-5" data-testid="medical-tracker">
+    <section aria-label="Your checks on this medical bill" className="space-y-4 rounded-xl bg-card p-4 ring-1 ring-line sm:p-5" data-testid="medical-tracker">
       <div>
-        <h2 className="flex items-center gap-2 text-base font-semibold"><ClipboardCheck className="size-5 text-sky-600" aria-hidden />Your checks on this bill</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Stays on this device. Overbill never contacts your provider or insurer, and a tick means you checked something, not that the bill is correct.</p>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><ClipboardCheck className="size-5 text-muted-foreground" aria-hidden />Your checks on this bill<InfoTip label="your checks">Overbill never contacts your provider or insurer. A tick means you checked something, not that the bill is correct.</InfoTip></h2>
       </div>
 
-      <div className="rounded-xl bg-muted/50 p-3.5" aria-label="Next step">
+      <div className="border-y border-line py-3" aria-label="Next step">
         <p className="text-xs font-medium text-muted-foreground">Next step</p>
         <p className="mt-0.5 text-sm font-semibold">{step.title}</p>
         <p className="mt-0.5 text-sm text-muted-foreground">{step.detail}</p>
-        {(step.key === "itemised" || step.key === "ask_difference") && <Button size="sm" variant="primary" className="mt-3 min-h-11 w-full sm:w-auto" onClick={() => open("itemised", step.key === "ask_difference")}><FileText className="size-4" aria-hidden />{step.key === "itemised" ? "Draft a request for an itemised bill" : "Draft a request to explain the difference"}</Button>}
+        {(step.key === "itemised" || step.key === "ask_difference") && <Button size="sm" className="mt-3 min-h-11 w-full sm:w-auto" onClick={() => open("itemised", step.key === "ask_difference")}><FileText className="size-4" aria-hidden />{step.key === "itemised" ? "Draft a request for an itemised bill" : "Draft a request to explain the difference"}</Button>}
       </div>
 
+      <Tabs defaultValue="todo" className="gap-4">
+        <TabsList className="grid w-full grid-cols-3 group-data-horizontal/tabs:h-auto">
+          {[["todo", "To check"], ["insurer", "Insurer"], ["dates", "Dates & visit"]].map(([v, label]) => <TabsTrigger key={v} value={v} className="min-h-11">{label}</TabsTrigger>)}
+        </TabsList>
+        <TabsContent value="todo" keepMounted className="space-y-4">
       <fieldset>
         <legend className="mb-1 text-sm font-semibold">Checklist</legend>
         <div className="space-y-2">
@@ -102,6 +109,16 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
       </fieldset>
 
       <div>
+        <h3 className="text-sm font-semibold">Draft a request (you send it)</h3>
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <Button size="sm" className="min-h-11" onClick={() => open("itemised")}>Ask for an itemised bill</Button>
+          <Button size="sm" className="min-h-11" onClick={() => open("hold")}>Request a hold (not a legal stay)</Button>
+        </div>
+      </div>
+
+        </TabsContent>
+        <TabsContent value="insurer" keepMounted className="space-y-4">
+      <div>
         <h3 className="text-sm font-semibold">What your insurer’s statement says you owe</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">Look for &ldquo;patient responsibility&rdquo; on the statement (EOB). Type it in; Overbill compares two numbers and reads nothing from your insurer.</p>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -121,16 +138,8 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
       <StatementLines inv={inv} m={m} />
       <CodeNotes inv={inv} />
       <PlanCard inv={inv} m={m} />
-      <VisitCard inv={inv} m={m} />
-
-      <div>
-        <h3 className="text-sm font-semibold">Draft a request (you send it)</h3>
-        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-          <Button size="sm" className="min-h-11" onClick={() => open("itemised")}>Ask for an itemised bill</Button>
-          <Button size="sm" className="min-h-11" onClick={() => open("hold")}>Request a hold (not a legal stay)</Button>
-        </div>
-      </div>
-
+        </TabsContent>
+        <TabsContent value="dates" keepMounted className="space-y-4">
       <div>
         <h3 className="text-sm font-semibold">Dates to remember</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">Appeal windows, payment plans, collection notices. Overbill never works a date out: enter it from the letter and say where it came from.</p>
@@ -158,15 +167,30 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
         <input id={`med-who-${inv.id}`} className={fieldClass} maxLength={60} value={person} onChange={(e) => setPerson(e.target.value)} onBlur={() => actions.updateMedical(inv.id, { forPerson: person.trim() })} placeholder="me, or a first name" />
       </Field>
 
-      <div className="rounded-xl bg-muted/50 p-3.5 text-sm" role="note">
-        <p className="flex items-center gap-2 font-medium"><Lock className="size-4 text-sky-600" aria-hidden />Medical details are sensitive</p>
-        <p className="mt-1 text-muted-foreground">They are saved unencrypted in this browser, so anyone who uses this browser profile could read them. Don’t use Overbill for medical bills on a shared or public computer. <Link href="/data" className="font-medium text-primary hover:underline">Make an encrypted backup</Link> so you can keep a locked copy. Don’t put diagnoses or patient numbers in notes.</p>
+      <VisitCard inv={inv} m={m} />
+
+        </TabsContent>
+      </Tabs>
+
+      <div className="space-y-2 border-t border-line pt-3 text-sm">
+        <p role="note" className="flex flex-wrap items-center gap-1.5 text-muted-foreground"><Lock className="size-4" aria-hidden />Saved unencrypted. <Link href="/settings?tab=privacy" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-2">Turn on the lock</Link><InfoTip label="sensitive medical details">Anyone who uses this browser profile could read them. Don’t use Overbill for medical bills on a shared or public computer. <Link href="/data" className="underline">Make an encrypted backup</Link> for a locked copy. Don’t put diagnoses or patient numbers in notes.</InfoTip></p>
+        <Sheet>
+          <SheetTrigger className="min-h-11 cursor-pointer font-medium underline underline-offset-2">Need help with insurance terms?</SheetTrigger>
+          <SheetContent className="overflow-y-auto">
+            <SheetHeader><SheetTitle>What these words mean</SheetTitle></SheetHeader>
+            <dl className="divide-y divide-line px-4 pb-4">{GLOSSARY.map((g) => <div key={g.term} className="py-2.5"><dt className="text-sm font-medium">{g.term}</dt><dd className="mt-0.5 text-sm text-muted-foreground">{g.meaning}</dd></div>)}</dl>
+          </SheetContent>
+        </Sheet>
       </div>
 
-      <Disclosure title="What these words mean" subtitle="Plain-language, not advice">
-        <dl className="divide-y divide-line px-5">{GLOSSARY.map((g) => <div key={g.term} className="py-2.5"><dt className="text-sm font-medium">{g.term}</dt><dd className="mt-0.5 text-sm text-muted-foreground">{g.meaning}</dd></div>)}</dl>
-      </Disclosure>
-
+      {(m.requests?.length ?? 0) > 0 && (
+        <ul aria-label="Requests you sent" className="divide-y divide-line rounded-xl text-sm ring-1 ring-line">{m.requests!.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
+            <span>{r.kind === "hold" ? "Hold request" : "Itemised bill request"} sent {fmtDate(r.sentOn)}. {r.repliedOn ? `Reply ${fmtDate(r.repliedOn)}.` : r.replyBy < asOf ? <strong className="text-warn">Reply overdue since {fmtDate(r.replyBy)}.</strong> : `Reply expected by ${fmtDate(r.replyBy)}.`}</span>
+            {!r.repliedOn && <Button size="sm" onClick={() => actions.markRequestReplied(inv.id, r.id)}>They replied</Button>}
+          </li>
+        ))}</ul>
+      )}
       <Modal open={draft !== null} onClose={() => setDraft(null)} title={draft?.kind === "hold" ? "Request a hold" : "Request an itemised bill"} wide>
         {draft && (
           <div className="space-y-3">
@@ -181,6 +205,7 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
             <UnfilledNotice text={draft.text} />
             <div className="flex flex-wrap items-center gap-3">
               <Button variant="primary" className="min-h-11" onClick={async () => { try { await navigator.clipboard.writeText(draft.text); setCopied("ok"); } catch { setCopied("fail"); } }}><Copy className="size-4" aria-hidden />Copy</Button>
+              <Button className="min-h-11" onClick={() => { actions.logSentRequest(inv.id, draft.kind === "hold" ? "hold" : "itemised"); setDraft(null); }}>I sent this: log it</Button>
               <Button className="min-h-11" onClick={() => setDraft(null)}>Close</Button>
               <span role="status" className={`text-sm ${copied === "fail" ? "text-bad" : "text-muted-foreground"}`}>{copied === "ok" ? "Copied. Nothing was sent." : copied === "fail" ? "Couldn't copy. Select the text and copy it yourself." : ""}</span>
             </div>

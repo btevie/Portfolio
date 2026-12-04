@@ -96,7 +96,7 @@ async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Curren
 async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
   if (input.kind === "text") {
     if (input.text.length > MAX_TEXT_CHARS) throw new Error(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`);
-    return withCredit(canonicalizeText(input.text), (t) => parseText(t, ctx.defaultCurrency));
+    return { ...withCredit(canonicalizeText(input.text), (t) => parseText(t, ctx.defaultCurrency)), rawText: input.text };
   }
   if (input.name.toLowerCase().endsWith(".csv") && (input.text ?? "").length > MAX_INPUT_CHARS) throw new Error("This CSV is too large to read safely. Split it into smaller files.");
   if (input.name.toLowerCase().endsWith(".csv")) return withCredit(canonicalizeText(input.text ?? ""), (t) => parseCsv(t, ctx.defaultCurrency));
@@ -127,20 +127,20 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
       if (e instanceof NoTextLayerError) {
         // A scan: draw the pages and read them with OCR, then insist on confirmation.
         const scanned = await ocrRead(await withDeadline(pdfToImages(input.data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
-        return parseOcr(canonicalizeText(scanned.text), scanned.rows, ctx.defaultCurrency);
+        return { ...parseOcr(canonicalizeText(scanned.text), scanned.rows, ctx.defaultCurrency), rawText: scanned.text.slice(0, MAX_TEXT_CHARS) };
       }
       if (e instanceof PdfPageLimitError) throw e;
       // A PDF pdf.js cannot open at all (encrypted or corrupt) is refused. Overbill never shows made-up figures for a real file.
       throw new Error("This PDF could not be opened (it may be password-protected or damaged). Remove the password and try again, or paste the text or use a CSV.");
     }
     // The file opened: anything wrong with its contents is the user's to fix, so it must never be replaced by demo data.
-    if (text !== null) return withCredit(canonicalizeText(text), (t) => parseText(t, ctx.defaultCurrency, "pdf"));
+    if (text !== null) return { ...withCredit(canonicalizeText(text), (t) => parseText(t, ctx.defaultCurrency, "pdf")), rawText: text.slice(0, MAX_TEXT_CHARS) };
   }
   if (IMAGE.test(input.name) && input.data) {
     const type = /\.png$/i.test(input.name) ? "image/png" : /\.webp$/i.test(input.name) ? "image/webp" : "image/jpeg";
     assertFileSize(input.data.byteLength);
     const o = await ocrRead([new Blob([input.data], { type })]);
-    return parseOcr(canonicalizeText(o.text), o.rows, ctx.defaultCurrency);
+    return { ...parseOcr(canonicalizeText(o.text), o.rows, ctx.defaultCurrency), rawText: o.text.slice(0, MAX_TEXT_CHARS) };
   }
   throw new Error("This file type can't be read. Use a PDF, photo, CSV or saved email, or paste the text.");
 }

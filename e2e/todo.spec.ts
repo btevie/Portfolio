@@ -8,6 +8,7 @@ test("the To do page lists every kind of follow-up in one place", async ({ page 
 });
 
 test("the Data page shows how full browser storage is", async ({ page }) => {
-  await page.goto("/data");
+  await page.goto("/settings?tab=privacy");
+  await page.getByRole("button", { name: /Restore from a backup or export a CSV/ }).click();
   await expect(page.getByTestId("storage-use")).toContainText("of about 5 MB");
 });

@@ -1,4 +1,5 @@
 "use client";
+import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
 import { VendorScorecard } from "@/components/vendor-extras";
 import { VendorInsights } from "@/components/analytics-panels";
@@ -16,10 +17,12 @@ import { parseISO } from "@/lib/audit/normalize";
 import type { Vendor, VendorCategory } from "@/lib/types";
 import { cn } from "@/lib/cn";
 import { Button, Card, ClassBadge, Disclosure, EmptyState, Field, fieldClass, LinkButton, MotionRow, PageHeader, Pill, SectionHeader, Toggle } from "@/components/ui";
-import { ChartEmpty, LineChart, sampleHistory } from "@/components/charts";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { LineChart, sampleHistory } from "@/components/charts";
+import { vendorCategory } from "@/lib/vendor-category";
 import { statusTone } from "@/components/vendor-list";
 
-const CATEGORIES: VendorCategory[] = ["Infrastructure", "Cloud usage", "Telecom", "Workspace", "Software", "Professional services", "Other"];
+const CATEGORIES: VendorCategory[] = ["Medical", "Infrastructure", "Cloud usage", "Telecom", "Workspace", "Software", "Professional services", "Other"];
 
 export function VendorDetail({ id }: { id: string }) {
   const { state, audits, stats } = useVendorStats();
@@ -58,8 +61,11 @@ export function VendorDetail({ id }: { id: string }) {
   return (
     <>
       <p className="mb-1 text-sm"><Link href="/vendors" className="-ml-2 inline-flex min-h-11 items-center rounded-md px-2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">← Vendors</Link></p>
-      <PageHeader title={vendor.name} description={`${vendor.category}, ${vendor.billing === "variable" ? "Usage-based billing, wider tolerances apply" : "Fixed recurring billing"}`} actions={<Pill tone={statusTone(s.status)}>{s.status}</Pill>} />
+      <PageHeader title={vendor.name} description={`${vendorCategory(vendor, s.invoices)}, ${vendor.billing === "variable" ? "Usage-based billing, wider tolerances apply" : recurring ? "Fixed recurring billing" : "No recurring pattern yet"}`} actions={<Pill tone={statusTone(s.status)}>{s.status}</Pill>} />
 
+      <Tabs defaultValue="overview" className="gap-5">
+      <TabsList variant="line" className="group-data-horizontal/tabs:h-11"><TabsTrigger value="overview">Overview &amp; bills</TabsTrigger><TabsTrigger value="rules">Rules &amp; settings</TabsTrigger></TabsList>
+      <TabsContent value="overview" keepMounted>
       <VendorScorecard vendor={vendor} />
       <VendorInsights vendor={vendor} />
 
@@ -71,17 +77,20 @@ export function VendorDetail({ id }: { id: string }) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
+          {s.unique.length < 2 && !sample ? (
+            <p className="text-sm text-muted-foreground">Add 2+ invoices from this vendor to unlock price trends. <button type="button" onClick={() => setSample(true)} className="min-h-9 cursor-pointer font-medium text-foreground underline underline-offset-2">Preview with sample history</button></p>
+          ) : (
           <Card>
             <SectionHeader title="Price history" description="Total per invoice. Shaded band is the normal vendor range; dashed line is the average." />
             <div className="px-5 pt-3 pb-4">
-              {s.unique.length < 2 && !sample ? <ChartEmpty title="Not enough history yet" onPreview={() => setSample(true)}>Upload more invoices from this vendor and the trend, with its normal range, appears here.</ChartEmpty>
-                : sample && s.unique.length < 2 ? <>
+              {s.unique.length < 2 ? <>
                   <div className="mb-3 flex items-center justify-between gap-3"><Pill tone="info">Sample history, not your data</Pill><button type="button" onClick={() => setSample(false)} className="min-h-9 cursor-pointer text-sm font-medium text-primary hover:underline">Hide sample</button></div>
                   <LineChart points={sampleHistory()} average={124} currency={cur} ariaLabel="Sample price history, not real invoices: steady around 120 with one spike in June" />
                 </>
                 : <LineChart points={points} average={avg} currency={cur} ariaLabel={`${vendor.name} invoice totals: ${points.map((p) => `${p.label} ${p.value}`).join(", ")}`} />}
             </div>
           </Card>
+          )}
 
           <Card>
             <SectionHeader title="Invoice history" />
@@ -98,6 +107,7 @@ export function VendorDetail({ id }: { id: string }) {
           <Card>
             <SectionHeader title="Recurring charges" />
             <div className="px-5 py-4 text-sm">
+              {billSeries(state.invoices.filter((i) => i.vendorId === vendor.id)).map((x) => <p key={x.currency} className="mb-2">Series ({x.currency}): <strong>{x.cadence}</strong>, {x.bills.length} bill{x.bills.length === 1 ? "" : "s"}{x.nextExpected ? `, next around ${fmtDate(x.nextExpected)}` : ""}</p>)}
               {recurring ? <p>Looks like a <strong>monthly</strong> charge of <strong className="num">{m(recurring.monthly.toFixed(2))}</strong>. Next invoice expected around <strong>{fmtDate(recurring.nextExpected)}</strong>.</p>
                 : <p className="text-muted-foreground">No regular monthly pattern detected{vendor.billing === "variable" ? " (normal for usage-based billing)" : ""}.</p>}
             </div>
@@ -113,15 +123,15 @@ export function VendorDetail({ id }: { id: string }) {
           </Card>
 
           {(() => {
-            const pb = buildNegotiationPlaybook(vendor, s.invoices, new Date().toISOString().slice(0, 10));
+            const pb = buildNegotiationPlaybook(vendor, s.invoices, new Date().toISOString().slice(0, 10), state.recovery);
             if (!pb) return null;
             return (
               <Card>
-                <SectionHeader title="Negotiation profile" description={`Leverage: ${pb.leverageScore}, Billing variance: ${pb.forensicLabel} (${pb.volatilityPct}%)`} />
+                <SectionHeader title="Negotiation profile" description={pb.billCount < 2 ? "Not enough history: leverage and billing variance need at least 2 bills." : `Leverage: ${pb.leverageScore}, Billing variance: ${pb.forensicLabel} (${pb.volatilityPct}%)`} />
                 <div className="space-y-3 px-5 py-4 text-sm">
                   <div className="grid grid-cols-2 gap-2 rounded-xl bg-canvas p-3 text-xs">
-                    <div><span className="text-muted-foreground">Est. annual spend</span><p className="num mt-0.5 font-semibold">{pb.annualizedSpend}</p></div>
-                    <div><span className="text-muted-foreground">Settled bills</span><p className="num mt-0.5 font-semibold">{pb.onTimeRatePct}%</p></div>
+                    <div><span className="text-muted-foreground">Est. annual spend</span><p className="num mt-0.5 font-semibold">{pb.annualizedSpend ?? "Not enough history"}</p><p className="mt-0.5 text-muted-foreground">{pb.annualizedBasis ?? "Needs 2 invoices at least 4 weeks apart."}</p></div>
+                    <div><span className="text-muted-foreground">Settled bills</span><p className="num mt-0.5 font-semibold">{pb.settledCount} of {pb.billCount} marked paid</p></div>
                   </div>
                   <ul className="list-disc space-y-1.5 pl-4 text-xs text-muted-foreground">
                     {pb.talkingPoints.map((pt, idx) => <li key={idx}>{pt}</li>)}
@@ -130,8 +140,11 @@ export function VendorDetail({ id }: { id: string }) {
               </Card>
             );
           })()}
-
-          <Disclosure title="What you expect to pay">
+        </div>
+      </div>
+      </TabsContent>
+      <TabsContent value="rules" keepMounted className="max-w-2xl space-y-4">
+          <Disclosure title="What you expect to pay" subtitle={vendor.expectedAmount ? formatMoney(vendor.expectedAmount, expectedCur) : "Not set"}>
             <div className="space-y-3 px-5 py-4">
               <Field label={`Expected invoice total (${expectedCur})`} htmlFor="expected" hint={vendor.expectedAmount ? `Currently ${formatMoney(vendor.expectedAmount, expectedCur)}` : "Not set"}>
                 <div className="flex gap-2"><input id="expected" inputMode="decimal" className={fieldClass} value={expectedValue} onChange={(e) => { setExpected(e.target.value); setSaved(""); }} placeholder="e.g. 145.20" /><Button onClick={saveExpected}>Save</Button></div>
@@ -140,7 +153,7 @@ export function VendorDetail({ id }: { id: string }) {
             </div>
           </Disclosure>
 
-          <Disclosure title="Agreed contract rates">
+          <Disclosure title="Agreed contract rates" subtitle={rates.length ? `${rates.length} recorded` : "None recorded"}>
             <ul className="divide-y divide-line">{rates.map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span>“{r.match}”: <strong className="num">{formatMoney(r.unitPrice, r.currency)}</strong> / {r.unit}{r.note && <span className="block text-xs text-muted-foreground">{r.note}</span>}</span>
                 <button type="button" aria-label={`Remove rate ${r.match}`} onClick={() => actions.removeContractRate(r.id)} className="cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-canvas hover:text-bad"><Trash2 className="size-4" /></button></li>
@@ -157,16 +170,16 @@ export function VendorDetail({ id }: { id: string }) {
 
           <ContractCard key={vendor.id} vendor={vendor} />
 
-          <Disclosure title="Monitoring">
+          <Disclosure title="Monitoring" subtitle={vendor.monitoring.enabled ? "On" : "Off"}>
             <div className="divide-y divide-line px-5">
               <Toggle id="mon-enabled" label="Monitor this vendor" description="Include price changes in Home trend alerts. Existing invoice findings stay visible." checked={vendor.monitoring.enabled} onChange={(v) => actions.updateVendor(vendor.id, { monitoring: { ...vendor.monitoring, enabled: v } })} />
               <Toggle id="mon-notify" label="Notify me of anomalies" description="Show this vendor’s review and due-date reminders in the notification bell." checked={vendor.monitoring.notify} onChange={(v) => actions.updateVendor(vendor.id, { monitoring: { ...vendor.monitoring, notify: v } })} />
               <Toggle id="mon-variable" label="Usage-based billing" description="Charges vary; thresholds are widened 3×." checked={vendor.billing === "variable"} onChange={(v) => actions.updateVendor(vendor.id, { billing: v ? "variable" : "fixed" })} />
-              <div className="py-3"><label htmlFor="mon-cat" className="mb-1.5 block text-sm font-medium">Category</label><SelectMenu id="mon-cat" label="Category" value={vendor.category} onChange={(v) => actions.updateVendor(vendor.id, { category: v as VendorCategory })} options={CATEGORIES.map((c) => ({ value: c, label: c }))} /></div>
+              <div className="py-3"><label htmlFor="mon-cat" className="mb-1.5 block text-sm font-medium">Category</label><SelectMenu id="mon-cat" label="Category" value={vendorCategory(vendor, s.invoices)} onChange={(v) => actions.updateVendor(vendor.id, { category: v as VendorCategory })} options={CATEGORIES.map((c) => ({ value: c, label: c }))} /></div>
             </div>
           </Disclosure>
-        </div>
-      </div>
+      </TabsContent>
+      </Tabs>
     </>
   );
 }
@@ -193,7 +206,7 @@ function ContractCard({ vendor }: { vendor: Vendor }) {
     if (renewal && parseISO(renewal) === null) return setMsg({ ok: false, text: "Enter the renewal date as a real date." });
     if (notice && !/^\d{1,3}$/.test(notice)) return setMsg({ ok: false, text: "Notice period is a whole number of days, up to 999." });
     if (cap && !/^\d{1,3}(\.\d{1,2})?$/.test(cap)) return setMsg({ ok: false, text: "The price cap is a percentage such as 5 or 7.5." });
-    const next = { ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}) };
+    const next = { ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}), ...(c?.tariffs?.length ? { tariffs: c.tariffs } : {}) };
     actions.updateVendor(vendor.id, { contract: Object.keys(next).length ? next : undefined });
     setMsg({ ok: true, text: Object.keys(next).length ? "Saved. Overbill will use these in its checks and reminders." : "Contract details cleared." });
   }

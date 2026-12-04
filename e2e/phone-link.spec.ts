@@ -5,17 +5,20 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 test("phone photo reaches the laptop upload list over a direct WebRTC link", async ({ browser }) => {
   const ctx = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  // The app's own security policy forbids reading the clipboard, so remember what it copies instead.
+  await ctx.addInitScript(() => { const write = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = (t: string) => { (window as unknown as { copied: string }).copied = t; return write(t); }; });
+  const copied = (p: import("@playwright/test").Page) => p.evaluate(() => (window as unknown as { copied: string }).copied);
   const laptop = await ctx.newPage();
   await laptop.goto("/invoices/new");
   await laptop.getByRole("button", { name: /scan with phone/i }).click();
   await laptop.getByRole("button", { name: /copy link instead/i }).click();
-  const link = await laptop.evaluate(() => navigator.clipboard.readText());
+  const link = await copied(laptop);
   expect(link).toContain("/phone#o=");
 
   const phone = await ctx.newPage();
   await phone.goto(link);
   await phone.getByRole("button", { name: /copy code/i }).click();
-  const answer = await phone.evaluate(() => navigator.clipboard.readText());
+  const answer = await copied(phone);
   await laptop.getByLabel("Code from your phone").fill(answer);
   await laptop.getByRole("button", { name: /^connect$/i }).click();
   await expect(laptop.getByText(/^Connected\./)).toBeVisible({ timeout: 20_000 });

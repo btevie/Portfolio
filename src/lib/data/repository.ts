@@ -3,6 +3,7 @@ import { createSeedState } from "./seed";
 import { mirrorClear, mirrorSave } from "./idb-mirror";
 import { isLocked, sealSoon, vaultEnabled } from "./vault-session";
 import { parseStoredState } from "./validate-state";
+import { clearSnapshot, guardUpgrade, migrate, storedSchema } from "./snapshot";
 import { entityClear, entityKnows, entityLoad, entitySave } from "./entity-store";
 
 /**
@@ -43,7 +44,9 @@ export async function hydrateBig(): Promise<{ state: AppState; dropped: number }
   const raw = await entityLoad();
   hydrated = true;
   if (!raw) return null;
-  const parsed = parseStoredState(JSON.stringify(raw));
+  const json = JSON.stringify(raw);
+  const parsed = parseStoredState(migrate(json, storedSchema()));
+  guardUpgrade(json, parsed?.dropped ?? 1);
   if (parsed) entityKnows(parsed.state);
   return parsed;
 }
@@ -59,7 +62,9 @@ export const localRepository: Repository = {
       const raw = window.localStorage.getItem(KEY);
       if (!raw) return null;
       lastRaw = raw;
-      return parseStoredState(raw);
+      const parsed = parseStoredState(migrate(raw, storedSchema()));
+      if (!vaultEnabled()) guardUpgrade(raw, parsed?.dropped ?? 1);
+      return parsed;
     } catch {
       return null;
     }
@@ -91,6 +96,7 @@ export const localRepository: Repository = {
     try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(BIG_KEY); } catch { /* ignore */ }
     void mirrorClear();
     void entityClear();
+    clearSnapshot();
   },
 };
 

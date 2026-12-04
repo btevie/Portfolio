@@ -1,4 +1,5 @@
 "use client";
+import { vendorCategory } from "@/lib/vendor-category";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { setSearch, useSearch } from "@/lib/search-intent";
 import Link from "next/link";
@@ -12,6 +13,7 @@ import { useVendorStats } from "@/lib/data/hooks";
 import { fmtDate, initials } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Card, EmptyState, fieldClass, MotionRow, PageHeader, Pill, Delta } from "@/components/ui";
+import { VendorMatrixChart } from "@/components/quant/vendor-matrix-chart";
 import { Sparkline } from "@/components/charts";
 import type { VendorStats } from "@/lib/data/selectors";
 
@@ -35,12 +37,12 @@ export function VendorList() {
     { value: "all", label: "All vendors", count: stats.length },
     ...STATUSES.map((s) => ({ value: s, label: s, count: count(s) })),
   ];
-  const categories = useMemo(() => [...new Set(state.vendors.map((v) => v.category))].sort(), [state.vendors]);
+  const categories = useMemo(() => [...new Set(state.vendors.map((v) => vendorCategory(v, state.invoices)))].sort(), [state.vendors, state.invoices]);
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return stats
-      .filter((s) => (!needle || s.vendor.name.toLowerCase().includes(needle)) && (category === "all" || s.vendor.category === category) && (status === "all" || s.status === status))
+      .filter((s) => (!needle || s.vendor.name.toLowerCase().includes(needle)) && (category === "all" || vendorCategory(s.vendor, state.invoices) === category) && (status === "all" || s.status === status))
       .sort((a, b) => sort === "change" ? (b.changePct ?? -999) - (a.changePct ?? -999) : sort === "recent" ? (b.lastInvoiceDate ?? "").localeCompare(a.lastInvoiceDate ?? "") : sort === "average" ? D(b.average).comparedTo(D(a.average)) : a.vendor.name.localeCompare(b.vendor.name));
   }, [stats, q, category, status, sort]);
 
@@ -63,6 +65,7 @@ export function VendorList() {
         })}
       </div>
       <DuplicateVendors />
+      <VendorMatrixChart />
       <Card className="max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:shadow-none max-sm:ring-0">
         <div className="grid grid-cols-2 gap-3 border-b border-line bg-canvas/50 p-4 max-sm:border-0 max-sm:bg-transparent max-sm:px-0 max-sm:pt-1 sm:flex sm:flex-wrap">
           <div className="relative col-span-2 min-w-52 flex-1">
@@ -78,7 +81,7 @@ export function VendorList() {
         ) : rows.length === 0 ? (
           <EmptyState icon={Search} title="No vendor by that name">Try fewer letters, or clear the filters.</EmptyState>
         ) : view === "grid" ? (
-          <ul aria-label="Vendors" className="grid gap-4 p-4 max-sm:gap-5 max-sm:px-0 max-sm:pt-3 sm:grid-cols-2 xl:grid-cols-3">{shown.map((s, i) => <VendorCard key={s.vendor.id} s={s} i={i} fallback={state.settings.currency} />)}</ul>
+          <ul aria-label="Vendors" className="grid gap-4 p-4 max-sm:gap-5 max-sm:px-0 max-sm:pt-3 sm:grid-cols-2 xl:grid-cols-3">{shown.map((s, i) => <VendorCard category={vendorCategory(s.vendor, state.invoices)} key={s.vendor.id} s={s} i={i} fallback={state.settings.currency} />)}</ul>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] text-sm">
@@ -92,7 +95,7 @@ export function VendorList() {
                   return (
                     <MotionRow key={s.vendor.id} i={i} href={`/vendors/${s.vendor.id}`} className="cursor-pointer transition-colors duration-150 hover:bg-primary-soft/50">
                       <td className="py-3 pr-3 pl-5 font-semibold"><Link href={`/vendors/${s.vendor.id}`} className="flex items-center gap-2.5 hover:underline" onClick={(e) => e.stopPropagation()}><span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-accent text-xs font-semibold text-accent-foreground">{initials(s.vendor.name)}</span>{s.vendor.name}</Link></td>
-                      <td className="px-3 py-3 text-muted-foreground">{s.vendor.category}</td>
+                      <td className="px-3 py-3 text-muted-foreground">{vendorCategory(s.vendor, state.invoices)}</td>
                       <td className="num px-3 py-3 text-right">{s.invoiceCount}</td>
                       <td className="num px-3 py-3 text-right">{s.average ? formatMoney(s.average, cur) : "—"}</td>
                       <td className="num px-3 py-3 text-right">{s.latest ? formatMoney(s.latest.total, cur) : "—"}</td>
@@ -114,7 +117,7 @@ export function VendorList() {
 }
 
 
-function VendorCard({ s, i, fallback }: { s: VendorStats; i: number; fallback: string }) {
+function VendorCard({ s, i, fallback, category }: { s: VendorStats; i: number; fallback: string; category: string }) {
   const cur = (s.latest?.currency ?? fallback) as "EUR" | "USD" | "GBP";
   const limit = s.vendor.billing === "variable" ? 15 : 5;
   return (

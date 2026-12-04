@@ -20,10 +20,10 @@ const dec = (x: unknown): x is string => typeof x === "string" && !x.trim().star
 const oneOf = <T extends string>(x: unknown, set: readonly T[]): x is T => typeof x === "string" && (set as readonly string[]).includes(x);
 const optDec = (x: unknown) => x === undefined || dec(x);
 
-const CATEGORIES = ["Infrastructure", "Cloud usage", "Telecom", "Workspace", "Software", "Professional services", "Other"] as const;
+const CATEGORIES = ["Medical", "Infrastructure", "Cloud usage", "Telecom", "Workspace", "Software", "Professional services", "Other"] as const;
 const PAYMENT = ["unpaid", "paid", "overdue"] as const;
 const RECOVERY = ["flagged", "disputed", "vendor_responded", "credit_issued", "recovered", "dismissed"] as const;
-const DECISIONS = ["open", "confirmed", "dismissed"] as const;
+const DECISIONS = ["open", "confirmed", "dismissed", "resolved"] as const;
 const SENS = ["relaxed", "balanced", "strict"] as const;
 const RULES = ["arithmetic", "tax", "duplicate_invoice", "duplicate_line", "dates", "price_history", "contract_rate", "unexpected_fee"] as const;
 const DATE_FORMATS = ["dmy", "mdy", "iso", "long"] as const;
@@ -53,10 +53,16 @@ function invoice(x: unknown): x is Invoice {
     && oneOf(x.paymentStatus, PAYMENT) && oneOf(x.source, ["demo", "upload"] as const) && Number.isFinite(x.createdAt)
     && (x.extraction === undefined || oneOf(x.extraction, ["mock", "csv", "text", "pdf", "ocr"] as const))
     && (x.medical === undefined || typeof x.medical === "boolean")
+    && (x.taxRateByUser === undefined || typeof x.taxRateByUser === "boolean")
     && (x.readNotes === undefined || (Array.isArray(x.readNotes) && x.readNotes.length <= 10 && x.readNotes.every((n) => str(n, 300))))
     && (x.uncertainFields === undefined || (Array.isArray(x.uncertainFields) && x.uncertainFields.length <= 10 && x.uncertainFields.every((k) => str(k, 30))))
     && (x.isCredit === undefined || typeof x.isCredit === "boolean");
 }
+
+const amount = (v: unknown) => typeof v === "string" && /^\d{1,9}(\.\d{1,6})?$/.test(v);
+const tariff = (t: unknown) => isObj(t) && str(t.match, 120) && isCurrency(t.currency) && (t.included === undefined || amount(t.included))
+  && (t.promoPrice === undefined || amount(t.promoPrice)) && (t.promoEnds === undefined || (typeof t.promoEnds === "string" && parseISO(t.promoEnds) !== null))
+  && Array.isArray(t.tiers) && t.tiers.length > 0 && t.tiers.length <= 20 && t.tiers.every((x) => isObj(x) && amount(x.price) && (x.upTo === undefined || amount(x.upTo)));
 
 function vendor(x: unknown): x is Vendor {
   return isObj(x) && recordId(x.id) && str(x.name, 200) && x.name.trim().length > 0 && oneOf(x.category, CATEGORIES) && oneOf(x.billing, ["fixed", "variable"] as const)
@@ -65,6 +71,7 @@ function vendor(x: unknown): x is Vendor {
     && (x.contract === undefined || (isObj(x.contract)
       && (x.contract.renewalDate === undefined || (typeof x.contract.renewalDate === "string" && parseISO(x.contract.renewalDate) !== null))
       && (x.contract.noticeDays === undefined || (typeof x.contract.noticeDays === "number" && Number.isInteger(x.contract.noticeDays) && x.contract.noticeDays >= 0 && x.contract.noticeDays <= 730))
+      && (x.contract.tariffs === undefined || (Array.isArray(x.contract.tariffs) && x.contract.tariffs.length <= 20 && x.contract.tariffs.every(tariff)))
       && (x.contract.upliftCapPct === undefined || (typeof x.contract.upliftCapPct === "string" && /^\d{1,3}(\.\d{1,2})?$/.test(x.contract.upliftCapPct)))));
 }
 
@@ -78,8 +85,22 @@ function recovery(x: unknown): x is RecoveryRecord {
     && (x.invoiceId === undefined || recordId(x.invoiceId)) && (x.findingId === undefined || str(x.findingId, 600));
 }
 
-const EVENT_KINDS = ["opened", "note", "status", "disputed", "vendor_response", "credit_issued", "applied", "received", "correction", "next_step", "deadline", "edit", "closed", "reopened"] as const;
+const EVENT_KINDS = ["opened", "note", "status", "disputed", "vendor_response", "counter_offer", "credit_issued", "applied", "received", "correction", "next_step", "deadline", "edit", "closed", "reopened"] as const;
 const isoDate = (x: unknown): x is string => str(x, 40) && parseISO(x) !== null;
+
+/** Optional bill fields added later: a malformed one is removed, the bill itself is kept. */
+export function cleanInvoiceExtras(i: Invoice): Invoice {
+  const bad: (keyof Invoice)[] = [];
+  if (i.paidAmount !== undefined && !(dec(i.paidAmount) && Number(i.paidAmount) > 0 && Number(i.paidAmount) < Number(i.total))) bad.push("paidAmount");
+  const fx: unknown = i.fx;
+  if (fx !== undefined && !(isObj(fx) && isCurrency(fx.to) && dec(fx.rate) && Number(fx.rate) > 0 && str(fx.date, 12) && parseISO(fx.date) !== null)) bad.push("fx");
+  const ed: unknown = i.edits;
+  if (ed !== undefined && !(isObj(ed) && Object.keys(ed).length <= 2000 && Object.entries(ed).every(([k, v]) => k !== "__proto__" && k.length <= 200 && isObj(v) && str(v.from, 300) && str(v.to, 300) && str(v.at, 12)))) bad.push("edits");
+  if (!bad.length) return i;
+  const out = { ...i };
+  for (const k of bad) delete out[k];
+  return out;
+}
 
 /** Optional tracking fields were added after the first release. Keep valid ones, drop malformed ones, never drop the record itself. */
 export function cleanRecoveryExtras(r: RecoveryRecord): RecoveryRecord {
@@ -217,6 +238,7 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
         && (v.patientResponsibility === undefined || (str(v.patientResponsibility, 24) && isValidDecimal(v.patientResponsibility) && !v.patientResponsibility.startsWith("-")))
         && (v.forPerson === undefined || str(v.forPerson, 60)) && (v.visit === undefined || str(v.visit, 80))
         && (v.eobLines === undefined || (Array.isArray(v.eobLines) && v.eobLines.length <= 60 && v.eobLines.every((l: unknown) => isObj(l) && recordId(l.id) && str(l.label, 120) && (l.code === undefined || (str(l.code, 8) && /^[A-Za-z0-9]{3,8}$/.test(l.code))) && str(l.patientOwes, 24) && isValidDecimal(l.patientOwes) && !l.patientOwes.startsWith("-"))))
+        && (v.requests === undefined || (Array.isArray(v.requests) && v.requests.length <= 50 && v.requests.every((r: unknown) => isObj(r) && recordId(r.id) && oneOf(r.kind, ["itemised", "hold"] as const) && [r.sentOn, r.replyBy].every((d) => str(d, 12) && parseISO(d) !== null) && (r.repliedOn === undefined || (str(r.repliedOn, 12) && parseISO(r.repliedOn) !== null)))))
         && Array.isArray(v.deadlines) && v.deadlines.length <= 50
         && v.deadlines.every((d: unknown) => isObj(d) && recordId(d.id) && str(d.date, 12) && parseISO(d.date) !== null && str(d.label, 120) && str(d.source, 200) && str(d.addedOn, 12) && parseISO(d.addedOn) !== null);
       if (ok) medicalBills[k] = v as unknown as MedicalBill; else dropped++;
@@ -240,7 +262,7 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     ? { ...x.settings, privacy: { keepUploadedFiles: false as const, analytics: x.settings.privacy.analytics } } : seed.settings;
   if (!settings(x.settings)) dropped++;
 
-  return { state: { version: 1, user, vendors: vendorItems, invoices: inv.items, contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), settings: s }, dropped };
+  return { state: { version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), settings: s }, dropped };
 }
 
 export const LIMITS = { MAX_LINES, MAX_INT_DIGITS };

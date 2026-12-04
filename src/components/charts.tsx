@@ -2,18 +2,22 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { LineChart as LineChartIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { priceBand, robustBaseline } from "@/lib/quant/robust";
 
 /** Minimal dependency-free SVG charts. Always paired with an accessible text summary by the caller. */
 
 export function Sparkline({ values, tone = "neutral", className }: { values: number[]; tone?: "neutral" | "warn" | "bad" | "ok"; className?: string }) {
   const gid = useId().replace(/:/g, "");
   if (values.length < 2) return <span className="text-xs text-subtle">—</span>;
-  const w = 72, h = 24, min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+  // Shaded normal range from the earlier points (median ± 2 robust deviations).
+  const base = robustBaseline(values.slice(0, -1)), band = base ? priceBand(base) : null;
+  const w = 72, h = 24, min = Math.min(...values, ...(band ?? [])), max = Math.max(...values, ...(band ?? [])), span = max - min || 1;
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - 2 - ((v - min) / span) * (h - 4)}`).join(" ");
   const stroke = tone === "bad" ? "var(--color-bad)" : tone === "warn" ? "var(--color-warn)" : tone === "ok" ? "var(--color-ok)" : "var(--muted-foreground)";
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className={cn("h-6 w-[72px]", className)} role="img" aria-label={`Trend over ${values.length} invoices`}>
       <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={stroke} stopOpacity="0.32" /><stop offset="100%" stopColor={stroke} stopOpacity="0" /></linearGradient></defs>
+      {band && <rect x="0" width={w} y={h - 2 - ((band[1] - min) / span) * (h - 4)} height={((band[1] - band[0]) / span) * (h - 4)} fill="var(--muted-foreground)" fillOpacity="0.14" />}
       <polyline points={`0,${h} ${pts} ${w},${h}`} fill={`url(#${gid})`} stroke="none" />
       <polyline points={pts} fill="none" stroke={stroke} strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
       <circle cx={w} cy={h - 2 - ((values[values.length - 1] - min) / span) * (h - 4)} r="2.25" fill={stroke} />

@@ -128,8 +128,11 @@ describe("duplicate line items", () => {
   it("flags identical repeated lines", () => {
     expect(ids(invoice({ lines: [line("Setup", "1", "50.00"), line("Setup", "1", "50.00")] }))).toContain("duplicate_line");
   });
-  it("does not flag repeated descriptions with different quantities", () => {
-    expect(ids(invoice({ lines: [line("Consulting hours", "2", "80.00"), line("Consulting hours", "5", "80.00")] }))).not.toContain("duplicate_line");
+  it("raises repeated descriptions with different quantities only as a weak question, with no money at stake", () => {
+    const inv = invoice({ lines: [line("Consulting hours", "2", "80.00"), line("Consulting hours", "5", "80.00")] });
+    const found = auditInvoice(inv, ctx([inv])).findings.filter((f) => f.ruleId === "duplicate_line");
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ severity: "low", confidence: "low", amountAtRisk: "0.00" });
   });
 });
 

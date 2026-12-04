@@ -277,7 +277,7 @@ export function contaminatedInvoiceIds(state: Pick<AppState, "invoices" | "decis
     for (let at = findingId.indexOf(":"); at > 0; at = findingId.indexOf(":", at + 1)) if (ids.has(findingId.slice(0, at))) owner = findingId.slice(0, at);
     if (!owner) continue;
     const rule = findingId.slice(owner.length + 1).split(":")[0];
-    if (decision === "confirmed" || SPIKE_RULES.has(rule)) out.add(owner);
+    if (decision === "confirmed" || decision === "resolved" || SPIKE_RULES.has(rule)) out.add(owner);
   }
   return out;
 }

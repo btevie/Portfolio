@@ -3,6 +3,7 @@
  * Overbill UI kit: thin, task-shaped wrappers over the shadcn/ui primitives in this folder.
  * Every screen imports from here so buttons, surfaces, status labels, forms and dialogs stay consistent.
  */
+import { InfoTip } from "@/components/ui/info-tip";
 import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
@@ -138,8 +139,7 @@ export function SectionHeader({ title, description, action }: { title: string; d
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border/50 px-4 py-4 sm:px-6">
       <div>
-        <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
-        {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+        <h2 className="flex items-center gap-1 text-sm font-semibold tracking-tight">{title}{description && <InfoTip label={title}>{description}</InfoTip>}</h2>
       </div>
       {action}
     </div>
@@ -161,7 +161,7 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: Re
 
 export function EmptyState({ icon: Icon, title, children, action, compact }: { icon: LucideIcon; title: string; children: ReactNode; action?: ReactNode; compact?: boolean }) {
   return (
-    <Empty className={compact ? "py-6" : "py-12"}>
+    <Empty className={cn("mx-auto max-w-[420px]", compact ? "py-6" : "py-12")}>
       <EmptyHeader>
         <EmptyMedia variant="icon"><Icon aria-hidden /></EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
@@ -200,8 +200,7 @@ export function Pill({ children, tone = "neutral", className, title }: { childre
       tone === "ok" && "border-ok-line bg-ok-bg text-ok",
       tone === "warn" && "border-warn-line bg-warn-bg text-warn",
       tone === "bad" && "border-bad-line bg-bad-bg text-bad",
-      tone === "primary" && "border-primary/20 bg-accent text-accent-foreground",
-      tone === "info" && "border-sky-600/30 bg-sky-600/10 text-sky-700 dark:border-sky-400/30 dark:bg-sky-400/10 dark:text-sky-300", className)}>{children}</Badge>
+      (tone === "primary" || tone === "info") && "bg-muted text-muted-foreground", className)}>{children}</Badge>
   );
 }
 
@@ -235,9 +234,9 @@ export function Field({ label, htmlFor, hint, children, flagged }: { label: stri
 export function Toggle({ checked, onChange, label, description, id }: { checked: boolean; onChange: (v: boolean) => void; label: string; description?: string; id: string }) {
   return (
     <div className="flex items-center justify-between gap-6 py-3">
-      <div>
+      <div className="flex items-center gap-1">
         <label htmlFor={id} className="cursor-pointer text-sm font-medium">{label}</label>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        {description && <InfoTip label={label}>{description}</InfoTip>}
       </div>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </div>

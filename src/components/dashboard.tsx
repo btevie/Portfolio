@@ -82,7 +82,7 @@ function NextActions({ actions }: { actions: NextAction[] }) {
     );
   }
   const [lead, ...rest] = actions;
-  const more = rest.slice(0, 4);
+  const more = rest.slice(0, 3);
   const amountOf = (a: NextAction) => (a.amount ? formatMoney(a.amount.value, a.amount.currency) : null);
   return (
     <section aria-labelledby="attn-h" className="grid gap-3" data-testid="next-actions">
@@ -98,7 +98,7 @@ function NextActions({ actions }: { actions: NextAction[] }) {
           </div>
           <div>
             <h3 className="text-base leading-snug font-semibold tracking-tight sm:text-xl">{lead.vendorName}</h3>
-            <p className="mt-0.5 text-sm text-muted-foreground"><span className="font-medium text-ink">Why it matters:</span> {lead.reason}</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{lead.reason}</p>
           </div>
           {amountOf(lead) && (
             <div>
@@ -129,7 +129,6 @@ function NextActions({ actions }: { actions: NextAction[] }) {
           )}
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">Amounts are possible, not confirmed. Each currency is shown on its own and never added together.</p>
     </section>
   );
 }
@@ -142,8 +141,8 @@ export function Dashboard() {
   const medicalUnpaid = state.invoices.filter((i) => i.medical && !i.isCredit && i.paymentStatus !== "paid");
   const hasOwnData = state.invoices.some((i) => i.source !== "demo" && !isSimulated(i)); // scripted examples need no backup
   const stakeText = m.atStake.map((t) => formatMoney(t.amount, t.currency)).join(", "); // per currency, never summed
-  const whole = (v: number) => new Intl.NumberFormat("en-IE", { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(v);
-  const wholeSpend = (v: number) => new Intl.NumberFormat("en-IE", { style: "currency", currency: m.spendCurrency, maximumFractionDigits: 0 }).format(v);
+  const whole = (v: number) => formatMoney(v.toFixed(2), cur);
+  const exactSpend = (v: number) => formatMoney(v.toFixed(2), m.spendCurrency); // same cents as the invoice it came from
 
   const creditsToDo = useMemo(() => creditsToResolve(state), [state]);
   const queue = useMemo(() => actionQueue(state, audits), [state, audits]);
@@ -184,7 +183,7 @@ export function Dashboard() {
   const otherCurrencyCases = state.recovery.filter((r) => r.currency !== cur && r.status !== "dismissed").length;
 
   return (
-    <div className="grid w-full min-w-0 gap-4 sm:gap-4">
+    <div className="grid w-full min-w-0 gap-6 sm:gap-8">
       <div className="mb-1">
         <h1 className="text-2xl font-semibold tracking-tight">Home</h1>
         <p className="mt-1.5 max-w-3xl text-sm text-muted-foreground" data-testid="plain-summary">
@@ -194,9 +193,26 @@ export function Dashboard() {
         </p>
       </div>
 
-      {/* One ranked list first: what to review, why, how urgent, where to go. Banners and context come after it. */}
+      {/* 1 · Summary */}
+      <section aria-label="Key figures" className="grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] bg-card sm:grid-cols-3">
+        {([
+          ["Possible overcharges", m.atStake[0] ? formatMoney(m.atStake[0].amount, m.atStake[0].currency) : formatMoney(0, cur), "/invoices?status=attention", "text-warn", m.atStake.length > 1 ? `Also ${m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}` : "Not confirmed"],
+          ["Received or credited", <CountUpMoney key="rc" value={m.recovered.toFixed(2)} currency={cur} />, "/disputes", "text-ok", pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Disputes page.` : "Only what you marked as received or applied")],
+          ["Past due", String(pastDueCount(state)), "/invoices", "", null],
+        ] as const).map(([label, value, href, tone, note], k) => (
+          <Link key={label} href={href} className={`${label === "Past due" ? "max-sm:hidden " : ""}block px-4 py-3 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}>
+            <p className="text-xs text-muted-foreground">{label}{k < 2 && <span className="ml-1.5 rounded border border-line px-1 text-[10px] font-semibold">{k === 0 ? (m.atStake[0]?.currency ?? cur) : cur}</span>}</p>
+            <p className={`num mt-0.5 text-lg leading-tight font-semibold tracking-tight ${tone}`}>{value}</p>
+            {note && <p className="mt-0.5 text-xs text-muted-foreground">{note}</p>}
+          </Link>
+        ))}
+      </section>
+
+      {/* 2 · What to do */}
       <NextActions actions={actions} />
 
+      {/* 3 · Reminders, kept together; hidden when there are none */}
+      <div className="grid gap-2 empty:hidden">
       <ContractCountdown />
 
       {hasOwnData && backupDays !== undefined && (backupDays === null || backupDays >= 30) && (
@@ -220,30 +236,17 @@ export function Dashboard() {
         { label: "Review a finding", done: Object.keys(state.decisions).length > 0, href: "/invoices?status=attention" },
         { label: "Draft a dispute note", done: state.recovery.some((r) => r.notes?.includes("Note drafted in Overbill")), href: "/invoices?status=attention" },
       ]} />
+      </div>
 
-
-      {/* 2 · Figure cards: one bold, the rest soft */}
-      {/* 2 · Key figures: one ruled strip, not a card grid */}
-      <section aria-label="Key figures" className="grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] bg-card sm:grid-cols-3">
-        {([
-          ["Possible overcharges", m.atStake[0] ? formatMoney(m.atStake[0].amount, m.atStake[0].currency) : formatMoney(0, cur), "/invoices?status=attention", "text-warn", m.atStake.length > 1 ? `Also ${m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}` : "Possible, not confirmed. You decide on each invoice."],
-          ["Received or credited", <CountUpMoney key="rc" value={m.recovered.toFixed(2)} currency={cur} />, "/recovery", "text-ok", pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Recovery page.` : "Only what you marked as received or applied")],
-          ["Past due", String(pastDueCount(state)), "/invoices", "", null],
-        ] as const).map(([label, value, href, tone, note]) => (
-          <Link key={label} href={href} className={`${label === "Past due" ? "max-sm:hidden " : ""}block px-4 py-3 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}>
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className={`num mt-0.5 text-lg leading-tight font-semibold tracking-tight ${tone}`}>{value}</p>
-            {note && <p className="mt-0.5 text-xs text-muted-foreground">{note}</p>}
-          </Link>
-        ))}
-      </section>
-
-      <SpendCard months={m.monthly} format={wholeSpend} />
-      {m.otherCurrencySpendInvoices > 0 && <p className="-mt-2 text-xs text-muted-foreground">Chart shows {m.spendCurrency} only. {m.otherCurrencySpendInvoices} invoice{m.otherCurrencySpendInvoices === 1 ? "" : "s"} in other currencies {m.otherCurrencySpendInvoices === 1 ? "is" : "are"} not included and never added in.</p>}
+      {/* 4 · Tools and analytics, tucked away */}
+      <div className="grid gap-3">
       <DebitWatch />
-
       {/* 3 · Analytics (tucked away by default to keep the first screen simple) */}
       <Disclosure title="Charts & trends" subtitle="Spend, forecast, recovery and price changes">
+      <div className="mb-3 grid gap-2">
+      <SpendCard months={m.monthly} format={exactSpend} currency={m.spendCurrency} />
+      {m.otherCurrencySpendInvoices > 0 && <p className="text-xs text-muted-foreground">Chart shows {m.spendCurrency} only. {m.otherCurrencySpendInvoices} invoice{m.otherCurrencySpendInvoices === 1 ? "" : "s"} in other currencies {m.otherCurrencySpendInvoices === 1 ? "is" : "are"} not included and never added in.</p>}
+      </div>
       <TrendsPanel />
       <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
         <ChartCard title="Vendor price changes" subtitle="Latest vs usual charge">
@@ -289,6 +292,7 @@ export function Dashboard() {
 
       </div>
       </Disclosure>
+      </div>
     </div>
   );
 }

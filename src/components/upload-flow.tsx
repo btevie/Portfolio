@@ -1,4 +1,5 @@
 "use client";
+import { D } from "@/lib/audit/money";
 import { downloadBlob, openFileInTab } from "@/lib/download";
 import { useUrlParam } from "@/lib/url-state";
 import { celebrate, haptic } from "@/lib/celebrate";
@@ -27,7 +28,7 @@ import { extractInvoice } from "@/lib/extraction";
 import { isLocalAiOn } from "@/lib/extraction/local-ai";
 import { CSV_TEMPLATE, MESSY_EXAMPLES, SAMPLE_TEXT } from "@/lib/extraction/parsers";
 import { analyzeCsv, CSV_FIELDS, mappedText, missingRequired, rememberMapping, type CsvAnalysis, type CsvMap } from "@/lib/extraction/csv-map";
-import { MAX_FILES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey } from "@/lib/extraction/types";
+import { MAX_FILES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey, MAX_DESC_CHARS } from "@/lib/extraction/types";
 import { sniffFile, validateFile } from "@/lib/extraction/validate";
 import { RULES } from "@/lib/audit/engine";
 import { newId } from "@/lib/ids";
@@ -36,6 +37,7 @@ import { FileDropzone } from "@/components/ui/file-dropzone";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { KNOWN_UTILITIES, suggestVendor } from "@/lib/extraction/vendor-suggest";
 
 type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping";
 interface Job {
@@ -173,6 +175,8 @@ export function UploadFlow() {
         extracted = applyVendorMemory(extracted, getSnapshotState());
         // A medical bill is always confirmed by the person first: a misread figure here costs the most.
         if (extracted.medical) extracted = { ...extracted, lowConfidence: [...new Set([...extracted.lowConfidence, "vendorName", "date", "total"])] as ExtractedInvoice["lowConfidence"] };
+        // A scanned name that is close to, but not exactly, a vendor you already have (or a common utility) is probably a misread: ask instead of saving it.
+        if (suggestVendor(extracted.vendorName, [...getSnapshotState().vendors.map((x) => x.name), ...KNOWN_UTILITIES]) && !extracted.lowConfidence.includes("vendorName")) extracted = { ...extracted, lowConfidence: [...extracted.lowConfidence, "vendorName"] };
         if (extracted.lowConfidence.length) { patch(job.id, { state: "review", progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
       }
       for (const s of STAGES.slice(2)) { patch(job.id, { progress: s.at, stage: s.label }); await sleep(60); }
@@ -305,7 +309,7 @@ export function UploadFlow() {
         <aside className="space-y-3 sm:space-y-4">
           <Card className="p-4 sm:p-5">
             <h2 id="privacy-demo-limits" className="display flex items-center gap-2 text-base font-semibold"><ShieldCheck className="size-4 text-primary" aria-hidden />Private on this device</h2>
-            <p className="mt-2 text-sm text-muted-foreground">Your bills are read here in your browser and never uploaded. What we read from them is saved on this device only.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Your bills are read here in your browser and never uploaded. What we read from them is saved on this device only, unencrypted unless you turn on the lock.</p>
             <p className="mt-2 text-sm text-muted-foreground">We check the maths, tax, duplicates, prices against your history, and unexpected fees.</p>
           </Card>
           <details className="rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-line max-sm:hidden sm:p-5">
@@ -435,22 +439,33 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
 const LABELS: Record<FieldKey, string> = { vendorName: "vendor", number: "invoice number", date: "invoice date", dueDate: "due date", currency: "currency", total: "total" };
 
 function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: ExtractedInvoice) => void }) {
+  const knownVendors = useAppState().vendors.map((x) => x.name);
   const [v, setV] = useState({ vendorName: e.vendorName, number: e.number, date: e.date, dueDate: e.dueDate, currency: e.currency, total: e.total });
   const [medical, setMedical] = useState(Boolean(e.medical));
   const [done, setDone] = useState(false); // one click, one invoice: a double-click or Enter-then-click must not add it twice
   const [checked, setChecked] = useState(e.lowConfidence.length === 0); // flagged fields must be explicitly reviewed
   const flagged = (k: FieldKey) => e.lowConfidence.includes(k);
-  const rec = reconcile(e, v.total.trim().replace(",", "."));
+  const vendorHint = suggestVendor(v.vendorName, [...knownVendors, ...KNOWN_UTILITIES]);
+  const [rows, setRows] = useState(e.lines);
+  const [edited, setEdited] = useState(false);
+  const [recalc, setRecalc] = useState(false);
+  const num = (x: string) => x.trim().replace(",", ".");
+  const rowsOk = (!edited || rows.length > 0) && rows.every((l) => l.description.trim() && [l.quantity, l.unitPrice, l.total].every((x) => isValidDecimal(num(x))));
+  const cleanRows = rows.map((l) => ({ ...l, quantity: num(l.quantity), unitPrice: num(l.unitPrice), total: num(l.total) }));
+  const sumOf = (kind: "item" | "fee") => cleanRows.filter((l) => l.kind === kind).reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2);
+  const figures = recalc && rowsOk ? { subtotal: sumOf("item"), fees: sumOf("fee") } : {};
+  const editRow = (i: number, k: "description" | "quantity" | "unitPrice" | "total", value: string) => { setEdited(true); setRows(rows.map((l, n) => (n === i ? { ...l, [k]: value } : l))); };
+  const rec = reconcile({ ...e, ...figures, lines: rowsOk ? cleanRows : e.lines }, v.total.trim().replace(",", "."));
   // Credit notes are kept as positive amounts, but people write them as "-100", so the sign is accepted and dropped there.
   const totalClean = e.isCredit ? v.total.trim().replace(/^[-\u2212]\s*/, "") : v.total.trim();
   // Messy bills often have no number or due date. Those may be left blank: today's date and 30-day terms are used and labelled as assumptions.
   const dateOk = v.date.trim() === "" || parseISO(v.date) !== null, dueOk = v.dueDate.trim() === "" || parseISO(v.dueDate) !== null;
-  const valid = Boolean(v.vendorName.trim() && dateOk && dueOk && isCurrency(v.currency) && isValidDecimal(totalClean) && !totalClean.startsWith("-") && checked);
+  const valid = Boolean(v.vendorName.trim() && dateOk && dueOk && isCurrency(v.currency) && isValidDecimal(totalClean) && !totalClean.startsWith("-") && checked && rowsOk);
   const finish = (): ExtractedInvoice => {
     const date = v.date.trim() || new Date().toISOString().slice(0, 10);
     const due = v.dueDate.trim() || new Date(Date.parse(`${date}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
     const assumed = [...(e.notes ?? []), ...(!v.date.trim() ? ["No invoice date: today's date was used."] : []), ...(!v.dueDate.trim() ? ["No due date: 30 days after the invoice date was assumed."] : []), ...(!v.number.trim() ? ["No invoice number: duplicate checks by number are limited."] : [])];
-    return { ...e, ...v, date, dueDate: due, total: totalClean, medical, lowConfidence: [], confirmedFields: e.lowConfidence, notes: assumed };
+    return { ...e, ...v, ...figures, lines: cleanRows, date, dueDate: due, total: totalClean, medical, lowConfidence: [], confirmedFields: e.lowConfidence, notes: [...assumed, ...(edited ? ["You edited the line items before the check."] : [])] };
   };
   const set = (k: keyof typeof v) => (ev: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: ev.target.value });
   return (
@@ -458,21 +473,33 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
       <p className="mb-3 flex items-start gap-2 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />Some invoice details couldn’t be extracted confidently. Review the highlighted fields.</p>
       {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-sky-600/10 px-3 py-2 text-sm font-medium text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
       {(e.notes?.length ?? 0) > 0 && <ul className="mb-3 list-disc space-y-1 pl-9 text-xs text-muted-foreground">{e.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
-      {e.notes && e.lines.length > 0 && (
-        <div className="mb-3 overflow-hidden rounded-md border border-line bg-card text-sm">
-          <p className="border-b border-line px-3 py-1.5 text-xs font-medium text-muted-foreground">What Overbill read ({e.lines.length} line{e.lines.length === 1 ? "" : "s"})</p>
-          <ul className="divide-y divide-line">{e.lines.map((l, i) => <li key={i} className="flex items-baseline justify-between gap-3 px-3 py-1.5"><span className="min-w-0"><span className="block truncate">{l.description}</span><span className="num block text-xs text-muted-foreground">{l.quantity} × {l.unitPrice}{l.kind === "fee" ? ", fee" : ""}</span></span><span className="num shrink-0 font-medium">{l.total}</span></li>)}</ul>
-          <p className="border-t border-line px-3 py-1.5 text-xs text-muted-foreground">Wrong? Remove this one, fix the text above, and check again.</p>
-        </div>
-      )}
+      <p className="mb-3 text-xs text-muted-foreground">Read from your bill: {(Object.keys(LABELS) as FieldKey[]).filter((k) => !flagged(k) && v[k]).map((k) => LABELS[k]).join(", ") || "nothing with certainty"}. Guessed or unclear: {e.lowConfidence.map((k) => LABELS[k]).join(", ") || "none"}. Not found: {(Object.keys(LABELS) as FieldKey[]).filter((k) => !flagged(k) && !v[k]).map((k) => LABELS[k]).join(", ") || "none"}.</p>
       {e.lines.length > 0 && (
+        <fieldset className="mb-3 rounded-md border border-line bg-card p-3 text-sm">
+          <legend className="px-1 text-xs font-medium text-muted-foreground">What Overbill read ({rows.length} line{rows.length === 1 ? "" : "s"}{e.notes ? ", partly guessed" : ""}). Fix any misread.</legend>
+          <ul className="space-y-2">{rows.map((l, i) => (
+            <li key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2">
+              <input aria-label={`Line ${i + 1} description`} className={cn(fieldClass, "col-span-4")} maxLength={MAX_DESC_CHARS} value={l.description} onChange={(ev) => editRow(i, "description", ev.target.value)} />
+              <input aria-label={`Line ${i + 1} quantity`} inputMode="decimal" className={fieldClass} value={l.quantity} onChange={(ev) => editRow(i, "quantity", ev.target.value)} />
+              <input aria-label={`Line ${i + 1} unit price`} inputMode="decimal" className={fieldClass} value={l.unitPrice} onChange={(ev) => editRow(i, "unitPrice", ev.target.value)} />
+              <input aria-label={`Line ${i + 1} total`} inputMode="decimal" className={fieldClass} value={l.total} onChange={(ev) => editRow(i, "total", ev.target.value)} />
+              <button type="button" aria-label={`Remove line ${i + 1}`} onClick={() => { setEdited(true); setRows(rows.filter((_, n) => n !== i)); }} className="cursor-pointer rounded-md px-2 text-muted-foreground hover:text-bad"><X className="size-4" aria-hidden /></button>
+            </li>
+          ))}</ul>
+          {edited && <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={recalc} onChange={(ev) => setRecalc(ev.target.checked)} />Recalculate subtotal and fees from these lines (leave off to check the bill&apos;s own figures)</label>}
+          {!rowsOk && <p role="alert" className="mt-2 text-bad">Keep at least one line, each with a description and valid numbers.</p>}
+        </fieldset>
+      )}
+      {e.rawText && <details className="mb-3 text-sm"><summary className="min-h-9 cursor-pointer font-medium text-primary">Show the text that was read</summary><pre className="mt-1 max-h-60 overflow-auto rounded-md border border-line bg-card p-3 text-xs whitespace-pre-wrap">{e.rawText}</pre></details>}
+      {rows.length > 0 && (
         <p role="status" data-testid="reconcile" className={cn("mb-3 flex items-start gap-2 rounded-lg px-3 py-2 text-sm ring-1", rec.status === "ok" ? "bg-ok-bg text-ok ring-ok-line" : rec.status === "off" ? "bg-warn-bg text-warn ring-warn-line" : "bg-muted text-muted-foreground ring-line")}>
           {rec.status === "ok" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden /> : <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />}
           <span>{rec.message}{rec.dateProblem ? ` ${rec.dateProblem}` : ""}{rec.status === "ok" ? " That is a good sign, not a guarantee: still check the vendor and dates." : ""}</span>
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /></Field></div>
+        <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /></Field>
+          {vendorHint && <p className="mt-1 text-xs text-muted-foreground" data-testid="vendor-suggestion">Did you mean <strong className="font-semibold text-ink">{vendorHint}</strong>? <button type="button" className="min-h-9 cursor-pointer font-medium text-primary hover:underline" onClick={() => setV({ ...v, vendorName: vendorHint })}>Use this name</button></p>}</div>
         <div style={{ order: flagged("number") ? 0 : 1 }}><Field label="Invoice number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field></div>
         <div style={{ order: flagged("date") ? 0 : 1 }}><Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD, blank = today"><input id="rv-date" className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /></Field></div>
         <div style={{ order: flagged("dueDate") ? 0 : 1 }}><Field label="Due date" htmlFor="rv-due" flagged={flagged("dueDate")} hint="YYYY-MM-DD, blank = 30 days later"><input id="rv-due" className={fieldClass} value={v.dueDate} onChange={set("dueDate")} placeholder="2026-12-25" /></Field></div>

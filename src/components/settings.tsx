@@ -1,8 +1,9 @@
 "use client";
+import Link from "next/link";
 import { downloadBlob } from "@/lib/download";
 import { markBackedUp, useBackupAge } from "@/lib/backup";
 import { AnimatePresence, motion } from "framer-motion";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Bell, Check, KeyRound, Download, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
 import { RULE_META } from "@/lib/audit/engine";
 import { actions, useAppState } from "@/lib/data/store";
@@ -20,6 +21,7 @@ import { localAiStatus, setLocalAi, useLocalAi } from "@/lib/extraction/local-ai
 import { forgetLocalFlags } from "@/lib/get-started";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Disclosure, Field, fieldClass, Modal, PageHeader, Toggle } from "@/components/ui";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Group, Row, Segmented, SettingsNav } from "@/components/settings-parts";
 import { PlanGroup } from "@/components/plan-group";
 import { subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
@@ -67,8 +69,8 @@ function DataFacts({ invoices }: { invoices: number }) {
   return (
     <dl className="grid gap-5 border-b border-border pb-6 sm:grid-cols-3" data-testid="data-facts">
       <div><dt className="text-sm text-muted-foreground">Kept in this browser</dt><dd className="mt-0.5 text-sm font-medium">{invoices} invoice{invoices === 1 ? "" : "s"}</dd></div>
-      <div><dt className="text-sm text-muted-foreground">Lock</dt><dd className="mt-0.5 text-sm font-medium">{locked ? "On, data is encrypted" : "Off, data is not encrypted"}</dd></div>
-      <div><dt className="text-sm text-muted-foreground">Last backup</dt><dd className="mt-0.5 text-sm font-medium">{backupText}</dd></div>
+      <div><dt className="text-sm text-muted-foreground">Lock</dt><dd className="mt-0.5 text-sm font-medium">{locked ? "On, data is encrypted" : <>Off, data is not encrypted. <button type="button" onClick={() => document.querySelector('[data-testid="lock-settings"]')?.scrollIntoView({ behavior: "smooth", block: "center" })} className="cursor-pointer font-semibold text-primary underline">Turn on the lock</button></>}</dd></div>
+      <div><dt className="text-sm text-muted-foreground">Last backup</dt><dd className="mt-0.5 text-sm font-medium">{backupText}{backup === null && invoices > 0 && <>. <Link href="/data" className="font-semibold text-primary underline">Back up now</Link></>}</dd></div>
     </dl>
   );
 }
@@ -83,9 +85,12 @@ export function SettingsView() {
   const [tab, setTab] = useUrlParam<Tab>("tab", TABS.map((t) => t.value), "account"); // the open section survives a refresh and can be linked
   const [picDialog, setPicDialog] = useState(false);
   const [confirm, setConfirm] = useState<null | "reset" | "clear">(null);
+  const [typed, setTyped] = useState("");
   const st = s.settings;
-  const toggleRule = (id: RuleId, on: boolean) => actions.updateSettings({ disabledRules: on ? st.disabledRules.filter((r) => r !== id) : [...st.disabledRules, id] });
   const saved = (text: string) => setMsg(text);
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(""), 4000); return () => clearTimeout(t); }, [msg]);
+  const toggleRule = (id: RuleId, on: boolean) => { actions.updateSettings({ disabledRules: on ? st.disabledRules.filter((r) => r !== id) : [...st.disabledRules, id] }); saved(`Saved: ${RULE_META.find((r) => r.id === id)?.name} ${on ? "on" : "off"}.`); };
+  const setReminder = (patch: Partial<typeof st.reminders>) => { actions.updateSettings({ reminders: { ...st.reminders, ...patch } }); saved("Saved."); };
 
   function exportData() {
     const blob = new Blob([JSON.stringify({ ...s, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json" });
@@ -95,7 +100,7 @@ export function SettingsView() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Changes save as you make them. Only the profile has its own Save button." />
+      <PageHeader title="Settings" description="Switches and menus save automatically. Profile details need Save profile." />
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
         <AnimatePresence mode="wait" initial={false}>
           {msg && (
@@ -124,11 +129,11 @@ export function SettingsView() {
                     <Field label="Company" htmlFor="p-company"><input id="p-company" className={fieldClass} value={profile.company} onChange={(e) => setProfile({ ...profile, company: e.target.value })} /></Field>
                     <div className="sm:col-span-2"><Field label="Email" htmlFor="p-email"><input id="p-email" type="email" className={fieldClass} value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} /></Field></div>
                   </div>
-                  <div className="flex justify-end px-4 py-3"><Button type="submit" variant="primary">Save profile</Button></div>
+                  <div className="flex justify-end px-4 py-3"><Button type="submit">Save profile</Button></div>
                 </Group>
 
                 <Group title="Currency">
-                  <Row label="Preferred currency" hint="Used for totals and the dashboard. Overbill never converts one currency into another." htmlFor="currency">
+                  <Row label="Preferred currency" hint="Shown first, and used for the Home and Disputes totals. Other currencies are listed separately, never converted or added in." htmlFor="currency">
                     <SelectMenu id="currency" label="Preferred currency" className="w-64 max-w-full" searchable value={st.currency} options={CURRENCY_OPTIONS} onChange={(v) => { actions.updateSettings({ currency: v as Currency }); saved(`Currency set to ${v}.`); }} />
                   </Row>
                 </Group>
@@ -163,9 +168,9 @@ export function SettingsView() {
 
               {tab === "reminders" && (
                 <Group title="Reminders" description="These show in the notification bell. Nothing is emailed or pushed to your phone.">
-                  <div className="px-4"><Toggle id="r-review" label="Overdue reviews" description="An invoice with open findings that nobody has looked at." checked={st.reminders.overdueReview} onChange={(v) => actions.updateSettings({ reminders: { ...st.reminders, overdueReview: v } })} /></div>
-                  <div className="px-4"><Toggle id="r-due" label="Upcoming due dates" description="An unpaid invoice with open findings that is almost due." checked={st.reminders.upcomingDue} onChange={(v) => actions.updateSettings({ reminders: { ...st.reminders, upcomingDue: v } })} /></div>
-                  <div className="px-4"><Toggle id="r-reply" label="Vendor replies" description="A dispute that has had no update for a while." checked={st.reminders.vendorReply} onChange={(v) => actions.updateSettings({ reminders: { ...st.reminders, vendorReply: v } })} /></div>
+                  <div className="px-4"><Toggle id="r-review" label="Overdue reviews" description="An invoice with open findings that nobody has looked at." checked={st.reminders.overdueReview} onChange={(v) => setReminder({ overdueReview: v })} /></div>
+                  <div className="px-4"><Toggle id="r-due" label="Upcoming due dates" description="An unpaid invoice with open findings that is almost due." checked={st.reminders.upcomingDue} onChange={(v) => setReminder({ upcomingDue: v })} /></div>
+                  <div className="px-4"><Toggle id="r-reply" label="Vendor replies" description="A dispute that has had no update for a while." checked={st.reminders.vendorReply} onChange={(v) => setReminder({ vendorReply: v })} /></div>
                 </Group>
               )}
 
@@ -174,27 +179,27 @@ export function SettingsView() {
               {tab === "privacy" && (<>
                 <div>
                   <DataFacts invoices={s.invoices.filter((i) => i.source === "upload").length} />
-                  <ul className="mt-6 list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
-                    <li>Files are never uploaded. Only the extracted fields are kept.</li>
-                    <li>Those fields are stored <strong className="font-medium text-foreground">unencrypted</strong> in this browser unless you turn the lock on.</li>
-                    <li>Overbill never contacts vendors or banks.</li>
-                    <li>There is no analytics or tracking, so there is nothing to switch off.</li>
-                  </ul>
+                  <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">Stored unencrypted unless you turn the lock on.<InfoTip label="how your data is handled">Files are never uploaded; only the extracted fields are kept. Overbill never contacts vendors or banks, and has no analytics or tracking.</InfoTip></p>
                 </div>
 
-                <Group title="Back up and lock">
+                <Group title="Backups">
                   <Row label="Export a copy" hint="Download everything as a JSON file."><Button onClick={exportData}><Download className="size-4" aria-hidden />Export JSON</Button></Row>
                   <EncryptedBackup state={s} />
+                </Group>
+
+                <Group title="Lock">
                   <LockSettings />
                   <ServerSecurity />
                 </Group>
 
-                <Disclosure title="Restore from a backup or export a CSV" subtitle="Import a backup file, export findings, erase everything"><DataView /></Disclosure>
+                <Disclosure title="Restore from a backup or export a CSV"><DataView embedded /></Disclosure>
 
-                <Group title="Start over">
-                  <Row label="Reset to the demo set" hint="Restores the fictional invoices. Your preferences stay."><Button onClick={() => setConfirm("reset")}><RotateCcw className="size-4" aria-hidden />Reset demo data</Button></Row>
-                  <Row label="Delete everything" hint="Permanently removes all records and your profile." danger><Button variant="danger" onClick={() => setConfirm("clear")}><Trash2 className="size-4" aria-hidden />Delete all data</Button></Row>
-                </Group>
+                <Disclosure title="Danger zone">
+                  <div className="divide-y divide-border">
+                    <Row label="Reset to the demo set" hint="Restores the fictional invoices. Your preferences stay."><Button onClick={() => setConfirm("reset")}><RotateCcw className="size-4" aria-hidden />Reset demo data</Button></Row>
+                    <Row label="Delete everything" hint="Permanently removes all records and your profile." danger><Button variant="danger" onClick={() => setConfirm("clear")}><Trash2 className="size-4" aria-hidden />Delete all data</Button></Row>
+                  </div>
+                </Disclosure>
               </>)}
             </motion.div>
           </AnimatePresence>
@@ -206,9 +211,10 @@ export function SettingsView() {
         <p className="text-sm text-muted-foreground">This restores the original demo data. Your profile and preferences are kept.</p>
         <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setConfirm(null)}>Cancel</Button><Button variant="primary" onClick={() => { actions.resetDemo(); setConfirm(null); saved("Demo data restored."); }}>Reset demo data</Button></div>
       </Modal>
-      <Modal open={confirm === "clear"} onClose={() => setConfirm(null)} title="Delete all data?">
+      <Modal open={confirm === "clear"} onClose={() => { setConfirm(null); setTyped(""); }} title="Delete all data?">
         <p className="text-sm text-muted-foreground">This permanently removes all invoices, vendors and recovery cases, and blanks your profile. Export first if you want a copy.</p>
-        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setConfirm(null)}>Cancel</Button><Button variant="danger" onClick={() => { actions.clearAll(); forgetLocalFlags(); setConfirm(null); saved("All data deleted."); }}>Delete everything</Button></div>
+        <label htmlFor="delete-word" className="mt-4 block text-sm font-medium">Type DELETE to confirm<input id="delete-word" autoComplete="off" className={`${fieldClass} mt-1.5`} value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
+        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => { setConfirm(null); setTyped(""); }}>Cancel</Button><Button variant="danger" disabled={typed.trim() !== "DELETE"} onClick={() => { actions.clearAll(); forgetLocalFlags(); setTyped(""); setConfirm(null); saved("All data deleted."); }}>Delete everything</Button></div>
       </Modal>
     </>
   );

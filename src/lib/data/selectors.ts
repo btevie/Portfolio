@@ -114,7 +114,7 @@ function dismissedFeeSignatures(state: AppState, audits?: Audits): Set<string> {
 /** A finding is "open" until the user dismisses it, its recovery record is resolved, or the user already dismissed the exact same fee pattern for this vendor. */
 export function isOpen(state: AppState, f: AuditFinding, audits?: Audits): boolean {
   if (f.informational) return false; // a notice about the document, not something to resolve
-  if (state.decisions[f.id] === "dismissed") return false;
+  if (state.decisions[f.id] === "dismissed" || state.decisions[f.id] === "resolved") return false;
   const rec = recoveryByFinding(state).get(f.id);
   if (rec && RESOLVED.has(rec.status)) return false;
   if (audits) {
@@ -433,7 +433,7 @@ export function nextActions(state: AppState, audits: Audits, now = Date.now()): 
   const replyAfter = state.settings.reminders.replyAfterDays;
   for (const c of state.recovery) {
     if (c.status === "dismissed" || c.status === "recovered") continue;
-    const href = `/recovery?case=${encodeURIComponent(c.id)}`;
+    const href = `/disputes?case=${encodeURIComponent(c.id)}`;
     const figs = caseFigures(c);
     const owed = figs.outstanding.gt(0) ? figs.outstanding : D(c.amount);
     const amount = owed.gt(0) ? { value: owed.toFixed(2), currency: c.currency } : null;
@@ -494,6 +494,17 @@ export function invoiceExposure(open: AuditFinding[], invoiceTotal: string): Dec
   const rest = sum(open.filter((f) => f.ruleId !== "arithmetic").map((f) => D(f.amountAtRisk)));
   const exposure = arithmetic.plus(rest);
   return total.gt(0) && exposure.gt(total) ? total : exposure;
+}
+
+export interface FindingTotals { open: Decimal; resolved: Decimal; dismissed: Decimal; openCount: number; resolvedCount: number; dismissedCount: number }
+
+/** Open, resolved-with-vendor and dismissed money on one invoice. Open uses the same overlap rules as the headline figure. */
+export function findingTotals(state: AppState, findings: AuditFinding[], invoiceTotal: string, audits?: Audits): FindingTotals {
+  const real = findings.filter((f) => !f.informational);
+  const open = real.filter((f) => isOpen(state, f, audits));
+  const dismissed = real.filter((f) => state.decisions[f.id] === "dismissed");
+  const resolved = real.filter((f) => !open.includes(f) && !dismissed.includes(f));
+  return { open: invoiceExposure(open, invoiceTotal), resolved: invoiceExposure(resolved, invoiceTotal), dismissed: invoiceExposure(dismissed, invoiceTotal), openCount: open.length, resolvedCount: resolved.length, dismissedCount: dismissed.length };
 }
 
 export interface CurrencyTotal { currency: Currency; amount: Decimal; invoices: number }
@@ -564,9 +575,15 @@ export function activeReminders(state: AppState, audits: Audits, now = Date.now(
     }
   }
   if (r.vendorReply) {
+    for (const i of state.invoices) {
+      if (!canNotify(i.vendorId)) continue;
+      for (const q of state.medicalBills?.[i.id]?.requests ?? []) {
+        if (!q.repliedOn && q.replyBy < today()) out.push({ id: `request:${q.id}:${q.replyBy}`, kind: "reply", text: `Reply overdue from ${i.vendorName}: ${q.kind === "hold" ? "hold request" : "itemised bill request"} sent ${q.sentOn}`, href: `/invoices/${i.id}` });
+      }
+    }
     for (const c of state.recovery.filter((x) => x.status === "disputed" && canNotify(x.vendorId))) {
       const t = Date.parse(c.updatedAt);
-      if (Number.isFinite(t) && (now - t) / day >= r.replyAfterDays) out.push({ id: `reply:${c.id}:${c.updatedAt}`, kind: "reply", text: `No update from ${c.vendorName} for ${Math.floor((now - t) / day)} days on "${c.title}"`, href: "/recovery" });
+      if (Number.isFinite(t) && (now - t) / day >= r.replyAfterDays) out.push({ id: `reply:${c.id}:${c.updatedAt}`, kind: "reply", text: `No update from ${c.vendorName} for ${Math.floor((now - t) / day)} days on "${c.title}"`, href: "/disputes" });
     }
   }
   return out;

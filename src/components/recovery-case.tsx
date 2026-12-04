@@ -3,12 +3,12 @@ import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Banknote, CalendarClock, Handshake, MessageSquareReply, Send, StickyNote, Ticket } from "lucide-react";
+import { Banknote, CalendarClock, Handshake, MessageSquareReply, Scale, Send, StickyNote, Ticket } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
 import { today } from "@/lib/data/selectors";
 import { actions, useAppState } from "@/lib/data/store";
 import { fmtDate, STATUS_LABEL } from "@/lib/format";
-import { caseFigures, nextAction, type EventInput } from "@/lib/recovery";
+import { caseAging, caseFigures, MILESTONES, nextAction, type EventInput } from "@/lib/recovery";
 import type { RecoveryEvent, RecoveryRecord } from "@/lib/types";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,16 +16,17 @@ import { readReply } from "@/lib/reply-coach";
 import { escalationFor } from "@/lib/escalation";
 import { Button, Field, fieldClass, Pill } from "@/components/ui";
 
-type Kind = "contacted" | "reply" | "promise" | "applied" | "received";
+type Kind = "contacted" | "reply" | "counter" | "promise" | "applied" | "received";
 const KINDS: { id: Kind; label: string; icon: typeof Send }[] = [
   { id: "contacted", label: "I contacted them", icon: Send },
   { id: "reply", label: "They replied", icon: MessageSquareReply },
+  { id: "counter", label: "Counter-offer", icon: Scale },
   { id: "promise", label: "They promised money", icon: Handshake },
   { id: "applied", label: "Credit applied", icon: Ticket },
   { id: "received", label: "Money received", icon: Banknote },
 ];
 const EVENT_LABEL: Record<RecoveryEvent["kind"], string> = {
-  opened: "Opened", note: "Note", status: "Status", disputed: "You contacted the vendor", vendor_response: "Vendor replied", credit_issued: "Vendor promised a refund or credit",
+  opened: "Opened", note: "Note", status: "Status", disputed: "You contacted the vendor", vendor_response: "Vendor replied", counter_offer: "Vendor counter-offer", credit_issued: "Vendor promised a refund or credit",
   applied: "Credit applied to your account", received: "Money received", correction: "Correction", next_step: "Next step", deadline: "Deadline", edit: "Edited", closed: "Closed", reopened: "Reopened",
 };
 const TONE: Record<string, "ok" | "warn" | "info" | "neutral"> = { recovered: "ok", credit_issued: "ok", dismissed: "neutral", flagged: "warn" };
@@ -92,6 +93,15 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
           );
         })()}
         {r.status !== "recovered" && r.status !== "dismissed" && <ReplyCoach r={r} sender={userName} />}
+        {(() => {
+          const a = caseAging(r, today());
+          return (
+            <section aria-label="Progress" className="text-xs">
+              <ol className="flex flex-wrap gap-1.5">{MILESTONES.map((m) => <li key={m.id} aria-current={m.id === a.milestone ? "step" : undefined} className={`rounded-full px-2.5 py-1 ring-1 ring-line ${m.id === a.milestone ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground"}`}>{m.label}</li>)}</ol>
+              <p className="mt-2 text-muted-foreground">Open {a.daysOpen} day{a.daysOpen === 1 ? "" : "s"}{done ? "" : `, ${a.daysQuiet} since the last contact`}</p>
+            </section>
+          );
+        })()}
         <section aria-label="Amounts">
           <dl className="grid grid-cols-2 gap-2 text-sm">
             <Figure label="Claimed" hint="What you say is owed" value={fmt(f.claimed)} />
@@ -124,7 +134,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
             <h3 className="mb-2 text-sm font-semibold">Record an update</h3>
             <div role="group" aria-label="What happened" className="grid grid-cols-2 gap-2">
               {availableKinds.map((k) => (
-                <Button key={k.id} size="sm" variant={kind === k.id ? "primary" : "secondary"} aria-pressed={kind === k.id} className="min-h-11 justify-start" onClick={() => setKind(kind === k.id ? null : k.id)}>
+                <Button key={k.id} size="sm" variant={kind === k.id ? "primary" : "secondary"} aria-pressed={kind === k.id} className="min-h-11 min-w-0 justify-start text-left whitespace-normal" onClick={() => setKind(kind === k.id ? null : k.id)}>
                   <k.icon className="size-4" aria-hidden />{k.label}
                 </Button>
               ))}
@@ -188,15 +198,16 @@ function EventForm({ r, kind, outstanding, onSaved }: { r: RecoveryRecord; kind:
   const [reference, setReference] = useState("");
   const [follow, setFollow] = useState("");
   const [error, setError] = useState("");
-  const money = kind === "promise" || kind === "applied" || kind === "received";
+  const money = kind === "counter" || kind === "promise" || kind === "applied" || kind === "received";
   const textLabel = kind === "contacted" ? "How and what you asked (optional)" : kind === "reply" ? "What the vendor said" : "Details (optional)";
-  const dateLabel = kind === "promise" ? "Expected date (optional)" : kind === "contacted" ? "Date you contacted them" : kind === "reply" ? "Date they replied" : kind === "applied" ? "Date applied" : "Date received";
+  const dateLabel = kind === "promise" ? "Expected date (optional)" : kind === "contacted" ? "Date you contacted them" : kind === "reply" ? "Date they replied" : kind === "counter" ? "Date of their offer" : kind === "applied" ? "Date applied" : "Date received";
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const input: EventInput =
       kind === "contacted" ? { kind, date, text, followUpDate: follow || undefined }
       : kind === "reply" ? { kind, date, text, followUpDate: follow || undefined }
+      : kind === "counter" ? { kind, date, amount, text, followUpDate: follow || undefined }
       : kind === "promise" ? { kind, amount, date: date || undefined, text, reference }
       : { kind, date, amount, text, reference };
     const err = actions.recordRecoveryEvent(r.id, input);
@@ -208,7 +219,7 @@ function EventForm({ r, kind, outstanding, onSaved }: { r: RecoveryRecord; kind:
       <Field label={dateLabel} htmlFor={`ev-date-${kind}`}><input id={`ev-date-${kind}`} type="date" className={fieldClass} value={date} max={kind === "promise" ? undefined : today()} onChange={(e) => setDate(e.target.value)} /></Field>
       {(kind === "promise" || kind === "applied" || kind === "received") && <Field label="Reference (optional): credit note, refund id, ticket" htmlFor={`ev-ref-${kind}`}><input id={`ev-ref-${kind}`} className={fieldClass} value={reference} maxLength={120} onChange={(e) => setReference(e.target.value)} /></Field>}
       <Field label={textLabel} htmlFor={`ev-text-${kind}`}><Textarea id={`ev-text-${kind}`} rows={3} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></Field>
-      {(kind === "contacted" || kind === "reply") && <Field label={kind === "contacted" ? "Follow up on (default: 7 days later)" : "Follow up on (optional)"} htmlFor={`ev-fu-${kind}`}><input id={`ev-fu-${kind}`} type="date" className={fieldClass} value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>}
+      {(kind === "contacted" || kind === "reply" || kind === "counter") && <Field label={kind === "contacted" ? "Follow up on (default: 7 days later)" : "Follow up on (optional)"} htmlFor={`ev-fu-${kind}`}><input id={`ev-fu-${kind}`} type="date" className={fieldClass} value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>}
       {error && <motion.p role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm text-bad">{error}</motion.p>}
       <div className="flex justify-end gap-2"><Button onClick={onSaved}>Cancel</Button><Button variant="primary" onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>Save to timeline</Button></div>
       <p className="text-xs text-muted-foreground"><StickyNote className="mr-1 inline size-3" aria-hidden />Saved on this device only, as your own record.</p>

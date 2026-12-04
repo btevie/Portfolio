@@ -1,0 +1,142 @@
+"use client";
+import { useEffect, useState } from "react";
+import { FileText } from "lucide-react";
+import { formatMoney } from "@/lib/audit/money";
+import { balanceDue, converted, earlierRead, readField } from "@/lib/bill-ops";
+import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
+import { downloadBlob } from "@/lib/download";
+import { evidenceBundleHtml } from "@/lib/evidence-bundle";
+import { CURRENCIES } from "@/lib/currencies";
+import type { AuditFinding, Invoice } from "@/lib/types";
+import { Button, Disclosure, fieldClass } from "@/components/ui";
+
+/** Pay part of a bill and keep the rest held. */
+export function PartialPayment({ inv, exposure }: { inv: Invoice; exposure: string }) {
+  const clear = (Number(inv.total) - Number(exposure)).toFixed(2);
+  const [v, setV] = useState(Number(exposure) > 0 && Number(clear) > 0 ? clear : "");
+  const [error, setError] = useState("");
+  if (inv.paymentStatus === "paid") return null;
+  const m = (x: string) => formatMoney(x, inv.currency);
+  return (
+    <Disclosure className="mb-4" title="Pay part, hold the rest" subtitle={inv.paidAmount ? `${m(inv.paidAmount)} paid, ${m(balanceDue(inv))} held` : "Record paying the undisputed amount"}>
+      <form className="space-y-2 text-sm" onSubmit={(e) => { e.preventDefault(); setError(actions.setPartialPayment(inv.id, v) ?? ""); }}>
+        <label htmlFor="part-paid" className="block">Amount you paid ({inv.currency})</label>
+        <div className="flex flex-wrap gap-2">
+          <input id="part-paid" inputMode="decimal" className={`${fieldClass} max-w-40`} value={v} onChange={(e) => setV(e.target.value)} />
+          <Button type="submit">Record part payment</Button>
+          {inv.paidAmount && <Button onClick={() => { actions.setPartialPayment(inv.id, ""); setError(""); }}>Remove</Button>}
+        </div>
+        <p className="text-xs text-muted-foreground">This only records what you did. Overbill pays nothing.</p>
+        {error && <p role="alert" className="text-bad">{error}</p>}
+      </form>
+    </Disclosure>
+  );
+}
+
+export function EvidenceDownload({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
+  const state = useAppState();
+  if (!findings.length) return null;
+  return (
+    <Button className="mb-4" onClick={() => {
+      const ids = new Set(findings.map((f) => f.id));
+      const html = evidenceBundleHtml({ invoice: inv, findings, history: state.invoices, reasons: state.decisionReasons, cases: state.recovery.filter((r) => r.invoiceId === inv.id || (r.findingId && ids.has(r.findingId))) });
+      downloadBlob(new Blob([html], { type: "text/html" }), `overbill-evidence-${inv.number.replace(/[^a-z0-9-]+/gi, "_") || "invoice"}.html`);
+    }}><FileText className="size-4" aria-hidden />Download evidence summary</Button>
+  );
+}
+
+export function EarlierReadNotice({ inv }: { inv: Invoice }) {
+  const state = useAppState();
+  const older = earlierRead(inv, state.invoices);
+  if (!older) return null;
+  return (
+    <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/50 px-4 py-3 text-sm">
+      <p>An earlier read of this bill holds details you entered. If this is a re-read, replace the earlier copy and keep them.</p>
+      <Button size="sm" onClick={() => actions.replaceEarlierRead(older.id, inv.id)}>Replace earlier copy</Button>
+    </div>
+  );
+}
+
+function EditRow({ inv, field, label, type = "text" }: { inv: Invoice; field: string; label: string; type?: string }) {
+  const current = readField(inv, field) ?? "";
+  const [v, setV] = useState(current);
+  const [seen, setSeen] = useState(current);
+  const [error, setError] = useState("");
+  if (seen !== current) { setSeen(current); setV(current); } // follows undo and other tabs
+  const edit = inv.edits?.[field];
+  const id = `edit-${field}`;
+  return (
+    <form className="grid gap-1" onSubmit={(e) => { e.preventDefault(); setError(actions.editInvoiceField(inv.id, field, v) ?? ""); }}>
+      <label htmlFor={id} className="text-xs font-medium">{label} <span className="font-normal text-muted-foreground">{edit ? `edited by you, read as ${edit.from}` : "as read"}</span></label>
+      <div className="flex gap-2"><input id={id} type={type} className={fieldClass} value={v} onChange={(e) => setV(e.target.value)} /><Button size="sm" type="submit" disabled={v.trim() === current} aria-label={`Save ${label}`}>Save</Button></div>
+      {error && <p role="alert" className="text-xs text-bad">{error}</p>}
+    </form>
+  );
+}
+
+export function CorrectFigures({ inv }: { inv: Invoice }) {
+  const n = Object.keys(inv.edits ?? {}).length;
+  return (
+    <Disclosure className="mb-4" title="Correct the figures" subtitle={n ? `${n} edited by you` : "Fix something that was read wrongly"}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <EditRow inv={inv} field="vendorName" label="Vendor name" />
+        <EditRow inv={inv} field="number" label="Invoice number" />
+        <EditRow inv={inv} field="date" label="Invoice date" type="date" />
+        <EditRow inv={inv} field="dueDate" label="Due date" type="date" />
+        <EditRow inv={inv} field="taxAmount" label="Tax amount" />
+        <EditRow inv={inv} field="total" label="Total" />
+      </div>
+      <details className="mt-3"><summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Line prices</summary>
+        <div className="grid gap-3 sm:grid-cols-2">{inv.lineItems.slice(0, 40).flatMap((l) => [
+          <EditRow key={`${l.id}u`} inv={inv} field={`line:${l.id}:unitPrice`} label={`${l.description}: unit price`} />,
+          <EditRow key={`${l.id}t`} inv={inv} field={`line:${l.id}:total`} label={`${l.description}: line total`} />,
+        ])}</div>
+      </details>
+    </Disclosure>
+  );
+}
+
+export function PinnedRate({ inv }: { inv: Invoice }) {
+  const preferred = useAppState().settings.currency;
+  const [to, setTo] = useState(inv.fx?.to ?? (preferred !== inv.currency ? preferred : ""));
+  const [rate, setRate] = useState(inv.fx?.rate ?? "");
+  const [date, setDate] = useState(inv.fx?.date ?? inv.date);
+  const [error, setError] = useState("");
+  return (
+    <Disclosure className="mb-4" title="Pinned exchange rate" subtitle={inv.fx ? `${formatMoney(converted(inv.total, inv.fx), inv.fx.to)} at ${inv.fx.rate}, ${inv.fx.date}` : "Fix a converted figure for this bill"}>
+      <form className="grid gap-2 text-sm sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); setError(actions.pinRate(inv.id, { to, rate: rate.trim().replace(",", "."), date }) ?? ""); }}>
+        <label className="grid gap-1">Convert to<select className={fieldClass} value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose</option>{CURRENCIES.filter((c) => c !== inv.currency).map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+        <label className="grid gap-1">1 {inv.currency} equals<input inputMode="decimal" className={fieldClass} value={rate} onChange={(e) => setRate(e.target.value)} /></label>
+        <label className="grid gap-1">Rate date<input type="date" className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <div className="flex flex-wrap gap-2 sm:col-span-3"><Button type="submit">Pin rate</Button>{inv.fx && <Button onClick={() => actions.pinRate(inv.id, null)}>Remove</Button>}</div>
+        <p className="text-xs text-muted-foreground sm:col-span-3">You enter the rate. It is shown beside this bill only; totals never add currencies together.</p>
+        {error && <p role="alert" className="text-bad sm:col-span-3">{error}</p>}
+      </form>
+    </Disclosure>
+  );
+}
+
+/** J/K step through findings; on the focused one C confirms, X dismisses, O reopens. P marks the bill paid. */
+export function FindingKeys({ inv }: { inv: Invoice }) {
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest('[role="dialog"],[role="menu"],[role="listbox"]')))) return;
+      const k = e.key.toLowerCase();
+      const cards = [...document.querySelectorAll<HTMLElement>("[data-finding]")].filter((c) => c.offsetParent !== null);
+      const at = cards.findIndex((c) => c.contains(document.activeElement));
+      if (k === "j" || k === "k") {
+        const next = cards[at < 0 ? 0 : Math.max(0, Math.min(cards.length - 1, at + (k === "j" ? 1 : -1)))];
+        if (next) { e.preventDefault(); next.focus(); next.scrollIntoView({ block: "nearest" }); }
+      } else if (at >= 0 && (k === "c" || k === "x" || k === "o")) {
+        e.preventDefault();
+        actions.decideWithUndo(cards[at].dataset.finding!, k === "c" ? "confirmed" : k === "x" ? "dismissed" : "open");
+      } else if (k === "p" && !inv.isCredit && getSnapshotState().invoices.find((i) => i.id === inv.id)?.paymentStatus !== "paid") {
+        e.preventDefault(); actions.setInvoicePaymentStatus(inv.id, "paid");
+      }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [inv.id, inv.isCredit]);
+  return <p className="mb-3 hidden text-xs text-muted-foreground lg:block">Keys: J/K move between findings, C confirm, X dismiss, O reopen, P mark paid.</p>;
+}

@@ -11,13 +11,14 @@ import { daysBetween, parseISO } from "@/lib/audit/normalize";
 import { pendingCreditNote, recoveryStats, today } from "@/lib/data/selectors";
 import { Textarea } from "@/components/ui/textarea";
 import { CaseDetail } from "@/components/recovery-case";
-import { nextAction } from "@/lib/recovery";
+import { nextAction, caseAging } from "@/lib/recovery";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { actions, useAppState } from "@/lib/data/store";
 import { initials, STATUS_LABEL } from "@/lib/format";
 import type { RecoveryRecord, RecoveryStatus } from "@/lib/types";
 import { savingsReportHtml } from "@/lib/report";
-import { auditAll } from "@/lib/data/selectors";
+import { atStakeByCurrency, auditAll } from "@/lib/data/selectors";
+import Link from "next/link";
 import { Button, Card, Disclosure, EmptyState, Field, fieldClass, Modal, PageHeader, ProgressRing, Stat } from "@/components/ui";
 
 type Stage = Exclude<RecoveryStatus, "dismissed">;
@@ -66,6 +67,11 @@ export function Recovery() {
   }
   const wide = useWide();
   const recShare = Number(stats.recovered.plus(stats.potential).gt(0) ? stats.recovered.div(stats.recovered.plus(stats.potential)).times(100) : 0);
+  // Flagged money that has no case behind it: without this, the cards read €0 next to a bill showing a possible overcharge.
+  const unfiled = useMemo(() => {
+    const filed = new Set(state.recovery.map((r) => r.invoiceId));
+    return atStakeByCurrency({ ...state, invoices: state.invoices.filter((i) => !filed.has(i.id)) }, auditAll(state)).totals;
+  }, [state]);
   const [adding, setAdding] = useState(false);
   const sp = useSearchParams();
   const [openId, setOpenId] = useState<string | null>(sp.get("case")); // /recovery?case=<id> opens that case (linked from the invoice finding)
@@ -87,12 +93,18 @@ export function Recovery() {
         </p>
       )}
 
+      {unfiled.length > 0 && (
+        <p role="note" className="mb-3 rounded-xl bg-warn-bg px-3 py-2 text-sm text-warn ring-1 ring-warn-line" data-testid="unfiled-note">
+          Possible overcharges on bills with no case yet: {unfiled.map((t) => formatMoney(t.amount, t.currency)).join(", ")}. They are not in the figures below until you start a case. <Link href="/invoices?status=attention" className="font-semibold underline">Review those bills</Link>
+        </p>
+      )}
+
       <SavingsCard />
 
       <Card role="region" aria-label="Recovery figures" className="mb-3 grid grid-cols-2 max-sm:[&>div:nth-child(2)]:hidden max-sm:[&>div:nth-child(4)]:hidden xl:grid-cols-4 [&>div]:border-b [&>div]:border-line [&>div:nth-child(odd)]:border-r xl:[&>div]:border-b-0 xl:[&>div:not(:last-child)]:border-r">
         {([
-          ["Potential savings", Number(stats.potential), (n: number) => formatMoney(n, cur), "Claimed but not received yet. Not money in hand", undefined],
-          ["Disputed", Number(stats.disputed), (n: number) => formatMoney(n, cur), "With the vendor right now", undefined],
+          ["Potential savings", Number(stats.potential), (n: number) => formatMoney(n, cur), "All open cases, sent or not. Not money in hand", undefined],
+          ["Disputed", Number(stats.disputed), (n: number) => formatMoney(n, cur), "Only cases already sent to the vendor", undefined],
           ["Money received", Number(stats.recovered), (n: number) => formatMoney(n, cur), (stats.recovered.gt(0) ? `${formatMoney(stats.received, cur)} refunded, ${formatMoney(stats.applied, cur)} credit applied, ` : "") + (pendingCreditNote(stats, (d) => formatMoney(d, cur)) ?? "Self-reported by you"), "ok"],
           ["Cases that paid out", stats.rate ?? 0, (n: number) => (stats.rate === null ? "—" : `${Math.round(n)}%`), (stats.resolved ? `${stats.won} of ${stats.resolved} closed cases paid out` : "No closed cases yet") + (stats.pendingCreditCount ? `, ${stats.pendingCreditCount} credit pending, not counted` : ""), undefined],
         ] as const).map(([k, v, f, h, tone]) => <Stat key={k} compact label={k} value={v} format={f} hint={h} tone={tone} aside={k === "Money received" && recShare > 0 ? <ProgressRing pct={recShare} label="Share of claimed money recovered" size={32} /> : undefined} />)}
@@ -189,6 +201,7 @@ function Ledger({ records, cur, total }: { records: RecoveryRecord[]; cur: strin
 function CaseCard({ r, onOpen, showStage }: { r: RecoveryRecord; onOpen: () => void; showStage?: boolean }) {
   const next = NEXT[r.status];
   const act = nextAction(r, today());
+  const age = caseAging(r, today());
   return (
     <motion.li layout layoutId={r.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ type: "spring", stiffness: 420, damping: 34 }}
       className="rounded-lg border bg-card p-3 shadow-xs transition-colors hover:border-primary/40">
@@ -198,6 +211,7 @@ function CaseCard({ r, onOpen, showStage }: { r: RecoveryRecord; onOpen: () => v
       </div>
       <button type="button" onClick={onOpen} className="mt-0.5 block min-h-11 w-full cursor-pointer py-2 text-left text-sm leading-snug font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{r.title}</button>
       <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2"><span className="num text-base font-semibold">{formatMoney(r.amount, r.currency)}</span><span className="text-xs text-muted-foreground">{showStage ? `${STATUS_LABEL[r.status]}, ` : ""}updated {ago(r.updatedAt)}</span></p>
+      {r.status !== "recovered" && <p className="mt-1 text-xs text-muted-foreground">Open {age.daysOpen} day{age.daysOpen === 1 ? "" : "s"}{age.milestone === "counter" ? ", counter-offer waiting" : ""}</p>}
       {act && <p className={`mt-1.5 text-xs leading-snug ${act.tone === "bad" ? "font-medium text-bad" : "text-muted-foreground"}`}>{act.label}</p>}
       {next && <Button size="sm" variant="secondary" className="mt-2.5 min-h-11 w-full justify-between px-3.5" onClick={() => actions.updateRecovery(r.id, { status: next.to })}>{next.label}<ArrowRight className="size-3.5" aria-hidden /></Button>}
       {!next && OPEN_CASE[r.status] && <Button size="sm" variant="secondary" className="mt-2.5 min-h-11 w-full justify-between px-3.5" onClick={onOpen}>{OPEN_CASE[r.status]}<ArrowRight className="size-3.5" aria-hidden /></Button>}

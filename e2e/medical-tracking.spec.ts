@@ -15,8 +15,8 @@ const test = base.extend({
 
 /** The checks sit in a collapsed section on the invoice page: open it if it is closed. */
 async function openChecks(page: import("@playwright/test").Page) {
-  const b = page.getByRole("button", { name: /Your medical checks/ });
-  if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
+  const b = page.getByRole("tab", { name: "Medical & notes" });
+  if ((await b.getAttribute("aria-selected")) !== "true") await b.click();
 }
 
 test.use({ viewport: { width: 390, height: 844 } }); // a phone
@@ -25,6 +25,7 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
   await page.goto("/demo");
   await expect(page).toHaveURL(/\/dashboard/);
   await page.goto("/invoices/inv-lumen-7");
+  await page.getByRole("tab", { name: "Medical & notes" }).click();
   await page.getByRole("button", { name: "Mark it as medical" }).click();
   await openChecks(page);
   const tracker = page.getByTestId("medical-tracker");
@@ -46,12 +47,14 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
   // Insurer figure: a comparison of two numbers, flagged as not confirmed.
   await page.goto("/invoices/inv-lumen-7");
   await openChecks(page);
+  await page.getByRole("tab", { name: "Insurer" }).click();
   await page.getByLabel(/Patient responsibility/).fill("100.00");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(tracker).toContainText(/higher than your statement/);
   await expect(tracker).toContainText("Not confirmed");
 
   // A date must say where it came from.
+  await page.getByRole("tab", { name: "Dates & visit" }).click();
   await page.getByLabel("Date", { exact: true }).fill("2030-01-15");
   await page.getByLabel("What it is for").fill("Appeal window ends");
   await page.getByRole("button", { name: "Add date" }).click();
@@ -61,27 +64,32 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
   await expect(tracker).toContainText("Source you gave: collection letter dated 3 Nov");
 
   // The hold request is a draft: no patient details, honest about what it cannot do, never sent.
+  await page.getByRole("tab", { name: "To check" }).click();
   await page.getByRole("button", { name: "Request a hold (not a legal stay)" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("not a legal stay");
   await expect(dialog.locator("#med-draft")).toHaveValue(/\[account number\]/);
   await expect(dialog.getByTestId("unfilled-notice")).toContainText("[account number]");
   await dialog.getByLabel(/Your account number/).fill("AC-12345");
+  await dialog.getByLabel(/Your account number/).press("Enter");
   await expect(dialog.locator("#med-draft")).toHaveValue(/account reference is AC-12345\./);
   await expect(dialog.getByTestId("unfilled-notice")).not.toContainText("[account number]");
   await dialog.getByLabel(/Your account number/).fill("");
+  await dialog.getByLabel(/Your account number/).press("Enter");
   await expect(dialog.locator("#med-draft")).toHaveValue(/\[account number\]/);
   await dialog.getByRole("button", { name: "Copy" }).click();
   await expect(dialog).toContainText("Nothing was sent");
   await dialog.getByRole("button", { name: "Close", exact: true }).first().click();
 
   // No AI second opinion for health data.
-  await page.getByRole("button", { name: /Invoice details & history/ }).click();
+  await page.getByRole("tab", { name: "Findings" }).click();
+  await page.getByRole("button", { name: /Which checks ran/ }).click();
   await expect(page.getByText(/AI second opinion is switched off for medical bills/)).toBeVisible();
 
   // No horizontal overflow on a phone.
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+  await page.getByRole("tab", { name: "Medical & notes" }).click();
   await tracker.screenshot({ path: "test-results/medical-tracker-phone.png" });
 });
 
@@ -89,11 +97,13 @@ test("medical bill: statement lines, plan year questions and visit grouping", as
   await page.goto("/demo");
   await expect(page).toHaveURL(/\/dashboard/);
   await page.goto("/invoices/inv-lumen-7");
+  await page.getByRole("tab", { name: "Medical & notes" }).click();
   await page.getByRole("button", { name: "Mark it as medical" }).click();
   await openChecks(page);
   const tracker = page.getByTestId("medical-tracker");
 
   // Statement lines: typed in, never guessed into a pairing.
+  await page.getByRole("tab", { name: "Insurer" }).click();
   await tracker.getByRole("button", { name: /Compare line by line/ }).click();
   await tracker.getByRole("textbox", { name: "Statement line" }).fill("Blood test");
   await tracker.getByLabel("Code (optional)").fill("80053");
@@ -115,6 +125,7 @@ test("medical bill: statement lines, plan year questions and visit grouping", as
   await expect(tracker).toContainText(/left before your out-of-pocket maximum/);
 
   // Visit grouping.
+  await page.getByRole("tab", { name: "Dates & visit" }).click();
   await tracker.getByRole("button", { name: /Group with the same visit/ }).click();
   await tracker.getByLabel("Visit or stay").fill("Hospital stay Nov 2026");
   await tracker.getByLabel("Visit or stay").blur();
@@ -130,24 +141,24 @@ test("local AI helper: says it is not needed, explains Ollama in plain words, an
   await page.goto("/demo");
   await expect(page).toHaveURL(/\/dashboard/);
   await page.goto("/settings");
-  await page.getByRole("button", { name: /Settings sections/ }).click();
-  await page.getByRole("option", { name: /Privacy/ }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Checks" }).click();
   const help = page.getByTestId("local-ai-help");
   await help.scrollIntoViewIfNeeded();
-  await expect(help).toContainText("You don't need this");
+  await expect(help).toContainText(/You don.t need this/);
   await expect(help).toContainText("Photos and scans, read on your device");
-  await help.getByText(/I'd still like to try it/).click();
+  await help.getByText(/I.d still like to try it/).click();
   await expect(help).toContainText("a free program called Ollama");
   await expect(help.getByLabel("Copy: download the AI model")).toBeVisible();
-  await help.getByRole("button", { name: "Check that it's ready" }).click();
-  await expect(help.getByRole("status")).toContainText(/Ready|Not found yet. That's fine/);
+  await help.getByRole("button", { name: /Check that it.s ready/ }).click();
+  await expect(help.getByRole("status")).toContainText(/Ready\.|Not ready\./);
 });
 
 test("a bill wrongly marked medical can be changed back", async ({ page }) => {
   await page.goto("/invoices/inv-lumen-7");
+  await page.getByRole("tab", { name: "Medical & notes" }).click();
   await page.getByRole("button", { name: "Mark it as medical" }).click();
-  await expect(page.getByRole("button", { name: /Your medical checks/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Medical & notes" })).toBeVisible();
   await page.getByRole("button", { name: "Remove the medical label" }).click();
-  await expect(page.getByRole("button", { name: /Your medical checks/ })).toHaveCount(0);
+  await expect(page.getByTestId("medical-tracker")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Mark it as medical" })).toBeVisible();
 });

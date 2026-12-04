@@ -14,14 +14,13 @@ const test = base.extend({
 });
 /** The checks sit in a collapsed section on the invoice page: open it if it is closed. */
 async function openChecks(page: import("@playwright/test").Page) {
-  const b = page.getByRole("button", { name: /Your medical checks/ });
-  if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
+  const b = page.getByRole("tab", { name: "Medical & notes" });
+  if ((await b.getAttribute("aria-selected")) !== "true") await b.click();
 }
 
 /** Settings sections are a dropdown on a phone. */
 async function openPrivacy(page: Page) {
-  await page.getByRole("button", { name: /Settings sections/ }).click();
-  await page.getByRole("option", { name: /Privacy/ }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /Privacy/ }).click();
 }
 
 test.use({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
@@ -65,10 +64,11 @@ test("the lock encrypts saved data, asks for the passphrase, and can be turned o
 
   // A reload locks again (the key lives only in memory), so from here the test moves around by clicking, as a person would.
   const toLumen = async () => {
-    await page.getByRole("link", { name: /^Invoices/ }).first().click();
+    await page.getByRole("link", { name: /^Bills/ }).first().click();
     await page.locator('a[href="/invoices/inv-lumen-7"]').first().click();
   };
   await toLumen();
+  await page.getByRole("tab", { name: "Medical & notes" }).click();
   await page.getByRole("button", { name: "Mark it as medical" }).click();
   await openChecks(page);
   await expect(page.getByTestId("medical-tracker")).toBeVisible();

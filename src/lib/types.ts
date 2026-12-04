@@ -56,11 +56,22 @@ export interface Invoice {
   uncertainFields?: string[];
   /** What a forgiving read of messy text assumed (for example "30-day terms assumed"), kept so findings can say so. */
   readNotes?: string[];
+  /** The person typed the invoice-level tax rate because the bill did not state one. */
+  taxRateByUser?: boolean;
   /** A credit note: the vendor owes you this amount. Amounts are stored positive; it is tracked, not audited, and never counted as spend or money at stake. */
   isCredit?: boolean;
+  /** Part of the total the person says they already paid while the rest is held or disputed. Only meaningful while unpaid. */
+  paidAmount?: string;
+  /** An exchange rate the person typed and pinned, so the converted figure never moves later. Never used in totals. */
+  fx?: FxPin;
+  /** Fields the person corrected by hand, keyed by field ("date", "total", "line:<id>:unitPrice"). Anything absent came from the reader. */
+  edits?: Record<string, FieldEdit>;
   /** Monotonic ordering used to break date ties (original before re-send). */
   createdAt: number;
 }
+
+export interface FxPin { to: Currency; rate: string; date: ISODate }
+export interface FieldEdit { from: string; to: string; at: ISODate }
 
 export type VendorCategory =
   | "Medical"
@@ -87,7 +98,18 @@ export interface Vendor {
   contract?: VendorContract;
 }
 
+/** A usage price rule the user typed from their contract. Tiers are marginal; the last one has no `upTo`. */
+export interface Tariff {
+  match: string;
+  currency: Currency;
+  included?: string;
+  tiers: { upTo?: string; price: string }[];
+  promoPrice?: string;
+  promoEnds?: ISODate;
+}
+
 export interface VendorContract {
+  tariffs?: Tariff[];
   /** When the agreement renews (YYYY-MM-DD). */
   renewalDate?: ISODate;
   /** Days of notice needed to cancel or renegotiate before the renewal date. */
@@ -161,7 +183,7 @@ export interface AuditFinding {
 }
 
 /** User decision on a finding. Engine output is always an *anomaly*; only the user can confirm. */
-export type FindingDecision = "open" | "confirmed" | "dismissed";
+export type FindingDecision = "open" | "confirmed" | "dismissed" | "resolved";
 
 export type RecoveryStatus =
   | "flagged"
@@ -172,7 +194,7 @@ export type RecoveryStatus =
   | "dismissed";
 
 export type RecoveryEventKind =
-  | "opened" | "note" | "status" | "disputed" | "vendor_response" | "credit_issued" | "applied" | "received"
+  | "opened" | "note" | "status" | "disputed" | "vendor_response" | "counter_offer" | "credit_issued" | "applied" | "received"
   | "correction" | "next_step" | "deadline" | "edit" | "closed" | "reopened";
 
 /** One entry in a case's history. `at` is when the user recorded it; `date` is the real-world date they report. */
@@ -284,8 +306,12 @@ export interface MedicalBill {
   eobLines?: EobLine[];
   /** Short label that groups bills from one visit or stay ("Hospital stay Nov 2026"). Matched ignoring case and spacing. */
   visit?: string;
+  /** Drafted requests the person recorded as sent. Overbill sends nothing itself. */
+  requests?: SentRequest[];
   deadlines: MedicalDeadline[];
 }
+
+export interface SentRequest { id: string; kind: "itemised" | "hold"; sentOn: ISODate; replyBy: ISODate; repliedOn?: ISODate }
 
 /** One line of the insurer's statement, as the user typed it. */
 export interface EobLine { id: string; label: string; code?: string; patientOwes: string }

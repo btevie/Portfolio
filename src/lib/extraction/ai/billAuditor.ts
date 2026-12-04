@@ -68,7 +68,7 @@ export async function extractBillText(input: string, fileType: "text" | "csv"): 
 export async function aiExtractInvoice(
   input: string,
   fileType: "text" | "csv" = "text",
-  meta: { medical?: boolean } = {},
+  meta: { medical?: boolean; model?: string } = {},
 ): Promise<ExtractedInvoice | null> {
   // Hard stop, before anything is built or sent: health documents never reach a model.
   assertAiAllowed({ text: input, medical: meta.medical });
@@ -77,7 +77,7 @@ export async function aiExtractInvoice(
   const today = new Date().toISOString().slice(0, 10);
 
   const completion = await openai.chat.completions.parse({
-    model: MODEL,
+    model: meta.model ?? MODEL,
     temperature: 0.1,
     messages: [
       {

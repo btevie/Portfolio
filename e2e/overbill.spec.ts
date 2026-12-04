@@ -13,7 +13,7 @@ const test = base.extend({
     await use(page);
   },
 });
-const openDetails = (page: Page) => page.getByRole("button", { name: /Invoice details & history/ }).click();
+const openDetails = (page: Page) => page.getByRole("tab", { name: "Line items" }).click();
 
 const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 demo") });
 
@@ -105,8 +105,8 @@ test("5. seeded arithmetic discrepancy is detected", async ({ page }) => {
   await page.goto("/invoices/inv-stackly-4");
   await expect(page.getByText(/Line total doesn't match quantity × price/)).toBeVisible();
   await openDetails(page);
-  await expect(page.getByText("€114.00").first()).toBeVisible();
-  await expect(page.getByText("€124.00").first()).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByText("€114.00").first()).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByText("€124.00").first()).toBeVisible();
 });
 
 test("6. seeded duplicate invoice is detected", async ({ page }) => {
@@ -134,15 +134,14 @@ test("8. clear invoice and legitimate variable-cost invoice show no findings", a
 
 test("9. finding detail opens and shows evidence, confidence and uncertainty", async ({ page }) => {
   await page.goto("/invoices/inv-meridian-4");
-  // the first open finding is already expanded; collapsing and reopening still works
-  await expect(page.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
-  await page.getByRole("button", { name: "Hide details" }).click();
-  await page.getByRole("button", { name: "View details" }).click();
-  await expect(page.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
-  await page.getByText("More detail: reading, evidence, confidence").click(); // the evidence sits in a collapsed section
+  // findings start collapsed; opening and closing works
+  await page.getByRole("button", { name: "Show the evidence" }).first().click();
+  await page.getByRole("button", { name: "Hide the evidence" }).click();
+  await page.getByRole("button", { name: "Show the evidence" }).first().click();
+  await expect(page.getByRole("button", { name: "Hide the evidence" })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("Why we flagged this", { exact: true })).toBeVisible();
   await expect(page.getByText(/Agreed rate \(entered by you\)/)).toBeVisible();
-  await expect(page.getByText("What we can't be sure about")).toBeVisible();
+  await expect(page.getByText(/What we can.t be sure about/)).toBeVisible();
   await expect(page.getByText("What to do next", { exact: true })).toBeVisible();
   // user, not the engine, promotes an anomaly to a confirmed error
   await page.getByRole("button", { name: "I agree: confirm this is an error" }).click();
@@ -158,15 +157,17 @@ test("10. dispute note can be edited and copied; nothing is sent", async ({ page
   await expect(box).toHaveValue(/Hello Orbit Workspace team/);
   await expect(box).toHaveValue(/It appears that/);
   const edited = "Hi Orbit — please confirm OW-2211 was only meant to be billed once. Thanks, Demo";
+  // The app's security policy forbids reading the clipboard, so remember what it copies instead.
+  await page.evaluate(() => { const write = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = (t: string) => { (window as unknown as { copied: string }).copied = t; return write(t); }; });
   await box.fill(edited);
-  await expect(dialog.getByText("· edited")).toBeVisible();
-  await dialog.getByRole("button", { name: "Copy to clipboard" }).click();
+  await expect(dialog.getByText("(edited)")).toBeVisible();
+  await dialog.getByRole("button", { name: "Copy message" }).click();
   await expect(dialog.getByText("Copied to clipboard.")).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(edited);
+  expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(edited);
 });
 
 test("11. recovery status can be updated and stats follow", async ({ page }) => {
-  await page.goto("/recovery");
+  await page.goto("/disputes");
   await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€192.40");
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   const sheet = page.getByRole("dialog");
@@ -193,7 +194,7 @@ test("11. recovery status can be updated and stats follow", async ({ page }) => 
 });
 
 test("11b. one click moves a case to its next stage", async ({ page }) => {
-  await page.goto("/recovery");
+  await page.goto("/disputes");
   await expect(page.getByRole("heading", { name: /^Disputed\s*1/ })).toBeVisible();
   await page.getByRole("button", { name: "Mark as disputed" }).click();
   await expect(page.getByRole("heading", { name: /^Disputed\s*2/ })).toBeVisible();
@@ -224,6 +225,7 @@ test("12. vendor search, filter, sort and detail", async ({ page }) => {
   await expect(page.getByRole("img", { name: /invoice totals/ })).toBeVisible();
   await expect(page.getByText(/Looks like a monthly charge/)).toBeVisible();
   // user-defined expected amount drives a new finding
+  await page.getByRole("tab", { name: "Rules & settings" }).click();
   await page.getByRole("button", { name: /What you expect to pay/ }).click();
   await page.getByLabel(/Expected invoice total/).fill("145.20");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -276,7 +278,9 @@ test("14. demo data can be cleared and reset", async ({ page }) => {
 
   await page.goto("/settings");
   await page.getByRole("button", { name: "Privacy & data" }).click();
+  await page.getByRole("button", { name: "Danger zone" }).click();
   await page.getByRole("button", { name: "Delete all data" }).click();
+  await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByText("All data deleted.")).toBeVisible();
   await page.goto("/dashboard");
@@ -284,6 +288,7 @@ test("14. demo data can be cleared and reset", async ({ page }) => {
 
   await page.goto("/settings");
   await page.getByRole("button", { name: "Privacy & data" }).click();
+  if (!(await page.getByRole("button", { name: "Reset demo data" }).isVisible())) await page.getByRole("button", { name: "Danger zone" }).click();
   await page.getByRole("button", { name: "Reset demo data" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Reset demo data" }).click();
   await expect(page.getByText("Demo data restored.")).toBeVisible();
@@ -300,14 +305,14 @@ test("pasted text and CSV are parsed for real; missing fields trigger a review s
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("link", { name: /See what we found|Open invoice/ }).click();
-  await expect(page.getByRole("heading", { name: /Brightline Telecom, BT-88105/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Brightline Telecom\s*, BT-88105/ })).toBeVisible();
   await expect(page.getByText("No findings")).toBeVisible();
 
   await page.goto("/invoices/new");
   const csv = "description,quantity,unit_price\nConsulting,10,90.00\n";
   await page.getByLabel("Choose invoice files").setInputFiles({ name: "acme.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
-  await expect(page.getByText("Some invoice details couldn't be extracted confidently.")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/Some invoice details couldn.t be extracted confidently/)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("Please confirm").first()).toBeVisible();
   await page.getByLabel("Vendor", { exact: true }).fill("Meridian Accounting");
   await page.getByLabel("Invoice number", { exact: true }).fill("MA-400");
@@ -317,13 +322,13 @@ test("pasted text and CSV are parsed for real; missing fields trigger a review s
   await page.getByRole("button", { name: "Confirm and run audit" }).click();
   await page.getByRole("link", { name: /See what we found|Open invoice/ }).click({ timeout: 15_000 });
   // typed "Consulting" doesn't match the "bookkeeping" contract rate, so only the history/arith rules apply
-  await expect(page.getByRole("heading", { name: /Meridian Accounting, MA-400/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Meridian Accounting\s*, MA-400/ })).toBeVisible();
 });
 
 test("mobile layout: bottom bar navigates", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/dashboard");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Pay run" }).click();
+  await page.getByRole("main").getByRole("link", { name: /pay run/i }).first().click();
   await expect(page.getByRole("heading", { name: "Pay run", level: 1 })).toBeVisible();
   // Vendors moved into the profile menu on a phone, so every page stays reachable.
   await page.getByRole("button", { name: "Your profile menu" }).click();
@@ -362,6 +367,7 @@ test("invalid saved records are skipped and the user is told", async ({ page }) 
   await page.goto("/settings");
   await page.getByRole("button", { name: "Reminders" }).click();
   await page.getByRole("switch", { name: "Overdue reviews" }).click(); // first write persists the state
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("overbill:v1"))).not.toBeNull(); // saving is deferred
   await page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem("overbill:v1")!);
     s.invoices.push({ id: "evil", total: "<img src=x onerror=alert(1)>" });
@@ -409,7 +415,9 @@ test("'Delete all data' also blanks the profile", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Demo User");
   await page.getByRole("button", { name: "Privacy & data" }).click();
+  await page.getByRole("button", { name: "Danger zone" }).click();
   await page.getByRole("button", { name: "Delete all data" }).click();
+  await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await page.getByRole("button", { name: "Profile", exact: true }).click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("");
@@ -421,7 +429,7 @@ test("'Delete all data' also blanks the profile", async ({ page }) => {
 test("privacy copy states that extracted fields are stored unencrypted", async ({ page }) => {
   await page.goto("/settings");
   await page.getByRole("button", { name: "Privacy & data" }).click();
-  await expect(page.getByText(/unencrypted/).first()).toBeVisible();
+  await expect(page.getByText(/unencrypted/).filter({ visible: true }).first()).toBeVisible();
   await page.goto("/invoices/new");
   await expect(page.getByText(/unencrypted/).first()).toBeVisible();
 });
@@ -440,7 +448,7 @@ test("security headers are sent, the framework isn't advertised, and the CSP doe
   const violations: string[] = [];
   page.on("console", (m) => { if (/content security policy/i.test(m.text())) violations.push(m.text()); });
   page.on("pageerror", (e) => violations.push(String(e)));
-  for (const url of ["/dashboard", "/invoices", "/invoices/inv-orbit-resend", "/invoices/new", "/vendors", "/vendors/v-orbit", "/recovery", "/settings"]) {
+  for (const url of ["/dashboard", "/invoices", "/invoices/inv-orbit-resend", "/invoices/new", "/vendors", "/vendors/v-orbit", "/disputes", "/settings"]) {
     await page.goto(url);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   }
@@ -448,7 +456,7 @@ test("security headers are sent, the framework isn't advertised, and the CSP doe
 });
 
 test("pending credit is not counted as received money or as a paid-out case", async ({ page }) => {
-  await page.goto("/recovery");
+  await page.goto("/disputes");
   const figures = page.getByRole("region", { name: "Recovery figures" });
   await expect(figures).toContainText("€192.40");
   await expect(figures).toContainText("€25.00 in credit issued, not yet applied");
@@ -495,7 +503,7 @@ test("log in checks the email saved on this device", async ({ page }) => {
 
 test("public pages load and are linked from the home page footer", async ({ page }) => {
   await page.goto("/");
-  for (const [name, heading] of [["How it works", "How it works"], ["Help", "Help"], ["Your data", "Your data"], ["Privacy", "Privacy"], ["Terms", "Terms"]] as const) {
+  for (const [name, heading] of [["How it works", "How it works"], ["Help", "Help"], ["Your data", "Settings"], ["Privacy", "Privacy"], ["Terms", "Terms"]] as const) {
     await page.goto("/");
     await page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name }).click();
     await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible({ timeout: 20_000 }); // first visit compiles the page in dev
@@ -504,13 +512,20 @@ test("public pages load and are linked from the home page footer", async ({ page
   await expect(page.getByText("not encrypted").first()).toBeVisible();
 });
 
+async function openData(page: Page) {
+  await page.goto("/settings?tab=privacy");
+  await page.getByRole("button", { name: /Restore from a backup or export a CSV/ }).click();
+}
+
 test("a backup can be downloaded, the data erased, then restored", async ({ page }) => {
-  await page.goto("/data");
+  await openData(page);
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download backup" }).click()]);
   const path = await download.path();
-  await page.getByRole("button", { name: "Erase all data" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Erase everything" }).click();
-  await expect(page.getByText("All data erased.")).toBeVisible();
+  await page.getByRole("button", { name: "Danger zone" }).click();
+  await page.getByRole("button", { name: "Delete all data" }).click();
+  await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
+  await expect(page.getByText("All data deleted.")).toBeVisible();
   await expect(page.getByText(/Right now: 0 invoices/)).toBeVisible();
   await page.getByLabel("Choose backup file").setInputFiles(path);
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Replace your data with this backup?" })).toBeVisible();
@@ -520,7 +535,7 @@ test("a backup can be downloaded, the data erased, then restored", async ({ page
 });
 
 test("a file that is not a backup is refused and nothing changes", async ({ page }) => {
-  await page.goto("/data");
+  await openData(page);
   await page.getByLabel("Choose backup file").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"hello":1}') });
   await expect(page.getByText("not an Overbill backup")).toBeVisible();
   await expect(page.getByText(/Right now: 34 invoices/)).toBeVisible();
@@ -650,7 +665,7 @@ test("sample data can be removed from the banner, and loaded again from the prof
   await page.getByRole("button", { name: "Remove sample data" }).click();
   await expect(page.getByTestId("demo-banner")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Try sample data" })).toBeVisible();
-  await page.goto("/recovery"); // the sample recovery cases go too
+  await page.goto("/disputes"); // the sample recovery cases go too
   await expect(page.getByText("Nothing to recover yet")).toBeVisible();
   await expect(page.getByText("Duplicate November invoice OW-2211")).toHaveCount(0);
   await page.goto("/dashboard");
@@ -709,7 +724,7 @@ test("/demo asks before replacing data the person created", async ({ page }) => 
 });
 
 test("recovery case timeline: contact, reply, promise, credit applied and refund received stay distinct", async ({ page }) => {
-  await page.goto("/recovery");
+  await page.goto("/disputes");
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("region", { name: "Amounts" })).toContainText("Nothing yet");
@@ -740,6 +755,7 @@ test("recovery case timeline: contact, reply, promise, credit applied and refund
 
 test("a finding can only have one recovery case, and the invoice links to it", async ({ page }) => {
   await page.goto("/invoices/inv-orbit-resend");
+  await page.getByRole("button", { name: "Show the evidence" }).first().click();
   await expect(page.getByRole("link", { name: /Open case/ }).first()).toBeVisible();
   await page.getByRole("link", { name: /Open case/ }).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -749,7 +765,7 @@ test("a finding can only have one recovery case, and the invoice links to it", a
 
 test("the case timeline fits a phone without sideways scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 });
-  await page.goto("/recovery");
+  await page.goto("/disputes");
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "They promised money" }).click();
@@ -761,7 +777,9 @@ test("the case timeline fits a phone without sideways scrolling", async ({ page 
 test("a credit note is matched to a bill, only counts once the user confirms it, and stays out of spend", async ({ page }) => {
   await page.goto("/dashboard");
   const figures = async () => ((await page.getByRole("region", { name: "Key figures" }).textContent()) ?? "").replace(/\s+/g, " ").trim();
-  const spendBefore = await figures();
+  // The figures count up on arrival: read them only once two reads agree.
+  const settled = async () => { let last = ""; await expect.poll(async () => { const now = await figures(), same = now === last; last = now; return same; }, { intervals: [700] }).toBe(true); return last; };
+  const spendBefore = await settled();
 
   // Add a credit note by pasting its text.
   await page.goto("/invoices/new");
@@ -778,7 +796,7 @@ test("a credit note is matched to a bill, only counts once the user confirms it,
   // It appears in the credit notes list and on the dashboard as something to resolve.
   await page.goto("/dashboard");
   await expect(page.getByRole("region", { name: "Credit notes to resolve" })).toContainText("1 credit note to resolve");
-  expect(await figures()).toBe(spendBefore); // not counted in the figures
+  expect(await settled()).toBe(spendBefore); // not counted in the figures
   await page.getByRole("link", { name: "Review credit notes" }).click();
   await expect(page.getByRole("status").filter({ hasText: "1 credit note needs you" })).toBeVisible();
   await page.getByRole("link", { name: /Brightline Telecom/ }).first().click();
@@ -817,7 +835,7 @@ test("a messy pasted bill is read, confirmed and checked instead of rejected", a
   await page.getByRole("button", { name: "A note to myself" }).click();
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByText("What Overbill read")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText("backup addon")).toBeVisible();
+  await expect.poll(() => page.getByRole("textbox", { name: /Line \d+ description/ }).evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value).join(" "))).toContain("backup addon");
   await page.getByRole("checkbox", { name: /I checked/ }).check();
   await page.getByRole("button", { name: "Confirm and run audit" }).click();
   await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
@@ -876,5 +894,5 @@ test("after the fields are confirmed, a bill with nothing wrong is not left on R
   await page.getByRole("link", { name: /See what we found|Open invoice/ }).click({ timeout: 15_000 });
   await expect(page.getByRole("heading", { name: /Corner Bakery/, level: 1 })).toBeVisible();
   await expect(page.getByText("Review needed")).toHaveCount(0);
-  await expect(page.getByText("Nothing flagged").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Clear to pay" })).toBeVisible();
 });
