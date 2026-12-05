@@ -1,3 +1,4 @@
+import { eventDay } from "./recovery";
 import { daysBetween, parseISO } from "./audit/normalize";
 import { formatMoney } from "./audit/money";
 import type { ISODate, RecoveryRecord } from "./types";
@@ -32,12 +33,12 @@ export interface Escalation {
 /** Day 14 with no reply or fix: formal notice of default. Day 28: external dispute body. Dates come from the user's own record of when they contacted the vendor. */
 export function escalationFor(r: RecoveryRecord, asOf: ISODate, sender = ""): Escalation | null {
   if (r.status === "recovered" || r.status === "dismissed") return { stage: "closed", daysSinceSent: null, headline: "Closed", detail: "Nothing to escalate." };
-  const sent = [...(r.events ?? [])].filter((e) => e.kind === "disputed").map((e) => e.date ?? e.at.slice(0, 10)).sort()[0];
+  const sent = [...(r.events ?? [])].filter((e) => e.kind === "disputed").map((e) => eventDay(e)).sort()[0];
   const sentMs = sent ? parseISO(sent) : null;
   const nowMs = parseISO(asOf);
   if (sentMs === null || nowMs === null) return null;
   const days = Math.max(0, daysBetween(sentMs, nowMs));
-  const replied = (r.events ?? []).some((e) => e.kind === "vendor_response" && (e.date ?? e.at.slice(0, 10)) >= sent);
+  const replied = (r.events ?? []).some((e) => e.kind === "vendor_response" && (eventDay(e)) >= sent);
   const amount = formatMoney(r.amount, r.currency);
   const sign = sender ? `\n\nKind regards,\n${sender}` : "\n\nKind regards";
 

@@ -40,10 +40,19 @@ test("1. dashboard loads with actionable figures", async ({ page }) => {
   await expect(kpis).toContainText("€192.40");
   await expect(page.getByText("Demo data.")).toBeVisible();
   await expect(page.getByTestId("plain-summary")).toContainText("5 invoices need a look");
-  await expect(page.getByTestId("plain-summary")).toContainText("€478.56 may be overcharged");
-  // charts are tucked away until asked for
+  await expect(page.getByTestId("plain-summary")).toContainText("Not confirmed yet");
+  // on a laptop the outlook is open beside the to-do list
+  await expect(page.getByRole("heading", { name: "Spending outlook" })).toBeVisible();
+  await expect(page.getByText("Next 6 months (estimate)").first()).toBeVisible();
+  // the detail panels under it are dropdowns
+  const changes = page.getByRole("button", { name: /Vendor price changes/ });
+  await expect(changes).toHaveAttribute("aria-expanded", "false");
+  await changes.click();
+  await expect(page.getByRole("columnheader", { name: "Usual" })).toBeVisible();
+  // on a phone it stays tucked away until asked for
+  await page.setViewportSize({ width: 375, height: 800 });
   await expect(page.getByText("Vendor price changes")).toBeHidden();
-  await page.getByText(/Charts & trends/).click();
+  await page.getByRole("button", { name: /Spending outlook/ }).click();
   await expect(page.getByText("Vendor price changes")).toBeVisible();
 });
 
@@ -182,7 +191,7 @@ test("11. recovery status can be updated and stats follow", async ({ page }) => 
   await expect(sheet.getByText("Notes saved")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€531.20");
-  await expect(page.getByRole("heading", { name: /^Recovered\s*3/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^3\s*Resolved/ })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€531.20");
   await expect(page.getByRole("button", { name: "Duplicate November invoice OW-2211" })).toHaveCount(1);
@@ -195,10 +204,11 @@ test("11. recovery status can be updated and stats follow", async ({ page }) => 
 
 test("11b. one click moves a case to its next stage", async ({ page }) => {
   await page.goto("/disputes");
-  await expect(page.getByRole("heading", { name: /^Disputed\s*1/ })).toBeVisible();
+  const cases = page.getByRole("list", { name: "Cases" });
+  await expect(cases.getByText(/^In review/)).toHaveCount(1);
   await page.getByRole("button", { name: "Mark as disputed" }).click();
-  await expect(page.getByRole("heading", { name: /^Disputed\s*2/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /^Flagged\s*0/ })).toBeVisible();
+  await expect(cases.getByText(/^In review/)).toHaveCount(2);
+  await expect(cases.getByText(/^Not raised yet/)).toHaveCount(0);
 });
 
 test("12. vendor search, filter, sort and detail", async ({ page }) => {
@@ -358,9 +368,11 @@ test("a file whose contents don't match its extension is refused", async ({ page
 test("damaged saved data never bricks the app", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("overbill:v1", '{"version":1,"vendors":null}'));
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-  await page.goto("/settings");
-  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your saved data is damaged" })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download the damaged data" }).click();
+  expect((await download).suggestedFilename()).toBe("overbill-damaged-data.json");
+  expect(await page.evaluate(() => localStorage.getItem("overbill:v1"))).toBe('{"version":1,"vendors":null}'); // untouched until the person chooses
 });
 
 test("invalid saved records are skipped and the user is told", async ({ page }) => {
@@ -749,7 +761,11 @@ test("recovery case timeline: contact, reply, promise, credit applied and refund
   const timeline = sheet.getByRole("region", { name: "Timeline" });
   for (const t of ["You contacted the vendor", "Vendor replied", "Vendor promised a refund or credit", "Credit applied to your account", "Money received"]) await expect(timeline).toContainText(t);
   await page.reload();
-  await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
+  await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1"); // a click before hydration does nothing
+  await page.waitForLoadState("networkidle");
+  // Saved data replaces the seed just after load: wait until the case has settled in its saved stage.
+  await expect(page.getByRole("button", { name: "Duplicate November invoice OW-2211" })).toHaveCount(1);
+  await page.getByRole("list", { name: "Cases" }).getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   await expect(page.getByRole("dialog").getByRole("region", { name: "Timeline" })).toContainText("Money received");
 });
 

@@ -69,7 +69,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
 
   return (
     <>
-      <SheetHeader className="border-b p-5 pr-12">
+      <SheetHeader className="shrink-0 border-b p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pr-12">
         <Pill tone={TONE[r.status] ?? "info"} className="w-fit">{STATUS_LABEL[r.status]}</Pill>
         <SheetTitle className="text-base leading-snug">{r.title}</SheetTitle>
         <SheetDescription>
@@ -79,7 +79,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
         </SheetDescription>
       </SheetHeader>
 
-      <div className="space-y-5 p-5">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         {(() => {
           const esc = escalationFor(r, today(), userName);
           if (!esc || esc.stage === "closed") return null;
@@ -98,7 +98,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
           return (
             <section aria-label="Progress" className="text-xs">
               <ol className="flex flex-wrap gap-1.5">{MILESTONES.map((m) => <li key={m.id} aria-current={m.id === a.milestone ? "step" : undefined} className={`rounded-full px-2.5 py-1 ring-1 ring-line ${m.id === a.milestone ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground"}`}>{m.label}</li>)}</ol>
-              <p className="mt-2 text-muted-foreground">Open {a.daysOpen} day{a.daysOpen === 1 ? "" : "s"}{done ? "" : `, ${a.daysQuiet} since the last contact`}</p>
+              <p className="mt-2 text-muted-foreground">Open {a.daysOpen} day{a.daysOpen === 1 ? "" : "s"} (since {fmtDate(a.since)}){done ? "" : a.contacted ? `. Last contact ${a.daysQuiet === 0 ? "today" : `${a.daysQuiet} day${a.daysQuiet === 1 ? "" : "s"} ago`}` : ". No contact recorded yet"}</p>
             </section>
           );
         })()}
@@ -134,7 +134,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
             <h3 className="mb-2 text-sm font-semibold">Record an update</h3>
             <div role="group" aria-label="What happened" className="grid grid-cols-2 gap-2">
               {availableKinds.map((k) => (
-                <Button key={k.id} size="sm" variant={kind === k.id ? "primary" : "secondary"} aria-pressed={kind === k.id} className="min-h-11 min-w-0 justify-start text-left whitespace-normal" onClick={() => setKind(kind === k.id ? null : k.id)}>
+                <Button key={k.id} size="sm" variant={kind === k.id ? "primary" : "secondary"} aria-pressed={kind === k.id} className="h-auto min-h-12 min-w-0 justify-start py-2 text-left leading-tight whitespace-normal" onClick={() => setKind(kind === k.id ? null : k.id)}>
                   <k.icon className="size-4" aria-hidden />{k.label}
                 </Button>
               ))}

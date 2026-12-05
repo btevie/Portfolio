@@ -6,17 +6,19 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpDown, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Search, X, HeartPulse } from "lucide-react";
+import { AlertCircle, ArrowDownLeft, ArrowUpDown, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, Plus, Search, X, HeartPulse } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { parseISO } from "@/lib/audit/normalize";
 import { useAudited } from "@/lib/data/hooks";
 import { isSimulated } from "@/lib/evidence";
-import { atStakeByCurrency, effectiveClassification, invoiceExposure, isOpen, paymentStatusAt } from "@/lib/data/selectors";
+import { atStakeByCurrency, effectiveClassification, invoiceExposure, isOpen, paymentStatusAt, stakeSplit } from "@/lib/data/selectors";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { VendorMark } from "@/components/vendor-mark";
+import { DigitForensics } from "@/components/quant/deep-analysis";
 import { CreditStatusPill } from "@/components/credit-tracker";
 import { allCreditPositions, creditBalanceByCurrency, creditsToResolve, formatBalances } from "@/lib/credits";
-import { ClassBadge, CountUp, EmptyState, LinkButton, MotionItem, MotionRow, Pill } from "@/components/ui";
+import { ClassBadge, EmptyState, LinkButton, MotionItem, MotionRow, Pill } from "@/components/ui";
 
 const SORTS = {
   date_desc: "Newest",
@@ -32,18 +34,36 @@ const FILTERS = [
   { value: "credits", label: "Credit notes" },
 ] as const;
 
-/** Soft, friendly vendor avatar: a stable hue per vendor so the list is scannable at a glance. */
-function VendorAvatar({ name, className }: { name: string; className?: string }) {
-  let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
-  // Hue lives in a CSS variable so the pastel adapts to the theme: light chip on light cards, deep chip on dark cards.
-  return <span aria-hidden style={{ "--h": h } as React.CSSProperties} className={cn("grid size-9 shrink-0 place-items-center rounded-full bg-[oklch(0.86_0.09_var(--h))] text-xs font-bold text-[oklch(0.28_0.07_var(--h))] dark:bg-[oklch(0.36_0.07_var(--h))] dark:text-[oklch(0.92_0.06_var(--h))]", className)}>{initials}</span>;
+/** The one figure that matters on this screen, centred, with what needs doing and one button. */
+function BillHealth({ clear, review, overdue, stake, split, others, onReview }: { clear: number; review: number; overdue: number; stake: string | null; split: string | null; others: string[]; onReview: () => void }) {
+  const total = clear + review + overdue, flagged = review + overdue;
+  const [, whole = "", cents = ""] = stake?.match(/^(.*?)([.,]\d{2})?$/) ?? [];
+  return (
+    <section aria-label="Summary" className="flex flex-col items-center justify-center rounded-xl bg-card px-4 py-4 text-center lg:py-5">
+      <h2 className="font-sans text-sm font-normal text-muted-foreground">{stake ? "Possible overcharges" : "Nothing flagged"}</h2>
+      {stake
+        ? <Link href="/disputes" aria-label={`Possible overcharges ${stake}. Open disputes`} className="num mt-1 font-heading text-5xl leading-tight font-semibold tracking-tight">{whole}<span className="text-muted-foreground">{cents}</span></Link>
+        : <p className="num mt-1 font-heading text-5xl leading-tight font-semibold">{clear}<span className="text-muted-foreground">/{total}</span></p>}
+      {split && <p className="num text-sm text-muted-foreground" data-testid="stake-split">{split}</p>}
+      {others.length > 0 && <p className="num text-sm text-muted-foreground">Also {others.join(", ")}</p>}
+      <ul className="mt-4 grid w-full grid-cols-3 divide-x divide-border rounded-xl bg-muted/60 py-2.5">
+        {([[overdue, "Flagged, past due", "text-bad"], [review, "To review", "text-warn"], [clear, "Nothing flagged", "text-ok"]] as const).map(([n, label, tone]) => (
+          <li key={label} className="px-1"><span className={cn("num block font-heading text-xl leading-tight font-semibold", n > 0 ? tone : "text-muted-foreground")}>{n}</span><span className="block text-xs text-muted-foreground">{label}</span></li>
+        ))}
+      </ul>
+      <div className="w-full pt-4">
+        {flagged > 0
+          ? <button type="button" onClick={onReview} className="w-full cursor-pointer rounded-full bg-selected py-3.5 text-sm font-semibold text-background outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]">Review {flagged} flagged {flagged === 1 ? "bill" : "bills"}</button>
+          : <LinkButton href="/invoices/new" variant="primary" className="w-full">Check a new bill</LinkButton>}
+        <p className="mt-2 text-xs text-muted-foreground">Our checks are not a guarantee.</p>
+      </div>
+    </section>
+  );
 }
 
 const monthLabel = (iso: string) => { const t = parseISO(iso); return t ? new Date(t).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) : "Undated"; };
 
-const card = "rounded-[28px] bg-card ring-1 ring-border shadow-xs";
+const card = "rounded-xl bg-card";
 
 const severityOrder = { high: 0, medium: 1, low: 2 } as const;
 
@@ -54,7 +74,7 @@ function SortMenu({ value, onChange }: { value: keyof typeof SORTS; onChange: (v
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); ref.current?.querySelector("button")?.focus(); } };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
@@ -116,7 +136,7 @@ export function InvoiceList() {
     for (const invoice of state.invoices) {
       if (invoice.isCredit) { result.credits += 1; continue; }
       if (isSimulated(invoice)) continue; // kept in All for inspection, but not a real bill to review or pay
-      const classification = effectiveClassification(state, audits[invoice.id]);
+      const classification = effectiveClassification(state, audits[invoice.id], audits);
       if (classification === "CLEAR") result.clear += 1;
       else {
         result.attention += 1;
@@ -130,11 +150,11 @@ export function InvoiceList() {
     const needle = q.trim().toLowerCase();
     return state.invoices
       .map((invoice) => {
-        const open = (audits[invoice.id]?.findings ?? []).filter((finding) => isOpen(state, finding))
+        const open = (audits[invoice.id]?.findings ?? []).filter((finding) => isOpen(state, finding, audits))
           .sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
         return {
           invoice,
-          classification: effectiveClassification(state, audits[invoice.id]),
+          classification: effectiveClassification(state, audits[invoice.id], audits),
           finding: open[0],
           amountAtRisk: isSimulated(invoice) ? D(0) : invoiceExposure(open, invoice.total), // an invented bill has no real money at stake
           searchText: `${invoice.vendorName} ${invoice.number} ${invoice.isCredit ? "credit note" : ""} ${invoice.medical ? "medical" : ""} ${open.map((finding) => finding.title).join(" ")}`.toLowerCase(),
@@ -158,9 +178,26 @@ export function InvoiceList() {
   const page = Math.min(requestedPage, pageCount);
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
 
+  // The vendors with the most pressing flagged bills.
+  const watch = useMemo(() => {
+    const m = new Map<string, { id: string; name: string; flagged: number; overdue: boolean }>();
+    for (const i of state.invoices) {
+      if (i.isCredit || isSimulated(i) || effectiveClassification(state, audits[i.id], audits) === "CLEAR") continue;
+      const v = m.get(i.vendorId) ?? { id: i.vendorId, name: i.vendorName, flagged: 0, overdue: false };
+      v.flagged += 1; v.overdue ||= paymentStatusAt(i) === "overdue";
+      m.set(i.vendorId, v);
+    }
+    return [...m.values()].sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.flagged - a.flagged).slice(0, 4);
+  }, [state, audits]);
+
   // Money at stake per currency (never summed across currencies); duplicate-counting of overlapping findings is handled in the selector.
   const stakeAll = useMemo(() => atStakeByCurrency(state, audits), [state, audits]);
   const stake = { top: stakeAll.totals[0] ? ([stakeAll.totals[0].currency, stakeAll.totals[0].amount] as const) : undefined, others: stakeAll.totals.slice(1).map((t) => formatMoney(t.amount, t.currency)), tone: stakeAll.tone };
+
+  const split = useMemo(() => {
+    const t = stakeSplit(state, audits)[0];
+    return t ? `${formatMoney(t.disputed.toFixed(2), t.currency)} disputed · ${formatMoney(t.total.minus(t.disputed).toFixed(2), t.currency)} not disputed yet` : null;
+  }, [state, audits]);
 
   // Month totals span all pages, so a month split across two pages shows the same honest count on both.
   const monthCounts = useMemo(() => {
@@ -184,71 +221,68 @@ export function InvoiceList() {
 
   return (
     <div className="mx-auto max-w-3xl lg:max-w-none">
-      <header className="mb-3 flex items-center justify-between gap-3 sm:mb-4">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Invoices</h1>        </div>
+      <header className="mb-4 flex items-center justify-between gap-3">
+        <h1 className="text-3xl font-semibold tracking-tight">Invoices</h1>
+        <Link href="/invoices/new" aria-label="Add a bill" className="grid size-12 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95"><Plus className="size-5" aria-hidden /></Link>
       </header>
 
       {state.invoices.length === 0 ? (
         <EmptyState icon={FileText} title="No invoices yet" action={<LinkButton href="/invoices/new" variant="primary">Upload an invoice</LinkButton>}>Your invoice history starts here. Upload a bill to begin.</EmptyState>
       ) : (
         <>
-          {/* Summary: hero + swipeable stat cards (snap-scroll on phones, grid on desktop) */}
-          <section aria-label="Summary" className="mb-3 grid grid-cols-[1.35fr_1fr_1fr] gap-2">
-            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} whileTap={{ scale: 0.97 }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }} className="min-w-0">
-              <Link href="/disputes" aria-label={stake.top ? `Possible overcharges ${formatMoney(stake.top[1], stake.top[0])}. Open recovery tracker` : "No possible overcharges. Open recovery tracker"}
-                className={cn("relative block h-full overflow-hidden rounded-lg px-2.5 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3",
-                  stake.tone === "bad" ? "bg-card text-warn ring-1 ring-line" : stake.tone === "warn" ? "bg-warn-bg text-warn ring-1 ring-warn-line" : "bg-primary text-primary-foreground")}>
-                <div className="relative flex items-start justify-between"><p className="text-xs opacity-90">{stake.top ? "Possible overcharges" : "Nothing flagged"}</p>
-                  <ArrowUpRight className="hidden size-3.5 opacity-70 sm:block" aria-hidden /></div>
-                {stake.top ? (
-                  <>
-                    <p className="num relative text-sm font-semibold tracking-tight sm:text-base"><CountUp value={Number(stake.top[1])} format={(n) => formatMoney(n.toFixed(2), stake.top![0])} /></p>
-                    {stake.others.length > 0 && <p className="relative mt-0.5 truncate text-xs opacity-80">+ {stake.others.join(", ")}</p>}
-                  </>
-                ) : <p className="relative text-sm font-semibold">No possible overcharges</p>}
-              </Link>
-            </motion.div>
-            {([
-              { label: "Needs review", value: counts.attention, hint: counts.overdue ? `${counts.overdue} past due` : "Open findings", tone: "text-warn" },
-              { label: "Nothing flagged", value: counts.clear, hint: "Not a guarantee", tone: "text-ok" },
-            ]).map((c, i) => (
-              <motion.div key={c.label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1], delay: 0.06 * (i + 1) }} className={cn(card, "flex min-w-0 flex-col justify-between rounded-lg px-2.5 py-1.5 sm:px-3")}>
-                <p className="text-xs leading-tight text-muted-foreground">{c.label}</p>
-                <div className="flex items-baseline gap-2"><p className="num text-sm font-semibold tracking-tight sm:text-base"><CountUp value={c.value} /></p><p className={cn("hidden truncate text-xs font-medium sm:block", c.tone)}>{c.hint}</p></div>
-              </motion.div>
-            ))}
-          </section>
+          <div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <BillHealth clear={counts.clear} review={counts.attention - counts.overdue} overdue={counts.overdue} stake={stake.top ? formatMoney(stake.top[1], stake.top[0]) : null} split={split} others={stake.others} onReview={() => set("status", "attention")} />
+            {/* Hidden while searching or filtering, so the results are the only vendor links on screen. */}
+            {!q && status === "all" && !vendorFilter && !payFilter && watch.length > 0 && (
+              <section aria-labelledby="watch-h" className={cn(card, "flex flex-col px-4 py-3 lg:py-5")}>
+                <h2 id="watch-h" className="font-sans text-sm font-normal text-muted-foreground">Vendors to look at</h2>
+                {/* One panel with equal rows, so one vendor or four, it never turns into odd-sized boxes. */}
+                <ul className="mt-1 divide-y divide-line">
+                  {watch.map((v, n) => (
+                    <li key={v.id} className={cn(n > 1 && "max-lg:hidden")}>
+                      <Link href={`/vendors/${v.id}`} className="-mx-2 flex min-h-14 items-center gap-3 rounded-lg px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:hover:bg-muted/60">
+                        <VendorMark name={v.name} className="size-10" />
+                        <span className="min-w-0 flex-1"><span className="block truncate text-[0.9375rem] font-semibold">{v.name}</span><span className="num block text-xs text-muted-foreground">{v.flagged} flagged {v.flagged === 1 ? "bill" : "bills"}</span></span>
+                        <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", v.overdue ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn")}>{v.overdue ? "Past due" : "Review"}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <Link href="/vendors" className="mt-auto hidden min-h-11 items-center justify-center rounded-full bg-muted text-sm font-semibold lg:flex">See all vendors</Link>
+              </section>
+            )}
+          </div>
 
           <section aria-label="Invoice register" className={cn(card, "p-3 sm:p-4")}>
             <h2 className="sr-only">Invoice register</h2>
+            <p aria-hidden className="mb-3 text-sm text-muted-foreground">Invoice list</p>
             <div className="flex items-center gap-2">
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <input aria-label="Search invoices" type="search" enterKeyHint="search" placeholder="Search invoices" value={q} onChange={(event) => setQ(event.target.value)} className="h-9 w-full min-w-0 rounded-full bg-muted pr-10 pl-10 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden" />
+                <input aria-label="Search invoices" type="search" enterKeyHint="search" placeholder="Search invoices" value={q} onChange={(event) => setQ(event.target.value)} className="h-10 w-full min-w-0 rounded-full bg-muted pr-10 pl-10 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden" />
                 {q && <button type="button" onClick={() => setQ("")} aria-label="Clear search" className="absolute top-1/2 right-0.5 grid size-9 -translate-y-1/2 place-items-center rounded-full text-muted-foreground active:scale-90"><X className="size-4" aria-hidden /></button>}
               </div>
               <SortMenu value={sort} onChange={(v) => set("sort", v)} />
             </div>
 
-            <div role="group" aria-label="Filter invoices by status" className={"mt-2 flex flex-wrap gap-1.5"}>
+            <div role="group" aria-label="Filter invoices by status" className={"mt-2 flex flex-wrap gap-1"}>
               {FILTERS.filter((f) => f.value !== "credits" || counts.credits > 0).map((f) => {
                 const active = status === f.value;
                 return (
                   <motion.button key={f.value} type="button" aria-pressed={active} whileTap={{ scale: 0.94 }} onClick={() => set("status", f.value)}
-                    className={cn("relative inline-flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "text-primary-foreground" : "bg-muted text-foreground")}>
-                    {active && <motion.span layoutId="inv-chip" className="absolute inset-0 rounded-full bg-primary" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
+                    className={cn("relative inline-flex h-10 flex-auto cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 text-xs sm:flex-none sm:px-3.5 font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "text-foreground" : "bg-muted text-foreground")}>
+                    {active && <motion.span layoutId="inv-chip" className="absolute inset-0 rounded-full bg-card ring-2 ring-foreground ring-inset" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
                     <span className="relative">{f.label}</span><span className="num relative text-xs">{counts[f.value]}</span>
                   </motion.button>
                 );
               })}
             </div>
 
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className="mt-2 grid grid-cols-2 gap-2 lg:flex lg:[&>label]:w-56">
               <label className="min-w-0"><span className="sr-only">Filter by vendor</span>
                 <SelectMenu compact label="Filter by vendor" value={vendorFilter} onChange={(v) => set("vendor", v)} options={[{ value: "", label: "All vendors" }, ...[...state.vendors].sort((a, b) => a.name.localeCompare(b.name)).map((v) => ({ value: v.id, label: v.name }))]} /></label>
               <label className="min-w-0"><span className="sr-only">Filter by payment status{status === "credits" ? " (not available for credit notes, which are not payable)" : ""}</span>
-                <SelectMenu compact label="Filter by payment status" disabled={status === "credits"} title={status === "credits" ? "Credit notes are not payable, so payment status does not apply" : undefined} value={payFilter} onChange={(v) => set("pay", v)} options={[{ value: "", label: "Any payment status" }, { value: "unpaid", label: "Unpaid" }, { value: "overdue", label: "Past due" }, { value: "paid", label: "Paid (set by you)" }]} /></label>
+                <SelectMenu compact label="Filter by payment status" disabled={status === "credits"} title={status === "credits" ? "Credit notes are not payable, so payment status does not apply" : undefined} value={payFilter} onChange={(v) => set("pay", v)} options={[{ value: "", label: "Any payment" }, { value: "unpaid", label: "Unpaid" }, { value: "overdue", label: "Past due" }, { value: "paid", label: "Paid (set by you)" }]} /></label>
             </div>
 
             {status === "credits" && (
@@ -269,20 +303,27 @@ export function InvoiceList() {
                       <ul aria-label={g.label ? `Invoices, ${g.label}` : "Invoices"}>
                         {g.items.map(({ invoice, classification, finding, amountAtRisk, i }) => (
                           <MotionItem key={invoice.id} i={i}>
-                            <motion.div whileTap={{ scale: 0.98 }} className="rounded-xl">
-                              <Link href={`/invoices/${invoice.id}`} className="flex min-h-[4.5rem] items-center gap-3.5 rounded-xl px-1.5 py-3.5 outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
-                                <VendorAvatar name={invoice.vendorName} />
-                                <div className="min-w-0 flex-1">
-                                  <p className="line-clamp-2 text-sm font-semibold leading-snug">{invoice.vendorName}{invoice.medical && <>{" "}<span className="inline-flex items-center gap-1 rounded-md bg-sky-600/10 px-1.5 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Medical</span></>}</p>
-                                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{invoice.extraction === "mock" && <span className="mr-1.5 font-semibold text-warn">Simulated:</span>}{finding ? finding.title : `${invoice.number}, ${fmtDate(invoice.date)}`}</p>
-                                </div>
-                                <div className="flex shrink-0 flex-col items-end gap-1"><p className="num text-sm font-semibold leading-tight">{formatMoney(invoice.total, invoice.currency)}</p>
-                                  {amountAtRisk.gt(0)
-                                    ? <span className={cn("num text-xs font-medium", "text-warn")}>{formatMoney(amountAtRisk, invoice.currency)}<span className="max-[420px]:sr-only"> possible overcharge</span><span aria-hidden className="min-[421px]:hidden"> possible</span></span>
-                                    : <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", invoice.isCredit ? (creditPos.get(invoice.id)?.status === "settled" ? "text-ok" : "text-warn") : paymentStatusAt(invoice) === "overdue" ? "text-bad" : classification === "CLEAR" ? "text-ok" : "text-warn")}><span aria-hidden className="size-1.5 rounded-full bg-current" />{invoice.isCredit ? `Credit, ${creditPos.get(invoice.id)?.status === "settled" ? "settled" : creditPos.get(invoice.id)?.status === "unmatched" ? "unmatched" : "to confirm"}` : isSimulated(invoice) ? "Simulated example" : paymentStatusAt(invoice) === "overdue" ? "Past due" : classification === "CLEAR" ? "Clear" : "Review"}</span>}
-                                </div>
-                              </Link>
-                            </motion.div>
+                            {(() => {
+                              const credit = creditPos.get(invoice.id)?.status;
+                              const overdue = !invoice.isCredit && !isSimulated(invoice) && paymentStatusAt(invoice) === "overdue";
+                              const flagged = !invoice.isCredit && !isSimulated(invoice) && classification !== "CLEAR";
+                              const Mark = invoice.isCredit ? ArrowDownLeft : overdue ? Clock3 : flagged || isSimulated(invoice) ? AlertCircle : Check;
+                              const word = invoice.isCredit ? `Credit, ${credit === "settled" ? "settled" : credit === "unmatched" ? "unmatched" : "to confirm"}` : isSimulated(invoice) ? "Simulated" : overdue ? "Past due" : flagged ? "Review" : invoice.paymentStatus === "paid" ? "Paid" : "Unpaid";
+                              return (
+                                <Link href={`/invoices/${invoice.id}`} className="flex items-center gap-3 border-b border-border py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted">
+                                  <span aria-hidden className={cn("grid size-12 shrink-0 place-items-center rounded-lg", overdue ? "bg-bad-bg text-bad" : flagged || isSimulated(invoice) || invoice.isCredit ? "bg-warn-bg text-warn" : "bg-ok-bg text-ok")}><Mark className="size-5" /></span>
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block truncate text-[0.9375rem] font-semibold">{invoice.vendorName}{invoice.medical && <HeartPulse className="ml-1.5 inline size-3.5" aria-label="Medical" />}</span>
+                                    <span className="num block truncate text-xs text-muted-foreground">{invoice.extraction === "mock" && <span className="mr-1 font-semibold text-warn">Simulated:</span>}{invoice.number}, {fmtDate(invoice.date)}</span>
+                                    {finding && <span className="block truncate text-xs font-medium text-warn">{amountAtRisk.gt(0) ? `${formatMoney(amountAtRisk, invoice.currency)} possible overcharge` : finding.title}</span>}
+                                  </span>
+                                  <span className="shrink-0 text-right">
+                                    <span className="num block font-heading text-base font-semibold">{formatMoney(invoice.total, invoice.currency)}</span>
+                                    <span className={cn("block text-xs font-medium", overdue ? "text-bad" : flagged ? "text-warn" : "text-muted-foreground")}>{word}</span>
+                                  </span>
+                                </Link>
+                              );
+                            })()}
                           </MotionItem>
                         ))}
                       </ul>
@@ -310,6 +351,7 @@ export function InvoiceList() {
               </>
             )}
           </section>
+          <div className="mt-5"><DigitForensics /></div>
         </>
       )}
     </div>

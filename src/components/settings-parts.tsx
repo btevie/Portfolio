@@ -1,9 +1,8 @@
 "use client";
 
 import { motion } from "framer-motion";
-import type { LucideIcon } from "lucide-react";
+import { ChevronRight, type LucideIcon } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
-import { InfoTip } from "@/components/ui/info-tip";
 import { cn } from "@/lib/cn";
 
 /**
@@ -11,46 +10,67 @@ import { cn } from "@/lib/cn";
  * rows that belong together share one bordered list. Nothing is a card inside a card; hairlines only mark where one row ends.
  */
 export function Group({ title, description, children, onSubmit, className }: { title: string; description?: string; children: ReactNode; onSubmit?: (e: FormEvent<HTMLFormElement>) => void; className?: string }) {
-  const body = "divide-y divide-border rounded-xl border border-border bg-card";
+  const body = "mt-3 divide-y divide-border rounded-xl bg-card";
   return (
     <section aria-label={title} className={className}>
-      <h2 className="flex items-center gap-1 font-heading text-base font-semibold tracking-tight">{title}{description && <InfoTip label={title}>{description}</InfoTip>}</h2>
-      {onSubmit ? <form onSubmit={onSubmit} className={cn(body, "mt-3")}>{children}</form> : <div className={cn(body, "mt-3")}>{children}</div>}
+      <h2 className="font-heading text-base font-semibold tracking-tight">{title}</h2>
+      {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+      {onSubmit ? <form onSubmit={onSubmit} className={body}>{children}</form> : <div className={body}>{children}</div>}
     </section>
   );
 }
 
 /** Label and hint on the left, the control on the right; they stack on a narrow screen. */
 export function Row({ label, hint, htmlFor, children, danger }: { label: string; hint?: string; htmlFor?: string; children: ReactNode; danger?: boolean }) {
+  const title = cn("block text-[0.9375rem] font-semibold", danger && "text-bad");
   return (
     <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <div className="min-w-0">
-        <span className="flex items-center gap-1">{htmlFor ? <label htmlFor={htmlFor} className={cn("text-sm font-medium", danger && "text-bad")}>{label}</label> : <p className={cn("text-sm font-medium", danger && "text-bad")}>{label}</p>}{hint && <InfoTip label={label}>{hint}</InfoTip>}</span>
+        {htmlFor ? <label htmlFor={htmlFor} className={title}>{label}</label> : <p className={title}>{label}</p>}
+        {hint && <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
   );
 }
 
-/** The section switcher: a column down the left on a wide screen, a 2 x 2 grid on a phone. The highlight slides to the section you pick. */
-export function SettingsNav<T extends string>({ items, value, onChange }: { items: readonly { value: T; label: string; icon: LucideIcon }[]; value: T; onChange: (v: T) => void }) {
+type Section<T> = { value: T; label: string; about: string; icon: LucideIcon; group: string };
+
+/** One settings row: round icon, name, a line saying what is inside, and a chevron. */
+export const menuRow = "flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left outline-none transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-muted";
+export function MenuRowBody({ icon: Icon, label, about, aboutId, trailing }: { icon: LucideIcon; label: string; about?: string; aboutId?: string; trailing?: ReactNode }) {
   return (
-    <nav aria-label="Settings sections" className="lg:sticky lg:top-20 lg:self-start">
-      <ul className="grid grid-cols-2 gap-1 lg:grid-cols-1">
-        {items.map((it) => {
-          const active = it.value === value;
-          return (
-            <li key={it.value}>
-              <button type="button" aria-current={active ? "page" : undefined} onClick={() => onChange(it.value)}
-                className={cn("relative flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
-                {active && <motion.span layoutId="settings-nav-pill" aria-hidden className="absolute inset-0 rounded-lg bg-muted" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
-                <it.icon className="relative size-4 shrink-0" aria-hidden />
-                <span className="relative">{it.label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+    <>
+      <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-muted"><Icon className="size-5" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.9375rem] font-semibold">{label}</span>
+        {about && <span id={aboutId} className="block text-sm text-muted-foreground">{about}</span>}
+      </span>
+      {trailing ?? <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+    </>
+  );
+}
+
+/** The sections, as grouped list rows: the whole first screen on a phone, a column down the left on a wide screen. */
+export function SettingsNav<T extends string>({ items, value, onChange }: { items: readonly Section<T>[]; value: T; onChange: (v: T) => void }) {
+  const groups = [...new Set(items.map((i) => i.group))];
+  return (
+    <nav aria-label="Settings sections" className="grid gap-5">
+      {groups.map((g) => (
+        <div key={g}>
+          <p className="mb-2 px-1 text-sm text-muted-foreground">{g}</p>
+          <ul className="divide-y divide-border rounded-xl bg-card">
+            {items.filter((i) => i.group === g).map((it) => (
+              <li key={it.value}>
+                <button type="button" aria-label={it.label} aria-describedby={`set-${it.value}`} aria-current={it.value === value ? "page" : undefined} onClick={() => onChange(it.value)}
+                  className={cn(menuRow, "lg:aria-[current=page]:bg-muted lg:aria-[current=page]:[&>span:first-child]:bg-card", "[li:first-child>&]:rounded-t-xl [li:last-child>&]:rounded-b-xl [li:not(:first-child)>&]:rounded-t-none [li:not(:last-child)>&]:rounded-b-none")}>
+                  <MenuRowBody icon={it.icon} label={it.label} about={it.about} aboutId={`set-${it.value}`} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 }

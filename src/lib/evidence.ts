@@ -56,6 +56,9 @@ const FIELD_LABEL: Record<string, string> = {
 };
 export const uncertainFieldLabels = (inv: Pick<Invoice, "uncertainFields">) => (inv.uncertainFields ?? []).map((k) => FIELD_LABEL[k] ?? k);
 
+/** "a", "a and b", "a, b and c". */
+export const joinList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+
 export interface EvidenceRow { label: string; value: string; from: string }
 
 export interface FindingGuide {
@@ -168,7 +171,7 @@ export function findingGuide(f: AuditFinding, inv: Invoice): FindingGuide {
   if (/:nl-(bik|wki)/.test(f.id)) readingNotes.push("This compares the bill with Dutch collection-fee rules as Overbill understands them. It is not legal advice and the rules have exceptions: check with a consumer advice service before you dispute or refuse to pay.");
   for (const n of inv.readNotes ?? []) readingNotes.push(n);
   const unc = uncertainFieldLabels(inv);
-  if (unc.length) readingNotes.push(`Overbill was unsure about the ${unc.join(", ")} and you confirmed ${unc.length === 1 ? "it" : "them"} before the check ran. If you confirmed from memory, re-check.`);
+  if (unc.length) readingNotes.push(`Overbill was unsure about the ${joinList(unc)}. You confirmed ${unc.length === 1 ? "it" : "them"} before the check ran; if you did so from memory, check the original bill again.`);
 
   const compared: EvidenceRow[] = [
     { label: "Expected", value: f.expected, from: k.expectedFrom },

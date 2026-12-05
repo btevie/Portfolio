@@ -78,6 +78,8 @@ const TAX = /\b(vat|btw|tax|mwst|ust|iva|gst|tva)\b/i;
 const TOTAL = /\b(patient\s+(?:balance|responsibility|owes)|(?:amount|balance)\s+you\s+owe|you\s+owe|new\s+balance|statement\s+balance|pay\s+this\s+amount|grand\s+total|total\s+(?:due|amount|to\s+pay|payable|incl\.?\w*)|amount\s+(?:due|payable)|balance\s+due|totaal(?:\s+te\s+betalen)?|te\s+betalen|gesamt(?:betrag)?|summe|total|due)\b/i;
 const FEE = /\b(fee|fees|surcharge|admin|administration|late|delivery|shipping|postage|handling|service\s+charge|toeslag|kosten|gebühr|booking)\b/i;
 const NOISE = /(@|https?:|www\.|\biban\b|\bkvk\b|\bbtw[-\s]?nr|\bvat\s*(?:id|no|number|reg)|\btel\b|\bphone\b|\bfax\b|\bpage\s+\d|\bkvk\b|\bswift\b|\bbic\b)/i;
+/** A VAT registration number ("BTW-nr NL8123.45.678.B01") is not a tax amount. Only the label and its number are cut, so anything else on the line is still read. */
+const VAT_ID = /\b(?:btw|vat|tax|mwst|ust)[-\s]?(?:id[-\s]?)?(?:nr|id|no|number|nummer|reg(?:istration)?(?:\s(?:nr|no|number))?)\b\.?\s?[:#]?\s{0,4}(?:[A-Z]{2}\s?)?\d(?:[A-Z0-9.\-]|\s(?=\d{2})){5,}/gi;
 const CHATTER = /^(?:hey|hi|hello|dear|thanks?|thank you|cheers|regards|fyi|here(?:'|’)?s|please|can you|could you)\b/i;
 const AFTER_FILLER = /^(?:(?:this|that|last|next|per)\s+(?:month|week|year|quarter)\s*)?(?:(?:for|on|the|a|an|to|of|my|our|their|his|her)\s+)+/i;
 const FILLER = /^(?:(?:and|plus|also|then|another|they|charged|me|i|paid|got|a|an|the|for|of|was|is)\s+)+/i;
@@ -163,7 +165,7 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
   let usedQtyPrefix = false;
 
   for (const raw of rawLines) {
-    const noPercent = raw.replace(PERCENT, (p) => { if (!taxRate && TAX.test(raw)) taxRate = looseAmount(p.replace("%", "").trim(), locale) ?? undefined; return " "; });
+    const noPercent = raw.replace(VAT_ID, " ").replace(PERCENT, (p) => { if (!taxRate && TAX.test(raw)) taxRate = looseAmount(p.replace("%", "").trim(), locale) ?? undefined; return " "; });
     const line = scrub(noPercent).replace(/\s{2,}/g, "  ").trim();
 
     // invoice number

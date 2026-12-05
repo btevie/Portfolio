@@ -27,7 +27,7 @@ export default function Help() {
           </details>
         ))}
       </div>
-      <p className="text-base text-muted-foreground">Want the details of each check? Read <Link href="/how-it-works" className="font-semibold text-green-700 underline dark:text-green-500">how it works</Link>.</p>
+      <p className="text-base text-muted-foreground">Want the details of each check? Read <Link href="/how-it-works" className="font-semibold text-primary underline">how it works</Link>.</p>
     </PageShell>
   );
 }

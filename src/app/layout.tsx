@@ -1,17 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Fira_Code, Fira_Sans, Manrope } from "next/font/google";
+import { Bricolage_Grotesque, Fira_Code, Onest } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { PwaRegister } from "@/components/pwa-register";
 import { MirrorRestore } from "@/components/mirror-restore";
 import { LockGate } from "@/components/lock-gate";
 import { SecurityBootstrap } from "@/components/security-bootstrap";
+import { PrivacyGuard } from "@/components/privacy-mode";
 import { StorageGate } from "@/components/storage-gate";
 import { cn } from "@/lib/utils";
 import { headers } from "next/headers";
 
-const firaSans = Fira_Sans({ subsets: ["latin"], weight: ["300", "400", "500", "600", "700"], variable: "--font-fira-sans" });
-const manrope = Manrope({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-display" });
+const body = Onest({ subsets: ["latin"], variable: "--font-body" });
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display" });
 const firaCode = Fira_Code({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-fira-code" });
 
 export const metadata: Metadata = {
@@ -24,12 +25,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary", title: "Overbill", description: "Check invoices for overcharges before you pay.", images: ["/logo.jpg"] },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f8fafc" }, { media: "(prefers-color-scheme: dark)", color: "#020617" }], colorScheme: "dark light" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f1f4f2" }, { media: "(prefers-color-scheme: dark)", color: "#f1f4f2" }], colorScheme: "dark light" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined; // per-request CSP nonce set in proxy.ts (also makes pages render per request)
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning className={cn("h-full", "antialiased", "font-sans", firaSans.variable, firaCode.variable, manrope.variable)}>
+    <html lang="en" data-theme="light" suppressHydrationWarning className={cn("h-full", "antialiased", "font-sans", body.variable, firaCode.variable, display.variable)}>
       <head suppressHydrationWarning>{/* Blocking on purpose: sets the theme before first paint. Same-origin file, nonce-checked by the CSP. */}{/* eslint-disable @next/next/no-sync-scripts */}
         <script nonce={nonce} src="/tt-init.js" suppressHydrationWarning />
         <script nonce={nonce} src="/theme-init.js" suppressHydrationWarning />{/* eslint-enable @next/next/no-sync-scripts */}</head>
@@ -37,6 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <LockGate>
           <StorageGate>
             <SecurityBootstrap />
+            <PrivacyGuard />
             <AppShell>{children}</AppShell>
             <PwaRegister />
             <MirrorRestore />

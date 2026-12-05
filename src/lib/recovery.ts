@@ -203,20 +203,37 @@ export const MILESTONES: { id: Milestone; label: string }[] = [
   { id: "counter", label: "Counter-offer" }, { id: "money_back", label: "Credit / refund received" }, { id: "closed", label: "Closed" },
 ];
 
+const TALK = ["disputed", "vendor_response", "counter_offer", "credit_issued", "applied", "received"];
+/** The local calendar day of a moment, the same calendar `today()` uses. */
+export const localDay = (at: string | number): ISODate => {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+/** The day something happened. A promise's `date` is when the money is expected, so the promise itself dates from when it was recorded. */
+export const eventDay = (e: RecoveryEvent): ISODate => (e.kind === "credit_issued" ? localDay(e.at) : e.date ?? localDay(e.at));
+
+/** The latest day the person recorded contact with the vendor (or money from them). Entries can be backdated, so this is by date, not by entry order. */
+export function lastContact(r: RecoveryRecord, asOf: ISODate): ISODate | undefined {
+  return (r.events ?? []).filter((e) => TALK.includes(e.kind)).map(eventDay).filter((d) => parseISO(d) !== null && d <= asOf).sort().pop();
+}
+
 /** Where a case stands, and how long it has been open. "Sent" is the day it went out; from the next day it is awaiting a reply. */
-export function caseAging(r: RecoveryRecord, asOf: ISODate): { milestone: Milestone; daysOpen: number; daysQuiet: number } {
+export function caseAging(r: RecoveryRecord, asOf: ISODate): { milestone: Milestone; since: ISODate; daysOpen: number; daysQuiet: number; contacted: boolean } {
   const events = r.events ?? [];
-  const when = (e: RecoveryEvent) => e.date ?? e.at.slice(0, 10);
-  const since = (d: ISODate) => Math.max(0, daysBetween(parseISO(d) ?? 0, parseISO(asOf) ?? 0));
+  const age = (from: ISODate, to: ISODate) => Math.max(0, daysBetween(parseISO(from) ?? 0, parseISO(to) ?? 0));
   const closed = r.status === "recovered" || r.status === "dismissed";
-  const end = closed ? r.updatedAt : asOf;
-  const daysOpen = Math.max(0, daysBetween(parseISO(r.createdAt) ?? 0, parseISO(end) ?? 0));
-  const talk = events.filter((e) => ["disputed", "vendor_response", "counter_offer", "credit_issued", "applied", "received"].includes(e.kind));
-  const latest = talk[talk.length - 1];
-  const daysQuiet = closed ? 0 : since(latest ? when(latest) : r.createdAt);
+  const end = closed ? r.updatedAt.slice(0, 10) : asOf;
+  // A dispute can be older than its record here: a backdated contact, or a follow-up date already passed, moves the start back,
+  // so "open" is never shorter than "since the last contact" or "overdue".
+  const since = [r.createdAt.slice(0, 10), ...events.filter((e) => TALK.includes(e.kind)).map(eventDay), ...(r.followUpDate ? [r.followUpDate] : [])]
+    .filter((d) => parseISO(d) !== null && d <= end).sort()[0] ?? r.createdAt.slice(0, 10);
+  const latest = lastContact(r, asOf);
+  const daysOpen = age(since, end);
+  const daysQuiet = closed ? 0 : age(latest ?? since, asOf);
   const figures = caseFigures(r);
   const lastReply = [...events].reverse().find((e) => e.kind === "counter_offer" || e.kind === "credit_issued");
   const milestone: Milestone = closed ? "closed" : figures.resolved.gt(0) ? "money_back" : lastReply?.kind === "counter_offer" ? "counter"
     : r.status === "flagged" ? "drafted" : r.status === "disputed" && daysQuiet === 0 ? "sent" : "awaiting";
-  return { milestone, daysOpen, daysQuiet };
+  return { milestone, since, daysOpen, daysQuiet, contacted: latest !== undefined };
 }

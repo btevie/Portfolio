@@ -3,7 +3,7 @@ import { createSeedState } from "./seed";
 import { mirrorClear, mirrorSave } from "./idb-mirror";
 import { isLocked, sealSoon, vaultEnabled } from "./vault-session";
 import { parseStoredState } from "./validate-state";
-import { backupGate, clearSnapshot, guardUpgrade, migrate, storedSchema } from "./snapshot";
+import { backupGate, CORRUPT_KEY, clearSnapshot, guardUpgrade, migrate, storedSchema } from "./snapshot";
 import { reportSave } from "./save-status";
 import { entityClear, entityKnows, entityLoad, entitySave, isLoaded, markLoaded } from "./entity-store";
 
@@ -45,10 +45,11 @@ export const needsHydration = () => typeof window !== "undefined" && isBig() && 
 /** Loads big data from IndexedDB, validates it like any stored state, and returns it. Null if there is none. */
 export async function hydrateBig(): Promise<{ state: AppState; dropped: number } | null> {
   const raw = await entityLoad();
-  markLoaded();
-  if (!raw) return null;
+  if (!raw) { markLoaded(); return null; }
   const json = JSON.stringify(raw);
   const parsed = parseStoredState(migrate(json, storedSchema()));
+  if (!parsed) { corrupt = json; throw new Error("Saved data is damaged"); } // not marked as loaded, so nothing is written over it
+  markLoaded();
   if (!vaultEnabled()) guardUpgrade(json, parsed?.dropped ?? 1);
   if (parsed) entityKnows(parsed.state);
   return parsed;
@@ -58,6 +59,26 @@ export async function hydrateBig(): Promise<{ state: AppState; dropped: number }
 let lastRaw: string | null = null;
 export const isKnownRaw = (v: string | null): boolean => v !== null && v === lastRaw;
 
+/** The unreadable save found by this page load, if any. */
+let corrupt: string | null = null;
+function quarantine(raw: string) {
+  corrupt = raw;
+  try { window.localStorage.setItem(CORRUPT_KEY, raw); } catch { /* still held in memory for download */ }
+}
+/** Checked before the app is shown. Returns the damaged text, or null when the saved data is readable (or there is none). */
+export function corruptStored(): string | null {
+  if (typeof window === "undefined" || corrupt !== null) return corrupt;
+  try {
+    if (vaultEnabled() || isBig()) return null;
+    const raw = window.localStorage.getItem(KEY);
+    if (raw && !parseStoredState(migrate(raw, storedSchema()))) quarantine(raw);
+  } catch { /* storage blocked: nothing to recover */ }
+  return corrupt;
+}
+export const damagedData = () => corrupt;
+/** Starts fresh but leaves snapshots, the second copy and the quarantined text alone. */
+export function safeReset() { try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(BIG_KEY); } catch { /* ignore */ } corrupt = null; }
+
 export const localRepository: Repository = {
   load() {
     if (isBig()) return null; // the store waits for hydrateBig()
@@ -66,7 +87,7 @@ export const localRepository: Repository = {
       if (!raw) return null;
       lastRaw = raw;
       const parsed = parseStoredState(migrate(raw, storedSchema()));
-      if (!vaultEnabled()) guardUpgrade(raw, parsed?.dropped ?? 1);
+      if (!vaultEnabled()) { guardUpgrade(raw, parsed?.dropped ?? 1); if (!parsed) quarantine(raw); }
       return parsed;
     } catch {
       return null;

@@ -1,4 +1,5 @@
 "use client";
+import { StarButton } from "@/components/pins";
 import { ForensicPill, MathTrailBar } from "@/components/forensic-trail";
 import { haptic } from "@/lib/celebrate";
 import { copySensitive } from "@/lib/clipboard";
@@ -17,13 +18,15 @@ import { effectiveClassification, findingTotals, invoiceExposure, isOpen, paymen
 import { actions } from "@/lib/data/store";
 import { fmtDate, STATUS_LABEL } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { extractionInfo, findingBasis, findingGuide, isSimulated, uncertainFieldLabels } from "@/lib/evidence";
+import { extractionInfo, findingBasis, findingGuide, isSimulated, joinList, uncertainFieldLabels } from "@/lib/evidence";
 import { MEDICAL_CHECKLIST, MEDICAL_INTRO, MEDICAL_TITLE } from "@/lib/medical";
 import { ruleCoverage } from "@/lib/coverage";
 import type { AuditFinding, FindingDecision, Invoice } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DisputeKitEditor } from "@/components/dispute-kit";
-import { QuantPanel } from "@/components/quant/quant-panel";
+import { QuantPanel, useQuantMode } from "@/components/quant/quant-panel";
+import { FindingTelemetry, MathTelemetry } from "@/components/quant/telemetry";
+import { RateCapInput } from "@/components/quant/limited-fix";
 import { SplitBill } from "@/components/split-bill";
 import { CorrectFigures, EarlierReadNotice, EvidenceDownload, FindingKeys, PartialPayment, PinnedRate } from "@/components/bill-tools";
 import { MedicalTracker } from "@/components/medical-tracker";
@@ -43,6 +46,7 @@ export function InvoiceDetail({ id }: { id: string }) {
   const router = useRouter();
   const inv = state.invoices.find((i) => i.id === id);
   const audit = inv ? audits[inv.id] : undefined;
+  const quant = useQuantMode();
   const [noteFor, setNoteFor] = useState<AuditFinding[] | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [allLines, setAllLines] = useState(false); // long itemised bills render the first rows only, until asked
@@ -52,8 +56,9 @@ export function InvoiceDetail({ id }: { id: string }) {
   }
   const simulated = isSimulated(inv);
   const lineCmp = simulated ? null : compareLines(inv, { today: today(), invoices: state.invoices.filter((i) => !i.isCredit && !isSimulated(i)), contractRates: [], config: configFromSettings(state.settings) });
-  const open = audit.findings.filter((f) => isOpen(state, f));
-  const cls = effectiveClassification(state, audit);
+  const open = audit.findings.filter((f) => isOpen(state, f, audits));
+  const limitedCount = ruleCoverage(inv, audit, state).filter((r) => r.status !== "ran").length;
+  const cls = effectiveClassification(state, audit, audits);
   const paymentStatus = paymentStatusAt(inv);
   const m = (v: string) => formatMoney(v, inv.currency);
   const ok = !simulated && open.length === 0 && cls === "CLEAR";
@@ -163,6 +168,7 @@ export function InvoiceDetail({ id }: { id: string }) {
         actions={<>
           <span className="max-sm:hidden">{inv.isCredit ? <Pill tone="info">Credit note</Pill> : isSimulated(inv) ? <Pill tone="bad">Simulated, not your bill</Pill> : null /* the verdict card below already says it */}</span>
           {!inv.isCredit && !isSimulated(inv) && <SplitBill inv={inv} checked={ok} />}
+          <StarButton type="invoice" id={inv.id} name={`${inv.vendorName} ${inv.number}`} />
           <Button variant="secondary" className="text-bad" onClick={() => setConfirmDelete(true)} aria-label="Delete invoice"><Trash2 className="size-4" aria-hidden /></Button>
         </>}
       />
@@ -198,7 +204,7 @@ export function InvoiceDetail({ id }: { id: string }) {
           <div className="space-y-4 sm:space-y-6">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><div data-finding={simulated ? undefined : f.id} tabIndex={-1} className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"><FindingCard f={f} inv={inv} simulated={simulated} onNote={() => setNoteFor([f])} /></div></MotionBlock>)}</div>
         )}
       </section>
-      {!simulated && !inv.isCredit && <Disclosure className="mb-4" title="Which checks ran" subtitle="Coverage and the optional AI second opinion">
+      {!simulated && !inv.isCredit && <Disclosure className="mb-4" title="Which checks ran" subtitle={limitedCount ? `${limitedCount} limited or off: fix them here` : "Coverage and the optional AI second opinion"}>
       {!inv.isCredit && !simulated && <Coverage inv={inv} />}
       {!inv.isCredit && !simulated && (inv.medical ? <p className="border-t border-line pt-3 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />)}
       </Disclosure>}
@@ -208,6 +214,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       <TabsContent value="lines" keepMounted>
       {!simulated && <CorrectFigures key={inv.id} inv={inv} />}
       {!simulated && <PinnedRate key={`fx-${inv.id}-${inv.fx?.rate ?? ""}`} inv={inv} />}
+      {quant && !simulated && <Card className="mb-4 p-4"><MathTelemetry inv={inv} /></Card>}
       {details}
       </TabsContent>
       <TabsContent value="notes" keepMounted className="space-y-4">
@@ -273,12 +280,12 @@ function Totals({ findings, inv }: { findings: AuditFinding[]; inv: Invoice }) {
 }
 
 /** For bills that state no tax rate: the person can supply one, and remove it again. */
-function TaxRateInput({ inv }: { inv: Invoice }) {
+function TaxRateInput({ inv, label = "Tax rate in percent" }: { inv: Invoice; label?: string }) {
   const [v, setV] = useState(inv.taxRateByUser ? inv.taxRate ?? "" : "");
   const [error, setError] = useState("");
   return (
     <form className="mt-1 flex flex-wrap items-center gap-2 font-normal" onSubmit={(e) => { e.preventDefault(); setError(actions.setInvoiceTaxRate(inv.id, v) ?? ""); }}>
-      <input aria-label="Tax rate in percent" inputMode="decimal" placeholder="Rate %" value={v} onChange={(e) => setV(e.target.value)} className="h-9 w-20 rounded-lg border bg-canvas px-2 text-sm" />
+      <input aria-label={label} inputMode="decimal" placeholder="Rate %" value={v} onChange={(e) => setV(e.target.value)} className="h-9 w-20 rounded-lg border bg-canvas px-2 text-sm" />
       <Button size="sm" onClick={(e) => (e.currentTarget.closest("form") as HTMLFormElement).requestSubmit()}>Save rate</Button>
       {error && <span role="alert" className="text-xs text-bad">{error}</span>}
     </form>
@@ -298,7 +305,7 @@ function Coverage({ inv }: { inv: Invoice }) {
       <ul className="divide-y divide-line">
         {rows.map((r) => (
           <li key={r.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
-            <span className="min-w-0"><span className="font-medium">{r.name}</span>{r.why && <span className="mt-0.5 block text-xs text-muted-foreground">{r.why}</span>}{r.fix && <Link href={r.fix.href} className="inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline">{r.fix.label}</Link>}</span>
+            <span className="min-w-0"><span className="font-medium">{r.name}</span>{r.why && <span className="mt-0.5 block text-xs text-muted-foreground">{r.why}</span>}{r.fix && <LinkButton href={r.fix.href} size="sm" className="mt-2 flex min-h-11 w-fit">{r.fix.label}</LinkButton>}{r.status === "limited" && r.id === "tax" && !inv.taxRate && <TaxRateInput inv={inv} label="Tax rate for this check, in percent" />}{r.status === "limited" && r.id === "contract_rate" && <RateCapInput inv={inv} />}</span>
             <Pill tone={r.status === "ran" ? "ok" : "warn"}>{r.status === "ran" ? "Checked" : r.status === "off" ? "Off" : "Limited"}</Pill>
           </li>
         ))}
@@ -335,7 +342,8 @@ function ComparisonBar({ f, tone }: { f: AuditFinding; tone: "warn" | "bad" }) {
 
 function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invoice; onNote: () => void; simulated?: boolean }) {
   const guide = findingGuide(f, inv);
-  const { state } = useAudited();
+  const quant = useQuantMode();
+  const { state, audits } = useAudited();
   const sp = useSearchParams();
   const [toggled, setExpanded] = useState<boolean | null>(null);
   const requested = sp.get("finding");
@@ -348,7 +356,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
   const decide = (to: FindingDecision, label: string, why?: string) => { haptic(to === "confirmed" ? [14, 40, 14] : 8); setUndo({ from: decision, label }); actions.setDecision(f.id, to, why); setAsking(false); setReason(""); };
   const savedReason = state.decisionReasons?.[f.id];
   const record = state.recovery.find((r) => r.findingId === f.id);
-  const dismissed = !isOpen(state, f);
+  const dismissed = !isOpen(state, f, audits);
   const panel = `finding-${f.id.replace(/[^a-z0-9]/gi, "-")}`;
 
   return (
@@ -371,6 +379,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
         <Reveal><div id={panel} className="space-y-3 border-t border-border/50 bg-background/40 px-4 py-4 text-sm sm:space-y-4 sm:px-6 sm:py-5">
           <p className="text-sm text-muted-foreground">{f.explanation}</p>
           <MathTrailBar f={f} currency={inv.currency} />
+          {quant && !simulated && <FindingTelemetry f={f} inv={inv} />}
           <EvidenceBlock guide={guide} simulated={simulated} />
           <details open className="rounded-lg border border-border/50 bg-card/70 [&_h4]:mt-2">
             <summary className="min-h-10 cursor-pointer list-none px-3 py-2.5 font-medium">Statistics, evidence &amp; citations</summary>
@@ -454,7 +463,7 @@ function SourceNotice({ inv }: { inv: Invoice }) {
     <details className="mb-3 text-xs">
       <summary className="min-h-9 cursor-pointer py-2 text-muted-foreground"><span className="font-medium text-foreground">{info.label}</span>, how reliable?</summary>
       <p className="text-muted-foreground">{info.detail}</p>
-      {unc.length > 0 && <p className="mt-1 text-muted-foreground">You confirmed the {unc.join(", ")} during review because Overbill was unsure.</p>}
+      {unc.length > 0 && <p className="mt-1 text-muted-foreground">You confirmed the {joinList(unc)} during review because Overbill was unsure.</p>}
     </details>
   );
 }

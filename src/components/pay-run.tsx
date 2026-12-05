@@ -54,8 +54,8 @@ export function PayRun() {
     const unpaid = state.invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     const rows = unpaid.map((invoice) => {
       const a = audits[invoice.id];
-      const open = a ? a.findings.filter((f) => isOpen(state, f)) : [];
-      return { invoice, open, exposure: invoiceExposure(open, invoice.total), wait: invoice.medical ? (needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical()) ? missingShort(state.medicalBills?.[invoice.id] ?? emptyMedical()) : []) : [], cls: !a || (invoice.medical && needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical())) ? "REVIEW_NEEDED" as const : effectiveClassification(state, a) }; // a medical bill stays on hold until the person ticks both checks (or chooses to pay anyway) // no audit yet: hold it, never treat an unchecked invoice as clear
+      const open = a ? a.findings.filter((f) => isOpen(state, f, audits)) : [];
+      return { invoice, open, exposure: invoiceExposure(open, invoice.total), wait: invoice.medical ? (needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical()) ? missingShort(state.medicalBills?.[invoice.id] ?? emptyMedical()) : []) : [], cls: !a || (invoice.medical && needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical())) ? "REVIEW_NEEDED" as const : effectiveClassification(state, a, audits) }; // a medical bill stays on hold until the person ticks both checks (or chooses to pay anyway) // no audit yet: hold it, never treat an unchecked invoice as clear
     });
     return { ready: rows.filter((r) => r.cls === "CLEAR"), hold: rows.filter((r) => r.cls !== "CLEAR") };
   }, [state, audits]);
@@ -72,17 +72,44 @@ export function PayRun() {
   function exportReady() {
     const head = ["vendor", "invoice_number", "due_date", "currency", "amount"];
     const lines = ready.map(({ invoice: i }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, balanceDue(i)]));
-    const blob = new Blob([[head.join(","), ...lines].join("\n")], { type: "text/csv" });
-    downloadBlob(blob, `overbill-pay-run-${today()}.csv`);
+    downloadBlob([head.join(","), ...lines].join("\n"), `overbill-pay-run-${today()}.csv`);
   }
 
   /** What to hold, and why, for whoever pays the bills. Amounts are possible, not confirmed. */
   function exportHold() {
     const head = ["vendor", "invoice_number", "due_date", "currency", "invoice_total", "possible_overcharge_not_confirmed", "why_held"];
     const lines = hold.map(({ invoice: i, open, exposure, wait }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, balanceDue(i), exposure.toFixed(2), [...(wait.length ? [`Medical bill, not ticked yet: ${wait.join("; ")}`] : []), ...open.map((f) => f.title)].join(" | ") || "Audit not available yet"]));
-    const blob = new Blob([[safeCsvRow(head), ...lines].join("\n")], { type: "text/csv" });
-    downloadBlob(blob, `overbill-hold-list-${today()}.csv`);
+    downloadBlob([safeCsvRow(head), ...lines].join("\n"), `overbill-hold-list-${today()}.csv`);
   }
+
+  const readySection = (
+    <section aria-labelledby="ready-h" className={cn(ready.length === 0 && "mt-4 rounded-xl bg-muted px-4 py-3")}>
+        <div className={cn("flex flex-wrap items-center justify-between gap-2", ready.length > 0 && "mb-2")}>
+          <h2 id="ready-h" className="flex items-center gap-2 text-sm font-semibold"><CheckCircle2 className="size-4 text-ok" aria-hidden />No issues detected</h2>
+          {ready.length > 0 && (
+            <div className="flex gap-2">
+              <Button onClick={exportReady}><Download className="size-4" aria-hidden />Payment list (CSV)</Button>
+              <Button variant="primary" onClick={() => ready.forEach((r) => actions.setPaymentStatus(r.invoice.id, "paid"))}>Mark all paid</Button>
+            </div>
+          )}
+        </div>
+        {ready.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">Nothing is clear to pay yet.</p> : (
+          <ul className="space-y-2">
+            {ready.map(({ invoice: i }, k) => {
+              const due = dueText(i.dueDate);
+              return (
+                <motion.li key={i.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(k, 8) * 0.03, duration: 0.25 }} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border">
+                  <Link href={`/invoices/${i.id}`} className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{i.vendorName}</p><p className={cn("text-xs", due.late ? "font-medium text-bad" : "text-muted-foreground")}>{i.number}, {due.text}, {fmtDate(i.dueDate)}</p></Link>
+                  <p className="num shrink-0 text-sm font-semibold">{formatMoney(balanceDue(i), i.currency)}</p>
+                  <button type="button" onClick={() => actions.setPaymentStatus(i.id, "paid")} className="inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full bg-muted px-3.5 text-sm font-medium transition-transform active:scale-95">Mark paid</button>
+                </motion.li>
+              );
+            })}
+          </ul>
+        )}
+        <p className={cn("text-xs text-muted-foreground", ready.length > 0 ? "mt-3" : "mt-1")}>“No issues detected” means these checks found nothing unusual. It is not a guarantee. Overbill never makes payments; this list is for you to pay from your own bank.</p>
+      </section>
+  );
 
   if (ready.length + hold.length === 0) {
     return (
@@ -103,8 +130,8 @@ export function PayRun() {
         <p className="mt-1 text-sm"><button type="button" onClick={exportCalendar} className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary hover:underline">Add due dates to your calendar (.ics)</button></p>
       </header>
 
-      <section aria-label="Summary" className="mb-4 grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-ok-bg px-3.5 py-3.5 text-ok ring-1 ring-ok-line"><p className="text-xs">No issues detected</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(ready.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{ready.length} invoice{ready.length === 1 ? "" : "s"}</p></div>
+      <section aria-label="Summary" className={cn("mb-4 grid gap-3", ready.length > 0 && "grid-cols-2")}>
+        {ready.length > 0 && <div className="rounded-xl bg-ok-bg px-3.5 py-3.5 text-ok ring-1 ring-ok-line"><p className="text-xs">No issues detected</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(ready.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{ready.length} invoice{ready.length === 1 ? "" : "s"}</p></div>}
         <div className="rounded-xl bg-warn-bg px-3.5 py-3.5 text-warn ring-1 ring-warn-line"><p className="text-xs">Hold and review</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(hold.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{hold.length} invoice{hold.length === 1 ? "" : "s"}</p></div>
       </section>
 
@@ -136,34 +163,11 @@ export function PayRun() {
 
       <PayTiming invoices={ready.map((r) => r.invoice)} />
 
-      <section aria-labelledby="ready-h">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 id="ready-h" className="flex items-center gap-2 text-sm font-semibold"><CheckCircle2 className="size-4 text-ok" aria-hidden />No issues detected</h2>
-          {ready.length > 0 && (
-            <div className="flex gap-2">
-              <Button onClick={exportReady}><Download className="size-4" aria-hidden />Payment list (CSV)</Button>
-              <Button variant="primary" onClick={() => ready.forEach((r) => actions.setPaymentStatus(r.invoice.id, "paid"))}>Mark all paid</Button>
-            </div>
-          )}
-        </div>
-        {ready.length === 0 ? <p className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">Nothing is clear to pay yet.</p> : (
-          <ul className="space-y-2">
-            {ready.map(({ invoice: i }, k) => {
-              const due = dueText(i.dueDate);
-              return (
-                <motion.li key={i.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(k, 8) * 0.03, duration: 0.25 }} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border">
-                  <Link href={`/invoices/${i.id}`} className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{i.vendorName}</p><p className={cn("text-xs", due.late ? "font-medium text-bad" : "text-muted-foreground")}>{i.number}, {due.text}, {fmtDate(i.dueDate)}</p></Link>
-                  <p className="num shrink-0 text-sm font-semibold">{formatMoney(balanceDue(i), i.currency)}</p>
-                  <button type="button" onClick={() => actions.setPaymentStatus(i.id, "paid")} className="inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full bg-muted px-3.5 text-sm font-medium transition-transform active:scale-95">Mark paid</button>
-                </motion.li>
-              );
-            })}
-          </ul>
-        )}
-        <p className="mt-3 text-xs text-muted-foreground">“No issues detected” means these checks found nothing unusual. It is not a guarantee. Overbill never makes payments; this list is for you to pay from your own bank.</p>
-      </section>
+      {ready.length > 0 && readySection}
 
       <CashFlowView />
+
+      {ready.length === 0 && readySection}
 
       {watch.length > 0 && (
         <section aria-labelledby="watch-h" className="mt-6" data-testid="recurring-watch">

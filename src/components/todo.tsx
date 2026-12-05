@@ -5,7 +5,7 @@ import { formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
 import { nextActions, type NextAction } from "@/lib/data/selectors";
 import { URGENCY, whenText } from "@/components/dashboard";
-import { Card, PageHeader } from "@/components/ui";
+import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 
 const GROUPS: { key: NextAction["urgency"]; title: string }[] = [
   { key: "overdue", title: "Overdue" },
@@ -26,7 +26,7 @@ export function Todo() {
         <Link href="/pay-run" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Pay run</Link>, <Link href="/disputes" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Recovery</Link>
       </p>
       {actions.length === 0 ? (
-        <Card className="flex items-center gap-2 p-4 text-sm"><CheckCircle2 className="size-4 text-ok" aria-hidden />Nothing needs you right now. Our checks are not a guarantee.</Card>
+        <Card><EmptyState icon={CheckCircle2} title="Nothing needs you right now" action={<LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton>}>Our checks are not a guarantee.</EmptyState></Card>
       ) : GROUPS.map((g) => {
         const rows = actions.filter((a) => a.urgency === g.key);
         if (!rows.length) return null;

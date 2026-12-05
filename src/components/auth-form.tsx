@@ -86,7 +86,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
     <div className="flex min-h-dvh flex-col bg-card px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground sm:px-5 sm:py-6 dark:bg-background [font-family:var(--font-display),system-ui,sans-serif]">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
         <Link href="/" className="flex min-h-11 items-center gap-2.5" aria-label="Overbill home">
-          <svg viewBox="0 0 28 28" className="size-9" aria-hidden><rect width="28" height="28" rx="8" className="fill-green-700" /><circle cx="14" cy="14" r="6.5" fill="none" stroke="white" strokeWidth="3" /><path d="M17.5 5.5 22 10" stroke="white" strokeOpacity="0.65" strokeWidth="3" strokeLinecap="round" /></svg>
+          <img src="/logo.jpg" alt="" width={36} height={36} className="size-9 rounded-lg object-cover" />
           <span className="text-2xl font-semibold tracking-tight">Overbill</span>
         </Link>
         <ThemeToggle className="size-11 rounded-full" />
@@ -124,7 +124,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
           submitLabel={up ? "Sign up" : "Log in"}
           onSubmit={submit}
           altAction={<Link href="/demo" className="inline-flex h-12 items-center justify-center rounded-xl border bg-background text-base font-semibold transition-colors hover:bg-muted">Try sample data</Link>}
-          footer={<>{up ? "Already set up? " : "New here? "}<Link href={up ? "/log-in" : "/sign-up"} className="inline-flex min-h-11 items-center px-1 font-semibold text-green-700 hover:underline dark:text-green-500">{up ? "Log in" : "Sign up"}</Link></>}
+          footer={<>{up ? "Already set up? " : "New here? "}<Link href={up ? "/log-in" : "/sign-up"} className="inline-flex min-h-11 items-center px-1 font-semibold text-primary hover:underline">{up ? "Log in" : "Sign up"}</Link></>}
         />}
       </main>
       <ProfilePictureDialog open={picDialog} onClose={() => setPicDialog(false)} name={name || undefined} />

@@ -1,8 +1,10 @@
 "use client";
+import { StarButton } from "@/components/pins";
 import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
 import { VendorScorecard } from "@/components/vendor-extras";
 import { VendorInsights } from "@/components/analytics-panels";
+import { SpendDecomposition } from "@/components/quant/deep-analysis";
 import { buildNegotiationPlaybook } from "@/lib/negotiation-intel";
 import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
@@ -61,13 +63,14 @@ export function VendorDetail({ id }: { id: string }) {
   return (
     <>
       <p className="mb-1 text-sm"><Link href="/vendors" className="-ml-2 inline-flex min-h-11 items-center rounded-md px-2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">← Vendors</Link></p>
-      <PageHeader title={vendor.name} description={`${vendorCategory(vendor, s.invoices)}, ${vendor.billing === "variable" ? "Usage-based billing, wider tolerances apply" : recurring ? "Fixed recurring billing" : "No recurring pattern yet"}`} actions={<Pill tone={statusTone(s.status)}>{s.status}</Pill>} />
+      <PageHeader title={vendor.name} description={`${vendorCategory(vendor, s.invoices)}, ${vendor.billing === "variable" ? "Usage-based billing, wider tolerances apply" : recurring ? "Fixed recurring billing" : "No recurring pattern yet"}`} actions={<><StarButton type="vendor" id={vendor.id} name={vendor.name} /><Pill tone={statusTone(s.status)}>{s.status}</Pill></>} />
 
       <Tabs defaultValue="overview" className="gap-5">
       <TabsList variant="line" className="group-data-horizontal/tabs:h-11"><TabsTrigger value="overview">Overview &amp; bills</TabsTrigger><TabsTrigger value="rules">Rules &amp; settings</TabsTrigger></TabsList>
       <TabsContent value="overview" keepMounted>
       <VendorScorecard vendor={vendor} />
       <VendorInsights vendor={vendor} />
+      <SpendDecomposition vendorId={vendor.id} />
 
       <section aria-label="Vendor figures" className="mb-5 grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl bg-card ring-1 ring-line lg:grid-cols-4">
         {[["Invoices", String(s.invoiceCount)], ["Average charge", s.average ? m(s.average.toFixed(2)) : "—"], ["Latest charge", s.latest ? m(s.latest.total) : "—"], ["Change", s.changePct === null ? "—" : `${s.changePct > 0 ? "+" : ""}${s.changePct}%`]].map(([k, v]) => (

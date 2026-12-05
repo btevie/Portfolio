@@ -280,7 +280,7 @@ export function UploadFlow() {
           ) : (
             <Card className="p-4">
               <label htmlFor="paste" className="mb-1 block text-sm font-medium">Paste invoice text{pasted && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal">Pasted from clipboard</span>}</label>
-              <p className="mb-2 text-xs text-muted-foreground">Paste whatever you have: an email, a receipt, a note, a bill in another language. Overbill finds the amounts, dates and totals and shows you what it understood before checking anything.</p>
+              <p className="mb-2 text-xs text-muted-foreground">Paste an email, receipt or note, in English or Dutch. You see what was read before anything is checked.</p>
               <Textarea id="paste" value={text} onChange={(e) => setText(e.target.value)} rows={11} placeholder={"Paste anything, for example:\n\nNorthwind Hosting, invoice 2026-0047\nServer 166.98\nBackup add-on 9.99\nTotal 176.97"} className="text-sm leading-relaxed" />
               <PastePreview text={text} />
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>Try a messy one:</span>{MESSY_EXAMPLES.map((x) => <button key={x.label} type="button" onClick={() => setText(x.text)} className="inline-flex min-h-9 cursor-pointer items-center rounded-full bg-muted px-3 font-medium text-foreground hover:bg-accent">{x.label}</button>)}</div>
@@ -326,7 +326,7 @@ export function UploadFlow() {
 function ResultChip({ id }: { id: string }) {
   const { state, audits } = useAudited();
   const a = audits[id];
-  const c = a ? effectiveClassification(state, a) : null;
+  const c = a ? effectiveClassification(state, a, audits) : null;
   const invoice = state.invoices.find((i) => i.id === id);
   useEffect(() => { if (c === "CLEAR" && !invoice?.isCredit && !invoice?.medical && !(invoice && isSimulated(invoice))) celebrate({ kind: "clear", message: "Done. Nothing flagged (not a guarantee)" }); }, [c, invoice]);
   if (!a || !c) return null;
@@ -411,7 +411,7 @@ function Attachment({ job }: { job: Job }) {
 
 function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boolean; onRemove: () => void; onConfirm: (e: ExtractedInvoice) => void; onMap: (m: CsvMap) => void }) {
   return (
-    <motion.li layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }} className="px-5 py-4" data-state={job.state}>
+    <motion.li layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }} className="px-5 py-4 max-sm:px-3" data-state={job.state}>
       <div className="flex items-start gap-3">
         <span className="relative mt-0.5 grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg border border-border/50 bg-muted text-primary"><Icon name={job.name} type={job.type} />{job.state === "running" && <span aria-hidden className="scan-beam absolute inset-x-0 top-0 h-full motion-reduce:hidden" />}</span>
         <div className="min-w-0 flex-1">
@@ -426,7 +426,7 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
             <ScanProgress job={job} />
           )}
           {job.state === "mapping" && job.csv && <MappingForm a={job.csv} onMap={onMap} />}
-          {job.state === "review" && job.extracted && <ReviewForm e={job.extracted} onConfirm={onConfirm} />}
+          {job.state === "review" && job.extracted && <div className="max-sm:-ml-[3.25rem]"><ReviewForm e={job.extracted} onConfirm={onConfirm} /></div>}
           {job.state === "done" && job.invoiceId && <div className="mt-1.5"><ResultChip id={job.invoiceId} /></div>}
           {job.state !== "invalid" && <Attachment job={job} />}
           {job.state === "done" && <p className="mt-1 text-xs text-muted-foreground">The file itself is not saved: only the extracted fields are kept (unencrypted, this browser). View or download it here before you close this page.</p>}
@@ -469,26 +469,31 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   };
   const set = (k: keyof typeof v) => (ev: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: ev.target.value });
   return (
-    <form className="mt-3 rounded-md border border-warn-line bg-warn-bg/40 p-4" onSubmit={(ev) => { ev.preventDefault(); if (valid && !done) { setDone(true); onConfirm(finish()); } }}>
-      <p className="mb-3 flex items-start gap-2 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />Some invoice details couldn’t be extracted confidently. Review the highlighted fields.</p>
+    <form className="mt-4 border-t border-border pt-4" onSubmit={(ev) => { ev.preventDefault(); if (valid && !done) { setDone(true); onConfirm(finish()); } }}>
+      <p className="mb-4 flex items-start gap-3 rounded-xl bg-warn-bg p-3 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />Some invoice details couldn’t be extracted confidently. Review the highlighted fields.</p>
       {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-sky-600/10 px-3 py-2 text-sm font-medium text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
       {(e.notes?.length ?? 0) > 0 && <ul className="mb-3 list-disc space-y-1 pl-9 text-xs text-muted-foreground">{e.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
       <p className="mb-3 text-xs text-muted-foreground">Read from your bill: {(Object.keys(LABELS) as FieldKey[]).filter((k) => !flagged(k) && v[k]).map((k) => LABELS[k]).join(", ") || "nothing with certainty"}. Guessed or unclear: {e.lowConfidence.map((k) => LABELS[k]).join(", ") || "none"}. Not found: {(Object.keys(LABELS) as FieldKey[]).filter((k) => !flagged(k) && !v[k]).map((k) => LABELS[k]).join(", ") || "none"}.</p>
       {e.lines.length > 0 && (
-        <fieldset className="mb-3 rounded-md border border-line bg-card p-3 text-sm">
-          <legend className="px-1 text-xs font-medium text-muted-foreground">What Overbill read ({rows.length} line{rows.length === 1 ? "" : "s"}{e.notes ? ", partly guessed" : ""}). Fix any misread.</legend>
-          <ul className="space-y-2">{rows.map((l, i) => (
-            <li key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2">
-              <input aria-label={`Line ${i + 1} description`} className={cn(fieldClass, "col-span-4")} maxLength={MAX_DESC_CHARS} value={l.description} onChange={(ev) => editRow(i, "description", ev.target.value)} />
-              <input aria-label={`Line ${i + 1} quantity`} inputMode="decimal" className={fieldClass} value={l.quantity} onChange={(ev) => editRow(i, "quantity", ev.target.value)} />
-              <input aria-label={`Line ${i + 1} unit price`} inputMode="decimal" className={fieldClass} value={l.unitPrice} onChange={(ev) => editRow(i, "unitPrice", ev.target.value)} />
-              <input aria-label={`Line ${i + 1} total`} inputMode="decimal" className={fieldClass} value={l.total} onChange={(ev) => editRow(i, "total", ev.target.value)} />
-              <button type="button" aria-label={`Remove line ${i + 1}`} onClick={() => { setEdited(true); setRows(rows.filter((_, n) => n !== i)); }} className="cursor-pointer rounded-md px-2 text-muted-foreground hover:text-bad"><X className="size-4" aria-hidden /></button>
+        <section aria-labelledby="read-h" className="mb-5 text-sm">
+          <h3 id="read-h" className="text-base font-semibold">What Overbill read</h3>
+          <p className="mt-0.5 text-sm text-muted-foreground">{rows.length} line{rows.length === 1 ? "" : "s"}{e.notes ? ", partly guessed" : ""}. Fix anything that was misread.</p>
+          <ul className="mt-3 grid gap-3">{rows.map((l, i) => (
+            <li key={i} className="rounded-xl bg-muted/60 p-3">
+              <div className="flex items-end gap-1">
+                <label className="min-w-0 flex-1"><span className="mb-1 block text-xs text-muted-foreground">Item {i + 1}</span><input aria-label={`Line ${i + 1} description`} className={fieldClass} maxLength={MAX_DESC_CHARS} value={l.description} onChange={(ev) => editRow(i, "description", ev.target.value)} /></label>
+                <button type="button" aria-label={`Remove line ${i + 1}`} onClick={() => { setEdited(true); setRows(rows.filter((_, n) => n !== i)); }} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-bad"><X className="size-4" aria-hidden /></button>
+              </div>
+              <div className="mt-2 grid grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 [&_input]:px-2.5">
+                {([["quantity", "Qty"], ["unitPrice", "Unit price"], ["total", "Line total"]] as const).map(([k, name]) => (
+                  <label key={k} className="min-w-0"><span className="mb-1 block text-xs text-muted-foreground">{name}</span><input aria-label={`Line ${i + 1} ${k === "unitPrice" ? "unit price" : k}`} inputMode="decimal" className={cn(fieldClass, "num text-right")} value={l[k]} onChange={(ev) => editRow(i, k, ev.target.value)} /></label>
+                ))}
+              </div>
             </li>
           ))}</ul>
-          {edited && <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={recalc} onChange={(ev) => setRecalc(ev.target.checked)} />Recalculate subtotal and fees from these lines (leave off to check the bill&apos;s own figures)</label>}
+          {edited && <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={recalc} onChange={(ev) => setRecalc(ev.target.checked)} />Recalculate subtotal and fees from these lines (leave off to check the bill&apos;s own figures)</label>}
           {!rowsOk && <p role="alert" className="mt-2 text-bad">Keep at least one line, each with a description and valid numbers.</p>}
-        </fieldset>
+        </section>
       )}
       {e.rawText && <details className="mb-3 text-sm"><summary className="min-h-9 cursor-pointer font-medium text-primary">Show the text that was read</summary><pre className="mt-1 max-h-60 overflow-auto rounded-md border border-line bg-card p-3 text-xs whitespace-pre-wrap">{e.rawText}</pre></details>}
       {rows.length > 0 && (

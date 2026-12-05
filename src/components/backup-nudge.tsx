@@ -39,10 +39,10 @@ export function BackupNudge({ className }: { className?: string }) {
   const text = bills >= 1 ? `${bills} bill${bills === 1 ? "" : "s"} saved locally` : "Dispute evidence saved locally";
   return (
     <div className={cn("flex items-center gap-1 rounded-full border border-warn-line bg-warn-bg pr-1 text-xs text-warn", className)} data-testid="backup-nudge">
-      <Link href="/data" className="inline-flex min-h-9 items-center gap-1.5 rounded-full pl-3 font-medium hover:underline">
-        <ShieldAlert className="size-3.5 shrink-0" aria-hidden /><span><span className="max-sm:hidden">{text}. </span>{dispute && bills < 1 ? "Download an encrypted backup" : "Download encrypted backup"}</span>
+      <Link href="/data" className="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-full pl-3 font-medium hover:underline">
+        <ShieldAlert className="size-3.5 shrink-0" aria-hidden /><span className="truncate"><span className="max-sm:hidden lg:max-xl:hidden">{text}. </span><span className="lg:max-xl:hidden">{dispute && bills < 1 ? "Download an encrypted backup" : "Download encrypted backup"}</span><span className="hidden lg:max-xl:inline">Back up</span></span>
       </Link>
-      <button type="button" aria-label="Dismiss backup reminder" onClick={dismiss} className="grid size-8 cursor-pointer place-items-center rounded-full hover:bg-warn/10"><X className="size-3.5" aria-hidden /></button>
+      <button type="button" aria-label="Dismiss backup reminder" onClick={dismiss} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-warn/10"><X className="size-3.5" aria-hidden /></button>
     </div>
   );
 }

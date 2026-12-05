@@ -1,0 +1,45 @@
+import { safeCsvRow } from "./csv-safe";
+import { isSimulated } from "./evidence";
+import { matcher, maskText, privateTerms } from "./redact";
+import type { AppState, Invoice, RecoveryRecord, RecoveryStatus } from "./types";
+
+export type DisputeFilter = "all" | "any" | "none" | RecoveryStatus;
+export interface ExportFilter { vendorId?: string; from?: string; to?: string; dispute: DisputeFilter; includeMedical?: boolean; redact?: boolean }
+
+const casesFor = (s: AppState, i: Invoice) => s.recovery.filter((r) => r.invoiceId === i.id);
+
+export function filterInvoices(s: AppState, f: ExportFilter): { invoices: Invoice[]; cases: RecoveryRecord[] } {
+  const invoices = s.invoices.filter((i) => {
+    if (isSimulated(i) || (i.medical && !f.includeMedical)) return false;
+    if (f.vendorId && i.vendorId !== f.vendorId) return false;
+    if ((f.from && !(i.date >= f.from)) || (f.to && !(i.date && i.date <= f.to))) return false;
+    const c = casesFor(s, i);
+    return f.dispute === "all" ? true : f.dispute === "any" ? c.length > 0 : f.dispute === "none" ? c.length === 0 : c.some((r) => r.status === f.dispute);
+  });
+  const ids = new Set(invoices.map((i) => i.id));
+  return { invoices, cases: s.recovery.filter((r) => r.invoiceId && ids.has(r.invoiceId)) };
+}
+
+export function exportCsv(s: AppState, f: ExportFilter): { text: string; count: number } {
+  const { invoices } = filterInvoices(s, f);
+  const res = matcher(privateTerms(s));
+  const hide = (v: string) => (f.redact ? maskText(v, res) : v);
+  const rows = [safeCsvRow(["vendor", "invoice_number", "invoice_date", "due_date", "currency", "total", "payment_status", "dispute_status"])];
+  for (const i of invoices) rows.push(safeCsvRow([hide(i.vendorName), f.redact && i.number ? "********" : i.number, i.date, i.dueDate, i.currency, i.total, i.paymentStatus, casesFor(s, i).map((r) => r.status).join("; ")]));
+  return { text: rows.join("\n") + "\n", count: invoices.length };
+}
+
+/** A partial extract for sharing. It deliberately has no `version`, so it can never be restored over the full data by mistake. */
+export function exportJson(s: AppState, f: ExportFilter, now = new Date()): { text: string; count: number } {
+  const { invoices, cases } = filterInvoices(s, f);
+  const vendors = s.vendors.filter((v) => invoices.some((i) => i.vendorId === v.id));
+  const res = matcher(privateTerms(s));
+  const walk = (v: unknown, key = ""): unknown => {
+    if (typeof v === "string") return /id$/i.test(key) || /^-?\d+(\.\d+)?$/.test(v) && key !== "number" ? v : key === "number" && v ? "********" : maskText(v, res);
+    if (Array.isArray(v)) return v.map((x) => walk(x, key));
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
+    return v;
+  };
+  const body = { invoices, vendors, recovery: cases };
+  return { text: JSON.stringify({ kind: "overbill-filtered-export", exportedAt: now.toISOString(), redacted: !!f.redact, ...(f.redact ? (walk(body) as typeof body) : body) }, null, 2), count: invoices.length };
+}

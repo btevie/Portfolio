@@ -4,6 +4,7 @@ import { LockKeyhole } from "lucide-react";
 import { actions, flushSave, getSnapshotState, setRepository } from "@/lib/data/store";
 import { localRepository } from "@/lib/data/repository";
 import { announceUnlocked, eraseVault, flushSeal, idleMinutes, lastSealFailed, isLocked, lockVault, subscribeLock, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
+import { notify } from "@/lib/toast";
 import { Button, fieldClass, Modal } from "@/components/ui";
 
 /** Seals what is pending, forgets the key, and drops the data from memory. The app shows the unlock screen. */
@@ -90,7 +91,7 @@ function UnlockScreen() {
       </form>
       <Modal open={erase} onClose={() => setErase(false)} title="Erase everything on this device?">
         <p className="text-sm text-muted-foreground">Nobody can recover locked data without {passkey ? "the passkey" : "the passphrase"}, including us. Erasing removes it permanently from this browser. A backup file you saved elsewhere still works.</p>
-        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setErase(false)}>Cancel</Button><Button variant="danger" onClick={() => { erased.current += 1; void eraseVault().then((ok) => { if (!ok) window.alert("Some saved data could not be removed. Clear this site’s data in your browser settings."); }); setRepository(localRepository); setErase(false); }}>Erase everything</Button></div>
+        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setErase(false)}>Cancel</Button><Button variant="danger" onClick={() => { erased.current += 1; void eraseVault().then((ok) => { if (!ok) notify({ message: "Some saved data could not be removed. Clear this site’s data in your browser settings.", tone: "bad" }); }); setRepository(localRepository); setErase(false); }}>Erase everything</Button></div>
       </Modal>
     </main>
   );

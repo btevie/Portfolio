@@ -25,7 +25,7 @@ export function PageShell({ title, intro, children }: { title: string; intro?: s
         </Link>
         <div className="flex items-center gap-1.5">
           <ThemeToggle className="size-11 rounded-full" />
-          <Link href="/dashboard" className="inline-flex h-11 items-center rounded-full bg-green-700 px-4 text-sm font-semibold whitespace-nowrap text-white hover:bg-green-800">Open app</Link>
+          <Link href="/dashboard" className="inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover">Open app</Link>
         </div>
       </header>
       <main className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-16 sm:pt-12">

@@ -1,4 +1,5 @@
 "use client";
+import { isTypingTarget } from "@/lib/keys";
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
@@ -40,7 +41,7 @@ export function EvidenceDownload({ inv, findings }: { inv: Invoice; findings: Au
     <Button className="mb-4" onClick={() => {
       const ids = new Set(findings.map((f) => f.id));
       const html = evidenceBundleHtml({ invoice: inv, findings, history: state.invoices, reasons: state.decisionReasons, cases: state.recovery.filter((r) => r.invoiceId === inv.id || (r.findingId && ids.has(r.findingId))) });
-      downloadBlob(new Blob([html], { type: "text/html" }), `overbill-evidence-${inv.number.replace(/[^a-z0-9-]+/gi, "_") || "invoice"}.html`);
+      downloadBlob(new Blob([html], { type: "text/html" }), `overbill-evidence-${inv.number.replace(/[^\p{L}\p{N}-]+/gu, "_") || "invoice"}.html`);
     }}><FileText className="size-4" aria-hidden />Download evidence summary</Button>
   );
 }
@@ -121,7 +122,7 @@ export function FindingKeys({ inv }: { inv: Invoice }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest('[role="dialog"],[role="menu"],[role="listbox"]')))) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.isComposing || isTypingTarget(t) || (t && (t.closest('[role="dialog"],[role="menu"],[role="listbox"]')))) return;
       const k = e.key.toLowerCase();
       const cards = [...document.querySelectorAll<HTMLElement>("[data-finding]")].filter((c) => c.offsetParent !== null);
       const at = cards.findIndex((c) => c.contains(document.activeElement));

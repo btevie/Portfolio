@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { LogIn, Lock, Mail, User, UserPlus } from "lucide-react";
+import { Lock, Mail, User } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
 
 export type AuthField = { id: string; label: string; type?: string; autoComplete?: string; inputMode?: "email" | "text"; value: string; onChange: (v: string) => void; icon: "mail" | "user" | "lock" };
@@ -34,16 +34,11 @@ export function CleanMinimalSignIn({ mode, avatar, title, subtitle, fields, erro
   altAction: ReactNode;
   footer: ReactNode;
 }) {
-  const Icon = mode === "log-in" ? LogIn : UserPlus;
   return (
-    <motion.div initial={{ opacity: 0, y: 28, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={SPRING} className="w-full max-w-sm rounded-xl border bg-card p-5 text-card-foreground shadow-xl shadow-black/5 sm:p-8">
+    <motion.div initial={{ opacity: 0, y: 28, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={SPRING} className="w-full max-w-sm rounded-[1.75rem] bg-card p-5 text-card-foreground sm:p-8">
       <AnimatePresence mode="wait" initial={false}>
-        {avatar ? (
+        {avatar && (
           <motion.div key="avatar" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }} transition={SPRING} className="mx-auto mb-5 flex w-fit sm:mb-6">{avatar}</motion.div>
-        ) : (
-          <motion.div key="icon" initial={{ opacity: 0, scale: 0.5, rotate: -14 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} exit={{ opacity: 0, scale: 0.6 }} transition={{ ...SPRING, delay: 0.12 }} className="mx-auto mb-5 flex size-14 items-center justify-center rounded-xl border bg-background shadow-sm sm:mb-6">
-            <Icon className="size-7" aria-hidden />
-          </motion.div>
         )}
       </AnimatePresence>
       <h1 className="mb-2 text-center text-2xl font-semibold tracking-tight">{title}</h1>
@@ -54,11 +49,11 @@ export function CleanMinimalSignIn({ mode, avatar, title, subtitle, fields, erro
           const FieldIcon = f.icon === "mail" ? Mail : f.icon === "lock" ? Lock : User;
           return (
             <motion.div key={f.id} variants={rise}>
-              <label htmlFor={f.id} className="sr-only">{f.label}</label>
+              <label htmlFor={f.id} className="mb-1.5 block text-sm font-medium">{f.label}</label>
               <div className="relative">
                 <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground"><FieldIcon className="size-4" aria-hidden /></span>
-                <input id={f.id} placeholder={f.label} type={f.type ?? "text"} inputMode={f.inputMode} autoComplete={f.autoComplete} value={f.value} onChange={(e) => f.onChange(e.target.value)}
-                  className="h-12 w-full rounded-xl border border-input bg-background pr-3 pl-10 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" />
+                <input id={f.id} type={f.type ?? "text"} inputMode={f.inputMode} autoComplete={f.autoComplete} value={f.value} onChange={(e) => f.onChange(e.target.value)}
+                  className="h-12 w-full rounded-xl border border-input bg-background pr-3 pl-10 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring" />
               </div>
             </motion.div>
           );
@@ -71,7 +66,7 @@ export function CleanMinimalSignIn({ mode, avatar, title, subtitle, fields, erro
             <motion.p key={notice} role="status" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="text-sm text-muted-foreground">{notice}</motion.p>
           ) : null}
         </AnimatePresence>
-        <motion.button variants={rise} whileTap={{ scale: 0.97 }} type="submit" className="mt-1 h-12 w-full cursor-pointer rounded-xl bg-green-700 text-base font-semibold text-white transition-colors hover:bg-green-800">{submitLabel}</motion.button>
+        <motion.button variants={rise} whileTap={{ scale: 0.97 }} type="submit" className="mt-1 h-12 w-full cursor-pointer rounded-full bg-primary text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">{submitLabel}</motion.button>
       </motion.form>
 
       <motion.div variants={stagger} initial="hidden" animate="show">
@@ -82,7 +77,7 @@ export function CleanMinimalSignIn({ mode, avatar, title, subtitle, fields, erro
             <span className="text-xs text-muted-foreground">or</span>
             <div className="flex-grow border-t border-dashed" />
           </motion.div>
-          <motion.button variants={rise} type="button" whileTap={{ scale: 0.97 }} onClick={onGoogle} className="flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border bg-background text-base font-medium transition-colors hover:bg-muted"><GoogleMark />{mode === "log-in" ? "Log in" : "Sign up"} with Google</motion.button>
+          <motion.button variants={rise} type="button" whileTap={{ scale: 0.97 }} onClick={onGoogle} className="flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border bg-background text-base font-medium transition-colors hover:bg-muted"><GoogleMark />{mode === "log-in" ? "Log in" : "Sign up"} with Google</motion.button>
         </>
       ) : <div className="h-5" />}
       <motion.div variants={rise} className="mt-3 grid gap-2">{altAction}</motion.div>

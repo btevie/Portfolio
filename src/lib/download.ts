@@ -1,9 +1,12 @@
+export const withBom = (csv: string) => (csv.startsWith("\uFEFF") ? csv : `\uFEFF${csv}`);
+
 /**
  * Every object URL goes through here so it is always revoked: a leaked blob URL keeps the whole file (an invoice, a backup) alive in
  * memory for the life of the tab, and stays readable by any script that learns the address.
  */
 export function downloadBlob(data: Blob | string, filename: string, type = "application/octet-stream"): void {
-  const blob = typeof data === "string" ? new Blob([data], { type }) : data;
+  // Excel reads a CSV without a byte-order mark in the local code page, which garbles "Röntgenfoto" and "€".
+  const blob = typeof data === "string" ? new Blob([filename.endsWith(".csv") ? withBom(data) : data], { type: filename.endsWith(".csv") ? "text/csv;charset=utf-8" : type }) : data;
   const url = URL.createObjectURL(blob);
   try {
     const a = document.createElement("a");

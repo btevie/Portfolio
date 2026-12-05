@@ -29,7 +29,7 @@ export default function HowItWorks() {
         <ol className="space-y-4">
           {STEPS.map(([t, d], i) => (
             <li key={t} className="flex gap-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-green-700 text-base font-semibold text-white">{i + 1}</span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-base font-semibold text-primary-foreground">{i + 1}</span>
               <p><strong>{t}.</strong> {d}</p>
             </li>
           ))}
@@ -56,7 +56,7 @@ export default function HowItWorks() {
         <p>It only knows what is in the invoices you add and the rates you enter. A vendor with no history gets fewer checks.</p>
       </Section>
       <div className="flex flex-wrap gap-3">
-        <Link href="/demo" className="inline-flex h-14 items-center rounded-full bg-green-700 px-7 text-base font-semibold text-white hover:bg-green-800">Try with sample data</Link>
+        <Link href="/demo" className="inline-flex h-14 items-center rounded-full bg-primary px-7 text-base font-semibold text-primary-foreground hover:bg-primary-hover">Try with sample data</Link>
         <Link href="/invoices/new" className="inline-flex h-14 items-center rounded-full border px-7 text-base font-semibold hover:bg-muted">Check an invoice</Link>
       </div>
     </PageShell>

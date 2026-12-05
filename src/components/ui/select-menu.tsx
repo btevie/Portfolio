@@ -129,7 +129,7 @@ export function SelectMenu({ id, label, value, options, onChange, searchable = f
         <AnimatePresence>
           {open && (
             <div className="fixed inset-0 z-[60]">
-              <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/40" onClick={close} />
+              <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/55" onClick={close} />
               <motion.div ref={sheet} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} onKeyDown={trapTab} initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", stiffness: 420, damping: 38 }}
                 className="absolute inset-x-0 bottom-0 flex max-h-[80dvh] flex-col overflow-hidden rounded-t-3xl bg-popover pb-[env(safe-area-inset-bottom)] text-popover-foreground shadow-2xl">
                 <div aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />

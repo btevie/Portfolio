@@ -8,7 +8,7 @@ import { Card } from "@/components/ui";
 export function VendorMatrixChart() {
   const on = useQuantMode();
   const { state, audits } = useAudited();
-  const open = Object.fromEntries(Object.entries(audits).map(([id, a]) => [id, a.findings.filter((f) => isOpen(state, f))]));
+  const open = Object.fromEntries(Object.entries(audits).map(([id, a]) => [id, a.findings.filter((f) => isOpen(state, f, audits))]));
   const points = on ? vendorMatrix(state.invoices, open).filter((p) => p.volatility !== null && p.bills >= 3) : [];
   const maxY = Math.max(0.1, ...points.map((p) => p.volatility!));
   const x = (v: number) => 30 + v * 270, y = (v: number) => 170 - (v / maxY) * 160;

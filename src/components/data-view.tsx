@@ -1,4 +1,5 @@
 "use client";
+import { withBom } from "@/lib/download";
 import { readSnapshot, type Snapshot } from "@/lib/data/snapshot";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { markBackedUp } from "@/lib/backup";
@@ -76,7 +77,8 @@ export function DataView({ embedded }: { embedded?: boolean }) {
   }
 
   async function accountantPack() {
-    const { csv, rows, medicalLeftOut } = findingsCsv(s, auditAll(s), { includeMedical });
+    const { csv: plain, rows, medicalLeftOut } = findingsCsv(s, auditAll(s), { includeMedical });
+    const csv = withBom(plain); // hash exactly the bytes that are saved
     download("overbill-findings.csv", csv, "text/csv");
     download("overbill-manifest.json", await buildManifest(csv, rows), "application/json");
     setMsg({ ok: true, text: rows ? `Exported ${rows} finding${rows === 1 ? "" : "s"} and a manifest with a file hash.${medicalLeftOut ? ` ${medicalLeftOut} on medical bills were left out. Tick "Include medical bills" to add them.` : ""}` : "No findings to export yet. The files hold only the header and manifest." });
@@ -155,7 +157,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
         <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
           <Button onClick={() => setPending(null)}>Cancel</Button>
           <Button onClick={backup}>Download current data first</Button>
-          <Button variant="primary" onClick={() => { if (!pending) return; const res = actions.restore(pending.raw); setMsg(res ? { ok: true, text: res.dropped ? `Backup restored. ${res.dropped} invalid or repeated record${res.dropped === 1 ? " was" : "s were"} skipped.` : "Backup restored." } : { ok: false, text: "That file is not an Overbill backup. Nothing was changed." }); setPending(null); }}>Replace my data</Button>
+          <Button variant="primary" onClick={() => { if (!pending) return; const res = actions.importBackup(pending.raw); setMsg(res ? { ok: true, text: res.dropped ? `Backup restored. ${res.dropped} invalid or repeated record${res.dropped === 1 ? " was" : "s were"} skipped.` : "Backup restored." } : { ok: false, text: "That file is not an Overbill backup. Nothing was changed." }); setPending(null); }}>Replace my data</Button>
         </div>
       </Modal>
       <Modal open={confirmSnapshot} onClose={() => setConfirmSnapshot(false)} title="Replace your data with the earlier copy?">

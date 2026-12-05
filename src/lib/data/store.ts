@@ -13,6 +13,11 @@ import { hydrateBig, isKnownRaw, localRepository, needsHydration, onBigDataChang
 import { parseStoredState } from "./validate-state";
 import { clearSnapshot, readSnapshot } from "./snapshot";
 import { onSaveStatus, saveBroken } from "./save-status";
+import { clearHistory, record, step } from "./history";
+import { listRolling, takeRolling } from "./rolling-snapshots";
+import { vaultEnabled } from "./vault-session";
+import { notify } from "../toast";
+import { forgetPins } from "../prefs";
 import { applyEdit, carryEdits, validateEdit, validateFx, validatePartial } from "../bill-ops";
 import { normalizeVendor } from "../audit/normalize";
 import { createSeedState, recovery as seedRecovery, createSampleState, type SampleKind } from "./seed";
@@ -105,10 +110,31 @@ function creditAction(fn: (s: AppState) => CreditResult): { ok: true } | { ok: f
 /** Run a change the person may regret and offer a short "Undo" toast. Undo puts back the exact state from before the change, and only while nothing else has changed since. */
 function withUndo(label: string, fn: () => void) {
   const before = current();
-  fn();
-  const after = undoable = current();
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("overbill:undo", { detail: { label, restore: () => { if (current() === after) commit(before); } } }));
+  tracked(label, fn);
+  const after = current();
+  if (after === before) return;
+  undoable = after;
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("overbill:undo", { detail: { label, restore: () => { if (current() === after) undoLast(true); } } }));
 }
+/** Make a change reversible with undo / redo. Nested calls count as one change, under the outermost name. */
+let depth = 0;
+function tracked<T>(label: string, fn: () => T): T {
+  const before = current();
+  depth++;
+  try { return fn(); } finally { if (--depth === 0) record(label, before, current()); }
+}
+function travel(direction: "undo" | "redo", quiet = false) {
+  const r = step(current(), direction);
+  if (!r.ok) {
+    if (!quiet) notify({ message: r.reason === "empty" ? `Nothing to ${direction}` : `Can’t ${direction}: that data has changed since`, tone: "bad" });
+    return;
+  }
+  commit(r.state);
+  if (!quiet) notify({ message: `${direction === "undo" ? "Undone" : "Redone"}: ${r.label}`, actionLabel: direction === "undo" ? "Redo" : "Undo", restore: () => travel(direction === "undo" ? "redo" : "undo") });
+}
+const undoLast = (quiet = false) => travel("undo", quiet);
+/** Keep a copy of the data before a bulk or destructive change. Never while the lock is on. */
+const keepCopy = (label: string) => { if (typeof window !== "undefined" && !vaultEnabled()) takeRolling(label, JSON.stringify(current())); };
 /** Drops whole-visit statement figures that no bill points at any more, so deleting or relabelling bills leaves nothing behind. */
 function pruneVisits(s: AppState): AppState {
   if (!s.medicalVisits) return s;
@@ -125,13 +151,16 @@ const uid = (p: string) => `${p}-${newId().slice(0, 8)}`;
 if (typeof window !== "undefined") {
   // Another tab wrote new data: adopt it instead of overwriting it with a stale copy on the next save.
   window.addEventListener("storage", (e) => {
-    if (e.key === "overbill:v1" && !isKnownRaw(e.newValue)) { state = null; listeners.forEach((l) => l()); }
+    if (e.key === "overbill:v1" && !isKnownRaw(e.newValue)) {
+      if (e.newValue && !parseStoredState(e.newValue)) return; // never adopt a damaged copy
+      clearHistory(); state = null; listeners.forEach((l) => l()); }
   });
 }
 
 /** Loads data that outgrew localStorage from IndexedDB, then tells the app. Call once, before the app is shown. */
 export async function hydrateStore(): Promise<void> {
   const loaded = await hydrateBig();
+  clearHistory();
   state = loaded?.state ?? createSeedState();
   status = { ...status, dropped: loaded?.dropped ?? 0 };
   statusListeners.forEach((l) => l());
@@ -152,17 +181,22 @@ export function useAppState(): AppState {
 }
 
 /** Test/ops hook: replace the persistence backend. */
-export function setRepository(r: Repository) { flushSave(); repo = r; state = null; dirty = false; }
+export function setRepository(r: Repository) { flushSave(); clearHistory(); repo = r; state = null; dirty = false; }
 
 export const actions = {
+  undo() { travel("undo"); },
+  redo() { travel("redo"); },
   addInvoices(invoices: Invoice[], newVendors: Vendor[] = []) {
+    return tracked("Invoices added", () => {
     update((s) => ({
       ...s,
       vendors: [...s.vendors, ...newVendors.filter((v) => !s.vendors.some((x) => x.id === v.id))],
       invoices: [...s.invoices, ...invoices],
     }));
+    });
   },
   deleteInvoice(id: string) {
+    keepCopy("Before deleting an invoice");
     withUndo("Invoice deleted", () => update((s) => {
       const decisions = Object.fromEntries(Object.entries(s.decisions).filter(([findingId]) => !findingId.startsWith(`${id}:`)));
       const recovery = s.recovery.map((r) => r.invoiceId === id ? { ...r, invoiceId: undefined, findingId: undefined } : r);
@@ -173,6 +207,7 @@ export const actions = {
   },
   /** Folds one vendor into another after the person confirms they are the same company. Invoices, cases, contract rates and exceptions move across; nothing is deleted except the duplicate vendor record. */
   mergeVendors(keepId: string, dropId: string) {
+    keepCopy("Before merging vendors");
     withUndo("Vendors merged", () => update((s) => {
       const keep = s.vendors.find((v) => v.id === keepId), drop = s.vendors.find((v) => v.id === dropId);
       if (!keep || !drop || keepId === dropId) return s;
@@ -188,7 +223,9 @@ export const actions = {
   },
   /** The person's own call on whether a bill is medical. Medical bills get extra checks and are never marked clear to pay automatically. */
   setMedical(id: string, medical: boolean) {
+    return tracked("Medical flag changed", () => {
     update((s) => ({ ...s, invoices: s.invoices.map((i) => { if (i.id !== id) return i; const { medical: _m, ...rest } = i; void _m; return medical ? { ...rest, medical: true } : rest; }) }));
+    });
   },
   /** The user's own record of whether they paid. "overdue" is derived from the due date, never stored by hand. */
   setPaymentStatus(id: string, paymentStatus: "paid" | "unpaid") {
@@ -197,6 +234,7 @@ export const actions = {
   /** `reason` is the user's own note for dismissing or confirming; it is kept with the decision and cleared when the finding is reopened. */
   /** Medical-bill tracking the person records: checks, the insurer statement figure, deadlines. Returns an error message, or null when saved. */
   updateMedical(invoiceId: string, patch: Partial<Omit<MedicalBill, "deadlines">>): string | null {
+    return tracked("Medical tracking updated", () => {
     const error = validateMedicalPatch(patch, today());
     if (error) return error;
     update((s) => {
@@ -207,8 +245,10 @@ export const actions = {
       return "visit" in patch ? pruneVisits(out) : out;
     });
     return null;
+    });
   },
   addMedicalDeadline(invoiceId: string, input: DeadlineInput): string | null {
+    return tracked("Deadline added", () => {
     const error = validateDeadline(input);
     if (error) return error;
     const before = current().medicalBills?.[invoiceId] ?? emptyMedical();
@@ -216,8 +256,10 @@ export const actions = {
     const d = { id: `dl-${newId().slice(0, 10)}`, date: input.date, label: input.label.trim(), source: input.source.trim(), addedOn: today() };
     update((s) => ({ ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, deadlines: [...before.deadlines, d] } } }));
     return null;
+    });
   },
   addEobLine(invoiceId: string, line: { label: string; code?: string; patientOwes: string }): string | null {
+    return tracked("Statement line added", () => {
     const error = validateEobLine(line);
     if (error) return error;
     const before = current().medicalBills?.[invoiceId] ?? emptyMedical();
@@ -225,8 +267,10 @@ export const actions = {
     const l = { id: `eob-${newId().slice(0, 10)}`, label: line.label.trim(), ...(line.code?.trim() ? { code: line.code.trim().toUpperCase() } : {}), patientOwes: D(line.patientOwes).toFixed(2) };
     update((s) => ({ ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, eobLines: [...(before.eobLines ?? []), l] } } }));
     return null;
+    });
   },
   removeEobLine(invoiceId: string, lineId: string) {
+    return tracked("Statement line removed", () => {
     update((s) => {
       const before = s.medicalBills?.[invoiceId];
       if (!before) return s;
@@ -234,15 +278,19 @@ export const actions = {
       const { eobLines: _old, ...rest } = before; void _old;
       return { ...s, medicalBills: { ...s.medicalBills, [invoiceId]: lines.length ? { ...rest, eobLines: lines } : rest } };
     });
+    });
   },
   /** Plan-year figures (deductible, out-of-pocket maximum) the person copies from their statement. Null clears them. */
   setMedicalPlan(plan: MedicalPlan | null): string | null {
+    return tracked("Plan figures changed", () => {
     if (plan) { const e = validatePlan(plan); if (e) return e; }
     update((s) => { const { medicalPlan: _old, ...rest } = s; void _old; return plan ? { ...rest, medicalPlan: plan } : rest; });
     return null;
+    });
   },
   /** One statement figure for a whole visit that several bills belong to. */
   setVisitStatement(label: string, patientResponsibility: string, statementDate: string): string | null {
+    return tracked("Visit statement changed", () => {
     const key = visitKey(label);
     if (!key) return "Give the visit a label first.";
     const e = validateMedicalPatch({ patientResponsibility, statementDate }, today());
@@ -253,9 +301,11 @@ export const actions = {
       return { ...s, medicalVisits: rest };
     });
     return null;
+    });
   },
   /** The person says they sent a drafted request. Kept with the date so a missing reply can be noticed. */
   logSentRequest(invoiceId: string, kind: "itemised" | "hold", replyDays = 14) {
+    return tracked("Request logged", () => {
     update((s) => {
       const before = s.medicalBills?.[invoiceId] ?? emptyMedical();
       const sentOn = today();
@@ -264,15 +314,19 @@ export const actions = {
       const requests = [...(before.requests ?? []), { id: uid("rq"), kind, sentOn, replyBy }].slice(-50);
       return { ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, requests } } };
     });
+    });
   },
   markRequestReplied(invoiceId: string, requestId: string) {
+    return tracked("Reply recorded", () => {
     update((s) => {
       const before = s.medicalBills?.[invoiceId];
       return before ? { ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, requests: before.requests?.map((r) => (r.id === requestId ? { ...r, repliedOn: today() } : r)) } } } : s;
     });
+    });
   },
   /** A tax rate typed by the person for a bill that states none. An empty value removes it again. Returns an error message, or null when saved. */
   setInvoiceTaxRate(id: string, rate: string): string | null {
+    return tracked("Tax rate changed", () => {
     const v = rate.trim().replace(",", ".");
     if (v && !(/^\d{1,2}(\.\d{1,3})?$/.test(v))) return "Enter a percentage from 0 to 99.999.";
     update((s) => ({ ...s, invoices: s.invoices.map((i) => {
@@ -281,19 +335,24 @@ export const actions = {
       return v ? { ...rest, taxRate: v, taxRateByUser: true } : rest;
     }) }));
     return null;
+    });
   },
   removeMedicalDeadline(invoiceId: string, deadlineId: string) {
+    return tracked("Deadline removed", () => {
     update((s) => {
       const before = s.medicalBills?.[invoiceId];
       return before ? { ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, deadlines: before.deadlines.filter((d) => d.id !== deadlineId) } } } : s;
     });
+    });
   },
   setDecision(findingId: string, decision: FindingDecision, reason?: string) {
+    return tracked("Finding decision changed", () => {
     update((s) => {
       const { [findingId]: _old, ...others } = s.decisionReasons ?? {}; void _old;
       const text = decision === "open" ? "" : (reason ?? s.decisionReasons?.[findingId] ?? "").trim().slice(0, 500);
       const decisionReasons = text ? { ...others, [findingId]: text } : others;
       return { ...s, decisions: { ...s.decisions, [findingId]: decision }, decisionReasons };
+    });
     });
   },
   decideWithUndo(findingId: string, decision: FindingDecision) {
@@ -349,6 +408,7 @@ export const actions = {
   },
   /** Replace an earlier read of a bill with a newer one, keeping the person's corrections, decisions are re-run on the new figures. */
   replaceEarlierRead(olderId: string, newerId: string) {
+    keepCopy("Before replacing an earlier read");
     const older = current().invoices.find((i) => i.id === olderId), newer = current().invoices.find((i) => i.id === newerId);
     if (!older || !newer) return;
     withUndo("Earlier copy replaced, your corrections kept", () => update((s) => {
@@ -367,6 +427,7 @@ export const actions = {
     if (started !== erases) return null;
     const parsed = snap ? parseStoredState(snap.raw) : null;
     if (!parsed) return null;
+    keepCopy("Before restoring an earlier copy");
     withUndo("Earlier copy restored", () => commit(parsed.state));
     return { dropped: parsed.dropped };
   },
@@ -376,10 +437,13 @@ export const actions = {
       if (existing) return existing;
     }
     const rec: RecoveryRecord = { ...r, status: r.status ?? "flagged", id: uid("rec"), createdAt: today(), updatedAt: today() };
-    update((s) => ({ ...s, recovery: [rec, ...s.recovery] }));
+    tracked("Dispute created", () => update((s) => ({ ...s, recovery: [rec, ...s.recovery] })));
+    const after = undoable = current();
+    notify({ message: "Dispute created", href: `/disputes?case=${encodeURIComponent(rec.id)}`, hrefLabel: "View", actionLabel: "Undo", restore: () => { if (current() === after) undoLast(true); } });
     return rec;
   },
   updateRecovery(id: string, patch: Partial<Pick<RecoveryRecord, "status" | "notes" | "amount">>) {
+    return tracked("Case updated", () => {
     const before = current().recovery.find((r) => r.id === id);
     // Money milestones must go through recordRecoveryEvent, which validates an amount/date and keeps the timeline in sync.
     if (patch.status === "credit_issued" || patch.status === "recovered") return;
@@ -396,9 +460,11 @@ export const actions = {
       }),
     }));
     if (before && patch.status && patch.status !== before.status) withUndo(`Case moved to ${patch.status.replace("_", " ")}`, run); else run();
+    });
   },
   /** Record something that happened on a case (contact, reply, promise, applied credit, money received). Returns an error message, or null when saved. */
   recordRecoveryEvent(id: string, input: EventInput): string | null {
+    return tracked("Case event recorded", () => {
     const before = current().recovery.find((r) => r.id === id);
     if (!before) return "That case no longer exists.";
     const error = validateEvent(before, input, today());
@@ -408,21 +474,28 @@ export const actions = {
     else celebrate({ kind: "step", message: "Saved to the case timeline" });
     update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? after : r)) }));
     return null;
+    });
   },
   /** Set or clear the follow-up date and the next-step note the user wants to be reminded of. */
   setRecoveryFollowUp(id: string, followUpDate: string | undefined, nextStep?: string) {
+    return tracked("Follow-up changed", () => {
     update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? { ...r, followUpDate: followUpDate || undefined, nextStep: nextStep?.trim() || r.nextStep, updatedAt: today() } : r)) }));
+    });
   },
   /** Credit notes: link to a bill, record what the user confirmed happened, reverse a mistake, add a note. */
-  linkCredit(creditId: string, invoiceId: string | null) { return creditAction((s) => linkCredit(s, creditId, invoiceId, creditCtx())); },
-  recordCreditSettlement(creditId: string, input: SettlementInput) { return creditAction((s) => recordSettlement(s, creditId, input, { ...creditCtx(), today: today() })); },
-  reverseCreditSettlement(creditId: string, eventId: string, reason: string) { return creditAction((s) => reverseSettlement(s, creditId, eventId, reason, creditCtx())); },
-  addCreditNote(creditId: string, text: string) { return creditAction((s) => addCreditNote(s, creditId, text, creditCtx())); },
+  linkCredit(creditId: string, invoiceId: string | null) { return tracked("Credit note link changed", () => creditAction((s) => linkCredit(s, creditId, invoiceId, creditCtx()))); },
+  recordCreditSettlement(creditId: string, input: SettlementInput) { return tracked("Credit settlement recorded", () => creditAction((s) => recordSettlement(s, creditId, input, { ...creditCtx(), today: today() }))); },
+  reverseCreditSettlement(creditId: string, eventId: string, reason: string) { return tracked("Credit settlement reversed", () => creditAction((s) => reverseSettlement(s, creditId, eventId, reason, creditCtx()))); },
+  addCreditNote(creditId: string, text: string) { return tracked("Credit note comment added", () => creditAction((s) => addCreditNote(s, creditId, text, creditCtx()))); },
   updateVendor(id: string, patch: Partial<Vendor>) {
+    return tracked("Vendor updated", () => {
     update((s) => ({ ...s, vendors: s.vendors.map((v) => (v.id === id ? { ...v, ...patch } : v)) }));
+    });
   },
   addContractRate(rate: Omit<ContractRate, "id">) {
+    return tracked("Agreed rate added", () => {
     update((s) => ({ ...s, contractRates: [...s.contractRates, { ...rate, id: uid("cr") }] }));
+    });
   },
   removeContractRate(id: string) {
     withUndo("Agreed rate removed", () => update((s) => ({ ...s, contractRates: s.contractRates.filter((r) => r.id !== id) })));
@@ -435,7 +508,9 @@ export const actions = {
     })));
   },
   removeVendorException(id: string) {
+    return tracked("Exception removed", () => {
     update((s) => ({ ...s, settings: { ...s.settings, exceptions: s.settings.exceptions.filter((e) => e.id !== id) } }));
+    });
   },
   updateSettings(patch: Partial<UserSettings>) {
     update((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
@@ -445,6 +520,7 @@ export const actions = {
   },
   /** Restore the labelled demo dataset (settings are kept). */
   resetDemo(kind: SampleKind = "demo") {
+    keepCopy("Before loading sample data");
     const seed = createSampleState(kind);
     withUndo("Sample data loaded", () => update((s) => ({ ...seed, settings: s.settings, user: s.user.name ? s.user : seed.user })));
   },
@@ -452,11 +528,29 @@ export const actions = {
   restore(raw: string): { dropped: number } | null {
     const parsed = parseStoredState(raw);
     if (!parsed) return null;
+    clearHistory(); // used by unlock and recovery: there is nothing sensible to undo back to
     commit(parsed.state);
     return { dropped: parsed.dropped };
   },
+  /** The person chose to replace their data with a backup file: keep a copy of what is here, and allow undo. */
+  importBackup(raw: string): { dropped: number } | null {
+    const parsed = parseStoredState(raw);
+    if (!parsed) return null;
+    keepCopy("Before restoring a backup");
+    withUndo("Backup restored", () => commit(parsed.state));
+    return { dropped: parsed.dropped };
+  },
+  restoreRolling(id: string): boolean {
+    const snap = listRolling().find((x) => x.id === id);
+    const parsed = snap ? parseStoredState(snap.raw) : null;
+    if (!parsed) return false;
+    keepCopy("Before restoring a snapshot");
+    withUndo("Snapshot restored", () => commit(parsed.state));
+    return true;
+  },
   /** Remove only the fictional sample invoices (and what hangs off them). Anything the person added is kept. */
   removeSample() {
+    keepCopy("Before removing sample data");
     withUndo("Sample data removed", () => update((s) => {
       const demo = new Set(s.invoices.filter((i) => i.source === "demo").map((i) => i.id));
       const seedIds = new Set(seedRecovery.map((r) => r.id)); // saved data from before records were labelled
@@ -480,12 +574,15 @@ export const actions = {
   },
   /** Clear the sample set but keep the profile and settings. */
   startEmpty() {
+    keepCopy("Before clearing data");
     withUndo("Data cleared", () => update((s) => ({ ...s, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} })));
   },
   /** Remove every invoice, vendor and record, and blank the profile. Preferences (currency, sensitivity, toggles) are kept. */
   /** Resolves false if an older copy could not be removed. */
   clearAll(): Promise<boolean> {
     erases++;
+    clearHistory(); // erased data must not come back through undo
+    forgetPins();
     const gone = clearSnapshot(); // "erase everything" must not leave an old copy behind
     update((s) => ({ ...s, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
     return gone;

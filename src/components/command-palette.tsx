@@ -1,4 +1,5 @@
 "use client";
+import { isTypingTarget } from "@/lib/keys";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
@@ -18,7 +19,9 @@ export function CommandPalette() {
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.repeat && !e.isComposing && e.key.toLowerCase() === "k") { e.preventDefault(); setOpen((v) => !v); setQ(""); setAt(0); }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.repeat && !e.isComposing && e.key.toLowerCase() === "k") {
+        if (isTypingTarget(e.target) && !(e.target as HTMLElement).closest('[aria-label="Command palette"]')) return; // typing keeps its own keys
+        e.preventDefault(); setOpen((v) => !v); setQ(""); setAt(0); }
       else if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", k);
@@ -61,8 +64,8 @@ export function CommandPalette() {
   if (!open) return null;
   const pick = (i?: Item) => { if (!i) return; setOpen(false); i.run(); };
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-start justify-items-center bg-black/40 px-4 pt-[15vh]" onPointerDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
-      <div role="dialog" aria-label="Command palette" className="w-full max-w-lg overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl">
+    <div className="fixed inset-0 z-[80] grid place-items-start justify-items-center bg-black/60 px-4 pt-[15vh]" onPointerDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+      <div role="dialog" aria-modal="true" aria-label="Command palette" className="w-full max-w-lg overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl">
         <div className="flex items-center gap-2 border-b px-3">
           <Search className="size-4 text-muted-foreground" aria-hidden />
           <input ref={input} value={q} aria-label="Type a command" aria-controls="cmd-list" aria-activedescendant={shown[at] ? `cmd-${at}` : undefined} placeholder="Go to a page, vendor or invoice, or mark a bill paid"

@@ -1,0 +1,68 @@
+"use client";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { History } from "lucide-react";
+import { actions, useAppState } from "@/lib/data/store";
+import { parseRolling, rollingRaw, ROLLING_BUDGET, ROLLING_MAX, subscribeRolling, type RollingSnapshot } from "@/lib/data/rolling-snapshots";
+import { parseStoredState } from "@/lib/data/validate-state";
+import { downloadBlob } from "@/lib/download";
+import { exportCsv, exportJson, filterInvoices, type DisputeFilter, type ExportFilter } from "@/lib/filtered-export";
+import { STATUS_LABEL } from "@/lib/format";
+import { useRedact } from "@/lib/prefs";
+import { notify } from "@/lib/toast";
+import { Button, fieldClass, Modal } from "@/components/ui";
+import { Group, Row } from "@/components/settings-parts";
+
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+export function RestoreSnapshots() {
+  const raw = useSyncExternalStore(subscribeRolling, rollingRaw, () => "[]");
+  const list = useMemo(() => parseRolling(raw), [raw]);
+  const [pick, setPick] = useState<RollingSnapshot | null>(null);
+  const count = (s: RollingSnapshot) => parseStoredState(s.raw)?.state.invoices.length;
+  return (
+    <Group title="Snapshots" description={`The last ${ROLLING_MAX} copies, taken before deleting, merging or replacing data. Not kept while the lock is on or for very large data (over about ${ROLLING_BUDGET / 1_000_000} MB). Erasing everything removes them.`}>
+      {list.length === 0
+        ? <p className="px-4 py-4 text-sm text-muted-foreground">No snapshots yet. One is taken before your next bulk or destructive change.</p>
+        : list.map((s) => (
+          <Row key={s.id} label={s.label} hint={`${when(s.at)}, ${count(s) ?? "?"} invoices`}>
+            <Button size="sm" onClick={() => setPick(s)}><History className="size-4" aria-hidden />Restore snapshot</Button>
+          </Row>
+        ))}
+      <Modal open={!!pick} onClose={() => setPick(null)} title="Restore this snapshot?">
+        <p className="text-sm text-muted-foreground">Your current data is replaced. A snapshot of it is taken first, and you can undo.</p>
+        <div className="flex justify-end gap-2"><Button onClick={() => setPick(null)}>Cancel</Button><Button variant="primary" onClick={() => { if (pick && !actions.restoreRolling(pick.id)) notify({ message: "That snapshot could not be read. Nothing was changed.", tone: "bad" }); setPick(null); }}>Restore</Button></div>
+      </Modal>
+    </Group>
+  );
+}
+
+export function FilteredExport() {
+  const s = useAppState();
+  const privacy = useRedact();
+  const [f, setF] = useState<ExportFilter>({ dispute: "all" });
+  const [redact, setRedact] = useState<boolean | null>(null);
+  const filter = { ...f, redact: redact ?? privacy };
+  const count = filterInvoices(s, filter).invoices.length;
+  const bad = !!(f.from && f.to && f.from > f.to);
+  const run = (kind: "csv" | "json") => {
+    const out = kind === "csv" ? exportCsv(s, filter) : exportJson(s, filter);
+    downloadBlob(out.text, `overbill-filtered.${kind}`, kind === "csv" ? "text/csv" : "application/json");
+    notify({ message: `Exported ${out.count} invoice${out.count === 1 ? "" : "s"} as ${kind.toUpperCase()}` });
+  };
+  const check = "flex min-h-11 cursor-pointer items-center gap-2 text-sm";
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="grid gap-1 text-sm font-medium">Vendor<select className={fieldClass} value={f.vendorId ?? ""} onChange={(e) => setF({ ...f, vendorId: e.target.value || undefined })}><option value="">All vendors</option>{s.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
+      <label className="grid gap-1 text-sm font-medium">Dispute status<select className={fieldClass} value={f.dispute} onChange={(e) => setF({ ...f, dispute: e.target.value as DisputeFilter })}><option value="all">All invoices</option><option value="any">With a dispute</option><option value="none">Without a dispute</option>{Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+      <label className="grid gap-1 text-sm font-medium">From<input type="date" className={fieldClass} value={f.from ?? ""} onChange={(e) => setF({ ...f, from: e.target.value || undefined })} /></label>
+      <label className="grid gap-1 text-sm font-medium">To<input type="date" className={fieldClass} value={f.to ?? ""} onChange={(e) => setF({ ...f, to: e.target.value || undefined })} /></label>
+      <label className={check}><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={filter.redact} onChange={(e) => setRedact(e.target.checked)} />Mask personal details</label>
+      <label className={check}><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={!!f.includeMedical} onChange={(e) => setF({ ...f, includeMedical: e.target.checked })} />Include medical bills</label>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+        <Button disabled={!count || bad} onClick={() => run("csv")}>Download CSV</Button>
+        <Button disabled={!count || bad} onClick={() => run("json")}>Download JSON</Button>
+        <p role="status" className="text-sm text-muted-foreground">{bad ? "The start date is after the end date." : `${count} invoice${count === 1 ? "" : "s"} match.`}</p>
+      </div>
+    </div>
+  );
+}

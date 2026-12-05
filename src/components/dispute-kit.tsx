@@ -87,7 +87,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
   async function addFollowUp() {
     const ics = followUpCalendar({ uid: `followup-${inv.id}-${Date.now()}`, title: `Follow up: ${inv.vendorName} ${activeLetter ? "cancellation" : "invoice query"} (${inv.number})`, description: `Check whether ${inv.vendorName} has replied or refunded. Overbill never sends anything for you.` });
-    const name = `overbill-follow-up-${inv.number.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.ics`;
+    const name = `overbill-follow-up-${inv.number.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 60)}.ics`;
     const shared = await shareFile(new File([ics], name, { type: "text/calendar" }), "Follow-up reminder");
     if (shared === "shared" || shared === "cancelled") return; // phones: the share sheet saves it to Calendar or Files. Unsupported or failed falls back to a download.
     downloadBlob(ics, `overbill-follow-up-${inv.number.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.ics`, "text/calendar");
