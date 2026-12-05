@@ -7,6 +7,7 @@ import type {
 import { newId } from "../ids";
 import { emptyMedical, validateDeadline, validateEobLine, validateMedicalPatch, validatePlan, visitKey, type DeadlineInput } from "../medical-tracking";
 import { celebrate } from "../celebrate";
+import { play } from "../sound";
 import { D, formatMoney } from "../audit/money";
 import { applyEvent, caseFigures, MAX_EVENTS, validateEvent, type EventInput } from "../recovery";
 import { hydrateBig, isKnownRaw, localRepository, needsHydration, onBigDataChanged, type Repository } from "./repository";
@@ -470,6 +471,7 @@ export const actions = {
     const error = validateEvent(before, input, today());
     if (error) return error;
     const after = applyEvent(before, input, today());
+    if (caseFigures(after).resolved.gt(caseFigures(before).resolved)) play("chime");
     if (before.status !== "recovered" && after.status === "recovered") celebrate({ kind: "win", message: `${formatMoney(caseFigures(after).resolved, after.currency)} recorded as back` });
     else celebrate({ kind: "step", message: "Saved to the case timeline" });
     update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? after : r)) }));

@@ -11,6 +11,7 @@ import { priceBand, robustBaseline } from "@/lib/quant/robust";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Card } from "@/components/ui";
 import { ExtraChecks } from "./extra-checks";
+import { FrontierPanel } from "./frontier-panel";
 import { Fingerprint, MathTelemetry, OutlierTelemetry, RuleTelemetry } from "./telemetry";
 
 const KEY = "overbill.quant-mode", EVENT = "overbill-quant";
@@ -18,11 +19,13 @@ const read = () => { try { return localStorage.getItem(KEY) === "1"; } catch { r
 const subscribe = (cb: () => void) => { window.addEventListener(EVENT, cb); window.addEventListener("storage", cb); return () => { window.removeEventListener(EVENT, cb); window.removeEventListener("storage", cb); }; };
 export const useQuantMode = () => useSyncExternalStore(subscribe, read, () => false);
 
+export function setQuantMode(on: boolean) { try { localStorage.setItem(KEY, on ? "1" : "0"); } catch {} window.dispatchEvent(new Event(EVENT)); }
+
 export function QuantToggle() {
   const on = useQuantMode();
   return (
     <label className="mb-4 flex min-h-11 cursor-pointer items-center justify-end gap-2 text-sm font-medium">
-      <input type="checkbox" checked={on} onChange={(e) => { try { localStorage.setItem(KEY, e.target.checked ? "1" : "0"); } catch {} window.dispatchEvent(new Event(EVENT)); }} />
+      <input type="checkbox" checked={on} onChange={(e) => setQuantMode(e.target.checked)} />
       Forensic audit mode
     </label>
   );
@@ -59,6 +62,7 @@ export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; in
             <p className="mb-2 text-xs text-muted-foreground">Rough estimates from fixed assumptions, not measured odds.</p>
             <ol className="list-decimal space-y-1 pl-5 text-sm">{ranked.map((r) => <li key={r.finding.id}>{r.finding.title}: about {m(r.expected)} for ~{r.minutes} min</li>)}</ol></section>}
           <ExtraChecks inv={inv} />
+          <FrontierPanel inv={inv} open={open} />
           <Fingerprint inv={inv} />
           <section><h3 className="mb-1 text-sm font-semibold">Audit trace</h3>
             <p className="text-xs text-muted-foreground">Read from: {inv.extraction ?? "manual entry"}.{inv.uncertainFields?.length ? ` Uncertain fields: ${uncertainFieldLabels(inv).join(", ")}.` : ""}</p>

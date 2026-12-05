@@ -48,6 +48,10 @@ describe("dispute clock and cycle analytics", () => {
     expect(lastContact(promised, asOf)).toBe(asOf);
     expect(caseAging(promised, asOf).daysQuiet).toBe(0);
   });
+  it("a one-click status change counts as contact", () => {
+    const r: RecoveryRecord = { ...base, status: "disputed", events: [{ id: "s", kind: "status", text: "Status set to disputed by you", to: "disputed", at: new Date().toISOString() }] };
+    expect(caseAging(r, asOf)).toMatchObject({ daysQuiet: 0, contacted: true });
+  });
   it("measures reply time, realization and yield", () => {
     let r = applyEvent(base, { kind: "contacted", date: "2026-01-01", text: "" }, asOf);
     r = applyEvent(r, { kind: "reply", date: "2026-01-05", text: "ok" }, asOf);
@@ -71,7 +75,7 @@ describe("CSV round trip", () => {
     expect(csv.match(/\uFEFF/g)).toHaveLength(1);
     const read = parseCsv(csv, "EUR");
     expect(JSON.stringify(read)).toContain("Zahnärzte Müller, GmbH");
-    expect(read.lineItems[0].description).toContain("Röntgenfoto, \"kaakoverzicht\"");
-    expect(read.lineItems[0].description).toContain("€£¥₩");
+    expect(read.lines[0].description).toContain("Röntgenfoto, \"kaakoverzicht\"");
+    expect(read.lines[0].description).toContain("€£¥₩");
   });
 });

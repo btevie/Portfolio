@@ -1,4 +1,5 @@
 "use client";
+import { TriageButton } from "@/components/triage-deck";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { setSearch, useSearch } from "@/lib/search-intent";
 
@@ -39,22 +40,23 @@ function BillHealth({ clear, review, overdue, stake, split, others, onReview }: 
   const total = clear + review + overdue, flagged = review + overdue;
   const [, whole = "", cents = ""] = stake?.match(/^(.*?)([.,]\d{2})?$/) ?? [];
   return (
-    <section aria-label="Summary" className="flex flex-col items-center justify-center rounded-xl bg-card px-4 py-4 text-center lg:py-5">
+    <section aria-label="Summary" className="flex flex-col items-center justify-center rounded-xl bg-card px-4 py-3 text-center sm:py-4 lg:py-5">
       <h2 className="font-sans text-sm font-normal text-muted-foreground">{stake ? "Possible overcharges" : "Nothing flagged"}</h2>
       {stake
-        ? <Link href="/disputes" aria-label={`Possible overcharges ${stake}. Open disputes`} className="num mt-1 font-heading text-5xl leading-tight font-semibold tracking-tight">{whole}<span className="text-muted-foreground">{cents}</span></Link>
-        : <p className="num mt-1 font-heading text-5xl leading-tight font-semibold">{clear}<span className="text-muted-foreground">/{total}</span></p>}
+        ? <Link href="/disputes" aria-label={`Possible overcharges ${stake}. Open disputes`} className="num mt-1 font-heading text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">{whole}<span className="text-muted-foreground">{cents}</span></Link>
+        : <p className="num mt-1 font-heading text-4xl leading-tight font-semibold sm:text-5xl">{clear}<span className="text-muted-foreground">/{total}</span></p>}
       {split && <p className="num text-sm text-muted-foreground" data-testid="stake-split">{split}</p>}
       {others.length > 0 && <p className="num text-sm text-muted-foreground">Also {others.join(", ")}</p>}
-      <ul className="mt-4 grid w-full grid-cols-3 divide-x divide-border rounded-xl bg-muted/60 py-2.5">
+      <ul className="mt-3 grid w-full grid-cols-3 sm:mt-4 divide-x divide-border rounded-xl bg-muted/60 py-2.5">
         {([[overdue, "Flagged, past due", "text-bad"], [review, "To review", "text-warn"], [clear, "Nothing flagged", "text-ok"]] as const).map(([n, label, tone]) => (
           <li key={label} className="px-1"><span className={cn("num block font-heading text-xl leading-tight font-semibold", n > 0 ? tone : "text-muted-foreground")}>{n}</span><span className="block text-xs text-muted-foreground">{label}</span></li>
         ))}
       </ul>
-      <div className="w-full pt-4">
+      <div className="w-full pt-3 sm:pt-4">
         {flagged > 0
-          ? <button type="button" onClick={onReview} className="w-full cursor-pointer rounded-full bg-selected py-3.5 text-sm font-semibold text-background outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]">Review {flagged} flagged {flagged === 1 ? "bill" : "bills"}</button>
+          ? <button type="button" onClick={onReview} className="w-full cursor-pointer rounded-full bg-selected py-3 sm:py-3.5 text-sm font-semibold text-background outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]">Review {flagged} flagged {flagged === 1 ? "bill" : "bills"}</button>
           : <LinkButton href="/invoices/new" variant="primary" className="w-full">Check a new bill</LinkButton>}
+        <TriageButton secondary className="mt-2 w-full" />
         <p className="mt-2 text-xs text-muted-foreground">Our checks are not a guarantee.</p>
       </div>
     </section>

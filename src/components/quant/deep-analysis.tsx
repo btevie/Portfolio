@@ -17,7 +17,7 @@ const money = (cents: number, c: Currency, signed = false) => formatMoney((cents
 const Table = ({ caption, head, rows }: { caption: string; head: string[]; rows: React.ReactNode[][] }) => (
   <div className="overflow-x-auto"><table className="num w-full text-xs"><caption className="mb-1 text-left text-sm font-semibold">{caption}</caption>
     <thead className="text-muted-foreground"><tr>{head.map((h, i) => <th key={h} scope="col" className={i ? "py-1 pl-3 text-right font-medium" : "py-1 text-left font-medium"}>{h}</th>)}</tr></thead>
-    <tbody className="divide-y divide-line">{rows.map((r, n) => <tr key={n}>{r.map((c, i) => i ? <td key={i} className="py-1.5 pl-3 text-right">{c}</td> : <th key={i} scope="row" className="py-1.5 text-left font-normal">{c}</th>)}</tr>)}</tbody>
+    <tbody className="divide-y divide-line">{rows.map((r, n) => <tr key={n}>{r.map((c, i) => i ? <td key={i} className="py-1.5 pl-3 text-right whitespace-nowrap">{c}</td> : <th key={i} scope="row" className="py-1.5 text-left font-normal whitespace-nowrap">{c}</th>)}</tr>)}</tbody>
   </table></div>
 );
 

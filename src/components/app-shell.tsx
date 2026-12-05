@@ -1,4 +1,5 @@
 "use client";
+import { useCalm } from "@/lib/prefs";
 import { BackupNudge } from "@/components/backup-nudge";
 import { lockVault, vaultEnabled } from "@/lib/data/vault-session";
 import Link from "next/link";
@@ -6,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { useState, useEffect, useSyncExternalStore } from "react";
 import { Celebration } from "@/components/celebration";
 import { Toaster } from "@/components/toaster";
+import { PayGuard } from "@/components/pay-guard";
 import { Shortcuts } from "@/components/shortcuts";
 import { PrivacyToggle } from "@/components/privacy-mode";
 import { QuickStrip } from "@/components/pins";
@@ -72,7 +74,7 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
     <>
       <div className="px-2 pb-2">
         <Link
-          href="/invoices/new" onClick={onNavigate} title={collapsed ? "Check an invoice" : undefined}
+          href="/invoices/new" onClick={onNavigate} data-detent title={collapsed ? "Check an invoice" : undefined}
           className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border hover:bg-muted")}
         >
           <Upload className="size-4 shrink-0" aria-hidden />
@@ -121,6 +123,7 @@ function SampleBar({ canSwitch, canSignUp }: { canSwitch: boolean; canSignUp: bo
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  const motionPref = useCalm() ? "always" as const : "user" as const;
   const persist = usePersistStatus();
   const appState = useAppState();
   const profile = appState.user;
@@ -149,10 +152,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   if (needsLogin) return null; // the proxy already turned away visitors with no cookie; this covers an expired or half-finished session
-  if (PUBLIC_PATHS.has(path)) return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  if (PUBLIC_PATHS.has(path)) return <MotionConfig reducedMotion={motionPref}>{children}</MotionConfig>;
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={motionPref}>
       <div className="min-h-screen lg:flex">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow">Skip to content</a>
 
@@ -187,6 +190,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <Celebration />
           <Toaster />
+          <PayGuard />
           <Shortcuts />
           <CommandPalette />
           <GlobalDrop />

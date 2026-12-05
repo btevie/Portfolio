@@ -14,6 +14,9 @@ import { nextAction, caseAging, caseFigures } from "@/lib/recovery";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { actions, useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
+import { loopStage, pendingWithVendor } from "@/lib/loop";
+import { LoopSteps } from "@/components/loop-steps";
+import { AnimatePresence, motion } from "framer-motion";
 import { VendorMark } from "@/components/vendor-mark";
 import { CycleAnalytics } from "@/components/quant/deep-analysis";
 import type { RecoveryRecord, RecoveryStatus } from "@/lib/types";
@@ -64,7 +67,7 @@ export function Recovery() {
   const [openId, setOpenId] = useState<string | null>(sp.get("case")); // /recovery?case=<id> opens that case (linked from the invoice finding)
   const [filter, setFilter] = useState<Filter>("all");
 
-  const open = state.recovery.filter((r) => r.status !== "dismissed").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const open = state.recovery.filter((r) => r.status !== "dismissed").sort((a, b) => Number(a.status === "recovered") - Number(b.status === "recovered") || b.updatedAt.localeCompare(a.updatedAt)); // closed cases sink below the ones still needing you
   const dismissed = state.recovery.filter((r) => r.status === "dismissed");
   const groups: Record<Filter, RecoveryRecord[]> = { all: open, pending: open.filter((r) => r.status !== "recovered"), resolved: open.filter((r) => r.status === "recovered") };
   const matched = groups[filter];
@@ -79,6 +82,7 @@ export function Recovery() {
   const show = (f: Filter) => { setFilter(f); setPage(1); };
   const otherCur = open.filter((r) => r.currency !== cur);
   const money = (v: { toFixed: (n: number) => string }) => formatMoney(v.toFixed(2), cur);
+  const held = pendingWithVendor(state.recovery, state.invoices, cur);
 
   return (
     <div className="mx-auto max-w-xl lg:max-w-none">
@@ -106,6 +110,7 @@ export function Recovery() {
                 <div><dt className="text-xs text-muted-foreground">Money received</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold text-ok">{money(stats.recovered)}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Potential savings. Not money in hand</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold">{money(stats.potential)}</dd></div>
               </dl>
+              {held.gt(0) && <p className="num mt-3 text-sm font-semibold">{money(held)} of your money pending recovery</p>}
               <dl aria-label="Potential savings by stage" className="mt-3 space-y-1 text-xs">
                 {([["Not raised with the vendor yet", stats.notRaised], ["Disputed with the vendor", stats.disputed], ["Credit promised, not received", stats.promisedOutstanding]] as const).map(([label, v]) => <div key={label} className="flex justify-between gap-3"><dt className="text-muted-foreground">{label}</dt><dd className="num font-medium">{money(v)}</dd></div>)}
               </dl>
@@ -161,7 +166,7 @@ export function Recovery() {
           ) : (
             <div className="mt-3 rounded-xl bg-card px-4">
               <ul aria-label="Cases" className="divide-y divide-border">
-                {list.map((r) => <CaseRow key={r.id} r={r} onOpen={() => setOpenId(r.id)} />)}
+                <AnimatePresence initial={false} mode="popLayout">{list.map((r) => <CaseRow key={r.id} r={r} onOpen={() => setOpenId(r.id)} />)}</AnimatePresence>
               </ul>
               {pages > 1 && (
                 <nav aria-label="History pages" className="flex items-center justify-between gap-3 border-t border-border py-2">
@@ -219,7 +224,7 @@ function CaseRow({ r, onOpen }: { r: RecoveryRecord; onOpen: () => void }) {
   const still = r.status !== "recovered" && figs.resolved.gt(0) ? figs.outstanding.toFixed(2) : null;
   const hint = r.status !== "recovered" ? act : null;
   return (
-    <li className="py-2.5 lg:flex lg:items-center lg:gap-4">
+    <motion.li layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, x: 16 }} transition={{ duration: 0.25 }} className="py-2.5 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4">
       <button type="button" aria-label={r.title} aria-describedby={`case-${r.id}`} onClick={onOpen} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted lg:w-auto lg:min-w-0 lg:flex-1">
         <span className="relative shrink-0">
           <VendorMark name={r.vendorName} />
@@ -242,7 +247,8 @@ function CaseRow({ r, onOpen }: { r: RecoveryRecord; onOpen: () => void }) {
         {next && <Button size="sm" variant="secondary" className="mt-1.5 min-h-11 lg:mt-0" title={hint?.label} onClick={() => actions.updateRecovery(r.id, { status: next.to })}>{next.label}<ArrowRight className="size-3.5" aria-hidden /></Button>}
         {!next && OPEN_CASE[r.status] && <Button size="sm" variant="secondary" className="mt-1.5 min-h-11 lg:mt-0" title={hint?.label} onClick={onOpen}>{OPEN_CASE[r.status]}<ArrowRight className="size-3.5" aria-hidden /></Button>}
       </div>
-    </li>
+    <div className="mt-2 ml-14 lg:mt-1.5 lg:basis-full"><LoopSteps stage={loopStage(r)} /></div>
+    </motion.li>
   );
 }
 

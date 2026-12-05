@@ -38,8 +38,8 @@ export function Button({ variant = "secondary", size, className, ...p }: Omit<Re
   return <ShButton variant={VARIANT[variant]} size={sizeFor(variant, size)} className={className} {...p} />;
 }
 
-export function LinkButton({ href, variant, size, className, children }: { href: string; variant?: Variant; size?: Size; className?: string; children: ReactNode }) {
-  return <Link href={href} className={cn("pointer-coarse:min-h-11", buttonClass(variant, size, className))}>{children}</Link>;
+export function LinkButton({ href, variant, size, className, children, onClick }: { href: string; variant?: Variant; size?: Size; className?: string; children: ReactNode; onClick?: () => void }) {
+  return <Link href={href} onClick={onClick} data-detent className={cn("pointer-coarse:min-h-11", buttonClass(variant, size, className))}>{children}</Link>;
 }
 
 /* ---------- Layout ---------- */

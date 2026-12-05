@@ -27,20 +27,20 @@ export function SpendBars({ months: all, format, currency }: { months: Month[]; 
   const peak = Math.max(...months.map((m) => m[metric]), 1);
 
   return (
-    <section aria-label="Spending" className="rounded-xl bg-card p-4">
+    <section aria-label="Spending" className="rounded-xl bg-card p-3 sm:p-4">
       <h2 className="text-base leading-6 font-semibold">Spending in {sel.label}{currency && <span className="ml-2 text-xs font-normal text-muted-foreground">{currency}</span>}</h2>
 
-      <div role="group" aria-label="What the bars show" className="mt-4 grid grid-cols-2 gap-2">
+      <div role="group" aria-label="What the bars show" className="mt-2 grid grid-cols-2 gap-2 sm:mt-4">
         {([["total", "Invoiced", "bg-primary"], ["flagged", "On flagged bills", "hatched"]] as const).map(([key, label, swatch]) => (
           <button key={key} type="button" aria-pressed={metric === key} onClick={() => setMetric(key)}
-            className={cn("min-h-16 cursor-pointer rounded-lg px-3 py-2 text-left transition-colors", metric === key ? "bg-muted" : "hover:bg-muted/60 active:bg-muted/60")}>
+            className={cn("min-h-14 cursor-pointer rounded-lg px-3 py-1.5 sm:min-h-16 sm:py-2 text-left transition-colors", metric === key ? "bg-muted" : "hover:bg-muted/60 active:bg-muted/60")}>
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><span aria-hidden className={cn("size-2.5 rounded-sm", swatch === "hatched" ? "flag-fill" : swatch)} />{label}</span>
-            <span className="num mt-0.5 block font-heading text-xl font-semibold">{format(sel[key])}</span>
+            <span className="num mt-0.5 block font-heading text-lg font-semibold sm:text-xl">{format(sel[key])}</span>
           </button>
         ))}
       </div>
 
-      <div className="mt-3 flex h-24 items-stretch gap-1 lg:mt-4 lg:h-auto lg:min-h-32 lg:flex-1">
+      <div className="mt-3 flex h-20 items-stretch sm:h-24 gap-1 lg:mt-4 lg:h-auto lg:min-h-32 lg:flex-1">
         {months.map((m) => {
           const on = m.label === sel.label;
           const height = `${m[metric] > 0 ? Math.max(4, (m[metric] / peak) * 100) : 0}%`;

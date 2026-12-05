@@ -213,9 +213,12 @@ export const localDay = (at: string | number): ISODate => {
 /** The day something happened. A promise's `date` is when the money is expected, so the promise itself dates from when it was recorded. */
 export const eventDay = (e: RecoveryEvent): ISODate => (e.kind === "credit_issued" ? localDay(e.at) : e.date ?? localDay(e.at));
 
+/** Contact entries, plus the one-click "Mark as disputed" and "Vendor replied" buttons. Automatic status moves are not contact. */
+const isTalk = (e: RecoveryEvent) => TALK.includes(e.kind) || (e.kind === "status" && e.text.startsWith("Status set to") && (e.to === "disputed" || e.to === "vendor_responded"));
+
 /** The latest day the person recorded contact with the vendor (or money from them). Entries can be backdated, so this is by date, not by entry order. */
 export function lastContact(r: RecoveryRecord, asOf: ISODate): ISODate | undefined {
-  return (r.events ?? []).filter((e) => TALK.includes(e.kind)).map(eventDay).filter((d) => parseISO(d) !== null && d <= asOf).sort().pop();
+  return (r.events ?? []).filter(isTalk).map(eventDay).filter((d) => parseISO(d) !== null && d <= asOf).sort().pop();
 }
 
 /** Where a case stands, and how long it has been open. "Sent" is the day it went out; from the next day it is awaiting a reply. */
@@ -226,7 +229,7 @@ export function caseAging(r: RecoveryRecord, asOf: ISODate): { milestone: Milest
   const end = closed ? r.updatedAt.slice(0, 10) : asOf;
   // A dispute can be older than its record here: a backdated contact, or a follow-up date already passed, moves the start back,
   // so "open" is never shorter than "since the last contact" or "overdue".
-  const since = [r.createdAt.slice(0, 10), ...events.filter((e) => TALK.includes(e.kind)).map(eventDay), ...(r.followUpDate ? [r.followUpDate] : [])]
+  const since = [r.createdAt.slice(0, 10), ...events.filter(isTalk).map(eventDay), r.updatedAt.slice(0, 10), ...(r.followUpDate ? [r.followUpDate] : [])]
     .filter((d) => parseISO(d) !== null && d <= end).sort()[0] ?? r.createdAt.slice(0, 10);
   const latest = lastContact(r, asOf);
   const daysOpen = age(since, end);

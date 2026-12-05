@@ -1,11 +1,13 @@
 "use client";
 import { setSearch } from "@/lib/search-intent";
 import { TrendsPanel } from "@/components/analytics-panels";
+import { AuditHealthCard } from "@/components/audit-health";
 import { CountUpMoney } from "@/components/count-up";
 import { DebitWatch } from "@/components/debit-watch";
 import { ContractCountdown } from "@/components/contract-countdown";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
+import { pendingWithVendor } from "@/lib/loop";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { GET_STARTED_EVENT, getStartedVisible, hideGetStarted } from "@/lib/get-started";
 import { AlertCircle, ArrowRight, Check, CheckCircle2, ChevronRight, Circle, Clock3, Database, Download, HeartPulse, Inbox, Landmark, ListChecks, Store, Upload, X } from "lucide-react";
@@ -160,8 +162,8 @@ function Shortcuts() {
       <ul className="grid grid-cols-4 gap-2">
         {SHORTCUTS.map(({ href, label, icon: Icon }) => (
           <li key={href}>
-            <Link href={href} className="group flex min-h-20 flex-col items-center gap-1.5 rounded-lg text-center text-xs font-medium">
-              <span className="grid size-14 place-items-center rounded-full bg-card transition-transform group-active:scale-95 group-hover:bg-accent"><Icon className="size-5" aria-hidden /></span>
+            <Link href={href} className="group flex min-h-16 flex-col sm:min-h-20 items-center gap-1.5 rounded-lg text-center text-xs font-medium">
+              <span className="grid size-12 place-items-center rounded-full sm:size-14 bg-card transition-transform group-active:scale-95 group-hover:bg-accent"><Icon className="size-5" aria-hidden /></span>
               {label}
             </Link>
           </li>
@@ -176,8 +178,8 @@ const SHADE = ["bg-hero-foreground", "bg-hero-foreground/55", "bg-hero-foregroun
 /** Who the possible overcharge sits with: one split bar and a short key. */
 function StakeSplit({ parts }: { parts: { name: string; pct: number }[] }) {
   return (
-    <div className="mt-5">
-      <div aria-hidden className="flex h-2.5 gap-0.5 overflow-hidden rounded-full">
+    <div className="mt-3 sm:mt-5">
+      <div aria-hidden className="flex h-2 sm:h-2.5 gap-0.5 overflow-hidden rounded-full">
         {parts.map((p, i) => <span key={p.name} className={SHADE[i]} style={{ width: `${p.pct}%` }} />)}
       </div>
       <ul aria-label="Share by vendor" className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs sm:grid sm:grid-cols-2">
@@ -246,13 +248,14 @@ export function Dashboard() {
     : [];
   const recoveredNote = pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Disputes page.` : "Only what you marked as received");
   const pastDue = pastDueCount(state);
+  const held = pendingWithVendor(state.recovery, state.invoices, cur);
 
   const figures = (
         <div className="grid min-w-0 grid-cols-1 content-start gap-4 lg:gap-6">
           <section aria-label="Key figures" className="grid min-w-0 grid-cols-1 gap-3">
-            <div className={cn("rounded-[1.75rem] p-5 text-hero-foreground sm:p-7", flagged || top ? "bg-hero" : "bg-hero-clear")}>
+            <div className={cn("rounded-3xl p-4 text-hero-foreground sm:rounded-[1.75rem] sm:p-7", flagged || top ? "bg-hero" : "bg-hero-clear")}>
               <p className="flex items-center justify-between gap-3 text-sm font-medium">Possible overcharges<span className="rounded-full bg-hero-foreground/10 px-2.5 py-1 text-xs">{top?.currency ?? cur}</span></p>
-              <Link href="/invoices?status=attention" className={cn("num mt-3 block w-fit max-w-full font-heading leading-none font-semibold tracking-tight break-words", headline.length > 11 ? "text-4xl sm:text-5xl" : "text-[3.25rem] sm:text-6xl")}>
+              <Link href="/invoices?status=attention" className={cn("num mt-2 block w-fit sm:mt-3 max-w-full font-heading leading-none font-semibold tracking-tight break-words", headline.length > 11 ? "text-3xl sm:text-5xl" : "text-[2.5rem] sm:text-6xl")}>
                 <CountUpMoney value={top ? top.amount.toString() : "0"} currency={top?.currency ?? cur} />
               </Link>
               <p className="mt-2 text-sm" data-testid="plain-summary">
@@ -260,20 +263,21 @@ export function Dashboard() {
                 {m.atStake.length > 1 && <> Also {m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}, kept separate by currency.</>}
               </p>
               {parts.length > 1 && <StakeSplit parts={parts} />}
-              <div className="mt-5 grid grid-cols-2 gap-2">
-                <Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex min-h-12 items-center justify-center rounded-full bg-hero-foreground px-4 text-sm font-semibold text-white transition-transform active:scale-[0.98]">{flagged ? "Review bills" : "Check a bill"}</Link>
-                <Link href="/pay-run" className="flex min-h-12 items-center justify-center rounded-full bg-white/75 px-4 text-sm font-semibold transition-transform hover:bg-white active:scale-[0.98]">Open pay run</Link>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-5">
+                <Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex min-h-11 items-center justify-center rounded-full sm:min-h-12 bg-hero-foreground px-4 text-sm font-semibold text-white transition-transform active:scale-[0.98]">{flagged ? "Review bills" : "Check a bill"}</Link>
+                <Link href="/pay-run" className="flex min-h-11 items-center justify-center rounded-full sm:min-h-12 bg-white/75 px-4 text-sm font-semibold transition-transform hover:bg-white active:scale-[0.98]">Open pay run</Link>
               </div>
             </div>
             <div className="grid grid-cols-[1.4fr_1fr] divide-x divide-line rounded-xl bg-card">
-              <Link href="/disputes" className="block rounded-l-xl px-4 py-3 active:bg-muted sm:hover:bg-muted/60">
+              <Link href="/disputes" className="block rounded-l-xl px-4 py-2.5 active:bg-muted sm:py-3 sm:hover:bg-muted/60">
                 <span className="block text-xs text-muted-foreground">Received or credited</span>
-                <span className="num mt-1 block font-heading text-2xl font-semibold text-ok"><CountUpMoney value={m.recovered.toFixed(2)} currency={cur} /></span>
+                <span className="num mt-0.5 block font-heading text-xl font-semibold text-ok sm:mt-1 sm:text-2xl"><CountUpMoney value={m.recovered.toFixed(2)} currency={cur} /></span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">{recoveredNote}</span>
+                {held.gt(0) && <span className="num mt-1 block text-xs font-semibold">{formatMoney(held.toFixed(2), cur)} of your money pending recovery</span>}
               </Link>
-              <Link href="/invoices" className="block rounded-r-xl px-4 py-3 active:bg-muted sm:hover:bg-muted/60">
+              <Link href="/invoices" className="block rounded-r-xl px-4 py-2.5 active:bg-muted sm:py-3 sm:hover:bg-muted/60">
                 <span className="block text-xs text-muted-foreground">Past due</span>
-                <span className={cn("num mt-1 block font-heading text-2xl font-semibold", pastDue > 0 && "text-bad")}>{pastDue}</span>
+                <span className={cn("num mt-0.5 block font-heading text-xl font-semibold sm:mt-1 sm:text-2xl", pastDue > 0 && "text-bad")}>{pastDue}</span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">{pastDue === 1 ? "unpaid bill" : "unpaid bills"}</span>
               </Link>
             </div>
@@ -365,6 +369,7 @@ export function Dashboard() {
     <div className="grid w-full min-w-0 grid-cols-1 gap-6">
       <h1 className="sr-only">Home</h1>
       <Greeting className="text-3xl" />
+      <AuditHealthCard />
       <div className="grid min-w-0 grid-cols-2 gap-x-8 gap-y-6">
         {figures}
         <div className="flex min-w-0 flex-col gap-4">
@@ -390,6 +395,7 @@ export function Dashboard() {
       <h1 className="sr-only">Home</h1>
       {figures}
       <NextActions actions={actions} compact />
+      <AuditHealthCard />
       {spending}
       {reminders}
       <div className="grid min-w-0 grid-cols-1 gap-3">

@@ -2,7 +2,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 
 /** Small display preferences. They live beside the data, not in it: no schema change, and they are never part of a backup. */
-function pref(key: string, apply?: (v: string) => void) {
+export function pref(key: string, apply?: (v: string) => void) {
   const listeners = new Set<() => void>();
   let fallback = ""; // used when storage is blocked
   const get = () => { try { return window.localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
@@ -28,6 +28,32 @@ export const useDensity = () => asDensity(density.use());
 const redact = pref("overbill:redact", (v) => { if (v === "1") document.documentElement.dataset.redact = "1"; else delete document.documentElement.dataset.redact; });
 export const setRedact = (on: boolean) => redact.set(on ? "1" : "");
 export const useRedact = () => redact.use() === "1";
+
+const calm = pref("overbill:calm", (v) => { if (v === "1") document.documentElement.dataset.calm = "1"; else delete document.documentElement.dataset.calm; });
+export const setCalm = (on: boolean) => calm.set(on ? "1" : "");
+export const useCalm = () => calm.use() === "1";
+
+const equiv = pref("overbill:equivalents");
+export const setEquivalents = (on: boolean) => equiv.set(on ? "1" : "");
+export const useEquivalents = () => equiv.use() === "1";
+
+const snooze = pref("overbill:snooze");
+export function parseSnoozed(raw: string): Record<string, string> {
+  try { const p: unknown = JSON.parse(raw || "{}"); return p && typeof p === "object" ? (p as Record<string, string>) : {}; } catch { return {}; }
+}
+export function setSnoozed(id: string, until: string | null) {
+  const next = parseSnoozed(snooze.get());
+  if (until) next[id] = until; else delete next[id];
+  snooze.set(Object.keys(next).length ? JSON.stringify(next) : "");
+}
+export function useSnoozed() { const raw = snooze.use(); return useMemo(() => parseSnoozed(raw), [raw]); }
+
+/** Pay runs cleared with "Mark all paid" (only clean bills are in that list). Counted once per day. */
+const runs = pref("overbill:clean-runs");
+export const parseRuns = (raw: string): string[] => raw.split(",").filter(Boolean);
+export const addCleanRun = (day: string) => { const list = parseRuns(runs.get()); if (!list.includes(day)) runs.set([...list, day].slice(-100).join(",")); };
+export const useCleanRuns = () => parseRuns(runs.use()).length;
+export const forgetEngagement = () => { snooze.set(""); runs.set(""); };
 
 export interface Ref { type: "vendor" | "invoice"; id: string }
 export interface Pins { pinned: Ref[]; recent: Ref[] }
