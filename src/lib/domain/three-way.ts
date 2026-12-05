@@ -1,6 +1,6 @@
 import { D, Decimal, formatMoney, round2, str2 } from "../audit/money";
 import { normalizeDescription, parseISO } from "../audit/normalize";
-import { makeFinding, taxFactor, withTax } from "../audit/rules/util";
+import { makeFinding, lineTaxFactor, withTax } from "../audit/rules/util";
 import type { Rule } from "../audit/types";
 import { splitCsv } from "../extraction/parsers";
 import type { ContractRate, Invoice, UsageRecord } from "../types";
@@ -10,7 +10,7 @@ export const MAX_USAGE = 500;
 /** "month,item,quantity" rows (a header row is optional). Month is YYYY-MM or a full date. */
 export function parseUsageLog(text: string): { records: UsageRecord[]; error?: string } {
   const rows = splitCsv(text.trim(), text.includes(";") ? ";" : text.includes("\t") ? "\t" : ",").filter((r) => r.some((c) => c.trim()));
-  if (rows[0] && !/^\d{4}-\d{2}/.test(rows[0][0].trim())) rows.shift();
+  if (rows[0] && /^(month|period|maand|date|datum)$/i.test(rows[0][0].trim())) rows.shift(); // only a real header is skipped: a mistyped first row must be reported
   if (!rows.length) return { records: [], error: "Paste rows like: 2026-11, Seats, 12" };
   if (rows.length > MAX_USAGE) return { records: [], error: `Keep the log under ${MAX_USAGE} rows.` };
   const records: UsageRecord[] = [];
@@ -64,7 +64,7 @@ export const usageRules: Rule = (inv, ctx) => {
   if (!usage?.length || parseISO(inv.date) === null) return [];
   return threeWayMatch(inv, ctx.contractRates, usage).filter((r) => r.phantomCents > 0 && r.usedQty !== null).map((r) => {
     const line = inv.lineItems.find((l) => l.id === r.lineId)!;
-    const extra = D(r.phantomCents).div(100), risk = withTax(extra, taxFactor(inv, line.taxRate)), m = (v: Decimal.Value) => formatMoney(v, inv.currency);
+    const extra = D(r.phantomCents).div(100), risk = withTax(extra, lineTaxFactor(inv, line.taxRate)), m = (v: Decimal.Value) => formatMoney(v, inv.currency);
     return makeFinding(inv, {
       ruleId: "contract_rate", key: `dom-phantom-line-${line.id}`, classification: "REVIEW_NEEDED", severity: "high",
       title: `Billed ${r.billedQty}, delivery log shows ${r.usedQty}: "${r.match}"`,

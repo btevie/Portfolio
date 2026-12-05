@@ -41,7 +41,7 @@ export function buildRailLetter(i: RailInput): Letter | { error: string } {
   const evidence = cited.flatMap((f, n) => [`[E${n + 1}] ${f.title}${D(f.amountAtRisk).gt(0) ? ` (${formatMoney(f.amountAtRisk, cur)})` : ""}`, `     Expected: ${f.expected}. Billed: ${f.actual}.`, ...f.evidence.slice(0, 4).map((e) => `     - ${e}`)]);
   const money = [`Amount billed: ${total} (${inv.total} ${cur})`, `Amount in dispute: ${amount} (${D(i.disputedCents).div(100).toFixed(2)} ${cur})`, `Amount not in dispute: ${formatMoney(D(inv.total).minus(D(i.disputedCents).div(100)).toFixed(2), cur)}`];
   const sign = `Kind regards,\n${i.sender || "[your name]"}`;
-  const letter = (to: string, subject: string, paragraphs: string[], notes: string[], deadline?: ISODate): Letter => ({ to, subject, body: [`Dear ${to},`, ...paragraphs, sign].join("\n\n"), notes: [...notes, "A draft to check and send yourself. It is not legal advice, and rules and time limits can change."], ...(deadline ? { deadline } : {}) });
+  const letter = (to: string, subject: string, paragraphs: string[], notes: string[], deadline?: ISODate): Letter => ({ to, subject, body: [`Dear ${to.startsWith("your ") ? "Sir or Madam" : to},`, ...paragraphs, sign].join("\n\n"), notes: [...notes, "A draft to check and send yourself. It is not legal advice, and rules and time limits can change."], ...(deadline ? { deadline } : {}) });
 
   if (i.rail === "sepa_dd") {
     const debit = i.debitDate ? parseISO(i.debitDate) : null, now = parseISO(i.today);

@@ -63,7 +63,8 @@ function stripHtml(h: string): string {
 
 const cellText = (h: string) => stripHtml(h).replace(/[|\n]+/g, " ").replace(/&euro;/g, "€").replace(/&pound;/g, "£").trim();
 const HEAD = { d: /^(description|item|service|product|omschrijving|dienst)\b/i, q: /^(qty|quantity|aantal|units|seats)\b/i, p: /^(unit price|price|rate|prijs|tarief|stukprijs)\b/i, t: /^(amount|total|line total|bedrag|totaal)\b/i };
-const TOTALS = /^(subtotal|subtotaal|tax|vat|btw|total|totaal|amount due|te betalen)\b/i;
+/** A totals row is only the total's own name, perhaps with a rate or "incl. VAT": "Tax advisory" or "Total care plan" are things that were bought. */
+const TOTALS = /^(subtotal|subtotaal|tax|vat|btw|total|totaal|amount due|te betalen)(\s+(amount|bedrag|due))?(\s*\(?\s*((incl|excl)\.?\s*(vat|btw|tax)|(vat|btw|tax)?\s*\d{1,2}([.,]\d+)?\s*%)\s*\)?|\s*\d{1,2}([.,]\d+)?\s*%)?\s*:?$/i;
 const LABEL: Record<string, string> = { subtotaal: "Subtotal", btw: "Tax", vat: "Tax", totaal: "Total", "te betalen": "Total", "amount due": "Total" };
 
 /** Reads the first HTML table whose header names a description and an amount. Linear scanning on a bounded string; nothing is rendered. */
@@ -80,7 +81,7 @@ export function billTable(html: string): string[] {
       const label = r.find((c) => c)?.replace(/:$/, "") ?? "", last = [...r].reverse().find((c) => /\d/.test(c));
       if (TOTALS.test(label) && last && last !== label) { const k = TOTALS.exec(label)![1].toLowerCase(); totals.push(`${LABEL[k] ?? k[0].toUpperCase() + k.slice(1)}: ${last}`); continue; }
       const desc = r[d], price = p >= 0 ? r[p] : r[t], total = t >= 0 ? r[t] : "";
-      const qty = q >= 0 ? r[q] : "1";
+      const qty = q >= 0 && r[q] ? r[q] : "1"; // a charge with an empty quantity cell (shipping, say) is one of it
       if (!desc || !/\d/.test(price ?? "") || !/\d/.test(qty ?? "")) continue;
       lines.push([desc, qty, p >= 0 ? price : q >= 0 ? "" : total, total].join(" | "));
     }

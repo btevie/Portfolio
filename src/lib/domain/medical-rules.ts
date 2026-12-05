@@ -1,6 +1,6 @@
 import { D, Decimal, formatMoney, str2 } from "../audit/money";
 import { normalizeDescription, normalizeInvoiceNumber } from "../audit/normalize";
-import { makeFinding, taxFactor, withTax } from "../audit/rules/util";
+import { makeFinding, lineTaxFactor, withTax } from "../audit/rules/util";
 import type { AuditContext, Rule } from "../audit/types";
 import { lineCode, PANELS } from "../medical-tracking";
 import type { Invoice, InvoiceLineItem, MedicalBill } from "../types";
@@ -41,7 +41,7 @@ export const medicalRules: Rule = (inv: Invoice, ctx: AuditContext) => {
   const add = (l: InvoiceLineItem, kind: string, ruleId: "duplicate_line" | "contract_rate", amount: Decimal, f: { title: string; explanation: string; expected: string; evidence: string[]; action: string; tax?: boolean }) => {
     if (flagged.has(l.id) || amount.lte(0)) return;
     flagged.add(l.id);
-    const risk = f.tax === false ? str2(amount) : withTax(amount, taxFactor(inv, l.taxRate));
+    const risk = f.tax === false ? str2(amount) : withTax(amount, lineTaxFactor(inv, l.taxRate));
     out.push(makeFinding(inv, {
       ruleId, key: `dom-${kind}-line-${l.id}`, classification: "REVIEW_NEEDED", severity: "medium", title: f.title, explanation: f.explanation,
       expected: f.expected, actual: m(l.total), difference: m(risk), evidence: f.evidence, confidence: "medium",
@@ -67,6 +67,8 @@ export const medicalRules: Rule = (inv: Invoice, ctx: AuditContext) => {
     if (!k) continue;
     const key = `${k.what}|${k.date}`, first = seen.get(key);
     if (!first) { seen.set(key, l); continue; }
+    // Two undated consultations may well be two specialists: without a date or a shared code there is nothing to tie them together.
+    if (!k.date && k.what === "consultation") continue;
     // Identical lines are the duplicate-line rule's job; this covers the same visit described differently.
     if (norm(first.description) !== norm(l.description)) add(l, "visit", "duplicate_line", D(l.total), { title: `Second ${k.what} charge${k.date ? ` for ${k.date}` : ""}`, explanation: `Two lines charge for the same kind of facility or visit fee${k.date ? " on the same date" : ""}, worded differently.`, expected: "One charge per visit", evidence: [`Line "${first.description}": ${first.total}`, `Line "${l.description}": ${l.total}`], action: "Ask the provider to confirm two separate visits took place." });
   }

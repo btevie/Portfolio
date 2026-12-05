@@ -1,3 +1,4 @@
+import { domainBasis } from "./domain/basis";
 import type { AuditFinding } from "./types";
 
 export type BadgeTone = "ok" | "info" | "warn" | "neutral";
@@ -6,6 +7,8 @@ export interface ForensicBadge { label: string; tone: BadgeTone; hint: string }
 /** Which technique produced a finding, in plain words. `null` when we have nothing more specific than the rule name. */
 export function forensicBadge(f: AuditFinding): ForensicBadge | null {
   const id = f.id;
+  const sector = domainBasis(id);
+  if (sector) return { label: sector.label, tone: sector.kind === "contract" ? "info" : "neutral", hint: sector.detail };
   const sigma = /([0-9]+(?:\.[0-9]+)?)\s*σ/.exec(f.title)?.[1];
   if (id.includes("forensic-zscore")) return { label: `${sigma ?? "3+"}σ statistical outlier`, tone: "warn", hint: "Far outside this vendor's normal variation (z-score)." };
   if (id.includes("nl-bik-staffel") || id.includes("nl-wki")) return { label: "Dutch BIK law cap", tone: "info", hint: "Collection fees are capped by the Dutch statutory sliding scale." };
@@ -53,6 +56,7 @@ export function mathTrail(f: AuditFinding): MathTrail | null {
   if (f.ruleId === "dates" || f.ruleId === "unexpected_fee") return null;
   const usual = amountIn(f.expected), billed = amountIn(f.actual);
   if (usual === null || billed === null || usual < 0 || billed < 0 || (usual === 0 && billed === 0)) return null;
-  const usualLabel = f.ruleId === "price_history" ? "Usual" : f.ruleId === "contract_rate" ? "Contract" : "Should be";
+  const sector = domainBasis(f.id);
+  const usualLabel = sector ? (sector.kind === "contract" ? sector.label : "Should be") : f.ruleId === "price_history" ? "Usual" : f.ruleId === "contract_rate" ? "Contract" : "Should be";
   return { usual, billed, usualLabel, billedLabel: "This bill", pct: usual > 0 ? ((billed - usual) / usual) * 100 : null };
 }

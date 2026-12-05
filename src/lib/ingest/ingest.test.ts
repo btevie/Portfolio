@@ -5,7 +5,7 @@ import { billTable, parseEml } from "../extraction/eml";
 import { extractInvoice } from "../extraction";
 import type { RecoveryRecord } from "../types";
 import { expandBundle } from "./expand";
-import { matchReply, replyEvent } from "./reply-link";
+import { matchReply, mentions, replyEvent } from "./reply-link";
 import { crc32, readZip } from "./zip";
 
 const enc = new TextEncoder();
@@ -53,6 +53,25 @@ describe("email", () => {
     const out = await expandBundle([new File([zip([["m.eml", eml, true]])], "b.zip")], async (b) => parseEml(b));
     expect(out.files.map((f) => f.name)).toEqual(["bill.csv"]);
     expect(out.mails.map((m) => m.taken)).toEqual([true]);
+  });
+});
+
+describe("review fixes", () => {
+  it("keeps purchases whose name starts like a total, and a charge without a quantity", () => {
+    const row = (...c: string[]) => `<tr>${c.map((x) => `<td>${x}</td>`).join("")}</tr>`;
+    expect(billTable(`<table>${row("Description", "Qty", "Unit price", "Amount")}${row("Tax advisory", "1", "100.00", "100.00")}${row("Total care plan", "1", "5.00", "5.00")}${row("Shipping", "", "5.00", "5.00")}${row("VAT 21%", "23.10")}${row("Total (incl. VAT)", "133.10")}</table>`))
+      .toEqual(["Tax advisory | 1 | 100.00 | 100.00", "Total care plan | 1 | 5.00 | 5.00", "Shipping | 1 | 5.00 | 5.00", "Tax: 23.10", "Total: 133.10"]);
+  });
+  it("does not find an invoice number inside an amount or a longer reference", () => {
+    expect(mentions("we charged 10.01 euro", "1001")).toBe(false);
+    expect(mentions("ref 5100123", "1001")).toBe(false);
+    expect(mentions("about invoice 1001.", "1001")).toBe(true);
+    expect(mentions("Re: ac 1001", "AC-1001")).toBe(true);
+  });
+  it("names a PDF attachment that arrived without an extension", async () => {
+    const eml = ['Content-Type: multipart/mixed; boundary="X"', "", "--X", 'Content-Type: application/pdf; name="invoice"', "Content-Transfer-Encoding: base64", "", btoa("%PDF-1.4 x"), "--X--", ""].join("\r\n");
+    const out = await expandBundle([new File([eml], "m.eml")], async (b) => parseEml(b));
+    expect(out.files.map((f) => [f.name, f.type])).toEqual([["invoice.pdf", "application/pdf"]]);
   });
 });
 

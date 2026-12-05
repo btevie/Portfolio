@@ -55,14 +55,17 @@ export function simulate(inv: Invoice, edits: SandboxEdits): SandboxResult {
     return inclusive ? goods : goods.plus(taxDelta(ls, disc, override));
   };
   const kindDelta = (k: "item" | "fee") => sum(lines.map((l, i) => (l.kind === k ? D(l.total).minus(D(inv.lineItems[i].total)) : D(0))));
+  if (newRate && D(newRate).gt(100)) return { ...none, error: "A tax rate is at most 100%." };
   const total = D(inv.total).plus(totalDelta(lines, discounts, newRate));
-  if (total.isNegative()) return { ...none, error: "The discount is larger than the bill." };
+  if (total.isNegative() || (D(discounts).gt(inv.discounts) && D(discounts).gt(sum(lines.map((l) => D(l.total)))))) return { ...none, error: "The discount is larger than the bill." };
   const next: Invoice = {
     ...inv, lineItems: newRate ? lines.map((l) => (l.taxRate !== undefined ? { ...l, taxRate: newRate } : l)) : lines, discounts,
     subtotal: str2(D(inv.subtotal).plus(kindDelta("item"))), fees: str2(D(inv.fees).plus(kindDelta("fee"))),
     taxAmount: str2(Decimal.max(0, D(inv.taxAmount).plus(taxDelta(lines, discounts, newRate)))), total: str2(total),
     ...(newRate ? { taxRate: newRate } : {}),
   };
+  // Anything longer than the saved format allows would make the loader drop the whole bill on the next visit.
+  if (![next.subtotal, next.fees, next.taxAmount, next.total, ...next.lineItems.map((l) => l.total)].every(ok)) return { ...none, error: "Those figures are too large to save." };
   const changes: Change[] = [];
   const note = (field: string, from: string, to: string) => { if (from !== to) changes.push({ field, from, to }); };
   inv.lineItems.forEach((l, i) => { const n = next.lineItems[i]; for (const k of ["quantity", "unitPrice", "total", "taxRate"] as const) note(`line:${l.id}:${k}`, l[k] ?? "", n[k] ?? ""); });

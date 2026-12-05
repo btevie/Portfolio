@@ -117,7 +117,7 @@ export function UploadFlow() {
     const r = getSnapshotState().recovery.find((x) => x.id === id);
     if (!r) return "That case no longer exists.";
     const event = replyEvent(mail, today());
-    return alreadyRecorded(r, event) ? null : actions.recordRecoveryEvent(id, event);
+    return alreadyRecorded(r, event) ? "that reply is already on the timeline." : actions.recordRecoveryEvent(id, event);
   }
   const asBill = useRef(new WeakSet<File>());
   async function unpack(list: File[]): Promise<{ files: File[]; notes: string[] }> {
