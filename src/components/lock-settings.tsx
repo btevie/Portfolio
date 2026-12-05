@@ -77,10 +77,10 @@ export function LockSettings() {
               {weak && <p role="alert" className="text-sm text-bad">{weak}</p>}
               {pass && again && pass !== again && <p role="alert" className="text-sm text-bad">The two passphrases don’t match yet.</p>}
               <p className="text-xs text-muted-foreground" data-testid="lock-next">{!ready ? "Next: enter the same passphrase twice." : !saved ? "Next: download the backup." : !understood ? "Next: tick the box." : "Ready: turn the lock on."}</p>
-              <div className="flex flex-wrap items-center gap-3"><Button className="min-h-11" disabled={!ready || busy} onClick={backup}><Download className="size-4" aria-hidden />1. Download a backup with this passphrase</Button>{saved && <span role="status" className="text-sm text-ok">Backup downloaded. Keep it somewhere safe.</span>}</div>
+              <div className="flex flex-wrap items-center gap-3"><Button className="h-auto min-h-11 max-w-full whitespace-normal py-2 pointer-coarse:h-auto" disabled={!ready || busy} onClick={backup}><Download className="size-4" aria-hidden />1. Download a backup with this passphrase</Button>{saved && <span role="status" className="text-sm text-ok">Backup downloaded. Keep it somewhere safe.</span>}</div>
               <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />I understand that if I forget this passphrase, my data on this device cannot be opened by anyone.</label>
               <Button variant="primary" className="min-h-11" disabled={!ready || !saved || !understood || busy} onClick={turnOn}>2. Turn the lock on</Button>
-              {passkeys && <Button className="min-h-11" disabled={!saved || !understood || busy} onClick={turnOnPasskey}>2b. Or turn it on with a passkey (Touch ID, Face ID, security key)</Button>}
+              {passkeys && <Button className="h-auto min-h-11 max-w-full whitespace-normal py-2 pointer-coarse:h-auto" disabled={!saved || !understood || busy} onClick={turnOnPasskey}>2b. Or turn it on with a passkey (Touch ID, Face ID, security key)</Button>}
             </div>
           )}
           {msg && <p role="status" className={msg.ok ? "mt-2 text-sm text-ok" : "mt-2 text-sm text-bad"}>{msg.text}</p>}
