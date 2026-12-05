@@ -113,8 +113,6 @@ export function Recovery() {
 
       <div className="grid grid-cols-1 gap-3">
         <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
-          <div className="empty:hidden lg:col-span-2 [&>section]:mb-0"><SavingsCard /></div>
-          <div className="empty:hidden lg:col-span-2"><WinsReport /></div>
           <div role="group" aria-label="Dispute counts" className={cn("grid grid-cols-3 gap-1 rounded-[1.5rem] bg-muted p-1.5", state.recovery.length === 0 && "lg:col-span-2")}>
             {([FILTERS[0], FILTERS[2], FILTERS[1]] as const).map((f) => (
               <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => show(f.value)}
@@ -132,6 +130,8 @@ export function Recovery() {
                 <div><dt className="text-xs text-muted-foreground">Potential savings. Not money in hand</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold">{money(stats.potential)}</dd></div>
               </dl>
               {held.gt(0) && <p className="num mt-3 text-sm font-semibold">{money(held)} of your money pending recovery</p>}
+              <details className="mt-2 border-t border-border">
+                <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">Breakdown and reports</summary>
               <dl aria-label="Potential savings by stage" className="mt-3 space-y-1 text-xs">
                 {([["Not raised with the vendor yet", stats.notRaised], ["Disputed with the vendor", stats.disputed], ["Credit promised, not received", stats.promisedOutstanding]] as const).map(([label, v]) => <div key={label} className="flex justify-between gap-3"><dt className="text-muted-foreground">{label}</dt><dd className="num font-medium">{money(v)}</dd></div>)}
               </dl>
@@ -145,6 +145,7 @@ export function Recovery() {
                 <button type="button" onClick={() => openReport(false)} className="min-h-11 cursor-pointer text-sm font-semibold text-primary">Savings report</button>
                 <button type="button" onClick={() => openReport(true)} title="Vendor names and case titles are hidden" className="min-h-11 cursor-pointer text-sm font-semibold text-primary">Share-safe report</button>
               </div>
+              </details>
             </div>
           )}
 
@@ -231,6 +232,9 @@ export function Recovery() {
 
           <div className="mt-4 lg:hidden"><MakeButton onClick={() => setAdding(true)} /></div>
         </section>
+
+        <div className="empty:hidden [&>section]:mb-0"><SavingsCard /></div>
+        <div className="empty:hidden"><WinsReport /></div>
       </div>
 
       <CaseSheet id={openId} onClose={() => setOpenId(null)} />

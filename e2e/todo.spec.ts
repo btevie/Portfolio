@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("the To do page lists every kind of follow-up in one place", async ({ page }) => {
   await page.goto("/todo");
   await expect(page.getByRole("heading", { name: "To do", level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Pay run" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Bills to pay" }).first()).toBeVisible();
   await expect(page.getByRole("region", { name: /Overdue|Due soon|Later/ }).first()).toBeVisible();
 });
 

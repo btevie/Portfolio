@@ -34,7 +34,7 @@ test("1. dashboard loads with actionable figures", async ({ page }) => {
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   const kpis = page.getByRole("region", { name: "Key figures" });
-  await expect(kpis).toContainText("Possible overcharges");
+  await expect(kpis).toContainText("You may be overpaying");
   await expect(kpis).toContainText("€478.56");
   await expect(kpis).toContainText("Received or credited");
   await expect(kpis).toContainText("€192.40");
@@ -52,6 +52,7 @@ test("1. dashboard loads with actionable figures", async ({ page }) => {
   // on a phone it stays tucked away until asked for
   await page.setViewportSize({ width: 375, height: 800 });
   await expect(page.getByText("Vendor price changes")).toBeHidden();
+  await page.getByRole("button", { name: /^More/ }).click();
   await page.getByRole("button", { name: /Spending outlook/ }).click();
   await expect(page.getByText("Vendor price changes")).toBeVisible();
 });
@@ -153,13 +154,13 @@ test("9. finding detail opens and shows evidence, confidence and uncertainty", a
   await expect(page.getByText(/What we can.t be sure about/)).toBeVisible();
   await expect(page.getByText("What to do next", { exact: true })).toBeVisible();
   // user, not the engine, promotes an anomaly to a confirmed error
-  await page.getByRole("button", { name: "I agree: confirm this is an error" }).click();
+  await page.getByRole("button", { name: "Yes, this is wrong" }).first().click();
   await expect(page.getByText("Confirmed error", { exact: true })).toBeVisible();
 });
 
 test("10. dispute note can be edited and copied; nothing is sent", async ({ page }) => {
   await page.goto("/invoices/inv-orbit-resend");
-  await page.getByRole("button", { name: /Dispute .* overcharge|Draft a question/ }).click();
+  await page.getByRole("button", { name: /Ask for .* back|Draft a question/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("never sends anything")).toBeVisible();
   const box = dialog.getByLabel(/Draft note/);
@@ -338,8 +339,8 @@ test("pasted text and CSV are parsed for real; missing fields trigger a review s
 test("mobile layout: bottom bar navigates", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/dashboard");
-  await page.getByRole("main").getByRole("link", { name: /pay run/i }).first().click();
-  await expect(page.getByRole("heading", { name: "Pay run", level: 1 })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: /bills to pay/i }).first().click();
+  await expect(page.getByRole("heading", { name: "Bills to pay", level: 1 })).toBeVisible();
   // Vendors moved into the profile menu on a phone, so every page stays reachable.
   await page.getByRole("button", { name: "Your profile menu" }).click();
   await page.getByRole("menuitem", { name: "Vendors" }).click();
@@ -387,7 +388,7 @@ test("invalid saved records are skipped and the user is told", async ({ page }) 
   });
   await page.goto("/dashboard");
   await expect(page.getByText(/1 saved record was invalid and skipped/)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Key figures" })).toContainText("Possible overcharges");
+  await expect(page.getByRole("region", { name: "Key figures" })).toContainText("You may be overpaying");
 });
 
 test("distinct non-Latin vendors stay separate vendors", async ({ page }) => {
@@ -919,6 +920,7 @@ test("forensic mode shows telemetry, runs the red team and verifies its own rece
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/invoices/inv-northwind-7");
   const telemetry = page.getByRole("region", { name: "Forensic telemetry" });
+  await page.getByText("More details").click();
   await expect(page.getByLabel("Forensic audit mode")).toBeVisible();
   await expect(telemetry).toHaveCount(0);
   await page.getByLabel("Forensic audit mode").check();
@@ -938,6 +940,7 @@ test("what-if sandbox applies and the escalation letter cites evidence", async (
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/invoices/inv-northwind-7");
+  await page.getByText("More details").click();
   await page.getByRole("button", { name: /What-if sandbox/ }).click();
   await page.getByRole("button", { name: "Open the sandbox" }).click();
   await page.getByLabel("Unit price").first().fill("120");

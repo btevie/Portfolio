@@ -15,18 +15,18 @@ import { Button, Modal } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
 type Choice = "dispute" | "confirm" | "snooze" | "dismiss";
-const LABEL: Record<Choice, string> = { dispute: "Disputed", confirm: "Confirmed", snooze: "Snoozed for 7 days", dismiss: "Dismissed" };
+const LABEL: Record<Choice, string> = { dispute: "Saved under Disputes", confirm: "Marked as wrong", snooze: "Hidden here for 7 days", dismiss: "Marked as fine" };
 
-/** Card-by-card review of findings that have no decision yet. Every step can be undone. */
-export function TriageButton({ className, secondary }: { className?: string; secondary?: boolean }) {
+/** The one "check these" button: opens a card-by-card review of findings with no decision yet. Shows `fallback` when there are none. */
+export function TriageButton({ className, fallback = null }: { className?: string; fallback?: React.ReactNode }) {
   const { state, audits } = useAudited();
   const snoozed = useSnoozed();
   const waiting = useMemo(() => actionQueue(state, audits).filter((q) => triageable(state, q.finding, snoozed)), [state, audits, snoozed]);
   const [deck, setDeck] = useState<QueueItem[] | null>(null); // fixed while open, so progress never jumps
   return (
     <>
-      {waiting.length > 0 && <Button variant={secondary ? "secondary" : "primary"} className={cn("detent", className)} onClick={() => setDeck(waiting)}><ListChecks className="size-4" aria-hidden />{secondary ? `Triage ${waiting.length} finding${waiting.length === 1 ? "" : "s"}` : `Review ${waiting.length} flagged finding${waiting.length === 1 ? "" : "s"}`}</Button>}
-      <Modal open={deck !== null} onClose={() => setDeck(null)} title="Triage flagged findings">
+      {waiting.length > 0 ? <Button variant="primary" className={cn("detent", className)} onClick={() => setDeck(waiting)}><ListChecks className="size-4" aria-hidden />Check {waiting.length} problem{waiting.length === 1 ? "" : "s"}</Button> : fallback}
+      <Modal open={deck !== null} onClose={() => setDeck(null)} title="Check problems">
         {deck && <Deck items={deck} onClose={() => setDeck(null)} />}
       </Modal>
     </>
@@ -58,8 +58,8 @@ function Deck({ items, onClose }: { items: QueueItem[]; onClose: () => void }) {
 
   return (
     <div>
-      <p className="num text-sm text-muted-foreground" aria-live="polite">{at} of {items.length} reviewed{at > 0 ? ` · ${LABEL[done[at - 1].choice]}` : ""}</p>
-      <div role="progressbar" aria-label="Review progress" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={at} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+      <p className="num text-sm text-muted-foreground" aria-live="polite">{at} of {items.length} checked{at > 0 ? ` · ${LABEL[done[at - 1].choice]}` : ""}</p>
+      <div role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={at} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
         <div className="h-full bg-primary transition-[width] duration-200" style={{ width: `${(at / items.length) * 100}%` }} />
       </div>
       <AnimatePresence mode="wait" initial={false}>
@@ -73,17 +73,18 @@ function Deck({ items, onClose }: { items: QueueItem[]; onClose: () => void }) {
               <p className="num mt-2 text-xs text-muted-foreground">Bill total {formatMoney(item.invoice.total, item.invoice.currency)}. Possible, not confirmed.</p>
               <Link href={`/invoices/${item.invoice.id}`} onClick={onClose} className="inline-flex min-h-11 items-center text-sm font-medium text-primary">Open the bill</Link>
             </>
-          ) : <p className="py-4 text-center text-sm font-semibold">All {items.length} reviewed.</p>}
+          ) : <p className="py-4 text-center text-sm font-semibold">All {items.length} checked.</p>}
         </motion.div>
       </AnimatePresence>
       {item ? (
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <Button variant="primary" className="detent" disabled={!D(item.finding.amountAtRisk).gt(0)} onClick={() => choose("dispute")}><MailPlus className="size-4" aria-hidden />Dispute</Button>
-          <Button className="detent" onClick={() => choose("confirm")}><Check className="size-4" aria-hidden />Confirm</Button>
-          <Button className="detent" onClick={() => choose("snooze")}><Clock3 className="size-4" aria-hidden />Snooze</Button>
-          <Button className="detent" onClick={() => choose("dismiss")}><X className="size-4" aria-hidden />Dismiss</Button>
+          <Button variant="primary" className="detent" disabled={!D(item.finding.amountAtRisk).gt(0)} onClick={() => choose("dispute")}><MailPlus className="size-4" aria-hidden />Ask for money back</Button>
+          <Button className="detent" onClick={() => choose("confirm")}><Check className="size-4" aria-hidden />Yes, this is wrong</Button>
+          <Button className="detent" onClick={() => choose("snooze")}><Clock3 className="size-4" aria-hidden />Decide later</Button>
+          <Button className="detent" onClick={() => choose("dismiss")}><X className="size-4" aria-hidden />This is fine</Button>
         </div>
       ) : <Button variant="primary" className="detent mt-3 w-full" onClick={onClose}>Done</Button>}
+      {item && <p className="mt-2 text-center text-xs text-muted-foreground">Nothing is sent. “Ask for money back” saves a case under Disputes.</p>}
       <Button className="mt-2 w-full" disabled={!at} onClick={undo}><Undo2 className="size-4" aria-hidden />Undo</Button>
     </div>
   );

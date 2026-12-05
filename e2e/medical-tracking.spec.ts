@@ -83,6 +83,7 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
 
   // No AI second opinion for health data.
   await page.getByRole("tab", { name: "Findings" }).click();
+  await page.getByText("More details").click();
   await page.getByRole("button", { name: /Which checks ran/ }).click();
   await expect(page.getByText(/AI second opinion is switched off for medical bills/)).toBeVisible();
 

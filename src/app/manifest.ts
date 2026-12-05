@@ -14,7 +14,7 @@ export default function manifest(): MetadataRoute.Manifest {
     orientation: "portrait",
     shortcuts: [
       { name: "Check an invoice", url: "/invoices/new" },
-      { name: "Pay run", url: "/pay-run" },
+      { name: "Bills to pay", url: "/pay-run" },
       { name: "Recovery", url: "/disputes" },
     ],
     icons: [

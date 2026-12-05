@@ -289,14 +289,14 @@ export function UploadFlow() {
 
           {tab === "files" ? (
             <>
-              <FileDropzone
-                onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml,.zip" inputLabel="Choose invoice files" label="Drag invoices here" status={dropStatus(jobs)}
-                hint={`PDF, photo, email, CSV or ZIP · up to ${MAX_FILES} files`}
-              />
               <label className="pointer-fine:hidden inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground active:scale-[0.98]">
                 <Camera className="size-5" aria-hidden />Snap a bill
                 <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of an invoice" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
+              <FileDropzone
+                onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml,.zip" inputLabel="Choose invoice files" label="Drag invoices here" status={dropStatus(jobs)}
+                hint={`PDF, photo, email, CSV or ZIP · up to ${MAX_FILES} files`}
+              />
               <details className="rounded-lg bg-muted/60 px-3 py-2 text-sm" data-testid="email-tip">
                 <summary className="min-h-9 cursor-pointer font-medium">Tip: check a whole year of bills in seconds</summary>
                 <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">

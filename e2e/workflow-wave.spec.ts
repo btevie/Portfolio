@@ -10,6 +10,7 @@ test("saved view, batch mark paid with one confirmation, and print shows every r
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.goto("/invoices");
   await ready(page);
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: "Open bills", exact: true }).click();
   await expect(page).toHaveURL(/pay=unpaid/);
   await page.getByRole("button", { name: "Select", exact: true }).click();

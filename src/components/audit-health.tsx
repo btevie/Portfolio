@@ -1,7 +1,6 @@
 "use client";
 import { useMemo } from "react";
 import { CountUpMoney } from "@/components/count-up";
-import { TriageButton } from "@/components/triage-deck";
 import { useAudited } from "@/lib/data/hooks";
 import { auditHealth, caughtTotal, equivalent } from "@/lib/engagement";
 import { setEquivalents, useCleanRuns, useEquivalents } from "@/lib/prefs";
@@ -33,7 +32,6 @@ export function AuditHealthCard() {
         <p className="mt-1 text-sm"><span className="num font-heading text-lg font-semibold"><CountUpMoney value={caught.toFixed(2)} currency={cur} /></span> <span className="text-muted-foreground">Overbill caught</span></p>
         {like && <button type="button" aria-pressed={on} onClick={() => setEquivalents(!on)} className="detent mt-1 inline-flex min-h-9 cursor-pointer items-center rounded-full bg-muted px-3 text-xs font-medium pointer-coarse:min-h-11">{on ? like : "What that money buys"}</button>}
       </div>
-      <TriageButton className="max-sm:w-full" />
     </section>
   );
 }

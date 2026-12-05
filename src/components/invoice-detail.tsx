@@ -60,6 +60,7 @@ export function InvoiceDetail({ id }: { id: string }) {
   const quant = useQuantMode();
   const [noteFor, setNoteFor] = useState<AuditFinding[] | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false); // opens by itself in forensic mode
   const [allLines, setAllLines] = useState(false); // long itemised bills render the first rows only, until asked
 
   if (!inv || !audit) {
@@ -203,14 +204,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       ) : (
         <VerdictHero cls={cls} ok={ok} open={open} exposure={exposure.toFixed(2)} money={m} verdict={verdict} sealed={ok && audit.findings.length === 0 && !inv.medical} paid={paymentStatus === "paid"} onDispute={() => { for (const f of open) if (D(f.amountAtRisk).gt(0)) actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" }); setNoteFor(open); }} onPaid={() => requestPaid(inv.id)} />
       )}
-      {!simulated && !inv.isCredit && open.length > 0 && <SnoozeControl className="mb-4" itemKey={`inv:${inv.id}`} dueDate={inv.dueDate} what="this review" />}
-      {!simulated && !inv.isCredit && <CostBar bills={[inv]} atRisk={() => exposure} />}
-      {!simulated && !inv.isCredit && <BillDiff inv={inv} />}
-      {!simulated && !inv.isCredit && <PartialPayment key={inv.paidAmount ?? "none"} inv={inv} exposure={exposure.toFixed(2)} />}
       {!simulated && <ScanSweep inv={inv} findings={open} />}
-      {!simulated && <Totals findings={audit.findings} inv={inv} />}
-      {!simulated && <EvidenceDownload inv={inv} findings={open.filter((f) => !f.informational)} />}
-      {!simulated && audit.findings.length > 0 && <FindingKeys inv={inv} />}
       <section aria-labelledby="findings-h" className="mb-4 sm:mb-6">
         <h2 id="findings-h" className="mb-3 font-heading text-base font-semibold tracking-tight">What we found</h2>
         {audit.findings.length === 0 ? (
@@ -219,13 +213,25 @@ export function InvoiceDetail({ id }: { id: string }) {
           <div className="space-y-4 sm:space-y-6">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><div data-finding={simulated ? undefined : f.id} tabIndex={-1} className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"><FindingCard f={f} inv={inv} simulated={simulated} onNote={() => setNoteFor([f])} /></div></MotionBlock>)}</div>
         )}
       </section>
+      <LinkedCredits bill={inv} />
+      <details className="mb-4" data-testid="more-details" open={quant || moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+        <summary className="flex min-h-12 cursor-pointer items-center rounded-xl bg-card px-4 text-sm font-semibold">More details<span className="ml-2 font-normal text-muted-foreground">totals, proof, tools</span></summary>
+        <div className="mt-3">
+      {!simulated && !inv.isCredit && open.length > 0 && <SnoozeControl className="mb-4" itemKey={`inv:${inv.id}`} dueDate={inv.dueDate} what="this review" />}
+      {!simulated && !inv.isCredit && <CostBar bills={[inv]} atRisk={() => exposure} />}
+      {!simulated && !inv.isCredit && <BillDiff inv={inv} />}
+      {!simulated && !inv.isCredit && <PartialPayment key={inv.paidAmount ?? "none"} inv={inv} exposure={exposure.toFixed(2)} />}
+      {!simulated && <Totals findings={audit.findings} inv={inv} />}
+      {!simulated && <EvidenceDownload inv={inv} findings={open.filter((f) => !f.informational)} />}
+      {!simulated && audit.findings.length > 0 && <FindingKeys inv={inv} />}
       {!simulated && !inv.isCredit && <Disclosure className="mb-4" title="Which checks ran" subtitle={limitedCount ? `${limitedCount} limited or off: fix them here` : "Coverage and the optional AI second opinion"}>
       {!inv.isCredit && !simulated && <Coverage inv={inv} />}
       {!inv.isCredit && !simulated && (inv.medical ? <p className="border-t border-line pt-3 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />)}
       </Disclosure>}
       {!simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /></>}
-      <LinkedCredits bill={inv} />
       <QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} />
+        </div>
+      </details>
       </TabsContent>
       <TabsContent value="lines" keepMounted>
       {!simulated && <ReceiptPreview inv={inv} atRisk={exposure} />}
@@ -278,9 +284,9 @@ function VerdictHero({ sealed, cls, ok, open, exposure, money, verdict, paid, on
       {sealed && <p data-testid="clean-seal" className="seal w-fit rounded-md border-2 border-ok px-3 py-1 text-ok"><span className="block text-sm font-bold tracking-widest">VERIFIED CLEAN</span><span className="block text-[0.6875rem]">Passed every check that ran. Not a guarantee.</span></p>}
       {!paid && open.length > 0 && <Button variant="secondary" className="order-last w-full sm:w-fit" onClick={onPaid}>Mark paid anyway</Button>}
       {open.length > 0 ? (
-        <Button variant="primary" className="w-full sm:w-fit" onClick={onDispute}><MailPlus className="size-4" aria-hidden />{stake ? `Dispute ${money(exposure)} overcharge` : "Draft a question to the vendor"}</Button>
+        <Button variant="primary" className="w-full sm:w-fit" onClick={onDispute}><MailPlus className="size-4" aria-hidden />{stake ? `Ask for ${money(exposure)} back` : "Draft a question to the vendor"}</Button>
       ) : ok && !paid ? (
-        <LinkButton href="/pay-run" onClick={() => play("stamp")} variant="primary" className="detent w-full sm:w-fit"><CheckCircle2 className="size-4" aria-hidden />Confirm &amp; clear for Pay Run</LinkButton>
+        <LinkButton href="/pay-run" onClick={() => play("stamp")} variant="primary" className="detent w-full sm:w-fit"><CheckCircle2 className="size-4" aria-hidden />Go to bills to pay</LinkButton>
       ) : (
         <p className="text-sm text-muted-foreground">{ok ? "Already paid. Nothing more to do." : "All findings are resolved or dismissed."} Not a guarantee. Open a finding’s proof to see what was checked.</p>
       )}
@@ -390,9 +396,10 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
           <div className="min-w-0"><h3 className="font-heading text-sm font-semibold tracking-tight text-balance sm:text-base">{f.title}</h3><p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">Difference: <span className="num font-semibold text-foreground">{f.difference}</span></p></div>
           {D(f.amountAtRisk).gt(0) ? <div className="shrink-0 text-right"><p className={cn("num font-heading text-base font-semibold tracking-tight sm:text-lg", f.classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{formatMoney(f.amountAtRisk, inv.currency)}</p><p className="text-xs text-muted-foreground">at stake</p>{yearly && <p className="num mt-0.5 text-xs text-muted-foreground" data-testid="annual-impact">= {formatMoney(yearly, inv.currency)}/yr if uncorrected</p>}</div> : <span className="num shrink-0 text-sm text-muted-foreground">No amount at stake</span>}
         </div>
+        {!expanded && <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{f.explanation}</p>}
         <ComparisonBar f={f} tone={f.classification === "LIKELY_ERROR" ? "bad" : "warn"} />
         {!simulated && !f.informational && D(f.amountAtRisk).gt(0) && <LoopSteps stage={stage} className="mt-3" />}
-        {!simulated && !f.informational && decision === "open" && !dismissed && <Button size="sm" variant="primary" className="mt-3 mr-2 min-h-11" onClick={() => { haptic([14, 40, 14]); actions.decideWithUndo(f.id, "confirmed"); }}><Check className="size-4" aria-hidden />Confirm error</Button>}
+        {!simulated && !f.informational && decision === "open" && !dismissed && <Button size="sm" variant="primary" className="mt-3 mr-2 min-h-11" onClick={() => { haptic([14, 40, 14]); actions.decideWithUndo(f.id, "confirmed"); }}><Check className="size-4" aria-hidden />Yes, this is wrong</Button>}
         {!simulated && decision === "confirmed" && (stage === 0) && <ReadyMessage f={f} inv={inv} />}
         <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-border/50 bg-muted/50 px-3 text-sm font-medium text-foreground transition-colors hover:border-emerald-500/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
           <Microscope className="size-4 text-primary" aria-hidden />{expanded ? "Hide the evidence" : "Show the evidence"}<ChevronDown className={cn("size-4 transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
@@ -444,15 +451,15 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
               <label htmlFor={`why-${panel}`} className="text-sm font-medium">Why is this fine? <span className="font-normal text-muted-foreground">(kept with your decision; optional)</span></label>
               <div className="flex flex-wrap gap-2">{["Agreed with the vendor", "Already sorted out", "I misread the bill", "Normal for this vendor"].map((t) => <button key={t} type="button" onClick={() => setReason(t)} className="min-h-11 cursor-pointer rounded-full bg-muted px-3 text-sm sm:min-h-9">{t}</button>)}</div>
               <input id={`why-${panel}`} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className="h-11 w-full rounded-xl border bg-canvas px-3 text-sm" placeholder="e.g. Price rise is in the renewal notice" />
-              <div className="flex gap-2"><Button size="sm" variant="primary" onClick={() => decide("dismissed", reason)}>Dismiss finding</Button><Button size="sm" onClick={() => setAsking(false)}>Cancel</Button></div>
+              <div className="flex gap-2"><Button size="sm" variant="primary" onClick={() => decide("dismissed", reason)}>Yes, this is fine</Button><Button size="sm" onClick={() => setAsking(false)}>Cancel</Button></div>
             </div>
           )}
           <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 sm:flex sm:flex-wrap sm:pt-4 [&>*]:max-sm:min-h-11 [&>*]:max-sm:text-xs">
-            {decision !== "confirmed" && <Button size="sm" className="max-sm:col-span-2" onClick={() => decide("confirmed")}>I agree: confirm this is an error</Button>}
+            {decision !== "confirmed" && (f.informational || decision !== "open" || dismissed) && <Button size="sm" className="max-sm:col-span-2" onClick={() => decide("confirmed")}>Yes, this is wrong</Button>}
             {(f.ruleId === "price_history" || f.ruleId === "unexpected_fee") && !state.settings.exceptions.some((e) => e.vendorId === inv.vendorId && e.ruleId === f.ruleId) && <Button size="sm" onClick={() => { actions.addVendorException(inv.vendorId, f.ruleId as "price_history" | "unexpected_fee", `Expected from invoice ${inv.number}`); }}>Expected: don’t flag this for {inv.vendorName}</Button>}
             {decision !== "resolved" && decision !== "dismissed" && <Button size="sm" onClick={() => decide("resolved")}>Resolved with vendor</Button>}
             {(decision === "resolved" || suppressed) && <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
-            {decision !== "dismissed" ? <Button size="sm" onClick={() => setAsking(true)} aria-expanded={asking}>Dismiss: this is expected</Button> : <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
+            {decision !== "dismissed" ? <Button size="sm" onClick={() => setAsking(true)} aria-expanded={asking}>This is fine</Button> : <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
             <Button size="sm" onClick={onNote}><MailPlus className="size-3.5" aria-hidden />Draft note</Button>
             {record ? <LinkButton href={`/disputes?case=${encodeURIComponent(record.id)}`} size="sm">Open case: {STATUS_LABEL[record.status]}{(() => { const a = nextAction(record, today()); return a && a.overdueDays > 0 ? ", follow-up overdue" : ""; })()}</LinkButton>
               : D(f.amountAtRisk).gt(0) && <Button size="sm" onClick={() => actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" })}>Track in Disputes</Button>}
