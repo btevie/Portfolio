@@ -61,7 +61,7 @@ export function DiagnosticsPanel() {
               <section aria-label="Event log"><h3 className="mb-1 font-semibold">Errors in this tab</h3>
                 {report.log.length === 0 ? <p className="text-muted-foreground">None recorded.</p> : <ul className="space-y-2">{report.log.map((e, i) => <li key={i} className="text-xs break-words"><span className="num text-muted-foreground">{new Date(e.at).toLocaleString()} · {e.kind}</span><br />{e.message}</li>)}</ul>}
               </section>
-              <div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void copy()}>Copy report</Button><Button type="button" onClick={() => { setReport(collect()); }}>Refresh</Button><Button type="button" onClick={() => { clearLog(); setReport(collect()); }}>Clear log</Button></div>
+              <div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void copy()}>Copy report</Button><Button type="button" onClick={() => void open()}>Refresh</Button><Button type="button" onClick={() => { clearLog(); void open(); }}>Clear log</Button></div>
               <p role="status" className="h-4 text-xs text-ok">{copied}</p>
             </div>
           )}

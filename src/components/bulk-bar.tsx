@@ -6,17 +6,19 @@ export interface BulkAction { id: string; label: string; count: number; confirm?
 
 /** Actions for the ticked rows. Anything that changes data asks once, saying exactly how much it will touch. */
 export function BulkBar({ selected, total, onAll, onClear, actions }: { selected: number; total: number; onAll: () => void; onClear: () => void; actions: BulkAction[] }) {
-  const [pending, setPending] = useState<BulkAction | null>(null);
+  const [asked, setAsked] = useState<string | null>(null);
+  // Looked up again on every render, so confirming acts on what is ticked and listed now, not when the question opened.
+  const pending = actions.find((a) => a.id === asked && a.count > 0) ?? null;
   return (
     <div role="region" aria-label="Batch actions" data-no-print className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-muted px-3 py-2">
       <p className="num mr-auto text-sm font-semibold" aria-live="polite">{selected} selected</p>
       <Button size="sm" type="button" onClick={selected === total ? onClear : onAll}>{selected === total ? "Clear all" : `Select all ${total}`}</Button>
-      {actions.map((a) => <Button key={a.id} size="sm" type="button" disabled={a.count === 0} onClick={() => (a.confirm ? setPending(a) : a.run())}>{a.label}</Button>)}
-      <Modal open={pending !== null} onClose={() => setPending(null)} title={pending ? `${pending.label}?` : "Confirm"}>
+      {actions.map((a) => <Button key={a.id} size="sm" type="button" disabled={a.count === 0} onClick={() => (a.confirm ? setAsked(a.id) : a.run())}>{a.label}</Button>)}
+      <Modal open={pending !== null} onClose={() => setAsked(null)} title={pending ? `${pending.label}?` : "Confirm"}>
         <p className="text-sm text-muted-foreground">{pending?.confirm}</p>
         <div className="mt-5 flex justify-end gap-2">
-          <Button type="button" onClick={() => setPending(null)}>Cancel</Button>
-          <Button type="button" variant="primary" onClick={() => { pending?.run(); setPending(null); }}>Confirm</Button>
+          <Button type="button" onClick={() => setAsked(null)}>Cancel</Button>
+          <Button type="button" variant="primary" onClick={() => { pending?.run(); setAsked(null); }}>Confirm</Button>
         </div>
       </Modal>
     </div>

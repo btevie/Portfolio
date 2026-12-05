@@ -16,4 +16,12 @@ describe("review fixes", () => {
     expect(balanceBilling({ lineItems: [line] }, { deadlines: [], eobLines: [eob("a", "80.00"), eob("b", "90.00")] } as MedicalBill)).toEqual([]);
     expect(balanceBilling({ lineItems: [line] }, { deadlines: [], eobLines: [eob("a", "80.00")] } as MedicalBill)).toHaveLength(1);
   });
+  it("reads total labels without backtracking and keeps products that start with Total", () => {
+    const row = (label: string) => `<table><tr><th>Description</th><th>Amount</th></tr><tr><td>Hosting</td><td>10.00</td></tr><tr><td>${label}</td><td>12.10</td></tr></table>`;
+    for (const label of ["Total amount due", "Total payable", "VAT (21%)", "Total USD:", "Total incl. VAT"]) expect(billTable(row(label)).some((l) => /^(Total|Tax)[^|]*: 12\.10$/.test(l))).toBe(true);
+    expect(billTable(row("Total care plan")).some((l) => l.startsWith("Total care plan |"))).toBe(true);
+    const start = Date.now();
+    billTable(row(`Total${" $".repeat(38)} X`));
+    expect(Date.now() - start).toBeLessThan(500);
+  });
 });

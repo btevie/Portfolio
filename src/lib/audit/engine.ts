@@ -74,11 +74,11 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     return invoice.lineItems.filter((l) => l.description.length >= 3 && f.evidence.some((e) => e.includes(`"${l.description}"`))).map((l) => l.id);
   };
   const coveredLines = new Set<string>();
-  let wholeInvoiceExplained = false;
+  let wholeInvoiceExplained = false, wholeInvoicePriced = false; // priced: the whole-invoice finding also puts money at stake
   for (const f of core) {
     if (f.ruleId !== "price_history" && f.ruleId !== "contract_rate") continue;
     const lines = f.ruleId === "contract_rate" ? lineIdsIn(f) : [];
-    if (lines.length) lines.forEach((id) => coveredLines.add(id)); else wholeInvoiceExplained = true;
+    if (lines.length) lines.forEach((id) => coveredLines.add(id)); else { wholeInvoiceExplained = true; wholeInvoicePriced ||= D(f.amountAtRisk).gt(0); }
   }
   const itemLines = invoice.lineItems.filter((l) => l.kind === "item");
   const alreadyCovered = (f: AuditFinding) => {
@@ -99,7 +99,7 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     if (!D(f.amountAtRisk).gt(0)) return f; // a notice with no money never hides a later amount on the same line
     // A price finding on the whole invoice already holds the money of a tariff or part-period finding. It says nothing about units never
     // delivered or amounts above what the insurer allows, so those keep their own figure (exposure is still capped at the bill total).
-    const lines = lineIdsIn(f), covered = lines.some((id) => counted.has(id)) || (wholeInvoiceExplained && isPrice(f));
+    const lines = lineIdsIn(f), covered = lines.some((id) => counted.has(id)) || (wholeInvoicePriced && isPrice(f));
     lines.forEach((id) => { counted.add(id); domainLines.add(id); });
     return covered ? { ...f, amountAtRisk: "0.00" } : f;
   });
