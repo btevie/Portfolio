@@ -17,7 +17,7 @@ import { draftNote } from "@/lib/dispute";
 import { followUpCalendar } from "@/lib/calendar";
 import { shareFile, shareText, useCanShare } from "@/lib/share";
 import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegReason } from "@/lib/opzegbrief";
-import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, safeMailto, type DisputeRequest } from "@/lib/dispute-kit";
+import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, safeMailto, TONE_LABEL, type DisputeRequest, type DisputeTone } from "@/lib/dispute-kit";
 import { cn } from "@/lib/cn";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Textarea } from "@/components/ui/textarea";
@@ -42,6 +42,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   // What the user typed into the [blank] chips; applied to every stage so an account number is typed once.
   const [fills, setFills] = useState<Record<string, string>>({});
   const finding = findings.find((f) => f.id === scope);
+  const [tone, setTone] = useState<DisputeTone>("polite");
   const [requests, setRequests] = useState<Record<string, DisputeRequest>>({});
   const request: DisputeRequest = finding ? (requests[finding.id] && availableRequests(finding).includes(requests[finding.id]) ? requests[finding.id] : defaultRequest(finding)) : "explain";
   // Edits are remembered per finding and per ask, so switching around never throws away what you typed.
@@ -50,10 +51,10 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const rise = stage === "day0" ? (finding ? [finding] : findings).find(isPriceRise) : undefined;
   const [letter, setLetter] = useState<OpzegReason | null>(null);
   const activeLetter = rise ? letter : null;
-  const key = `${stage}|${activeLetter ? `opzeg|${activeLetter}` : `${scope}|${finding ? request : ""}`}`;
+  const key = `${stage}|${activeLetter ? `opzeg|${activeLetter}` : `${scope}|${finding ? `${request}|${tone}` : ""}`}`;
   const stageFinding = finding ?? findings[0];
   const later = useMemo(() => (stage === "day0" || !stageFinding ? null : stageLetter(stage, inv, stageFinding, sender, state.recovery.find((r) => r.findingId === stageFinding.id))), [stage, inv, stageFinding, sender, state.recovery]);
-  const kit = useMemo(() => (finding ? buildDisputeKit(inv, finding, state.decisions[finding.id], sender, request) : null), [inv, finding, state.decisions, sender, request]);
+  const kit = useMemo(() => (finding ? buildDisputeKit(inv, finding, state.decisions[finding.id], sender, request, { tone, sepa: true }) : null), [inv, finding, state.decisions, sender, request, tone]);
   const opzeg = useMemo(() => (activeLetter ? draftOpzegbrief(inv, rise, sender, activeLetter) : null), [activeLetter, inv, rise, sender]);
   const generated = later ? later.body : opzeg ? opzegbriefText(opzeg) : kit ? kit.message : draftNote(inv, findings, state.decisions, sender);
   const text = applyFills(edits[key] ?? generated, fills);
@@ -125,6 +126,11 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       <StageTabs stage={stage} onChange={(st) => { setStage(st); setCopied("idle"); setLogged(false); }} />
       {later?.regulator && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground"><strong className="font-semibold text-foreground">Send this to {later.regulator.name}.</strong> {later.regulator.note}</p>}
       {stage !== "day0" && !later && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground">This rung is not available for this finding.</p>}
+      {finding && !activeLetter && stage === "day0" && (
+        <div role="radiogroup" aria-label="Tone" className="mb-3 flex flex-wrap gap-2">
+          {(Object.keys(TONE_LABEL) as DisputeTone[]).map((t) => <button key={t} type="button" role="radio" aria-checked={tone === t} onClick={() => { setTone(t); setCopied("idle"); }} className={cn("inline-flex h-11 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10", tone === t ? "bg-primary text-primary-foreground" : "bg-muted")}>{TONE_LABEL[t]}</button>)}
+        </div>
+      )}
       <Disclosure className="mb-3" title="Escalate or change what you're asking for" subtitle="Optional. The tone is already chosen for you.">
       {findings.length > 1 && (
         <div role="group" aria-label="Which finding" className="mb-3">

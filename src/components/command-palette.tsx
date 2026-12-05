@@ -64,8 +64,16 @@ export function CommandPalette() {
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
+    // "filter overdue > 50" jumps to the list with those filters on.
+    const f = /^>?\s*filter\b(.*)$/.exec(t);
+    if (f) {
+      const over = />\s*(\d+(?:\.\d+)?)/.exec(f[1])?.[1];
+      const pay = ["overdue", "unpaid", "paid"].find((w) => new RegExp(`\\b${w}\\b`).test(f[1]));
+      const query = [pay && `pay=${pay}`, over && `min=${over}`].filter(Boolean).join("&");
+      if (query) return [{ id: "p-filter", label: `Show ${[pay, over && `above ${over}`].filter(Boolean).join(", ")} bills`, icon: Search, run: () => router.push(`/invoices?${query}`) }];
+    }
     return (t ? items.filter((i) => t.split(/\s+/).every((w) => i.label.toLowerCase().includes(w))) : items.slice(0, 7)).slice(0, 8);
-  }, [items, q]);
+  }, [items, q, router]);
 
   if (!open) return null;
   const pick = (i?: Item) => { if (!i) return; setOpen(false); i.run(); };
