@@ -2,7 +2,7 @@
 
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { useMemo, useState } from "react";
-import { Download, Share2 } from "lucide-react";
+import { BadgeCheck, Download, Share2 } from "lucide-react";
 import { useAppState } from "@/lib/data/store";
 import { recoveryStats } from "@/lib/data/selectors";
 import { savingsHeadline } from "@/lib/savings-card";
@@ -41,15 +41,19 @@ export function SavingsCard() {
   }
 
   return (
-    <section aria-label="Savings card" className="mb-4 rounded-2xl bg-slate-900 p-5 text-slate-50 ring-1 ring-border">
-      <div className="h-1 w-8 rounded bg-green-500" aria-hidden />
-      <p className="mt-3 text-xl font-semibold leading-snug" data-testid="savings-headline">{card.headline}</p>
-      <p className="mt-1 text-sm text-slate-300">{card.sub}</p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={png}><Download className="size-4" aria-hidden />Save image</Button>
-        <Button size="sm" onClick={() => void share()}><Share2 className="size-4" aria-hidden />Share</Button>
-        <span role="status" className="text-xs text-slate-300">{msg || "No vendor names or personal details are included."}</span>
+    <section aria-label="Savings card" className="mb-4 rounded-xl bg-card p-4">
+      <div className="flex items-start gap-3">
+        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-ok-bg text-ok"><BadgeCheck className="size-5" /></span>
+        <div className="min-w-0">
+          <p className="text-[0.9375rem] font-semibold leading-snug" data-testid="savings-headline">{card.headline}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">{card.sub}</p>
+        </div>
       </div>
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:flex">
+        <Button onClick={png} className="min-h-11"><Download className="size-4" aria-hidden />Save image</Button>
+        <Button onClick={() => void share()} className="min-h-11"><Share2 className="size-4" aria-hidden />Share</Button>
+      </div>
+      <p role="status" className="mt-2 text-xs text-muted-foreground">{msg || "No vendor names or personal details are included."}</p>
     </section>
   );
 }
