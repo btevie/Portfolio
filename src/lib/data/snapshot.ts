@@ -2,7 +2,11 @@
  * Upgrade guard. Before a newer version of the app first rewrites saved data, or whenever loading had to skip a record,
  * the untouched saved text is kept so it can be put back. Never taken while the lock is on (data is only stored sealed).
  */
+import { ROLLING_KEY } from "./rolling-snapshots";
+
 export const SCHEMA_VERSION = 2;
+/** An unreadable save is copied here before anything can write over it. */
+export const CORRUPT_KEY = "overbill:corrupt";
 const SNAP_KEY = "overbill:snapshot";
 const SCHEMA_KEY = "overbill:schema";
 const DB = "overbill-snapshot";
@@ -10,7 +14,11 @@ const DB = "overbill-snapshot";
 export interface Snapshot { at: string; fromSchema: number; dropped: number; raw: string }
 
 /** Ordered upgrades: entry N turns schema N into N+1. Schema 2 only added optional fields, so nothing is rewritten. */
-export const MIGRATIONS: Record<number, (data: Record<string, unknown>) => Record<string, unknown>> = { 1: (d) => d };
+export const MIGRATIONS: Record<number, (data: Record<string, unknown>) => Record<string, unknown>> = {
+  // Early saves could lack whole lists. Only absent ones are filled; a present but malformed list is left for the validator to reject.
+  1: (d) => (d && d.version === 1 && Array.isArray(d.invoices) && Array.isArray(d.vendors)
+    ? { contractRates: [], recovery: [], credits: [], decisions: {}, ...d } : d),
+};
 
 export function migrate(raw: string, from: number): string {
   if (from >= SCHEMA_VERSION) return raw;
@@ -74,6 +82,7 @@ export async function readSnapshot(): Promise<Snapshot | null> {
 export async function clearSnapshot(): Promise<boolean> {
   gate = null; // the person is erasing, so there is nothing left to protect
   let ok = true;
+  try { window.localStorage.removeItem(ROLLING_KEY); window.localStorage.removeItem(CORRUPT_KEY); } catch { ok = false; }
   try { window.localStorage.removeItem(SNAP_KEY); } catch { ok = false; }
   if (typeof indexedDB !== "undefined") try { await idb("readwrite", (s) => s.delete(SNAP_KEY)); } catch { ok = false; }
   return ok;

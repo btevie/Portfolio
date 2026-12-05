@@ -69,7 +69,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
 
   return (
     <>
-      <SheetHeader className="border-b p-5 pr-12">
+      <SheetHeader className="shrink-0 border-b p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pr-12">
         <Pill tone={TONE[r.status] ?? "info"} className="w-fit">{STATUS_LABEL[r.status]}</Pill>
         <SheetTitle className="text-base leading-snug">{r.title}</SheetTitle>
         <SheetDescription>
@@ -79,7 +79,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
         </SheetDescription>
       </SheetHeader>
 
-      <div className="space-y-5 p-5">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         {(() => {
           const esc = escalationFor(r, today(), userName);
           if (!esc || esc.stage === "closed") return null;

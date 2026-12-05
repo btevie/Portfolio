@@ -74,7 +74,7 @@ export function EncryptedBackup({ state }: { state: AppState }) {
 
   function confirmRestore() {
     if (!pending) return;
-    const r = actions.restore(pending.json);
+    const r = actions.importBackup(pending.json);
     setPending(null);
     setMsg(r ? { ok: true, text: `Restored${r.dropped ? ` (${r.dropped} invalid records skipped)` : ""}.` } : { ok: false, text: "That backup didn't contain valid Overbill data. Nothing was changed." });
   }

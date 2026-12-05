@@ -23,7 +23,7 @@ export default function Privacy() {
         <p>The saved details are <strong>not encrypted</strong>. Anyone who can use this browser profile can read them, and so can browser extensions you have installed. Use a private device.</p>
       </Section>
       <Section title="If you clear your browser data">
-        <p>Everything is lost. There is no copy anywhere else and nobody can recover it for you. Make a backup from <Link href="/data" className="font-semibold text-green-700 underline dark:text-green-500">Your data</Link> before you clear anything.</p>
+        <p>Everything is lost. There is no copy anywhere else and nobody can recover it for you. Make a backup from <Link href="/data" className="font-semibold text-primary underline">Your data</Link> before you clear anything.</p>
       </Section>
       <Section title="Profile, log in and passwords">
         <p>Sign up and Log in set up or look up a <strong>local profile</strong> (name, email and an optional picture) saved in this browser. It is not an online account. The password is kept only as a salted hash on this device and is checked on the Log in screen, but it is <strong>a screen lock, not encryption</strong>: your saved invoices stay readable in this browser profile whatever the password. Do not reuse a real password here.</p>
