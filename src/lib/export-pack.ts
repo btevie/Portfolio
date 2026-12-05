@@ -21,7 +21,7 @@ export function findingsCsv(state: AppState, audits: Audits, opts: { includeMedi
     // Medical bills are health information: they only go into an export when the person opts in.
     if (inv.medical && !opts.includeMedical) { medicalLeftOut += (audits[inv.id]?.findings ?? []).length; continue; }
     for (const f of audits[inv.id]?.findings ?? []) {
-      const decision = state.decisions[f.id] ?? (isOpen(state, f, audits) ? "open" : "resolved in recovery");
+      const decision = state.decisions[f.id] ?? (isOpen(state, f, audits) ? "open" : isOpen(state, f) ? "dismissed (same fee dismissed earlier)" : "resolved in recovery");
       lines.push(safeCsvRow([
         inv.vendorName, inv.number, inv.date, inv.currency, inv.total,
         RULE_META.find((r) => r.id === f.ruleId)?.name ?? f.ruleId, f.title, f.expected, f.actual, f.difference, f.amountAtRisk,

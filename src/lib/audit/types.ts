@@ -1,6 +1,6 @@
 import { deepFreeze } from "../freeze";
 import type {
-  AuditFinding, Classification, ContractRate, ISODate, Invoice, RuleId, Sensitivity, Vendor,
+  AuditFinding, Classification, ContractRate, ISODate, Invoice, MedicalBill, RuleId, Sensitivity, Vendor,
 } from "../types";
 
 export interface AuditConfig {
@@ -23,6 +23,8 @@ export interface AuditContext {
   invoices: Invoice[];
   contractRates: ContractRate[];
   vendor?: Vendor;
+  /** What the person recorded about this bill, when it is medical (insurer statement lines and the like). */
+  medical?: MedicalBill;
   config: AuditConfig;
   /**
    * How earlier invoices count as price history. Duplicate and fee checks still see every invoice; only the baselines

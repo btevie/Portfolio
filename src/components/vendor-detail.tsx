@@ -163,9 +163,9 @@ export function VendorDetail({ id }: { id: string }) {
             ))}</ul>
             {rates.length === 0 && <p className="px-5 pt-4 text-sm text-muted-foreground">No agreed rates recorded for this vendor.</p>}
             <form onSubmit={addRate} className="grid grid-cols-[1fr_90px_80px] gap-2 px-5 py-4">
-              <input aria-label="Line description keyword" placeholder="Keyword (e.g. consulting)" className={fieldClass} value={rate.match} onChange={(e) => setRate({ ...rate, match: e.target.value })} />
+              <input maxLength={200} aria-label="Line description keyword" placeholder="Keyword (e.g. consulting)" className={fieldClass} value={rate.match} onChange={(e) => setRate({ ...rate, match: e.target.value })} />
               <input aria-label="Agreed unit price" inputMode="decimal" placeholder="Rate" className={fieldClass} value={rate.unitPrice} onChange={(e) => setRate({ ...rate, unitPrice: e.target.value })} />
-              <input aria-label="Unit" placeholder="Unit" className={fieldClass} value={rate.unit} onChange={(e) => setRate({ ...rate, unit: e.target.value })} />
+              <input maxLength={50} aria-label="Unit" placeholder="Unit" className={fieldClass} value={rate.unit} onChange={(e) => setRate({ ...rate, unit: e.target.value })} />
               <Button variant="secondary" size="sm" className="col-span-3 justify-self-start" onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}><Plus className="size-3.5" aria-hidden />Add rate</Button>
               {rateErr && <p role="alert" className="col-span-3 text-xs text-bad">{rateErr}</p>}
             </form>
@@ -209,7 +209,7 @@ function ContractCard({ vendor }: { vendor: Vendor }) {
     if (renewal && parseISO(renewal) === null) return setMsg({ ok: false, text: "Enter the renewal date as a real date." });
     if (notice && !/^\d{1,3}$/.test(notice)) return setMsg({ ok: false, text: "Notice period is a whole number of days, up to 999." });
     if (cap && !/^\d{1,3}(\.\d{1,2})?$/.test(cap)) return setMsg({ ok: false, text: "The price cap is a percentage such as 5 or 7.5." });
-    const next = { ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}), ...(c?.tariffs?.length ? { tariffs: c.tariffs } : {}) };
+    const next = { ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}), ...(c?.tariffs?.length ? { tariffs: c.tariffs } : {}), ...(c?.usage?.length ? { usage: c.usage } : {}) };
     actions.updateVendor(vendor.id, { contract: Object.keys(next).length ? next : undefined });
     setMsg({ ok: true, text: Object.keys(next).length ? "Saved. Overbill will use these in its checks and reminders." : "Contract details cleared." });
   }

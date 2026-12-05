@@ -13,6 +13,7 @@ import type { RecoveryEvent, RecoveryRecord } from "@/lib/types";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { readReply } from "@/lib/reply-coach";
+import { SettlementPanel } from "@/components/domain/settlement-panel";
 import { escalationFor } from "@/lib/escalation";
 import { Button, Field, fieldClass, Pill } from "@/components/ui";
 import { LoopSteps } from "@/components/loop-steps";
@@ -99,6 +100,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
         })()}
         <LoopSteps stage={loopStage(r)} />
         {r.status !== "recovered" && r.status !== "dismissed" && <ReplyCoach r={r} sender={userName} />}
+        {r.status !== "recovered" && r.status !== "dismissed" && <SettlementPanel key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
         {(() => {
           const a = caseAging(r, today());
           return (
@@ -176,7 +178,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
         <p className="text-xs text-muted-foreground">Case stages update from what you record. A promise is not money received; record the application or refund only after you confirm it.</p>
         <div>
           <label htmlFor={`notes-${r.id}`} className="mb-1.5 block text-sm font-medium">Notes</label>
-          <Textarea id={`notes-${r.id}`} rows={4} value={draft ?? r.notes} placeholder="Who you contacted, what they said…"
+          <Textarea id={`notes-${r.id}`} maxLength={5000} rows={4} value={draft ?? r.notes} placeholder="Who you contacted, what they said…"
             onChange={(e) => { setDraft(e.target.value); setSaved(false); }}
             onBlur={() => { if (draft !== null && draft !== r.notes) { actions.updateRecovery(r.id, { notes: draft }); setSaved(true); } setDraft(null); }} />
           <p role="status" className="mt-1 h-4 text-xs text-ok">{saved ? "Notes saved" : ""}</p>

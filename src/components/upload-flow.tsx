@@ -14,6 +14,9 @@ import { applyVendorMemory } from "@/lib/extraction/vendor-memory";
 import Link from "next/link";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { subscribe, takePending, type Dropped } from "@/lib/drop-inbox";
+import { expandBundle } from "@/lib/ingest/expand";
+import { alreadyRecorded, matchReply, replyEvent, type Mail } from "@/lib/ingest/reply-link";
+import { today } from "@/lib/data/selectors";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { reconcile } from "@/lib/extraction/reconcile";
@@ -108,10 +111,35 @@ export function UploadFlow() {
   const end = () => { active.current = Math.max(0, active.current - 1); if (active.current === 0) setBusy(false); };
   const patch = useCallback((id: string, p: Partial<Job>) => setJobs((js) => js.map((j) => (j.id === id ? { ...j, ...p } : j))), []);
 
+  /** A reply email: written to a case straight away when sender and invoice number agree, otherwise offered as a button. */
+  const [suggested, setSuggested] = useState<{ name: string; mail: Mail; file: File; id: string; title: string; why: string }[]>([]);
+  function record(id: string, mail: Mail): string | null {
+    const r = getSnapshotState().recovery.find((x) => x.id === id);
+    if (!r) return "That case no longer exists.";
+    const event = replyEvent(mail, today());
+    return alreadyRecorded(r, event) ? null : actions.recordRecoveryEvent(id, event);
+  }
+  const asBill = useRef(new WeakSet<File>());
+  async function unpack(list: File[]): Promise<{ files: File[]; notes: string[] }> {
+    if (list.every((f) => asBill.current.has(f))) return { files: list, notes: [] };
+    if (!list.some((f) => /\.(zip|eml)$/i.test(f.name))) return { files: list, notes: [] };
+    const x = await expandBundle(list);
+    const files = [...x.files], notes = [...x.notes];
+    for (const { name, mail, file, taken } of x.mails) {
+      const s = getSnapshotState();
+      const hit = mail.billLines?.length ? null : matchReply(mail, s.recovery, s.invoices);
+      if (!hit || (taken && !hit.strong)) { if (!taken) files.push(file); continue; }
+      if (hit.strong) { const err = record(hit.record.id, mail); notes.push(err ? `${name}: ${err}` : `${name}: added as a reply to "${hit.record.title}" (${hit.why}).`); }
+      else setSuggested((p) => [...p, { name, mail, file, id: hit.record.id, title: hit.record.title, why: hit.why }]);
+    }
+    return { files, notes };
+  }
+
   async function addFiles(list: FileList | File[]) {
-    const incoming = Array.from(list);
+    const { files: incoming, notes } = await unpack(Array.from(list));
     const room = MAX_FILES - jobs.length;
-    if (incoming.length > room) setNotice(`You can check up to ${MAX_FILES} files at once; ${incoming.length - Math.max(room, 0)} were skipped.`); else setNotice("");
+    if (incoming.length > room) notes.unshift(`You can check up to ${MAX_FILES} files at once; ${incoming.length - Math.max(room, 0)} were skipped.`);
+    setNotice(notes.join(" "));
     // Cheap checks on the browser-reported name/type/size first, then the file's real leading bytes.
     let shrunk = 0;
     const next: Job[] = await Promise.all(incoming.slice(0, Math.max(room, 0)).map(async (orig) => {
@@ -121,7 +149,7 @@ export function UploadFlow() {
       return { id: newId(), name: f.name, size: f.size, type: f.type, file: f, blob: f, state: error ? "invalid" : "ready", progress: 0, stage: "", error: error ?? undefined } as Job;
     }));
     setJobs((js) => [...js, ...next]);
-    if (shrunk) setNotice(`${shrunk} large photo${shrunk === 1 ? " was" : "s were"} made smaller on this device so it can be read. Nothing was uploaded.`);
+    if (shrunk) setNotice([...notes, `${shrunk} large photo${shrunk === 1 ? " was" : "s were"} made smaller on this device so it can be read. Nothing was uploaded.`].join(" "));
   }
 
   function remove(id: string) { setJobs((js) => js.filter((j) => j.id !== id)); }
@@ -261,8 +289,8 @@ export function UploadFlow() {
           {tab === "files" ? (
             <>
               <FileDropzone
-                onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml" inputLabel="Choose invoice files" label="Drag invoices here" status={dropStatus(jobs)}
-                hint={`PDF, photo, email or CSV · up to ${MAX_FILES} files`}
+                onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml,.zip" inputLabel="Choose invoice files" label="Drag invoices here" status={dropStatus(jobs)}
+                hint={`PDF, photo, email, CSV or ZIP · up to ${MAX_FILES} files`}
               />
               <label className="pointer-fine:hidden inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground active:scale-[0.98]">
                 <Camera className="size-5" aria-hidden />Snap a bill
@@ -294,6 +322,15 @@ export function UploadFlow() {
           )}
 
           <p role="status" className="min-h-5 text-sm text-warn">{notice}</p>
+          {suggested.map((x) => (
+            <div key={`${x.name}-${x.id}`} role="group" aria-label="Possible vendor reply" className="rounded-xl border border-line bg-card p-3 text-sm">
+              <p className="break-words">{x.name} may be a reply on &ldquo;{x.title}&rdquo; ({x.why}).</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => { const err = record(x.id, x.mail); setSuggested((p) => p.filter((y) => y !== x)); setNotice(err ?? "Added to the case timeline."); }}>Add to that case</Button>
+                <Button size="sm" onClick={() => { setSuggested((p) => p.filter((y) => y !== x)); asBill.current.add(x.file); void addFiles([x.file]); }}>No, check it as a bill</Button>
+              </div>
+            </div>
+          ))}
 
           {jobs.length > 0 && (
             <Card>
@@ -453,7 +490,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const [edited, setEdited] = useState(false);
   const [recalc, setRecalc] = useState(false);
   const num = (x: string) => x.trim().replace(",", ".");
-  const rowsOk = (!edited || rows.length > 0) && rows.every((l) => l.description.trim() && [l.quantity, l.unitPrice, l.total].every((x) => isValidDecimal(num(x))));
+  const rowsOk = (!edited || rows.length > 0) && rows.every((l) => l.description.trim() && [l.quantity, l.unitPrice, l.total].every((x) => isValidDecimal(num(x)) && !num(x).startsWith("-")));
   const cleanRows = rows.map((l) => ({ ...l, quantity: num(l.quantity), unitPrice: num(l.unitPrice), total: num(l.total) }));
   const sumOf = (kind: "item" | "fee") => cleanRows.filter((l) => l.kind === kind).reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2);
   const figures = recalc && rowsOk ? { subtotal: sumOf("item"), fees: sumOf("fee") } : {};

@@ -105,6 +105,13 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     assertFileSize(input.data.byteLength);
     const mail = await withDeadline(parseEmlSandboxed(input.data), "email");
     if (mail.pdfs[0]) return extractPdf(mail.pdfs[0].data, ctx.defaultCurrency);
+    if (mail.billLines?.length) {
+      // A billing table in the HTML: its cells are read as columns, with the labelled lines of the message around them.
+      const labelled = mail.text.split("\n").filter((l) => /^[A-Za-z #./]{2,40}:\s*\S/.test(l.trim()) && !l.includes("|"));
+      const sender = /^\s*"?([^"<@]{2,80}?)"?\s*</.exec(mail.from)?.[1];
+      const text = canonicalizeText([...(sender && !labelled.some((l) => /^\s*(vendor|from|supplier):/i.test(l)) ? [`Vendor: ${sender}`] : []), ...labelled, ...mail.billLines].join("\n")).slice(0, MAX_TEXT_CHARS);
+      try { const read = withCredit(text, (t) => parseText(t, ctx.defaultCurrency, "text")); return { ...read, lowConfidence: [...new Set([...read.lowConfidence, "vendorName" as const, "total" as const])] }; } catch { /* fall back to the message text */ }
+    }
     if (!mail.text) throw new Error("This email has no readable text or PDF attachment. Save the invoice itself, or paste its text.");
     const body = canonicalizeText(mail.text).slice(0, MAX_TEXT_CHARS);
     try {

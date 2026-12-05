@@ -912,3 +912,72 @@ test("after the fields are confirmed, a bill with nothing wrong is not left on R
   await expect(page.getByText("Review needed")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Clear to pay" })).toBeVisible();
 });
+
+test("forensic mode shows telemetry, runs the red team and verifies its own receipt", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/invoices/inv-northwind-7");
+  const telemetry = page.getByRole("region", { name: "Forensic telemetry" });
+  await expect(page.getByLabel("Forensic audit mode")).toBeVisible();
+  await expect(telemetry).toHaveCount(0);
+  await page.getByLabel("Forensic audit mode").check();
+  await expect(telemetry).toBeVisible();
+  await telemetry.getByRole("button", { name: "Run attacks" }).click();
+  await expect(telemetry.getByText(/Caught \d+ of \d+/)).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), telemetry.getByRole("button", { name: "Download receipt" }).click()]);
+  await telemetry.getByLabel("Verify a saved receipt").setInputFiles(await download.path());
+  await expect(telemetry.getByText("Verified: the audit replays identically.")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await telemetry.screenshot({ path: "test-results/telemetry-375.png" });
+  expect(errors).toEqual([]);
+});
+
+test("what-if sandbox applies and the escalation letter cites evidence", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/invoices/inv-northwind-7");
+  await page.getByRole("button", { name: /What-if sandbox/ }).click();
+  await page.getByRole("button", { name: "Open the sandbox" }).click();
+  await page.getByLabel("Unit price").first().fill("120");
+  await expect(page.getByText(/Findings: \d+ → \d+/)).toBeVisible();
+  await expect(page.getByText(/Would clear/)).toBeVisible();
+  await page.getByRole("button", { name: /Escalation and chargeback letters/ }).click();
+  await page.getByRole("button", { name: "Draft a letter" }).click();
+  await page.getByLabel("Route").selectOption("card");
+  await expect(page.getByLabel("Letter draft")).toHaveValue(/\[E1\]/);
+  await page.getByRole("button", { name: /Contract, bill and usage match/ }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.getByRole("button", { name: "Apply to ledger" }).click();
+  await expect(page.getByText(/Applied\. The original figures are kept/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("€145.20").first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a ZIP of invoices and an email with a billing table are read on the upload page", async ({ page }) => {
+  await page.goto("/invoices/new");
+  const html = "<p>Invoice number: ZZ-77</p><p>Invoice date: 2026-11-01</p><p>Due date: 2026-12-01</p><p>Currency: EUR</p><table><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr><tr><td>Hosting</td><td>2</td><td>10.00</td><td>20.00</td></tr><tr><td>Total</td><td>20.00</td></tr></table>";
+  await page.getByLabel("Choose invoice files").setInputFiles({ name: "mail.eml", mimeType: "message/rfc822", buffer: Buffer.from(`From: "Zed Hosting" <bill@zed.test>\r\nSubject: Invoice\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${html}`) });
+  await page.getByRole("button", { name: /Read and check/ }).click();
+  await expect(page.getByText(/confirm/i).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("#rv-date")).toHaveValue("2026-11-01");
+  // a stored (uncompressed) one-file ZIP holding a CSV
+  const zip = await page.evaluate(() => {
+    const body = new TextEncoder().encode("description,quantity,unit_price\nPaper,2,10.00\n"), name = new TextEncoder().encode("in-zip.csv");
+    let c = 0xffffffff;
+    for (const b of body) { c ^= b; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; }
+    c = (c ^ 0xffffffff) >>> 0;
+    const out = new Uint8Array(30 + name.length + body.length + 46 + name.length + 22), v = new DataView(out.buffer);
+    v.setUint32(0, 0x04034b50, true); v.setUint32(14, c, true); v.setUint32(18, body.length, true); v.setUint32(22, body.length, true); v.setUint16(26, name.length, true); out.set(name, 30); out.set(body, 30 + name.length);
+    const d = 30 + name.length + body.length;
+    v.setUint32(d, 0x02014b50, true); v.setUint32(d + 16, c, true); v.setUint32(d + 20, body.length, true); v.setUint32(d + 24, body.length, true); v.setUint16(d + 28, name.length, true); out.set(name, d + 46);
+    const e = d + 46 + name.length;
+    v.setUint32(e, 0x06054b50, true); v.setUint16(e + 10, 1, true); v.setUint32(e + 12, 46 + name.length, true); v.setUint32(e + 16, d, true);
+    return Array.from(out);
+  });
+  await page.getByLabel("Choose invoice files").setInputFiles({ name: "bundle.zip", mimeType: "application/zip", buffer: Buffer.from(zip) });
+  await expect(page.getByText("in-zip.csv").first()).toBeVisible();
+  await expect(page.getByText(/1 file unpacked on this device/)).toBeVisible();
+});

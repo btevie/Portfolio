@@ -38,7 +38,7 @@ window.addEventListener("message", (e: MessageEvent) => {
     try {
       if (bytes.byteLength > MAX_BYTES) throw new Error("File too large");
       const out = await (parseInWorker(bytes) ?? Promise.resolve(parseEml(bytes)));
-      window.parent.postMessage({ id, ok: true, value: out }, "*", out.pdfs.map((p) => p.data)); // "*" is the only target for a null-origin frame; the payload is what the user dropped
+      window.parent.postMessage({ id, ok: true, value: out }, "*", [...out.pdfs, ...(out.files ?? [])].map((p) => p.data)); // "*" is the only target for a null-origin frame; the payload is what the user dropped
     } catch (err) {
       window.parent.postMessage({ id, ok: false, error: err instanceof Error ? err.message : "Could not read the file." }, "*");
     }
