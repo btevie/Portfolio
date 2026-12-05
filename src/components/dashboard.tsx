@@ -8,17 +8,20 @@ import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { GET_STARTED_EVENT, getStartedVisible, hideGetStarted } from "@/lib/get-started";
-import { ArrowRight, Check, Download, HeartPulse, CheckCircle2, Circle, Inbox, Upload, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, CheckCircle2, ChevronRight, Circle, Clock3, Database, Download, HeartPulse, Inbox, Landmark, ListChecks, Store, Upload, X } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
 import { actionQueue, dashboardMetrics, nextActions, pastDueCount, pendingCreditNote, stakeByVendor, type NextAction } from "@/lib/data/selectors";
 import { useBackupAge } from "@/lib/backup";
 import { ChartCard } from "@/components/charts/kpi-charts";
-import { SpendCard } from "@/components/spend-card";
+import { SpendBars } from "@/components/spend-bars";
+import { VendorMark } from "@/components/vendor-mark";
+import { Greeting } from "@/components/greeting";
 import { ChartEmpty } from "@/components/charts";
 import { creditBalanceByCurrency, creditsToResolve, formatBalances } from "@/lib/credits";
 import { isSimulated } from "@/lib/evidence";
 import { Card, Disclosure, EmptyState, LinkButton, PageHeader } from "@/components/ui";
+import { cn } from "@/lib/cn";
 
 
 function GetStarted({ steps }: { steps: { label: string; done: boolean; href: string }[] }) {
@@ -30,7 +33,7 @@ function GetStarted({ steps }: { steps: { label: string; done: boolean; href: st
   const done = steps.filter((s) => s.done).length;
   if (!visible || done === steps.length) return null;
   return (
-    <section aria-label="Get started" className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl border bg-card px-4 py-3">
+    <section aria-label="Get started" className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl bg-card px-4 py-3">
       <p className="text-sm font-semibold">Get started <span className="num font-normal text-muted-foreground">{done} of {steps.length}</span></p>
       <ul className="order-last flex w-full flex-col sm:order-none sm:w-auto sm:flex-1 sm:flex-row sm:flex-wrap sm:gap-x-5">
         {steps.map((s) => (
@@ -58,7 +61,7 @@ function EmptyTrend({ format }: { format: (n: number) => string }) {
   const [on, setOn] = useState(false);
   return (
     <section aria-label="Spending trend preview" className="mt-4">
-      {on ? <><div className="mb-2 flex items-center justify-between gap-3"><p className="rounded-full border border-sky-600/30 bg-sky-600/10 px-2.5 py-0.5 text-xs font-medium text-sky-700 dark:border-sky-400/30 dark:bg-sky-400/10 dark:text-sky-300">Sample history, not your data</p><button type="button" onClick={() => setOn(false)} className="min-h-9 cursor-pointer text-sm font-medium text-primary hover:underline">Hide sample</button></div><SpendCard months={SAMPLE_MONTHS} format={format} /></>
+      {on ? <><div className="mb-2 flex items-center justify-between gap-3"><p className="rounded-full bg-muted px-3 py-1 text-xs font-medium">Sample history, not your data</p><button type="button" onClick={() => setOn(false)} className="min-h-9 cursor-pointer text-sm font-medium text-primary hover:underline">Hide sample</button></div><SpendBars months={SAMPLE_MONTHS} format={format} /></>
         : <ChartEmpty title="Your spending trend will appear here" onPreview={() => setOn(true)}>Each invoice adds a point, and unusual months stand out.</ChartEmpty>}
     </section>
   );
@@ -71,65 +74,116 @@ export function whenText(a: NextAction) {
   return a.days < 0 ? `${-a.days} day${a.days === -1 ? "" : "s"} overdue` : a.days === 0 ? "Due today" : `Due in ${a.days} day${a.days === 1 ? "" : "s"}`;
 }
 
-/** Each invoice appears once (findings rolled up). Amounts are possible, not confirmed, and shown per currency. */
-function NextActions({ actions }: { actions: NextAction[] }) {
-  if (actions.length === 0) {
-    return (
-      <section aria-labelledby="attn-h" className="grid gap-3">
-        <h2 id="attn-h" className="text-sm font-semibold tracking-[-0.01em]">Start here: what to do next</h2>
-        <div className="flex items-center gap-2 rounded-lg bg-ok-bg px-3 py-2 text-ok ring-1 ring-ok-line"><CheckCircle2 className="size-4 shrink-0" aria-hidden /><p className="text-sm font-medium">Nothing flagged and no follow-ups waiting. Our checks are not a guarantee, so keep reading invoices before you pay.</p></div>
-      </section>
-    );
-  }
-  const [lead, ...rest] = actions;
-  const more = rest.slice(0, 3);
-  const amountOf = (a: NextAction) => (a.amount ? formatMoney(a.amount.value, a.amount.currency) : null);
-  return (
-    <section aria-labelledby="attn-h" className="grid gap-3" data-testid="next-actions">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="attn-h" className="text-sm font-semibold tracking-[-0.01em]">Start here: what to do next</h2>
-        <Link href="/todo" className="-my-3 inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline">See all {actions.length}</Link>
-      </div>
-      <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr] lg:gap-0 lg:overflow-hidden lg:rounded-xl lg:bg-card lg:border lg:border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)]">
-        <article className="flex flex-col gap-3 self-start rounded-xl bg-card p-4 border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] sm:gap-4 sm:p-6 lg:h-full lg:self-stretch lg:rounded-none lg:border-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${URGENCY[lead.urgency].cls}`}>{URGENCY[lead.urgency].label}</span>
-            <span className="text-xs text-muted-foreground">{whenText(lead)}</span>
-          </div>
-          <div>
-            <h3 className="text-base leading-snug font-semibold tracking-tight sm:text-xl">{lead.vendorName}</h3>
-            <p className="mt-0.5 text-sm text-muted-foreground">{lead.reason}</p>
-          </div>
-          {amountOf(lead) && (
-            <div>
-              <p className="text-xs font-medium text-warn">{lead.kind === "followup" ? "Amount in dispute (not yet received)" : "Possible overcharge, not confirmed"}</p>
-              <p className="num mt-0.5 text-xl leading-none font-semibold">{amountOf(lead)}</p>
-            </div>
-          )}
-          <LinkButton href={lead.href} variant="primary" className="w-full sm:w-fit">{lead.cta}<ArrowRight className="size-4" aria-hidden /></LinkButton>
-        </article>
+const statusText = (a: NextAction) => {
+  if (a.days === null || a.urgency === "paid") return URGENCY[a.urgency].label;
+  const when = whenText(a);
+  return when;
+};
 
-        <div className="rounded-xl bg-card p-3 border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] sm:p-4 lg:rounded-none lg:border-0 lg:border-l lg:border-line lg:bg-transparent lg:py-5 lg:pr-5 lg:pl-4 lg:border-0">
-          <div className="flex items-center justify-between rounded-xl bg-muted/70 px-3 py-2 text-xs text-muted-foreground"><span>Up next</span><Link href="/pay-run" className="-my-2 inline-flex min-h-11 items-center font-medium text-primary">Open pay run</Link></div>
-          {more.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">That’s the only item right now.</p> : (
-            <ol className="mt-1">
-              {more.map((a) => (
-                <li key={a.id}>
-                  <Link href={a.href} className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-xl px-2 py-3 transition-colors active:bg-muted/60 sm:hover:bg-muted/60">
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{a.vendorName}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{a.reason}</span>
-                      <span className="mt-1 flex flex-wrap gap-x-2 text-xs"><span className={a.urgency === "overdue" ? "font-medium text-bad" : "text-muted-foreground"}>{URGENCY[a.urgency].label}</span><span className="text-muted-foreground">{whenText(a)}</span></span>
-                    </span>
-                    <span className="num text-right text-sm font-semibold">{amountOf(a) ?? "—"}</span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
+/** One status line: an icon and words, so urgency never depends on colour. */
+function When({ a }: { a: NextAction }) {
+  const Icon = a.urgency === "overdue" ? AlertCircle : Clock3;
+  return (
+    <span className={cn("flex items-center gap-1 text-xs", a.urgency === "overdue" ? "font-medium text-bad" : a.urgency === "soon" ? "font-medium text-warn" : "text-muted-foreground")}>
+      <Icon className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{statusText(a)}</span>
+    </span>
+  );
+}
+
+const WIDE = "(min-width: 1024px)";
+const watchWide = (cb: () => void) => { const q = window.matchMedia(WIDE); q.addEventListener("change", cb); return () => q.removeEventListener("change", cb); };
+
+const useWide = () => useSyncExternalStore(watchWide, () => window.matchMedia(WIDE).matches, () => false);
+
+/** On a laptop each detail panel is its own dropdown. On a phone they are plain panels, because the whole outlook is already folded. */
+function Detail({ wide, title, subtitle, children }: { wide: boolean; title: string; subtitle: string; children: React.ReactNode }) {
+  return wide ? <Disclosure title={title} subtitle={subtitle}>{children}</Disclosure> : <ChartCard title={title} subtitle={subtitle}>{children}</ChartCard>;
+}
+
+/**
+ * Each invoice appears once (findings rolled up). Amounts are possible, not confirmed, and shown per currency.
+ * Row anatomy adapted from 21st.dev "Transaction List" (hari): round mark, name and detail, amount on the right.
+ */
+function NextActions({ actions, compact = false }: { actions: NextAction[]; /** Phone: one row fewer and one line of reason, to keep the page short. */ compact?: boolean }) {
+  const shown = actions.slice(0, compact ? 3 : 4);
+  return (
+    <section aria-labelledby="attn-h" data-testid="next-actions" className="flex min-w-0 flex-col">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 id="attn-h" className="text-lg font-semibold">What to do next</h2>
+        {actions.length > 0 && <Link href="/todo" className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-primary">See all {actions.length}</Link>}
       </div>
+      {shown.length === 0 ? (
+        <p className="flex gap-3 rounded-xl bg-card p-4 text-sm"><CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden />Nothing flagged and no follow-ups waiting. Our checks are not a guarantee, so keep reading bills before you pay.</p>
+      ) : (
+        <ol className="flex-1 divide-y divide-line rounded-xl bg-card px-4">
+          {shown.map((a, i) => {
+            const amount = a.amount ? formatMoney(a.amount.value, a.amount.currency) : null;
+            const lead = i === 0;
+            return (
+              <li key={a.id} className="py-1">
+                <Link href={a.href} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors active:bg-muted sm:hover:bg-muted/60">
+                  <VendorMark name={a.vendorName} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[0.9375rem] font-semibold">{a.vendorName}</span>
+                    <When a={a} />
+                    {!lead && <span className={cn("text-xs text-muted-foreground", compact ? "line-clamp-1" : "line-clamp-2")}>{a.reason}</span>}
+                  </span>
+                  <span className="num shrink-0 text-right font-heading text-base font-semibold">{amount}</span>
+                  {!lead && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+                </Link>
+                {lead && (
+                  <div className="pb-3">
+                    <p className="text-sm">{a.reason}</p>
+                    {amount && <p className="mt-0.5 text-xs text-muted-foreground">{a.kind === "followup" ? "Amount in dispute, not yet received" : "Possible overcharge, not confirmed"}</p>}
+                    <LinkButton href={a.href} variant="primary" className="mt-3 w-full">{a.cta}<ArrowRight className="size-4" aria-hidden /></LinkButton>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </section>
+  );
+}
+
+const SHORTCUTS = [
+  { href: "/todo", label: "To-do", icon: ListChecks },
+  { href: "/vendors", label: "Vendors", icon: Store },
+  { href: "/payments", label: "Bank check", icon: Landmark },
+  { href: "/data", label: "Your data", icon: Database },
+];
+
+function Shortcuts() {
+  return (
+    <nav aria-label="Shortcuts">
+      <ul className="grid grid-cols-4 gap-2">
+        {SHORTCUTS.map(({ href, label, icon: Icon }) => (
+          <li key={href}>
+            <Link href={href} className="group flex min-h-20 flex-col items-center gap-1.5 rounded-lg text-center text-xs font-medium">
+              <span className="grid size-14 place-items-center rounded-full bg-card transition-transform group-active:scale-95 group-hover:bg-accent"><Icon className="size-5" aria-hidden /></span>
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+const SHADE = ["bg-hero-foreground", "bg-hero-foreground/55", "bg-hero-foreground/30", "bg-hero-foreground/15"];
+
+/** Who the possible overcharge sits with: one split bar and a short key. */
+function StakeSplit({ parts }: { parts: { name: string; pct: number }[] }) {
+  return (
+    <div className="mt-5">
+      <div aria-hidden className="flex h-2.5 gap-0.5 overflow-hidden rounded-full">
+        {parts.map((p, i) => <span key={p.name} className={SHADE[i]} style={{ width: `${p.pct}%` }} />)}
+      </div>
+      <ul aria-label="Share by vendor" className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs sm:grid sm:grid-cols-2">
+        {parts.map((p, i) => <li key={p.name} className="flex min-w-0 items-center gap-1.5"><span aria-hidden className={cn("size-2.5 shrink-0 rounded-sm", SHADE[i])} /><span className="truncate">{p.name}</span><span className="num font-semibold sm:ml-auto">{Math.round(p.pct)}%</span></li>)}
+      </ul>
+    </div>
   );
 }
 
@@ -138,9 +192,9 @@ export function Dashboard() {
   const m = useMemo(() => dashboardMetrics(state, audits, 6), [state, audits]);
   const cur = m.currency;
   const backupDays = useBackupAge();
+  const wide = useWide();
   const medicalUnpaid = state.invoices.filter((i) => i.medical && !i.isCredit && i.paymentStatus !== "paid");
   const hasOwnData = state.invoices.some((i) => i.source !== "demo" && !isSimulated(i)); // scripted examples need no backup
-  const stakeText = m.atStake.map((t) => formatMoney(t.amount, t.currency)).join(", "); // per currency, never summed
   const whole = (v: number) => formatMoney(v.toFixed(2), cur);
   const exactSpend = (v: number) => formatMoney(v.toFixed(2), m.spendCurrency); // same cents as the invoice it came from
 
@@ -154,17 +208,17 @@ export function Dashboard() {
   const moved = stats.filter((s) => s.changePct !== null && s.changePct >= 5 && s.vendor.monitoring.enabled).sort((a, b) => b.changePct! - a.changePct!);
 
   const creditBanner = creditsToDo.length > 0 && (
-        <section aria-label="Credit notes to resolve" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm">
-          <p><strong>{creditsToDo.length} credit note{creditsToDo.length === 1 ? "" : "s"} to resolve.</strong> <span className="text-muted-foreground">{formatBalances(creditBalanceByCurrency(creditsToDo))} not yet confirmed applied or refunded. Not counted in spending.</span></p>
-          <Link href="/invoices?status=credits" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Review credit notes</Link>
-        </section>
+    <section aria-label="Credit notes to resolve" className="bg-card px-4 py-3 text-sm">
+      <p><strong>{creditsToDo.length} credit note{creditsToDo.length === 1 ? "" : "s"} to resolve.</strong> <span className="text-muted-foreground">{formatBalances(creditBalanceByCurrency(creditsToDo))} not yet confirmed applied or refunded. Not counted in spending.</span></p>
+      <Link href="/invoices?status=credits" className="inline-flex min-h-11 items-center font-medium text-primary">Review credit notes</Link>
+    </section>
   );
 
   if (!state.invoices.some((i) => !i.isCredit)) {
     return (
       <>
         <PageHeader title="Home" />
-        {creditBanner}
+        {creditBanner && <div className="mb-4 overflow-hidden rounded-xl">{creditBanner}</div>}
         <Card><EmptyState icon={Inbox} title="Your invoice history starts here" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary"><Upload className="size-4" />Upload your first invoice</LinkButton><LinkButton href="/demo">Try sample data</LinkButton></div>}>
           Upload your first bill to establish a baseline and catch unexpected charges.
         </EmptyState></Card>
@@ -181,75 +235,89 @@ export function Dashboard() {
 
   const rs = m.recoveryStats;
   const otherCurrencyCases = state.recovery.filter((r) => r.currency !== cur && r.status !== "dismissed").length;
+  const top = m.atStake[0];
+  const headline = top ? formatMoney(top.amount, top.currency) : formatMoney(0, cur);
+  const flagged = m.needsReview.length > 0;
+  // The split is drawn only when it adds up to the headline figure, so the two can never disagree.
+  const splitAgrees = !!top && top.currency === cur && vendors.length > 1 && vendorTotal.minus(top.amount).abs().lt("0.01");
+  const parts = splitAgrees
+    ? [...vendors.slice(0, 3).map((v) => ({ name: v.vendorName, amount: v.amount })), ...(vendors.length > 3 ? [{ name: `${vendors.length - 3} more`, amount: vendors.slice(3).reduce((a, v) => a.plus(v.amount), D(0)) }] : [])]
+      .map((p) => ({ name: p.name, pct: p.amount.div(vendorTotal).times(100).toNumber() }))
+    : [];
+  const recoveredNote = pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Disputes page.` : "Only what you marked as received");
+  const pastDue = pastDueCount(state);
 
-  return (
-    <div className="grid w-full min-w-0 gap-6 sm:gap-8">
-      <div className="mb-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Home</h1>
-        <p className="mt-1.5 max-w-3xl text-sm text-muted-foreground" data-testid="plain-summary">
-          {m.needsReview.length > 0
-            ? <>{m.needsReview.length} invoice{m.needsReview.length === 1 ? " needs" : "s need"} a look{m.atStake.length > 0 && <>. About <strong className="num font-semibold text-ink">{stakeText}</strong> may be overcharged{m.atStake.length > 1 && <> (separate totals per currency)</>}</>}.</>
-            : <>Everything looks consistent with the checks we ran. That is not a guarantee, so keep reading invoices before you pay.</>}
-        </p>
-      </div>
+  const figures = (
+        <div className="grid min-w-0 grid-cols-1 content-start gap-4 lg:gap-6">
+          <section aria-label="Key figures" className="grid min-w-0 grid-cols-1 gap-3">
+            <div className={cn("rounded-[1.75rem] p-5 text-hero-foreground sm:p-7", flagged || top ? "bg-hero" : "bg-hero-clear")}>
+              <p className="flex items-center justify-between gap-3 text-sm font-medium">Possible overcharges<span className="rounded-full bg-hero-foreground/10 px-2.5 py-1 text-xs">{top?.currency ?? cur}</span></p>
+              <Link href="/invoices?status=attention" className={cn("num mt-3 block w-fit max-w-full font-heading leading-none font-semibold tracking-tight break-words", headline.length > 11 ? "text-4xl sm:text-5xl" : "text-[3.25rem] sm:text-6xl")}>
+                <CountUpMoney value={top ? top.amount.toString() : "0"} currency={top?.currency ?? cur} />
+              </Link>
+              <p className="mt-2 text-sm" data-testid="plain-summary">
+                {flagged ? <>{m.needsReview.length} invoice{m.needsReview.length === 1 ? " needs" : "s need"} a look. Not confirmed yet.</> : "Nothing flagged by our checks. That is not a guarantee."}
+                {m.atStake.length > 1 && <> Also {m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}, kept separate by currency.</>}
+              </p>
+              {parts.length > 1 && <StakeSplit parts={parts} />}
+              <div className="mt-5 grid grid-cols-2 gap-2">
+                <Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex min-h-12 items-center justify-center rounded-full bg-hero-foreground px-4 text-sm font-semibold text-white transition-transform active:scale-[0.98]">{flagged ? "Review bills" : "Check a bill"}</Link>
+                <Link href="/pay-run" className="flex min-h-12 items-center justify-center rounded-full bg-white/75 px-4 text-sm font-semibold transition-transform hover:bg-white active:scale-[0.98]">Open pay run</Link>
+              </div>
+            </div>
+            <div className="grid grid-cols-[1.4fr_1fr] divide-x divide-line rounded-xl bg-card">
+              <Link href="/disputes" className="block rounded-l-xl px-4 py-3 active:bg-muted sm:hover:bg-muted/60">
+                <span className="block text-xs text-muted-foreground">Received or credited</span>
+                <span className="num mt-1 block font-heading text-2xl font-semibold text-ok"><CountUpMoney value={m.recovered.toFixed(2)} currency={cur} /></span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{recoveredNote}</span>
+              </Link>
+              <Link href="/invoices" className="block rounded-r-xl px-4 py-3 active:bg-muted sm:hover:bg-muted/60">
+                <span className="block text-xs text-muted-foreground">Past due</span>
+                <span className={cn("num mt-1 block font-heading text-2xl font-semibold", pastDue > 0 && "text-bad")}>{pastDue}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{pastDue === 1 ? "unpaid bill" : "unpaid bills"}</span>
+              </Link>
+            </div>
+          </section>
 
-      {/* 1 · Summary */}
-      <section aria-label="Key figures" className="grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] bg-card sm:grid-cols-3">
-        {([
-          ["Possible overcharges", m.atStake[0] ? formatMoney(m.atStake[0].amount, m.atStake[0].currency) : formatMoney(0, cur), "/invoices?status=attention", "text-warn", m.atStake.length > 1 ? `Also ${m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}` : "Not confirmed"],
-          ["Received or credited", <CountUpMoney key="rc" value={m.recovered.toFixed(2)} currency={cur} />, "/disputes", "text-ok", pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Disputes page.` : "Only what you marked as received or applied")],
-          ["Past due", String(pastDueCount(state)), "/invoices", "", null],
-        ] as const).map(([label, value, href, tone, note], k) => (
-          <Link key={label} href={href} className={`${label === "Past due" ? "max-sm:hidden " : ""}block px-4 py-3 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}>
-            <p className="text-xs text-muted-foreground">{label}{k < 2 && <span className="ml-1.5 rounded border border-line px-1 text-[10px] font-semibold">{k === 0 ? (m.atStake[0]?.currency ?? cur) : cur}</span>}</p>
-            <p className={`num mt-0.5 text-lg leading-tight font-semibold tracking-tight ${tone}`}>{value}</p>
-            {note && <p className="mt-0.5 text-xs text-muted-foreground">{note}</p>}
-          </Link>
-        ))}
-      </section>
+          <Shortcuts />
+        </div>
+  );
+  const spending = (
+          <div className="flex flex-col lg:flex-1 lg:[&>section]:flex lg:[&>section]:flex-1 lg:[&>section]:flex-col">
+            <SpendBars months={m.monthly} format={exactSpend} currency={m.spendCurrency} />
+            {m.otherCurrencySpendInvoices > 0 && <p className="mt-2 text-xs text-muted-foreground">Chart shows {m.spendCurrency} only. {m.otherCurrencySpendInvoices} invoice{m.otherCurrencySpendInvoices === 1 ? "" : "s"} in other currencies {m.otherCurrencySpendInvoices === 1 ? "is" : "are"} not included and never added in.</p>}
+          </div>
+  );
+  const reminders = (
+        <div className="grid min-w-0 grid-cols-1 gap-4 [&:not(:has(>:not(:empty)))]:hidden">
+          {/* Reminders: one list, hidden when there is nothing to remind about. */}
+          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl bg-border empty:hidden">
+            <ContractCountdown />
+            {hasOwnData && backupDays !== undefined && (backupDays === null || backupDays >= 30) && (
+              <Link href="/data" className="flex items-center gap-3 bg-card px-4 py-3 text-sm active:bg-muted">
+                <Download className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1">Your invoices live only in this browser. <strong className="font-semibold">{backupDays === null ? "Download a backup" : `Last backup ${backupDays} days ago. Download a new one`}</strong> so clearing site data can’t erase them.</span>
+              </Link>
+            )}
+            {creditBanner}
+            {medicalUnpaid.length > 0 && (
+              <Link href="/invoices" onClick={() => setSearch("invoices", "medical")} className="flex items-start gap-3 bg-card px-4 py-3 text-sm active:bg-muted">
+                <HeartPulse className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0"><strong className="font-semibold">{medicalUnpaid.length} unpaid medical bill{medicalUnpaid.length === 1 ? "" : "s"}.</strong> Check {medicalUnpaid.length === 1 ? "it" : "each one"} against your insurer’s statement before paying.</span>
+              </Link>
+            )}
+          </div>
 
-      {/* 2 · What to do */}
-      <NextActions actions={actions} />
-
-      {/* 3 · Reminders, kept together; hidden when there are none */}
-      <div className="grid gap-2 empty:hidden">
-      <ContractCountdown />
-
-      {hasOwnData && backupDays !== undefined && (backupDays === null || backupDays >= 30) && (
-        <Link href="/data" className="flex items-center gap-2 rounded-xl bg-muted px-3.5 py-2.5 text-sm transition-transform active:scale-[0.98]">
-          <Download className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 flex-1">Your invoices live only in this browser. <strong className="font-semibold">{backupDays === null ? "Download a backup" : `Last backup ${backupDays} days ago. Download a new one`}</strong> so clearing site data can’t erase them.</span>
-        </Link>
-      )}
-
-      {creditBanner}
-
-      {medicalUnpaid.length > 0 && (
-        <Link href="/invoices" onClick={() => setSearch("invoices", "medical")} className="flex items-start gap-3 rounded-xl bg-sky-600/10 px-4 py-3 text-sm ring-1 ring-sky-600/30 transition-transform active:scale-[0.99]">
-          <HeartPulse className="mt-0.5 size-5 shrink-0 text-sky-700 dark:text-sky-300" aria-hidden />
-          <span className="min-w-0"><strong className="font-semibold">{medicalUnpaid.length} unpaid medical bill{medicalUnpaid.length === 1 ? "" : "s"}.</strong> Check {medicalUnpaid.length === 1 ? "it" : "each one"} against your insurer’s statement before paying.</span>
-        </Link>
-      )}
-
-      <GetStarted steps={[
-        { label: "Check one of your own invoices", done: state.invoices.some((i) => i.source === "upload" && !i.isCredit && !isSimulated(i)), href: "/invoices/new" },
-        { label: "Review a finding", done: Object.keys(state.decisions).length > 0, href: "/invoices?status=attention" },
-        { label: "Draft a dispute note", done: state.recovery.some((r) => r.notes?.includes("Note drafted in Overbill")), href: "/invoices?status=attention" },
-      ]} />
-      </div>
-
-      {/* 4 · Tools and analytics, tucked away */}
-      <div className="grid gap-3">
-      <DebitWatch />
-      {/* 3 · Analytics (tucked away by default to keep the first screen simple) */}
-      <Disclosure title="Charts & trends" subtitle="Spend, forecast, recovery and price changes">
-      <div className="mb-3 grid gap-2">
-      <SpendCard months={m.monthly} format={exactSpend} currency={m.spendCurrency} />
-      {m.otherCurrencySpendInvoices > 0 && <p className="text-xs text-muted-foreground">Chart shows {m.spendCurrency} only. {m.otherCurrencySpendInvoices} invoice{m.otherCurrencySpendInvoices === 1 ? "" : "s"} in other currencies {m.otherCurrencySpendInvoices === 1 ? "is" : "are"} not included and never added in.</p>}
-      </div>
-      <TrendsPanel />
-      <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
-        <ChartCard title="Vendor price changes" subtitle="Latest vs usual charge">
+          <GetStarted steps={[
+            { label: "Check one of your own invoices", done: state.invoices.some((i) => i.source === "upload" && !i.isCredit && !isSimulated(i)), href: "/invoices/new" },
+            { label: "Review a finding", done: Object.keys(state.decisions).length > 0, href: "/invoices?status=attention" },
+            { label: "Draft a dispute note", done: state.recovery.some((r) => r.notes?.includes("Note drafted in Overbill")), href: "/invoices?status=attention" },
+          ]} />
+        </div>
+  );
+  const details = (
+        <>
+        <Detail wide={wide} title="Vendor price changes" subtitle="Latest vs usual charge">
           {moved.length === 0 ? <p className="text-sm text-muted-foreground">No monitored vendor has moved beyond its normal range.</p> : (
             <>
               <div className="overflow-x-auto"><table className="num w-full text-sm">
@@ -269,9 +337,9 @@ export function Dashboard() {
               </table></div>
             </>
           )}
-        </ChartCard>
+        </Detail>
 
-        <ChartCard title="Where the money at stake sits" subtitle="Open findings by vendor">
+        <Detail wide={wide} title="Where the money at stake sits" subtitle="Open findings by vendor">
           {vendors.length === 0 ? <p className="text-sm text-muted-foreground">No open anomalies with money at stake.</p> : (
             <ol className="-mx-2 grid">
               {vendors.slice(0, 4).map((v, n) => {
@@ -288,10 +356,50 @@ export function Dashboard() {
               })}
             </ol>
           )}
-        </ChartCard>
+        </Detail>
+        </>
+  );
 
+  // Laptop: paired rows, so both columns start and end on the same lines. Anything without a partner spans the full width.
+  if (wide) return (
+    <div className="grid w-full min-w-0 grid-cols-1 gap-6">
+      <h1 className="sr-only">Home</h1>
+      <Greeting className="text-3xl" />
+      <div className="grid min-w-0 grid-cols-2 gap-x-8 gap-y-6">
+        {figures}
+        <div className="flex min-w-0 flex-col gap-4">
+          {spending}
+          <DebitWatch />
+        </div>
+        <NextActions actions={actions} />
+        <section aria-labelledby="outlook-h" className="flex min-w-0 flex-col">
+          <div className="mb-2 flex min-h-11 items-center"><h2 id="outlook-h" className="text-lg font-semibold">Spending outlook</h2></div>
+          <TrendsPanel part="forecast" />
+        </section>
       </div>
-      </Disclosure>
+      {reminders}
+      <div className="grid min-w-0 auto-cols-fr grid-flow-col items-start gap-3 [&_button[aria-expanded]]:min-h-[5.25rem]">
+        <TrendsPanel part="panels" />
+        {details}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="grid w-full min-w-0 grid-cols-1 gap-4">
+      <h1 className="sr-only">Home</h1>
+      {figures}
+      <NextActions actions={actions} compact />
+      {spending}
+      {reminders}
+      <div className="grid min-w-0 grid-cols-1 gap-3">
+        <Disclosure title="Direct-debit watch" subtitle="Check a bank CSV for debits that went up">
+          <DebitWatch bare />
+        </Disclosure>
+        <Disclosure title="Spending outlook" subtitle="Forecast, recovery and price changes">
+          <TrendsPanel />
+          <div className="grid grid-cols-1 gap-3">{details}</div>
+        </Disclosure>
       </div>
     </div>
   );

@@ -155,7 +155,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
         <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
           <Button onClick={() => setPending(null)}>Cancel</Button>
           <Button onClick={backup}>Download current data first</Button>
-          <Button variant="primary" onClick={() => { if (!pending) return; const res = actions.restore(pending.raw); setMsg(res ? { ok: true, text: res.dropped ? `Backup restored. ${res.dropped} invalid or repeated record${res.dropped === 1 ? " was" : "s were"} skipped.` : "Backup restored." } : { ok: false, text: "That file is not an Overbill backup. Nothing was changed." }); setPending(null); }}>Replace my data</Button>
+          <Button variant="primary" onClick={() => { if (!pending) return; const res = actions.importBackup(pending.raw); setMsg(res ? { ok: true, text: res.dropped ? `Backup restored. ${res.dropped} invalid or repeated record${res.dropped === 1 ? " was" : "s were"} skipped.` : "Backup restored." } : { ok: false, text: "That file is not an Overbill backup. Nothing was changed." }); setPending(null); }}>Replace my data</Button>
         </div>
       </Modal>
       <Modal open={confirmSnapshot} onClose={() => setConfirmSnapshot(false)} title="Replace your data with the earlier copy?">

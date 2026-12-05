@@ -5,10 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect, useSyncExternalStore } from "react";
 import { Celebration } from "@/components/celebration";
-import { UndoToast } from "@/components/undo-toast";
+import { Toaster } from "@/components/toaster";
+import { Shortcuts } from "@/components/shortcuts";
+import { PrivacyToggle } from "@/components/privacy-mode";
+import { QuickStrip } from "@/components/pins";
 import { CommandPalette } from "@/components/command-palette";
 import { haptic } from "@/lib/celebrate";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Greeting } from "@/components/greeting";
 import type { SampleKind } from "@/lib/data/seed";
 import { TopBar } from "@/components/top-bar";
 import { NotificationBell } from "@/components/notification-bell";
@@ -94,6 +98,27 @@ let railFallback = false; // used when storage is blocked
 const readRail = () => { try { return localStorage.getItem(RAIL_KEY) === "1"; } catch { return railFallback; } };
 const setRailed = (v: boolean) => { railFallback = v; try { localStorage.setItem(RAIL_KEY, v ? "1" : "0"); } catch {} railListeners.forEach((l) => l()); };
 
+/** The sample-data notice. One line on a phone, with its controls a tap away. */
+function SampleBar({ canSwitch, canSignUp }: { canSwitch: boolean; canSignUp: boolean }) {
+  const [open, setOpen] = useState(false);
+  const pill = "inline-flex min-h-10 cursor-pointer items-center rounded-full bg-card px-4 text-xs font-semibold text-foreground pointer-coarse:min-h-11";
+  return (
+    <div className="mx-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-muted py-1 pr-1 pl-3 text-xs text-muted-foreground sm:mx-6 lg:mx-10 lg:mt-4" role="note" data-testid="demo-banner" data-no-print>
+      <span><strong className="text-foreground">Demo data.</strong> <span className="max-sm:sr-only">All vendors and amounts are fictional.</span></span>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cn(pill, "sm:hidden")}>{open ? "Close" : "Options"}</button>
+      <div className={cn("flex flex-wrap items-center gap-2 max-sm:w-full max-sm:pb-1", !open && "max-sm:hidden")}>
+        {canSwitch && <label className="inline-flex items-center gap-1.5">Sample set
+          <select className="min-h-10 rounded-full border bg-card px-3 text-foreground pointer-coarse:min-h-11" value="" onChange={(e) => { const v = e.target.value; if (v === "blank") actions.removeSample(); else if (v) actions.resetDemo(v as SampleKind); }}>
+            <option value="">Switch…</option><option value="demo">Full demo</option><option value="history">Price history</option><option value="clean">Nothing wrong</option><option value="duplicate">Duplicate line</option><option value="taxerror">Tax error</option><option value="dispute">Disputed and refunded</option><option value="blank">Blank</option>
+          </select>
+        </label>}
+        <button type="button" onClick={() => actions.removeSample()} className={pill}>Remove sample data</button>
+        {canSignUp && <Link href="/sign-up" className="inline-flex min-h-10 items-center rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground pointer-coarse:min-h-11">Sign up to save your own</Link>}
+      </div>
+    </div>
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const persist = usePersistStatus();
@@ -101,8 +126,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const profile = appState.user;
   const hasSample = appState.invoices.some((i) => i.source === "demo");
   const onSampleProfile = profile.id === "u-demo" && profile.email === "demo@overbill.example";
-  // Animate route changes only; the first paint must stay visible in the server HTML (no opacity:0 flash).
-  const [firstPath] = useState(path);
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     const on = (e: FocusEvent) => setTyping(e.type === "focusin" && e.target instanceof HTMLElement && e.target.matches("input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea"));
@@ -138,58 +161,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Sidebar aria-label="Primary" width={248} collapsed={railed} onCollapsedChange={setRailed}>
             <SidebarHeader><Brand /><span className="ml-auto flex items-center gap-1"><ThemeToggle /><SidebarToggle /></span></SidebarHeader>
             <SidebarNav><NavItems path={path} /></SidebarNav>
-            <SidebarFooter><Privacy /></SidebarFooter>
+            <SidebarFooter className="pb-14"><Privacy /></SidebarFooter>{/* the bottom strip stays empty: browsers show hovered link addresses there */}
           </Sidebar>
         </div>
 
         <div className="min-w-0 flex-1">
           <TopBar />
-          {/* Mobile: top bar + sheet */}
-          <div data-no-print className="sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center justify-between bg-background px-5 pt-[env(safe-area-inset-top)] lg:hidden">
-            <Link href="/dashboard" className="flex min-h-11 items-center gap-2.5"><Mark className="size-7" /><span className="text-base font-semibold tracking-tight">Overbill</span></Link>
-            <div className="flex items-center"><ThemeToggle className="soft-pill size-10 rounded-full" /><div className="ml-1"><NotificationBell className="size-10" /></div>
-              <div className="ml-2"><UserMenu size={44} /></div></div>
+          {/* Mobile header. Home greets the person; every other screen carries the brand. */}
+          <div data-no-print className="sticky top-0 z-30 flex h-[calc(4.25rem+env(safe-area-inset-top))] items-center justify-between gap-3 bg-background px-5 pt-[env(safe-area-inset-top)] lg:hidden">
+            {path === "/dashboard"
+              ? <div className="flex min-w-0 items-center gap-3"><UserMenu size={44} align="left" /><Greeting className="min-w-0 text-base" /></div>
+              : <Link href="/dashboard" className="flex min-h-11 items-center gap-2.5"><Mark className="size-8" /><span className="font-heading text-lg font-semibold tracking-tight">Overbill</span></Link>}
+            <div className="flex shrink-0 items-center gap-2"><PrivacyToggle className="size-11 bg-card" /><NotificationBell className="size-11 bg-card" />{path !== "/dashboard" && <UserMenu size={44} />}</div>
           </div>
 
           <BackupNudge className="mx-4 mt-2 w-fit lg:hidden" />
-          {hasSample && (
-            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b bg-muted/60 px-4 py-1.5 text-center text-xs text-muted-foreground" role="note" data-testid="demo-banner">
-              <span><strong className="text-foreground">Demo data.</strong> <span className="max-sm:sr-only">All vendors and amounts are fictional.</span></span>
-              {!hasOwnData(appState) && <label className="inline-flex items-center gap-1.5">Sample set
-                <select className="min-h-10 rounded-full border bg-card px-2 text-foreground pointer-coarse:min-h-11 pointer-coarse:text-base" value="" onChange={(e) => { const v = e.target.value; if (v === "blank") actions.removeSample(); else if (v) actions.resetDemo(v as SampleKind); }}>
-                  <option value="">Switch…</option><option value="demo">Full demo</option><option value="history">Price history</option><option value="clean">Nothing wrong</option><option value="duplicate">Duplicate line</option><option value="taxerror">Tax error</option><option value="dispute">Disputed and refunded</option><option value="blank">Blank</option>
-                </select>
-              </label>}
-              <button type="button" onClick={() => actions.removeSample()} className="inline-flex min-h-10 cursor-pointer items-center rounded-full border px-4 text-xs pointer-coarse:min-h-11 font-semibold text-foreground hover:bg-muted">Remove sample data</button>
-              {onSampleProfile && <Link href="/sign-up" className="inline-flex min-h-10 items-center pointer-coarse:min-h-11 rounded-full bg-green-700 px-4 text-xs font-semibold text-white hover:bg-green-800">Sign up to save your own</Link>}
-            </div>
-          )}
+          {hasSample && <SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} />}
+          <QuickStrip path={path} />
           {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. Export a copy from Settings to keep your data.</div>}
           {persist.dropped > 0 && <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div>}
 
-          <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-6 pb-28 sm:px-6 lg:px-10 lg:py-8">
-            <motion.div
-              key={path}
-              // First paint: a CSS entrance (never leaves server HTML invisible). Later route changes: Framer.
-              className={path === firstPath ? "animate-in fade-in slide-in-from-bottom-2 duration-500 fill-mode-both" : undefined}
-              initial={path === firstPath ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-            >
-              {children}
-            </motion.div>
+          <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-4 pb-32 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
+            <div key={path}>{children}</div>
           </main>
 
           <Celebration />
-          <UndoToast />
+          <Toaster />
+          <Shortcuts />
           <CommandPalette />
           <GlobalDrop />
           <MilestoneWatcher />
-          <nav aria-label="Main" data-typing={typing} className="fixed inset-x-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between rounded-full transition-transform duration-200 data-[typing=true]:translate-y-[200%] bg-card/95 p-1.5 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.35)] ring-1 ring-border backdrop-blur lg:hidden">
+          <nav aria-label="Main" data-typing={typing} className="fixed inset-x-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between rounded-full transition-transform duration-200 data-[typing=true]:translate-y-[200%] bg-card p-1.5 shadow-[0_10px_30px_-12px_rgb(0_0_0/0.3)] ring-1 ring-border lg:hidden">
             {[NAV[0], NAV[1], { href: "/invoices/new", label: "Check", icon: Upload, match: ["/invoices/new"] }, NAV[2], NAV[3]].map((n) => {
               const active = n.href === "/invoices/new" ? path === n.href : n.match.some((m) => path.startsWith(m)) && path !== "/invoices/new";
               return (
-                <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} aria-label={n.href === "/invoices/new" ? "Check a bill" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", n.href === "/invoices/new" ? "-mt-5 text-primary-foreground" : active ? "text-white" : "text-muted-foreground active:bg-muted")}>
-                  {n.href === "/invoices/new" && <span aria-hidden className="absolute top-0 left-1/2 size-14 -translate-x-1/2 rounded-full bg-primary shadow-[0_8px_20px_-4px_rgb(0_0_0/0.45)] ring-4 ring-card" />}
-                  {active && n.href !== "/invoices/new" && <motion.span layoutId="bottom-pill" className="absolute inset-0 rounded-full bg-selected shadow-md" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
+                <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} aria-label={n.href === "/invoices/new" ? "Check a bill" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", n.href === "/invoices/new" ? "-mt-5 text-primary-foreground" : active ? "text-background" : "text-muted-foreground active:bg-muted")}>
+                  {n.href === "/invoices/new" && <span aria-hidden className="absolute top-0 left-1/2 size-14 -translate-x-1/2 rounded-full bg-primary ring-4 ring-background" />}
+                  {active && n.href !== "/invoices/new" && <motion.span layoutId="bottom-pill" className="absolute inset-0 rounded-full bg-selected" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
                   <n.icon className="relative size-5" aria-hidden />
                   <span className="relative text-xs leading-none font-medium">{n.label}</span>
                 </Link>

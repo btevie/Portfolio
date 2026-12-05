@@ -21,16 +21,16 @@ export function CashFlowView() {
         const max = Math.max(...f.buckets.map((b) => Number(b.total)), 1);
         return (
           <div key={f.currency} className="mb-3 rounded-xl bg-card p-4 ring-1 ring-border">
-            <p className="mb-2 flex items-baseline justify-between text-sm"><span className="font-medium">{f.currency}</span><span className="num font-semibold">{formatMoney(f.total, f.currency)} unpaid</span></p>
-            <ul className="space-y-2">
+            <p className="mb-2 flex items-baseline justify-between text-sm"><span className="font-medium">{f.currency}</span><span className="num whitespace-nowrap font-semibold tabular-nums">{formatMoney(f.total, f.currency)} unpaid</span></p>
+            <ul className="space-y-3">
               {f.buckets.map((b) => (
                 <li key={b.bucket}>
                   <Link href={`/invoices?pay=${b.bucket === "overdue" ? "overdue" : "unpaid"}`} className="block rounded-lg py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-3">
                     <span className="flex items-baseline justify-between gap-3 text-sm">
                       <span className={cn("font-medium", b.bucket === "overdue" && "text-bad")}>{FLOW_LABEL[b.bucket]}<span className="ml-2 text-xs font-normal text-muted-foreground">{b.invoices.length} bill{b.invoices.length === 1 ? "" : "s"}</span>{b.medical > 0 && <span className="ml-2 inline-flex items-center gap-1 text-xs font-medium text-sky-800 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />{b.medical} medical</span>}</span>
-                      <span className="num font-semibold">{formatMoney(b.total, f.currency)}</span>
+                      <span className="num shrink-0 whitespace-nowrap text-right font-semibold tabular-nums">{formatMoney(b.total, f.currency)}</span>
                     </span>
-                    <span aria-hidden className="mt-1 block h-1.5 overflow-hidden rounded-full bg-muted"><span className={cn("block h-full rounded-full", b.bucket === "overdue" ? "bg-bad" : "bg-primary")} style={{ width: `${Math.max(4, (Number(b.total) / max) * 100)}%` }} /></span>
+                    <span aria-hidden className="mt-1.5 block h-2.5 overflow-hidden rounded-full bg-foreground/10"><span className={cn("block h-full rounded-full", b.bucket === "overdue" ? "bg-bad" : "bg-primary")} style={{ width: `${Math.max(4, (Number(b.total) / max) * 100)}%` }} /></span>
                   </Link>
                 </li>
               ))}
