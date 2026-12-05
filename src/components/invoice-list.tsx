@@ -45,24 +45,24 @@ function BillHealth({ clear, review, overdue, stake, split, others, onReview }: 
   const total = clear + review + overdue, flagged = review + overdue;
   const [, whole = "", cents = ""] = stake?.match(/^(.*?)([.,]\d{2})?$/) ?? [];
   return (
-    <section aria-label="Summary" className="flex flex-col items-center justify-center rounded-xl bg-card px-4 py-3 text-center sm:py-4 lg:py-5">
+    <section aria-label="Summary" className="flex flex-col items-center justify-center rounded-xl bg-card px-4 py-3 text-center">
       <h2 className="font-sans text-sm font-normal text-muted-foreground">{stake ? "Possible overcharges" : "Nothing flagged"}</h2>
       {stake
-        ? <Link href="/disputes" aria-label={`Possible overcharges ${stake}. Open disputes`} className="num mt-1 font-heading text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">{whole}<span className="text-muted-foreground">{cents}</span></Link>
-        : <p className="num mt-1 font-heading text-4xl leading-tight font-semibold sm:text-5xl">{clear}<span className="text-muted-foreground">/{total}</span></p>}
-      {split && <p className="num text-sm text-muted-foreground" data-testid="stake-split">{split}</p>}
+        ? <Link href="/disputes" aria-label={`Possible overcharges ${stake}. Open disputes`} className="num font-heading text-3xl leading-tight font-semibold tracking-tight">{whole}<span className="text-muted-foreground">{cents}</span></Link>
+        : <p className="num font-heading text-3xl leading-tight font-semibold">{clear}<span className="text-muted-foreground">/{total}</span></p>}
+      {split && <p className="num text-xs text-muted-foreground" data-testid="stake-split">{split}</p>}
       {others.length > 0 && <p className="num text-sm text-muted-foreground">Also {others.join(", ")}</p>}
-      <ul className="mt-3 grid w-full grid-cols-3 sm:mt-4 divide-x divide-border rounded-xl bg-muted/60 py-2.5">
+      <ul className="mt-2 grid w-full grid-cols-3 divide-x divide-border rounded-lg bg-muted/60 py-1.5">
         {([[overdue, "Flagged, past due", "text-bad"], [review, "To review", "text-warn"], [clear, "Nothing flagged", "text-ok"]] as const).map(([n, label, tone]) => (
-          <li key={label} className="px-1"><span className={cn("num block font-heading text-xl leading-tight font-semibold", n > 0 ? tone : "text-muted-foreground")}>{n}</span><span className="block text-xs text-muted-foreground">{label}</span></li>
+          <li key={label} className="px-1"><span className={cn("num block font-heading text-base leading-tight font-semibold", n > 0 ? tone : "text-muted-foreground")}>{n}</span><span className="block text-xs text-muted-foreground">{label}</span></li>
         ))}
       </ul>
-      <div className="w-full pt-3 sm:pt-4">
+      <div className="flex w-full flex-wrap justify-center gap-2 pt-2">
         {flagged > 0
-          ? <button type="button" onClick={onReview} className="w-full cursor-pointer rounded-full bg-selected py-3 sm:py-3.5 text-sm font-semibold text-background outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]">Review {flagged} flagged {flagged === 1 ? "bill" : "bills"}</button>
+          ? <button type="button" onClick={onReview} className="min-h-10 flex-1 cursor-pointer rounded-full bg-selected px-4 text-sm font-semibold whitespace-nowrap pointer-coarse:min-h-11 text-background outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]">Review {flagged} flagged {flagged === 1 ? "bill" : "bills"}</button>
           : <LinkButton href="/invoices/new" variant="primary" className="w-full">Check a new bill</LinkButton>}
-        <TriageButton secondary className="mt-2 w-full" />
-        <p className="mt-2 text-xs text-muted-foreground">Our checks are not a guarantee.</p>
+        <TriageButton secondary className="h-10 flex-1 pointer-coarse:h-11" />
+        <p className="w-full text-xs text-muted-foreground">Our checks are not a guarantee.</p>
       </div>
     </section>
   );
@@ -250,21 +250,21 @@ export function InvoiceList() {
             <BillHealth clear={counts.clear} review={counts.attention - counts.overdue} overdue={counts.overdue} stake={stake.top ? formatMoney(stake.top[1], stake.top[0]) : null} split={split} others={stake.others} onReview={() => set("status", "attention")} />
             {/* Hidden while searching or filtering, so the results are the only vendor links on screen. */}
             {!q && status === "all" && !vendorFilter && !payFilter && !quick && watch.length > 0 && (
-              <section aria-labelledby="watch-h" className={cn(card, "flex flex-col px-4 py-3 lg:py-5")}>
+              <section aria-labelledby="watch-h" className={cn(card, "flex flex-col px-4 py-3")}>
                 <h2 id="watch-h" className="font-sans text-sm font-normal text-muted-foreground">Vendors to look at</h2>
                 {/* One panel with equal rows, so one vendor or four, it never turns into odd-sized boxes. */}
                 <ul className="mt-1 divide-y divide-line">
                   {watch.map((v, n) => (
                     <li key={v.id} className={cn(n > 1 && "max-lg:hidden")}>
-                      <Link href={`/vendors/${v.id}`} className="-mx-2 flex min-h-14 items-center gap-3 rounded-lg px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:hover:bg-muted/60">
-                        <VendorMark name={v.name} className="size-10" />
-                        <span className="min-w-0 flex-1"><span className="block truncate text-[0.9375rem] font-semibold">{v.name}</span><span className="num block text-xs text-muted-foreground">{v.flagged} flagged {v.flagged === 1 ? "bill" : "bills"}</span></span>
+                      <Link href={`/vendors/${v.id}`} className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:hover:bg-muted/60">
+                        <VendorMark name={v.name} className="size-8 text-xs" />
+                        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{v.name}</span><span className="num block text-xs text-muted-foreground">{v.flagged} flagged {v.flagged === 1 ? "bill" : "bills"}</span></span>
                         <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", v.overdue ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn")}>{v.overdue ? "Past due" : "Review"}</span>
                       </Link>
                     </li>
                   ))}
                 </ul>
-                <Link href="/vendors" className="mt-auto hidden min-h-11 items-center justify-center rounded-full bg-muted text-sm font-semibold lg:flex">See all vendors</Link>
+                <Link href="/vendors" className="mt-auto hidden min-h-9 items-center justify-center rounded-full bg-muted text-sm font-semibold lg:flex">See all vendors</Link>
               </section>
             )}
           </div>

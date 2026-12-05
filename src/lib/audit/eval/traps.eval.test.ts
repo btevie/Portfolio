@@ -6,7 +6,7 @@
  * regression and typo robustness, not real-world accuracy. A per-code ratchet fails CI when a code gets worse than `traps.baseline.json`.
  * Update the baseline deliberately: `UPDATE_EVAL_BASELINE=1 npx vitest run src/lib/audit/eval`.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { BILLING_TRAP_RULES, detectBillingTraps } from "../billing-traps";
@@ -47,10 +47,13 @@ export function score(rows: Row[]) {
   return { perCode, cleanFalsePositiveRate: +(cleanRows ? cleanFlagged / cleanRows : 0).toFixed(4), cleanRows, outOfScope };
 }
 
-describe("billing-trap matcher vs labelled val-1k (synthetic corpus)", () => {
-  const result = score(load("val-1k.jsonl"));
-  console.table(result.perCode);
-  console.log(`clean-invoice false-positive rate: ${result.cleanFalsePositiveRate} over ${result.cleanRows} clean rows; codes needing structured context (not scored): ${result.outOfScope.join(", ")}`);
+// The corpus is 40 MB and not in Git, so a fresh clone skips this eval and says so in the test summary.
+const hasCorpus = existsSync(path.join(ROOT, "training", "val-1k.jsonl"));
+
+describe.skipIf(!hasCorpus)("billing-trap matcher vs labelled val-1k (synthetic corpus)", () => {
+  const result = hasCorpus ? score(load("val-1k.jsonl")) : (undefined as never);
+  if (hasCorpus) console.table(result.perCode);
+  if (hasCorpus) console.log(`clean-invoice false-positive rate: ${result.cleanFalsePositiveRate} over ${result.cleanRows} clean rows; codes needing structured context (not scored): ${result.outOfScope.join(", ")}`);
 
   it("ratchets per-code precision/recall and the clean false-positive rate", () => {
     if (process.env.UPDATE_EVAL_BASELINE) writeFileSync(BASELINE, JSON.stringify(result, null, 2) + "\n");
