@@ -46,13 +46,9 @@ export function LinkButton({ href, variant, size, className, children }: { href:
 const EASE = [0.23, 1, 0.32, 1] as const;
 /** House spring: snappy, settles well under 220ms. */
 export const SPRING = { type: "spring", stiffness: 380, damping: 30 } as const;
-const MotionCard = motion.create(ShCard);
-/** shadcn Card that eases in on mount (Framer; reduced motion honoured by MotionConfig). */
-export function Card({ className, children, interactive, ...p }: Omit<React.HTMLAttributes<HTMLDivElement>, "onDrag" | "onDragStart" | "onDragEnd" | "onAnimationStart"> & { /** Hover lights the hairline emerald: use on cards that are clickable. */ interactive?: boolean }) {
-  return (
-    <MotionCard initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: EASE }}
-      className={cn("gap-0 py-0", interactive && "cursor-pointer transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-primary/40 hover:shadow-[0_10px_24px_-14px_rgb(2_6_23/0.5)]", className)} {...p}>{children}</MotionCard>
-  );
+/** shadcn Card. It does not animate in: content should be there the moment the screen is. */
+export function Card({ className, children, interactive, ...p }: React.HTMLAttributes<HTMLDivElement> & { /** Use on cards that are clickable. */ interactive?: boolean }) {
+  return <ShCard className={cn("gap-0 py-0", interactive && "cursor-pointer transition-colors hover:border-primary/40 active:bg-muted/50", className)} {...p}>{children}</ShCard>;
 }
 
 /** Number that rolls to its value with a spring (useSpring) on mount and on every change. Tabular digits keep it from jittering; reduced motion jumps straight to the value. */
@@ -91,7 +87,7 @@ export function Delta({ pct, limit = 5 }: { pct: number | null; limit?: number }
 }
 
 /** Table row / list item that staggers in. `i` is the row index (capped so long lists don't lag). */
-export function MotionRow({ i = 0, className, children, onClick, href }: { i?: number; className?: string; children: ReactNode; onClick?: () => void; href?: string }) {
+export function MotionRow({ className, children, onClick, href }: { i?: number; className?: string; children: ReactNode; onClick?: () => void; href?: string }) {
   const router = useRouter();
   // A whole row is clickable, but it behaves like a link: Cmd/Ctrl/Shift-click and middle-click open a new tab, and clicks on the real
   // links and buttons inside the row are left to them. (The row's own <a> keeps keyboard, right-click "copy link" and hover previews working.)
@@ -101,16 +97,14 @@ export function MotionRow({ i = 0, className, children, onClick, href }: { i?: n
     router.push(href);
   };
   return (
-    <motion.tr onClick={href ? open : onClick} onAuxClick={href ? (e) => { if (e.button === 1) open(e); } : undefined} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: EASE, delay: Math.min(i, 10) * 0.03 }} className={className}>{children}</motion.tr>
+    <tr onClick={href ? open : onClick} onAuxClick={href ? (e) => { if (e.button === 1) open(e); } : undefined} className={className}>{children}</tr>
   );
 }
-export function MotionBlock({ i = 0, className, children }: { i?: number; className?: string; children: ReactNode }) {
-  return <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE, delay: Math.min(i, 8) * 0.06 }} className={className}>{children}</motion.div>;
+export function MotionBlock({ className, children }: { i?: number; className?: string; children: ReactNode }) {
+  return <div className={className}>{children}</div>;
 }
-export function MotionItem({ i = 0, className, children }: { i?: number; className?: string; children: ReactNode }) {
-  return (
-    <motion.li initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: EASE, delay: Math.min(i, 10) * 0.03 }} className={className}>{children}</motion.li>
-  );
+export function MotionItem({ className, children }: { i?: number; className?: string; children: ReactNode }) {
+  return <li className={className}>{children}</li>;
 }
 
 /** Filter tabs with a sliding active pill (shared layout animation). */
@@ -148,7 +142,7 @@ export function SectionHeader({ title, description, action }: { title: string; d
 
 export function PageHeader({ title, description, actions, eyebrow }: { title: ReactNode; description?: string; actions?: ReactNode; eyebrow?: string }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-border/50 pb-5 sm:mb-8 sm:pb-6">
+    <header className="mb-5 flex flex-wrap items-end justify-between gap-4 sm:mb-7">
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
         <h1 className="font-heading text-3xl font-semibold tracking-tight text-balance">{title}</h1>
@@ -216,7 +210,7 @@ export const ConfidencePill = ({ value }: { value: Confidence }) => (
 );
 
 /* ---------- Forms ---------- */
-export const fieldClass = "h-10 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60";
+export const fieldClass = "h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3 py-1 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60";
 
 export function Field({ label, htmlFor, hint, children, flagged }: { label: string; htmlFor: string; hint?: string; children: ReactNode; flagged?: boolean }) {
   return (
@@ -231,14 +225,15 @@ export function Field({ label, htmlFor, hint, children, flagged }: { label: stri
   );
 }
 
-export function Toggle({ checked, onChange, label, description, id }: { checked: boolean; onChange: (v: boolean) => void; label: string; description?: string; id: string }) {
+export function Toggle({ checked, onChange, label, description, id, icon: Icon }: { checked: boolean; onChange: (v: boolean) => void; label: string; description?: string; id: string; icon?: LucideIcon }) {
   return (
-    <div className="flex items-center justify-between gap-6 py-3">
-      <div className="flex items-center gap-1">
-        <label htmlFor={id} className="cursor-pointer text-sm font-medium">{label}</label>
-        {description && <InfoTip label={label}>{description}</InfoTip>}
+    <div className="flex items-center gap-3 py-3.5">
+      {Icon && <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-muted"><Icon className="size-5" /></span>}
+      <div className="min-w-0 flex-1">
+        <label htmlFor={id} className="block cursor-pointer text-[0.9375rem] font-semibold">{label}</label>
+        {description && <p id={`${id}-about`} className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       </div>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+      <Switch id={id} aria-describedby={description ? `${id}-about` : undefined} checked={checked} onCheckedChange={onChange} />
     </div>
   );
 }
@@ -269,7 +264,7 @@ export function Disclosure({ title, subtitle, aside, defaultOpen = false, childr
   const [open, setOpen] = useState(defaultOpen);
   const id = useId();
   return (
-    <section className={cn("overflow-hidden rounded-xl border border-border bg-card", className)}>
+    <section className={cn("overflow-hidden rounded-xl bg-card", className)}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
         className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5">
         <span><span className="block text-sm font-semibold">{title}</span>{subtitle && <span className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</span>}</span>

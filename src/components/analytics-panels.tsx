@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from "recharts";
 import { annualizedCreep, billBridge, forecastWithBands, monthlySpend, overlappingCoverage, recoveryFunnel, vendorReliability } from "@/lib/analytics";
 import { formatMoney } from "@/lib/audit/money";
+import { Disclosure } from "@/components/ui";
 import { useAudited } from "@/lib/data/hooks";
 import type { Invoice, Vendor } from "@/lib/types";
 
@@ -40,10 +41,31 @@ export function VendorInsights({ vendor }: { vendor: Vendor }) {
   );
 }
 
-const MONTHS = 12;
+function Panel({ fold, title, subtitle, label, testId, children }: { fold: boolean; title: string; subtitle: string; label: string; testId: string; children: React.ReactNode }) {
+  if (fold) return <div data-testid={testId}><Disclosure title={title} subtitle={subtitle}>{children}</Disclosure></div>;
+  return (
+    <section aria-label={label} className="rounded-xl bg-card p-4 ring-1 ring-line" data-testid={testId}>
+      <h3 className="mb-1 text-sm font-semibold">{title}</h3>
+      {children}
+    </section>
+  );
+}
 
-/** Charts & trends: spend timeline with flagged months, 6-month forecast with bands, recovery funnel, overlapping cover. One currency at a time. */
-export function TrendsPanel() {
+const MONTHS = 12;
+const BAR = 44;
+/** The hover highlight hugs the bar. By default it fills the month's whole slot, which with one month is the entire chart. */
+function BarCursor({ x = 0, y = 0, width = 0, height = 0 }: { x?: number; y?: number; width?: number; height?: number }) {
+  const w = Math.min(width, BAR + 16);
+  return <rect x={x + (width - w) / 2} y={y} width={w} height={height} rx={8} fill="var(--muted)" />;
+}
+const monthName = (key: string, plus = 0, style: "short" | "long" = "short") => {
+  const [y, m] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + plus, 1)).toLocaleString("en", { month: style, ...(style === "long" || plus ? { year: "numeric" } : {}), timeZone: "UTC" });
+};
+
+/** Spending outlook: spend timeline with flagged months, 6-month forecast with bands, recovery funnel, overlapping cover. One currency at a time. */
+export function TrendsPanel({ part }: { /** Laptop only: place the forecast and the panels separately. The panels become dropdowns, laid out by the parent. */ part?: "forecast" | "panels" }) {
+  const fold = part === "panels";
   const { state, audits } = useAudited();
   const router = useRouter();
   const byInv = useMemo(() => Object.fromEntries(Object.entries(audits).map(([id, a]) => [id, a.findings])), [audits]);
@@ -56,49 +78,48 @@ export function TrendsPanel() {
   const data = active?.months.slice(-MONTHS) ?? [];
   const f = funnel.find((x) => x.currency === active?.currency);
   return (
-    <div className="mb-4 space-y-4" data-testid="trends-panel">
-      {active && (
-        <figure className="m-0 rounded-xl bg-card p-4 ring-1 ring-line">
+    <div className={part === "panels" ? "contents" : part === "forecast" ? "flex flex-1 flex-col" : "mb-3 grid grid-cols-1 gap-3"} data-testid={part === "panels" ? undefined : "trends-panel"}>
+      {part !== "panels" && active && (
+        <figure className="m-0 flex flex-col rounded-xl bg-card p-4 max-lg:ring-1 max-lg:ring-line lg:flex-1">
           <figcaption className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold">Spend and anomalies ({active.currency})</span>
+            <span className="text-sm font-semibold">Monthly spend and flagged months ({active.currency})</span>
             {series.length > 1 && <span className="flex gap-1">{series.map((s) => <button key={s.currency} type="button" aria-pressed={s.currency === active.currency} onClick={() => setCur(s.currency)} className="min-h-8 rounded-md px-2 text-xs ring-1 ring-line aria-pressed:bg-muted">{s.currency}</button>)}</span>}
           </figcaption>
-          <div className="mt-2 h-48" aria-hidden>
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="relative mt-2 h-48 lg:h-auto lg:min-h-48 lg:flex-1" aria-hidden>
+            <div className="absolute inset-0"><ResponsiveContainer width="100%" height="100%">
               <BarChart data={data}>
                 <CartesianGrid vertical={false} stroke="var(--color-border, #8884)" strokeOpacity={0.5} strokeDasharray="1 4" />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} /><YAxis width={48} tick={{ fontSize: 12 }} />
-                <RTooltip formatter={(v) => formatMoney(String(v), active.currency)} labelFormatter={(l) => `${l}: click to open a flagged bill`} />
-                <Bar dataKey="total" onClick={(p: { payload?: { flaggedIds?: string[]; invoiceIds?: string[] } }) => { const id = p.payload?.flaggedIds?.[0] ?? p.payload?.invoiceIds?.[0]; if (id) router.push(`/invoices/${id}`); }} cursor="pointer">
+                <XAxis dataKey="month" tick={{ fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(k: string) => monthName(k)} /><YAxis width={44} tick={{ fontSize: 12 }} tickLine={false} axisLine={false} />
+                <RTooltip cursor={<BarCursor />} separator=": " formatter={(v) => [formatMoney(String(v), active.currency), "Spent"]} labelFormatter={(l) => monthName(String(l), 0, "long")}
+                  contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12, padding: "6px 10px", fontSize: 12, lineHeight: 1.35 }} itemStyle={{ color: "var(--popover-foreground)", padding: 0 }} labelStyle={{ color: "var(--muted-foreground)" }} />
+                <Bar dataKey="total" maxBarSize={BAR} radius={[6, 6, 0, 0]} onClick={(p: { payload?: { flaggedIds?: string[]; invoiceIds?: string[] } }) => { const id = p.payload?.flaggedIds?.[0] ?? p.payload?.invoiceIds?.[0]; if (id) router.push(`/invoices/${id}`); }} cursor="pointer">
                   {data.map((m) => <Cell key={m.month} fill={m.flagged ? "var(--color-warn, #d97706)" : "var(--chart-1, #4f46e5)"} />)}
                 </Bar>
               </BarChart>
-            </ResponsiveContainer>
+            </ResponsiveContainer></div>
           </div>
-          <table className="sr-only"><caption>Monthly spend in {active.currency}</caption><tbody>{data.map((m) => <tr key={m.month}><th scope="row">{m.month}</th><td>{formatMoney(m.total.toFixed(2), active.currency)}</td><td>{m.flagged ? "has a flagged bill" : ""}</td></tr>)}</tbody></table>
-          <p className="mt-1 text-xs text-muted-foreground">Amber months have a bill with an open or confirmed finding. Tap a bar to open it.</p>
+          <table className="sr-only"><caption>Monthly spend in {active.currency}</caption><tbody>{data.map((m) => <tr key={m.month}><th scope="row">{monthName(m.month, 0, "long")}</th><td>{formatMoney(m.total.toFixed(2), active.currency)}</td><td>{m.flagged ? "has a flagged bill" : ""}</td></tr>)}</tbody></table>
+          <p className="mt-1 text-xs text-muted-foreground">Amber months have a bill with an open or confirmed finding. Select a bar to open a bill.</p>
           {fc && (
             <table className="num mt-3 w-full text-xs"><caption className="mb-1 text-left text-sm font-semibold">Next 6 months (estimate)</caption>
-              <thead><tr className="text-left text-muted-foreground"><th scope="col">Month</th><th scope="col" className="text-right">Expected</th><th scope="col" className="text-right">80% range</th><th scope="col" className="text-right">95% range</th></tr></thead>
-              <tbody>{fc.map((p) => <tr key={p.step}><th scope="row" className="text-left font-normal">+{p.step}</th><td className="text-right">{formatMoney(p.mean.toFixed(2), active.currency)}</td><td className="text-right">{Math.round(p.lo80)}–{Math.round(p.hi80)}</td><td className="text-right">{Math.round(p.lo95)}–{Math.round(p.hi95)}</td></tr>)}</tbody>
+              <thead><tr className="text-left text-muted-foreground"><th scope="col">Month</th><th scope="col" className="text-right">Expected</th><th scope="col" className="text-right">Likely (80%)</th><th scope="col" className="text-right">Wider (95%)</th></tr></thead>
+              <tbody className="divide-y divide-line">{fc.map((p) => <tr key={p.step}><th scope="row" className="py-1.5 text-left font-normal">{monthName(active.months[active.months.length - 1].month, p.step)}</th><td className="text-right">{formatMoney(p.mean.toFixed(2), active.currency)}</td><td className="text-right text-muted-foreground">{Math.round(p.lo80).toLocaleString("en")}–{Math.round(p.hi80).toLocaleString("en")}</td><td className="text-right text-muted-foreground">{Math.round(p.lo95).toLocaleString("en")}–{Math.round(p.hi95).toLocaleString("en")}</td></tr>)}</tbody>
             </table>
           )}
           {!fc && <p className="mt-2 text-xs text-muted-foreground">No forecast yet: it needs 6 months with bills in {active.currency}, and you have {active.months.length}.</p>}
         </figure>
       )}
-      {f && (
-        <section aria-label="Recovery funnel" className="rounded-xl bg-card p-4 ring-1 ring-line" data-testid="funnel">
-          <h3 className="text-sm font-semibold">Recovery funnel ({f.currency})</h3>
-          <p className="num mt-1 text-sm">Flagged {f.flagged} → Disputed {f.disputed} → Recovered {f.recovered}, win rate {Math.round(f.winRate * 100)}%</p>
+      {part !== "forecast" && f && (
+        <Panel fold={fold} subtitle="Flagged, disputed, recovered" title={`Recovery funnel (${f.currency})`} label="Recovery funnel" testId="funnel">
+          <p className="num text-sm">Flagged {f.flagged} → Disputed {f.disputed} → Recovered {f.recovered}, win rate {Math.round(f.winRate * 100)}%</p>
           <p className="num text-xs text-muted-foreground">Back {formatMoney(f.recoveredAmount, f.currency)} of {formatMoney(f.claimed, f.currency)} claimed{f.roi !== null ? `, ${(f.roi * 100).toFixed(1)}% of ${formatMoney(f.spendAudited, f.currency)} audited` : ""}</p>
           {f.daysToRefund.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Days to refund: {f.daysToRefund.map((d) => `${d.vendor} ${d.days}`).join(", ")}</p>}
-        </section>
+        </Panel>
       )}
-      {overlaps.length > 0 && (
-        <section aria-label="Overlapping cover" className="rounded-xl bg-card p-4 ring-1 ring-line" data-testid="overlaps">
-          <h3 className="text-sm font-semibold">Possible double cover</h3>
-          <ul className="mt-1 space-y-1 text-sm">{overlaps.map((o) => <li key={o.group}>{o.sentence} {o.lines.slice(0, 1).map((l) => <Link key={l.invoiceId} href={`/invoices/${l.invoiceId}`} className="underline">See bill</Link>)}</li>)}</ul>
-        </section>
+      {part !== "forecast" && overlaps.length > 0 && (
+        <Panel fold={fold} subtitle="Policies that may overlap" title="Possible double cover" label="Overlapping cover" testId="overlaps">
+          <ul className="space-y-1 text-sm">{overlaps.map((o) => <li key={o.group}>{o.sentence} {o.lines.slice(0, 1).map((l) => <Link key={l.invoiceId} href={`/invoices/${l.invoiceId}`} className="underline">See bill</Link>)}</li>)}</ul>
+        </Panel>
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 "use client";
+import { StarButton } from "@/components/pins";
 import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
 import { VendorScorecard } from "@/components/vendor-extras";
@@ -61,7 +62,7 @@ export function VendorDetail({ id }: { id: string }) {
   return (
     <>
       <p className="mb-1 text-sm"><Link href="/vendors" className="-ml-2 inline-flex min-h-11 items-center rounded-md px-2 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">← Vendors</Link></p>
-      <PageHeader title={vendor.name} description={`${vendorCategory(vendor, s.invoices)}, ${vendor.billing === "variable" ? "Usage-based billing, wider tolerances apply" : recurring ? "Fixed recurring billing" : "No recurring pattern yet"}`} actions={<Pill tone={statusTone(s.status)}>{s.status}</Pill>} />
+      <PageHeader title={vendor.name} description={`${vendorCategory(vendor, s.invoices)}, ${vendor.billing === "variable" ? "Usage-based billing, wider tolerances apply" : recurring ? "Fixed recurring billing" : "No recurring pattern yet"}`} actions={<><StarButton type="vendor" id={vendor.id} name={vendor.name} /><Pill tone={statusTone(s.status)}>{s.status}</Pill></>} />
 
       <Tabs defaultValue="overview" className="gap-5">
       <TabsList variant="line" className="group-data-horizontal/tabs:h-11"><TabsTrigger value="overview">Overview &amp; bills</TabsTrigger><TabsTrigger value="rules">Rules &amp; settings</TabsTrigger></TabsList>

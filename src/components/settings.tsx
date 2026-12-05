@@ -3,8 +3,8 @@ import Link from "next/link";
 import { downloadBlob } from "@/lib/download";
 import { markBackedUp, useBackupAge } from "@/lib/backup";
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { Bell, Check, KeyRound, Download, RotateCcw, ShieldCheck, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { AlarmClock, ArrowLeft, Bell, BookOpen, CalendarClock, Download, FileText, KeyRound, LifeBuoy, MessageCircle, RotateCcw, ScrollText, ShieldCheck, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
 import { RULE_META } from "@/lib/audit/engine";
 import { actions, useAppState } from "@/lib/data/store";
 import type { Currency, RuleId, Sensitivity } from "@/lib/types";
@@ -14,15 +14,21 @@ import { EncryptedBackup } from "@/components/encrypted-backup";
 import { LockSettings } from "@/components/lock-settings";
 import { ServerSecurity } from "@/components/server-security";
 import { useUrlParam } from "@/lib/url-state";
+import { notify } from "@/lib/toast";
+import { setDensity, setRedact, useDensity, useRedact } from "@/lib/prefs";
+import { DENSITY_OPTIONS } from "@/components/density-toggle";
+import { FilteredExport, RestoreSnapshots } from "@/components/data-safety";
 import { DataView } from "@/components/data-view";
 import { LocalAiHelp } from "@/components/local-ai-help";
 import { Avatar } from "@/components/avatar";
 import { localAiStatus, setLocalAi, useLocalAi } from "@/lib/extraction/local-ai";
 import { forgetLocalFlags } from "@/lib/get-started";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
-import { Button, Disclosure, Field, fieldClass, Modal, PageHeader, Toggle } from "@/components/ui";
+import { Button, Disclosure, Field, fieldClass, Modal, Toggle } from "@/components/ui";
+import { DarkModeRow } from "@/components/theme-toggle";
+import { cn } from "@/lib/cn";
 import { InfoTip } from "@/components/ui/info-tip";
-import { Group, Row, Segmented, SettingsNav } from "@/components/settings-parts";
+import { Group, menuRow, MenuRowBody, Row, Segmented, SettingsNav } from "@/components/settings-parts";
 import { PlanGroup } from "@/components/plan-group";
 import { subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
 
@@ -30,13 +36,22 @@ const CURRENCY_OPTIONS = CURRENCIES.map((c) => ({ value: c, label: `${currencyNa
 
 // The URL values stay as they were (?tab=monitoring still works); only the labels changed.
 const TABS = [
-  { value: "account", label: "Profile", icon: UserRound },
-  { value: "monitoring", label: "Checks", icon: SlidersHorizontal },
-  { value: "reminders", label: "Reminders", icon: Bell },
-  { value: "privacy", label: "Privacy & data", icon: ShieldCheck },
-  { value: "plan", label: "Plan", icon: KeyRound },
+  { value: "account", label: "Profile", icon: UserRound, group: "Account", about: "Name, picture and currency" },
+  { value: "plan", label: "Plan", icon: KeyRound, group: "Account", about: "Your plan and licence key" },
+  { value: "monitoring", label: "Checks", icon: SlidersHorizontal, group: "Bills", about: "What gets flagged, and how strictly" },
+  { value: "reminders", label: "Reminders", icon: Bell, group: "Bills", about: "What shows in the notification bell" },
+  { value: "privacy", label: "Privacy & data", icon: ShieldCheck, group: "Bills", about: "Backups, lock and deleting" },
 ] as const;
 type Tab = (typeof TABS)[number]["value"];
+/** "menu" is the list of sections. A phone shows it on its own; a wide screen shows it beside the profile. */
+const VIEWS = ["menu", ...TABS.map((t) => t.value)] as const;
+
+const MORE = [
+  { href: "/help", label: "Help", icon: LifeBuoy },
+  { href: "/how-it-works", label: "How it works", icon: BookOpen },
+  { href: "/privacy", label: "Privacy policy", icon: ScrollText },
+  { href: "/terms", label: "Terms", icon: FileText },
+];
 
 const SENS: { id: Sensitivity; label: string; desc: string }[] = [
   { id: "relaxed", label: "Relaxed", desc: "Only larger changes are flagged (thresholds ×1.5)." },
@@ -81,14 +96,23 @@ export function SettingsView() {
   const [draft, setDraft] = useState<Partial<typeof s.user>>({});
   const profile = { name: draft.name ?? s.user.name, company: draft.company ?? s.user.company, email: draft.email ?? s.user.email };
   const setProfile = (p: typeof profile) => setDraft(p);
-  const [msg, setMsg] = useState("");
-  const [tab, setTab] = useUrlParam<Tab>("tab", TABS.map((t) => t.value), "account"); // the open section survives a refresh and can be linked
+  const [view, setView] = useUrlParam<Tab | "menu">("tab", VIEWS, "menu"); // the open section survives a refresh and can be linked
+  const tab: Tab = view === "menu" ? "account" : view;
+  const current = TABS.find((t) => t.value === tab)!;
+  const pushed = useRef(false);
+  // On a phone, opening a section is a step forward, so the browser's Back button returns to the list.
+  const openSection = (v: Tab) => {
+    if (view === "menu" && window.matchMedia("(max-width: 1023px)").matches) { window.history.pushState(window.history.state, "", window.location.href); pushed.current = true; }
+    setView(v); window.scrollTo({ top: 0 });
+  };
+  const back = () => { if (pushed.current) { pushed.current = false; window.history.back(); } else setView("menu"); };
   const [picDialog, setPicDialog] = useState(false);
   const [confirm, setConfirm] = useState<null | "reset" | "clear">(null);
   const [typed, setTyped] = useState("");
   const st = s.settings;
-  const saved = (text: string) => setMsg(text);
-  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(""), 4000); return () => clearTimeout(t); }, [msg]);
+  const saved = (message: string) => notify({ message });
+  const density = useDensity();
+  const redact = useRedact();
   const toggleRule = (id: RuleId, on: boolean) => { actions.updateSettings({ disabledRules: on ? st.disabledRules.filter((r) => r !== id) : [...st.disabledRules, id] }); saved(`Saved: ${RULE_META.find((r) => r.id === id)?.name} ${on ? "on" : "off"}.`); };
   const setReminder = (patch: Partial<typeof st.reminders>) => { actions.updateSettings({ reminders: { ...st.reminders, ...patch } }); saved("Saved."); };
 
@@ -100,26 +124,39 @@ export function SettingsView() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Switches and menus save automatically. Profile details need Save profile." />
-      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4">
-        <AnimatePresence mode="wait" initial={false}>
-          {msg && (
-            <motion.p key={msg} initial={{ opacity: 0, y: 12, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8 }} transition={{ type: "spring", stiffness: 420, damping: 32 }}
-              className="inline-flex items-center gap-2 rounded-full border border-ok-line bg-card px-4 py-2 text-sm font-medium text-ok">
-              <Check className="size-4" aria-hidden />{msg}
-            </motion.p>
-          )}
-        </AnimatePresence>
-      </div>
+      <header className={cn("mb-5", view !== "menu" && "max-lg:sr-only")}><h1 className="text-3xl font-semibold tracking-tight">Settings</h1></header>
+      {view !== "menu" && (
+        <div className="mb-5 lg:hidden">
+          <button type="button" onClick={back} aria-label="Back to all settings" className="grid size-11 cursor-pointer place-items-center rounded-full bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"><ArrowLeft className="size-5" aria-hidden /></button>
+          <div className="mt-1 flex flex-col items-center text-center">
+            <span aria-hidden className="grid size-16 place-items-center rounded-full bg-card"><current.icon className="size-7 text-primary" /></span>
+            <p className="mt-3 font-heading text-2xl font-semibold">{current.label}</p>
+            <p className="text-sm text-muted-foreground">{current.about}</p>
+          </div>
+        </div>
+      )}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-8">
+        <div className={cn("grid min-w-0 gap-5", view !== "menu" && "max-lg:hidden")}>
+          <button type="button" onClick={() => openSection("account")} className="flex cursor-pointer flex-col items-center rounded-xl py-3 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Avatar name={s.user.name} email={s.user.email} picture={s.user.picture} size={88} />
+            <span className="mt-3 max-w-full truncate font-heading text-xl font-semibold">{s.user.name || "Your profile"}</span>
+            <span className="max-w-full truncate text-sm text-muted-foreground">{s.user.email || "Add your name and email"}</span>
+          </button>
+          <SettingsNav items={TABS} value={tab} onChange={openSection} />
+          <div>
+            <p className="mb-2 px-1 text-sm text-muted-foreground">More</p>
+            <ul className="divide-y divide-border rounded-xl bg-card">
+              <li><DarkModeRow /></li>
+              {MORE.map((m) => <li key={m.href}><Link href={m.href} className={cn(menuRow, "rounded-none! [li:last-child>&]:rounded-b-xl!")}><MenuRowBody icon={m.icon} label={m.label} /></Link></li>)}
+            </ul>
+          </div>
+        </div>
 
-      <div className="grid gap-6 lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-12">
-        <SettingsNav items={TABS} value={tab} onChange={setTab} />
-
-        <div className="min-w-0 max-w-2xl">
+        <div className={cn("min-w-0 max-w-2xl lg:-mt-14", view === "menu" && "max-lg:hidden")}>
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} className="space-y-10">
               {tab === "account" && (<>
-                <Group title="Profile" onSubmit={(e) => { e.preventDefault(); actions.updateUser(profile); setDraft({}); saved("Profile saved."); }}>
+                <Group title="Your details" onSubmit={(e) => { e.preventDefault(); actions.updateUser(profile); setDraft({}); saved("Profile saved."); }}>
                   <div className="flex items-center gap-4 px-4 py-4">
                     <Avatar name={profile.name} email={profile.email} picture={s.user.picture} size={56} />
                     <Button type="button" onClick={() => setPicDialog(true)}>Change picture</Button>
@@ -138,6 +175,12 @@ export function SettingsView() {
                   </Row>
                 </Group>
               </>)}
+
+              {tab === "account" && (
+                <Group title="Display" description="How much room rows and cards take.">
+                  <div className="p-4"><Segmented name="density" label="Table density" value={density} options={DENSITY_OPTIONS} onChange={(d) => { setDensity(d); saved(`Spacing set to ${d}.`); }} /></div>
+                </Group>
+              )}
 
               {tab === "monitoring" && (<>
                 <Group title="Sensitivity" description="How big a price change has to be before Overbill flags it. Balanced suits most people.">
@@ -167,10 +210,10 @@ export function SettingsView() {
               </>)}
 
               {tab === "reminders" && (
-                <Group title="Reminders" description="These show in the notification bell. Nothing is emailed or pushed to your phone.">
-                  <div className="px-4"><Toggle id="r-review" label="Overdue reviews" description="An invoice with open findings that nobody has looked at." checked={st.reminders.overdueReview} onChange={(v) => setReminder({ overdueReview: v })} /></div>
-                  <div className="px-4"><Toggle id="r-due" label="Upcoming due dates" description="An unpaid invoice with open findings that is almost due." checked={st.reminders.upcomingDue} onChange={(v) => setReminder({ upcomingDue: v })} /></div>
-                  <div className="px-4"><Toggle id="r-reply" label="Vendor replies" description="A dispute that has had no update for a while." checked={st.reminders.vendorReply} onChange={(v) => setReminder({ vendorReply: v })} /></div>
+                <Group title="Remind me about" description="These show in the notification bell. Nothing is emailed or pushed to your phone.">
+                  <div className="px-4"><Toggle id="r-review" icon={AlarmClock} label="Overdue reviews" description="An invoice with open findings that nobody has looked at." checked={st.reminders.overdueReview} onChange={(v) => setReminder({ overdueReview: v })} /></div>
+                  <div className="px-4"><Toggle id="r-due" icon={CalendarClock} label="Upcoming due dates" description="An unpaid invoice with open findings that is almost due." checked={st.reminders.upcomingDue} onChange={(v) => setReminder({ upcomingDue: v })} /></div>
+                  <div className="px-4"><Toggle id="r-reply" icon={MessageCircle} label="Vendor replies" description="A dispute that has had no update for a while." checked={st.reminders.vendorReply} onChange={(v) => setReminder({ vendorReply: v })} /></div>
                 </Group>
               )}
 
@@ -186,6 +229,14 @@ export function SettingsView() {
                   <Row label="Export a copy" hint="Download everything as a JSON file."><Button onClick={exportData}><Download className="size-4" aria-hidden />Export JSON</Button></Row>
                   <EncryptedBackup state={s} />
                 </Group>
+
+                <Group title="Screen sharing">
+                  <div className="px-4"><Toggle id="redact-mode" label="Privacy mode" description="Blurs names, account and invoice numbers, emails and addresses it recognises. Check your screen before sharing: it can miss some." checked={redact} onChange={setRedact} /></div>
+                </Group>
+
+                <RestoreSnapshots />
+
+                <Disclosure title="Export a filtered list"><FilteredExport /></Disclosure>
 
                 <Group title="Lock">
                   <LockSettings />

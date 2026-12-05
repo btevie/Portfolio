@@ -1,4 +1,4 @@
-import { caseFigures, nextAction as caseNextAction } from "../recovery";
+import { caseFigures, lastContact, nextAction as caseNextAction } from "../recovery";
 import { deadlineState, deadlineWhen, emptyMedical, missingShort, needsChecks } from "../medical-tracking";
 import { fmtDate } from "../format";
 import { baselinePolicy, creditedByInvoice, creditedForCopies } from "../credits";
@@ -296,6 +296,8 @@ export interface RecoveryStats {
   /** Still to collect: flagged, disputed, awaiting a reply, or a credit issued but not yet applied. */
   potential: Decimal;
   disputed: Decimal;
+  /** The rest of `potential`: not raised with the vendor yet. potential = notRaised + disputed + promisedOutstanding. */
+  notRaised: Decimal;
   /** Money actually received: refunds paid and credits applied (status "recovered"). */
   recovered: Decimal;
   /** Of `recovered`: refund money the user reports as received, and credit the user reports as applied. Both are self-reported. */
@@ -324,6 +326,7 @@ export function recoveryStats(records: RecoveryRecord[], currency: Currency): Re
   return {
     potential: left(OPEN),
     disputed: left(["disputed", "vendor_responded"]),
+    notRaised: left(["flagged"]),
     recovered: sum(figs.map(({ f }) => f.resolved)),
     received: sum(figs.map(({ f }) => f.received)),
     applied: sum(figs.map(({ f }) => f.applied)),
@@ -444,7 +447,7 @@ export function nextActions(state: AppState, audits: Audits, now = Date.now()): 
       continue;
     }
     if (c.status !== "disputed" || c.followUpDate) continue; // a dated follow-up that is not due yet is not a nudge
-    const t = Date.parse(c.updatedAt);
+    const t = Date.parse(lastContact(c, today()) ?? c.updatedAt);
     if (!Number.isFinite(t)) continue;
     const quiet = Math.floor((now - t) / DAY);
     if (quiet < replyAfter) continue;
@@ -508,6 +511,29 @@ export function findingTotals(state: AppState, findings: AuditFinding[], invoice
 }
 
 export interface CurrencyTotal { currency: Currency; amount: Decimal; invoices: number }
+
+export interface StakeSplit { currency: Currency; total: Decimal; disputed: Decimal; drafted: Decimal; noCase: Decimal }
+
+/**
+ * The money at stake, divided by what has been done about it. total = disputed + drafted + noCase to the cent, with the same
+ * overlap rules as the headline: each part is what it adds on top of the ones before it. A case tied to a bill but to no
+ * particular finding covers the whole bill.
+ */
+export function stakeSplit(state: AppState, audits: Audits): StakeSplit[] {
+  const cases = state.recovery.filter((r) => r.status !== "dismissed");
+  return atStakeByCurrency(state, audits).totals.map(({ currency, amount }) => {
+    let disputed = D(0), filed = D(0);
+    for (const inv of state.invoices) {
+      if (inv.isCredit || isSimulated(inv) || inv.currency !== currency || !audits[inv.id]) continue;
+      const open = audits[inv.id].findings.filter((f) => isOpen(state, f, audits));
+      if (!open.length) continue;
+      const caseFor = (f: AuditFinding) => cases.find((r) => r.findingId === f.id) ?? cases.find((r) => !r.findingId && r.invoiceId === inv.id);
+      filed = filed.plus(invoiceExposure(open.filter((f) => caseFor(f)), inv.total));
+      disputed = disputed.plus(invoiceExposure(open.filter((f) => { const c = caseFor(f); return c && c.status !== "flagged"; }), inv.total));
+    }
+    return { currency, total: amount, disputed, drafted: filed.minus(disputed), noCase: amount.minus(filed) };
+  });
+}
 
 /** Money at stake per currency. Overbill never converts, so currencies are never added together. Preferred currency first. */
 export function atStakeByCurrency(state: AppState, audits: Audits): { totals: CurrencyTotal[]; tone: "bad" | "warn" | null } {
@@ -582,7 +608,7 @@ export function activeReminders(state: AppState, audits: Audits, now = Date.now(
       }
     }
     for (const c of state.recovery.filter((x) => x.status === "disputed" && canNotify(x.vendorId))) {
-      const t = Date.parse(c.updatedAt);
+      const t = Date.parse(lastContact(c, today()) ?? c.updatedAt);
       if (Number.isFinite(t) && (now - t) / day >= r.replyAfterDays) out.push({ id: `reply:${c.id}:${c.updatedAt}`, kind: "reply", text: `No update from ${c.vendorName} for ${Math.floor((now - t) / day)} days on "${c.title}"`, href: "/disputes" });
     }
   }
