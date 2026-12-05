@@ -93,6 +93,11 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
   await tracker.screenshot({ path: "test-results/medical-tracker-phone.png" });
 });
 
+/** Waits until the page height has stopped changing. */
+async function settled(page: import("@playwright/test").Page) {
+  await page.waitForFunction(() => new Promise<boolean>((done) => { const h = document.documentElement.scrollHeight; setTimeout(() => done(document.documentElement.scrollHeight === h), 400); }));
+}
+
 test("medical bill: statement lines, plan year questions and visit grouping", async ({ page }) => {
   await page.goto("/demo");
   await expect(page).toHaveURL(/\/dashboard/);
@@ -105,6 +110,7 @@ test("medical bill: statement lines, plan year questions and visit grouping", as
   // Statement lines: typed in, never guessed into a pairing.
   await page.getByRole("tab", { name: "Insurer" }).click();
   await tracker.getByRole("button", { name: /Compare line by line/ }).click();
+  await settled(page); // the section is still growing: a click during that can start on the button and end on a field
   await tracker.getByRole("textbox", { name: "Statement line" }).fill("Blood test");
   await tracker.getByLabel("Code (optional)").fill("80053");
   await tracker.getByLabel(/You owe/).fill("40.00");
@@ -127,10 +133,12 @@ test("medical bill: statement lines, plan year questions and visit grouping", as
   // Visit grouping.
   await page.getByRole("tab", { name: "Dates & visit" }).click();
   await tracker.getByRole("button", { name: /Group with the same visit/ }).click();
+  await settled(page);
   await tracker.getByLabel("Visit or stay").fill("Hospital stay Nov 2026");
   await tracker.getByLabel("Visit or stay").blur();
   await expect(tracker).toContainText("Hospital stay Nov 2026: 1 bill");
   await tracker.getByLabel(/One statement figure for the whole visit/).fill("50.00");
+  await settled(page);
   await tracker.getByRole("button", { name: "Save", exact: true }).last().click();
   await expect(tracker).toContainText(/more than the statement figure/);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

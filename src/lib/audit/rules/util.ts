@@ -19,6 +19,9 @@ export function taxFactor(inv: Invoice, lineRate?: string): number {
   return r ? D(r).div(100).toNumber() : 0;
 }
 
+/** Like `taxFactor`, but nothing is added when the line prices already include tax. */
+export const lineTaxFactor = (inv: Invoice, lineRate?: string): number => (isTaxInclusive(inv, D("0.01")) ? 0 : taxFactor(inv, lineRate));
+
 /** Weighted tax estimate for an amount spread across lines with different rates. */
 export function weightedTaxFactor(lines: InvoiceLineItem[], fallbackRate?: string): number {
   const amounts = lines.map((line) => D(line.quantity).times(D(line.unitPrice)));
