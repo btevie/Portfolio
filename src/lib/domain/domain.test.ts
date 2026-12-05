@@ -89,6 +89,7 @@ describe("false positives found on review", () => {
     const inv = bill([line("l1", "Energy day", "100", "0.31", "31.00"), line("l2", "Energy night", "100", "0.30", "30.00")]);
     const found = auditInvoice(inv, ctx({ vendor: { ...vendor, contract: { tariffs: [t] } }, contractRates: [{ id: "r", vendorId: "v1", match: "energy day", unitPrice: "0.30", unit: "kWh", currency: "EUR" }] })).findings;
     expect(found.find((f) => f.id.includes("dom-tariff-group"))!.amountAtRisk).toBe("31.00");
+    expect(dedupedAmountAtRisk(found, [inv])).toBe("31.00"); // the rate finding on the day line is inside it, not added to it
   });
   it("leaves ordinary services and undated consultations alone", () => {
     for (const d of ["Data recovery service fee", "Compliance training course fee", "Disaster recovery kosten", "Infrastructure management fee"]) expect(looksLikeDisguisedSurcharge(d)).toBe(false);
