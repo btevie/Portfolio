@@ -51,14 +51,30 @@ export interface Invoice {
   /** How the figures were obtained. "mock" = scripted demo data; the uploaded file was NOT read. */
   extraction?: "mock" | "csv" | "text" | "pdf" | "ocr";
   /** Fields Overbill could not read confidently and the user confirmed before the audit ran (for example "date"). */
+  /** A medical bill: shown prominently, always confirmed, never counted as clear to pay automatically. */
+  medical?: boolean;
   uncertainFields?: string[];
+  /** What a forgiving read of messy text assumed (for example "30-day terms assumed"), kept so findings can say so. */
+  readNotes?: string[];
+  /** The person typed the invoice-level tax rate because the bill did not state one. */
+  taxRateByUser?: boolean;
   /** A credit note: the vendor owes you this amount. Amounts are stored positive; it is tracked, not audited, and never counted as spend or money at stake. */
   isCredit?: boolean;
+  /** Part of the total the person says they already paid while the rest is held or disputed. Only meaningful while unpaid. */
+  paidAmount?: string;
+  /** An exchange rate the person typed and pinned, so the converted figure never moves later. Never used in totals. */
+  fx?: FxPin;
+  /** Fields the person corrected by hand, keyed by field ("date", "total", "line:<id>:unitPrice"). Anything absent came from the reader. */
+  edits?: Record<string, FieldEdit>;
   /** Monotonic ordering used to break date ties (original before re-send). */
   createdAt: number;
 }
 
+export interface FxPin { to: Currency; rate: string; date: ISODate }
+export interface FieldEdit { from: string; to: string; at: ISODate }
+
 export type VendorCategory =
+  | "Medical"
   | "Infrastructure"
   | "Cloud usage"
   | "Telecom"
@@ -82,7 +98,22 @@ export interface Vendor {
   contract?: VendorContract;
 }
 
+/** A usage price rule the user typed from their contract. Tiers are marginal; the last one has no `upTo`. */
+export interface Tariff {
+  match: string;
+  currency: Currency;
+  included?: string;
+  tiers: { upTo?: string; price: string }[];
+  promoPrice?: string;
+  promoEnds?: ISODate;
+}
+
+/** One row of a usage or delivery log the person keeps: what was actually used or received in a month. */
+export interface UsageRecord { month: string; match: string; quantity: string }
+
 export interface VendorContract {
+  tariffs?: Tariff[];
+  usage?: UsageRecord[];
   /** When the agreement renews (YYYY-MM-DD). */
   renewalDate?: ISODate;
   /** Days of notice needed to cancel or renegotiate before the renewal date. */
@@ -151,10 +182,12 @@ export interface AuditFinding {
   recommendedAction: string;
   /** Decimal string, same currency as the invoice. "0.00" when no money is implicated. */
   amountAtRisk: string;
+  /** A limit of the document (nothing to check), not a problem with the bill. Never makes an invoice "Review needed". */
+  informational?: true;
 }
 
 /** User decision on a finding. Engine output is always an *anomaly*; only the user can confirm. */
-export type FindingDecision = "open" | "confirmed" | "dismissed";
+export type FindingDecision = "open" | "confirmed" | "dismissed" | "resolved";
 
 export type RecoveryStatus =
   | "flagged"
@@ -165,7 +198,7 @@ export type RecoveryStatus =
   | "dismissed";
 
 export type RecoveryEventKind =
-  | "opened" | "note" | "status" | "disputed" | "vendor_response" | "credit_issued" | "applied" | "received"
+  | "opened" | "note" | "status" | "disputed" | "vendor_response" | "counter_offer" | "credit_issued" | "applied" | "received"
   | "correction" | "next_step" | "deadline" | "edit" | "closed" | "reopened";
 
 /** One entry in a case's history. `at` is when the user recorded it; `date` is the real-world date they report. */
@@ -253,6 +286,55 @@ export interface CreditRecord {
   events: CreditEvent[];
 }
 
+/** A date the user entered (appeal window, payment plan, collection notice). `source` says where it came from; Overbill never infers one. */
+export interface MedicalDeadline { id: string; date: ISODate; label: string; source: string; addedOn: ISODate }
+
+/**
+ * Tracking for a medical bill. Everything here is something the user recorded themselves. "Checked" means the user says
+ * they looked at that document; it says nothing about whether the bill is correct.
+ */
+export interface MedicalBill {
+  /** Whose bill it is ("me", a family member's first name...). Kept short and never put into drafted requests unless the user adds it. */
+  forPerson?: string;
+  /** Date the user marked "I matched the insurer's statement (EOB) to this bill". */
+  statementCheckedOn?: ISODate;
+  /** Date the user marked "I received an itemised bill". */
+  itemisedReceivedOn?: ISODate;
+  /** What the insurer's statement says the patient is responsible for (decimal, the invoice's currency). */
+  patientResponsibility?: string;
+  /** Date of that statement, so a stale figure can be told from a fresh one. */
+  statementDate?: ISODate;
+  /** The user chose to pay without the checks above; recorded so the pay run does not nag. */
+  payAnywayOn?: ISODate;
+  /** Lines from the insurer's statement, typed in by the user, to compare with the bill's own lines. */
+  eobLines?: EobLine[];
+  /** Short label that groups bills from one visit or stay ("Hospital stay Nov 2026"). Matched ignoring case and spacing. */
+  visit?: string;
+  /** Drafted requests the person recorded as sent. Overbill sends nothing itself. */
+  requests?: SentRequest[];
+  deadlines: MedicalDeadline[];
+}
+
+export interface SentRequest { id: string; kind: "itemised" | "hold"; sentOn: ISODate; replyBy: ISODate; repliedOn?: ISODate }
+
+/** One line of the insurer's statement, as the user typed it. */
+export interface EobLine { id: string; label: string; code?: string; patientOwes: string; /** The price the insurer allows for this line, when the statement shows one. */ allowed?: string }
+
+/** Plan-year figures the user reads from their insurer's statement or plan summary. Used to ask questions, never to decide. */
+export interface MedicalPlan {
+  year: number;
+  currency: Currency;
+  deductible?: string;
+  deductibleMet?: string;
+  outOfPocketMax?: string;
+  outOfPocketMet?: string;
+  /** When the user last copied these figures from a statement. */
+  asOf?: ISODate;
+}
+
+/** What one insurer statement says for a whole visit, when it covers several bills. Keyed by the normalised visit label. */
+export interface MedicalVisitStatement { label: string; patientResponsibility?: string; statementDate?: ISODate }
+
 export type Sensitivity = "relaxed" | "balanced" | "strict";
 export type DateFormat = "dmy" | "mdy" | "iso" | "long";
 
@@ -313,5 +395,11 @@ export interface AppState {
   decisions: Record<string, FindingDecision>;
   /** Why the user dismissed or confirmed a finding, keyed by finding id. Absent in data saved by older versions. */
   decisionReasons?: Record<string, string>;
+  /** Bills ("inv:<id>") and cases ("case:<id>") the person put off, with the day they come back. Absent in data saved by older versions. */
+  snoozes?: Record<string, ISODate>;
+  /** Extra tracking for invoices the user marked as medical bills, keyed by invoice id. Absent in data saved by older versions. */
+  medicalBills?: Record<string, MedicalBill>;
+  medicalPlan?: MedicalPlan;
+  medicalVisits?: Record<string, MedicalVisitStatement>;
   settings: UserSettings;
 }

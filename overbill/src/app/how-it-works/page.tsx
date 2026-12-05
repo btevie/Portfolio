@@ -8,7 +8,7 @@ const STEPS = [
   ["Add your bill", "Upload a CSV or paste invoice text to read it in your browser. Text PDFs are parsed there too. Photos and scanned PDFs use on-device text recognition (OCR), then ask you to confirm the highlighted fields. A PDF the reader cannot open may show a clearly labelled simulated example instead."],
   ["Overbill checks it", "It runs eight checks against the invoice, that vendor's earlier invoices and the rates you entered."],
   ["You decide", "Confirm a finding, dismiss it, or draft a dispute note to send yourself."],
-  ["Track the money", "Follow each case from flagged to recovered on the Recovery page."],
+  ["Track the money", "Follow each case from flagged to recovered on the Disputes page."],
 ];
 
 const CHECKS: [string, string][] = [
@@ -29,7 +29,7 @@ export default function HowItWorks() {
         <ol className="space-y-4">
           {STEPS.map(([t, d], i) => (
             <li key={t} className="flex gap-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-green-700 text-base font-semibold text-white">{i + 1}</span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-base font-semibold text-primary-foreground">{i + 1}</span>
               <p><strong>{t}.</strong> {d}</p>
             </li>
           ))}
@@ -56,7 +56,7 @@ export default function HowItWorks() {
         <p>It only knows what is in the invoices you add and the rates you enter. A vendor with no history gets fewer checks.</p>
       </Section>
       <div className="flex flex-wrap gap-3">
-        <Link href="/demo" className="inline-flex h-14 items-center rounded-full bg-green-700 px-7 text-base font-semibold text-white hover:bg-green-800">Try with sample data</Link>
+        <Link href="/demo" className="inline-flex h-14 items-center rounded-full bg-primary px-7 text-base font-semibold text-primary-foreground hover:bg-primary-hover">Try with sample data</Link>
         <Link href="/invoices/new" className="inline-flex h-14 items-center rounded-full border px-7 text-base font-semibold hover:bg-muted">Check an invoice</Link>
       </div>
     </PageShell>

@@ -1,6 +1,15 @@
 import type { AuditFinding, Invoice } from "../../types";
+import { scaled } from "../currency-scale";
 
+const tokenCache = new WeakMap<Invoice, Set<string>>();
 function lineTokenSet(inv: Invoice): Set<string> {
+  const hit = tokenCache.get(inv);
+  if (hit) return hit;
+  const set = computeTokens(inv);
+  tokenCache.set(inv, set);
+  return set;
+}
+function computeTokens(inv: Invoice): Set<string> {
   const words = inv.lineItems
     .flatMap((l) => normalizeDescription(l.description).split(/\s+/))
     .filter((w) => w.length >= 3 && !/^\d+$/.test(w));
@@ -15,21 +24,40 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
   return union === 0 ? 0 : intersection / union;
 }
 import { D, formatMoney, str2 } from "../money";
-import { DUPLICATE_COPY_WINDOW_DAYS, isDuplicateCopy, isEarlier } from "../history";
-import { daysBetween, normalizeDescription, normalizeInvoiceNumber, normalizeVendor, parseISO } from "../normalize";
+import { DUPLICATE_COPY_WINDOW_DAYS, earlierSameVendor, isDuplicateCopy } from "../history";
+import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../normalize";
 import type { Rule } from "../types";
 import { makeFinding } from "./util";
 
 const NEAR_WINDOW_DAYS = DUPLICATE_COPY_WINDOW_DAYS;
+const TYPO_WINDOW_DAYS = 21;
+
+/**
+ * True for the ways a number gets re-keyed: an added letter prefix or suffix, a look-alike character (O/0, I or L/1),
+ * two neighbours swapped, or one doubled character. A different digit is NOT enough: that is just the next invoice.
+ */
+export function looksMistyped(a: string, b: string): boolean {
+  if (a === b || Math.min(a.length, b.length) < 4) return false;
+  const alike = (s: string) => s.replace(/o/g, "0").replace(/[il]/g, "1");
+  if (alike(a) === alike(b)) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (long.length > short.length) {
+    const extra = long.length - short.length;
+    if (extra <= 4 && ((long.endsWith(short) && /^[a-z]+$/.test(long.slice(0, extra))) || (long.startsWith(short) && /^[a-z]+$/.test(long.slice(short.length))))) return true;
+    if (extra !== 1) return false;
+    let k = 0; while (k < short.length && short[k] === long[k]) k++;
+    return k > 0 && long[k] === long[k - 1] && short.slice(k) === long.slice(k + 1);
+  }
+  const diff = [...a].map((c, k) => (c === b[k] ? -1 : k)).filter((k) => k >= 0);
+  return diff.length === 2 && diff[1] === diff[0] + 1 && a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]]
+    && !(diff[1] === a.length - 1 && /\d\d$/.test(a)); // swapped final digits (1012/1021) are ordinary sequence numbers
+}
 
 export const duplicateInvoiceRule: Rule = (inv, ctx) => {
   const out: AuditFinding[] = [];
-  const vendor = normalizeVendor(inv.vendorName);
   const number = normalizeInvoiceNumber(inv.number);
   const m = (v: string) => formatMoney(v, inv.currency);
-  const earlier = ctx.invoices.filter(
-    (o) => o.id !== inv.id && normalizeVendor(o.vendorName) === vendor && o.currency === inv.currency && isEarlier(o, inv),
-  ).sort((a, b) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  const earlier = earlierSameVendor(inv, ctx);
 
   // Missing numbers carry no identity; never treat two blank-number bills as exact duplicates.
   const exact = number ? earlier.find((o) => isDuplicateCopy(o, inv)) : undefined;
@@ -103,6 +131,27 @@ export const duplicateInvoiceRule: Rule = (inv, ctx) => {
     return out;
   }
 
+  const typo = number ? earlier.find((o) => {
+    const ot = parseISO(o.date);
+    return t !== null && ot !== null && D(inv.total).gt(0) && D(o.total).eq(D(inv.total)) && Math.abs(daysBetween(ot, t)) <= TYPO_WINDOW_DAYS && looksMistyped(normalizeInvoiceNumber(o.number), number);
+  }) : undefined;
+  if (typo) {
+    out.push(makeFinding(inv, {
+      ruleId: "duplicate_invoice", key: `typo-${typo.id}`,
+      classification: "REVIEW_NEEDED", severity: "medium",
+      title: "Possible duplicate: same total, invoice number differs only slightly",
+      explanation: `${inv.vendorName} billed ${m(inv.total)} as ${typo.number} on ${typo.date} and as ${inv.number} on ${inv.date}. The numbers differ by a prefix, a swapped or look-alike character, or one extra character.`,
+      expected: "A distinct charge", actual: "Same amount under a near-identical number", difference: m(inv.total),
+      evidence: [`Other: ${typo.number}, ${typo.date}, ${typo.total}`, `This: ${inv.number}, ${inv.date}, ${inv.total}`],
+      confidence: "low",
+      confidenceReason: "A matching total and a near-identical number suggest a re-keyed copy, but some vendors number separate bills this way.",
+      uncertainty: "These may be two genuine bills.",
+      recommendedAction: "Compare the service period on both before paying.",
+      amountAtRisk: str2(D(inv.total)),
+    }));
+    return out;
+  }
+
   if (t !== null && D(inv.total).gt(0)) {
     const myTokens = lineTokenSet(inv);
     for (const o of earlier) {
@@ -137,8 +186,9 @@ export const duplicateInvoiceRule: Rule = (inv, ctx) => {
 
       if (gap <= 2 && D(o.total).gt(0)) {
         const combined = D(inv.total).plus(D(o.total));
-        const crossed500 = D(inv.total).lt(500) && D(o.total).lt(500) && combined.gte(500);
-        const crossed1000 = D(inv.total).lt(1000) && D(o.total).lt(1000) && combined.gte(1000);
+        const L500 = scaled(500, inv.currency), L1000 = scaled(1000, inv.currency); // approval-limit style thresholds, sized for the invoice currency
+        const crossed500 = D(inv.total).lt(L500) && D(o.total).lt(L500) && combined.gte(L500);
+        const crossed1000 = D(inv.total).lt(L1000) && D(o.total).lt(L1000) && combined.gte(L1000);
         if (crossed500 || crossed1000) {
           const threshold = crossed1000 ? 1000 : 500;
           out.push(makeFinding(inv, {
@@ -147,7 +197,7 @@ export const duplicateInvoiceRule: Rule = (inv, ctx) => {
             classification: "REVIEW_NEEDED",
             severity: "low",
             title: `Possible split billing: two bills within ${gap} day(s) totaling ${m(str2(combined))}`,
-            explanation: `${inv.vendorName} issued two separate invoices within ${gap} day(s)—${o.number} (${m(o.total)}) and ${inv.number} (${m(inv.total)})—each below ${m(String(threshold))} but combining to ${m(str2(combined))}.`,
+            explanation: `${inv.vendorName} issued two separate invoices within ${gap} day(s): ${o.number} (${m(o.total)}) and ${inv.number} (${m(inv.total)}). Each below ${m(String(threshold))} but combining to ${m(str2(combined))}.`,
             expected: "Consolidated invoice or distinct purchase orders",
             actual: `Split across ${o.number} and ${inv.number}`,
             difference: m(str2(combined)),
@@ -166,6 +216,52 @@ export const duplicateInvoiceRule: Rule = (inv, ctx) => {
   return out;
 };
 
+const MONTHS = /^(jan|feb|mar|mrt|apr|may|mei|jun|jul|aug|sep|oct|okt|nov|dec)[a-z]*$/;
+/** Words that tell two otherwise similar lines apart: numbers, months and one or two letter labels ("Server A", "seat 2", "March"). */
+const marks = (words: string[]) => words.filter((w) => /\d/.test(w) || w.length <= 2 || MONTHS.test(w)).sort().join(" ");
+
+/** Same code or service worded slightly differently, or repeated with another quantity, at the same unit price. */
+function nearDuplicateLines(inv: Parameters<Rule>[0]) {
+  const buckets = new Map<string, { line: (typeof inv.lineItems)[number]; norm: string; words: string[] }[]>();
+  for (const line of inv.lineItems) {
+    if (!D(line.total).gt(0)) continue;
+    const key = `${line.kind}|${D(line.unitPrice).toString()}`;
+    const norm = normalizeDescription(line.description);
+    buckets.set(key, [...(buckets.get(key) ?? []), { line, norm, words: norm.split(/\s+/).filter(Boolean) }]);
+  }
+  const out: AuditFinding[] = [];
+  const used = new Set<string>();
+  for (const group of buckets.values()) {
+    for (let i = 0; i < Math.min(group.length, 60); i++) {
+      for (let j = i + 1; j < Math.min(group.length, 60); j++) {
+        const a = group[i], b = group[j];
+        if (used.has(a.line.id) || used.has(b.line.id)) continue;
+        const sameQty = D(a.line.quantity).eq(D(b.line.quantity));
+        if (a.norm === b.norm) { if (sameQty) continue; } // identical lines are the exact rule's job
+        else {
+          if (marks(a.words) !== marks(b.words)) continue;
+          const A = new Set(a.words), B = new Set(b.words);
+          const shared = [...A].filter((w) => B.has(w)).length;
+          if (shared < 2 || shared / (A.size + B.size - shared) < 0.66) continue;
+        }
+        used.add(b.line.id);
+        out.push(makeFinding(inv, {
+          ruleId: "duplicate_line", key: `similar-${a.line.id}-${b.line.id}`,
+          classification: "REVIEW_NEEDED", severity: "low",
+          title: a.norm === b.norm ? `"${a.line.description}" appears twice with different quantities` : `Two very similar lines: "${a.line.description}" and "${b.line.description}"`,
+          explanation: "These lines share a unit price and nearly the same description. They may be one service billed twice.",
+          expected: "Two clearly different services", actual: "Two near-identical lines", difference: formatMoney(b.line.total, inv.currency),
+          evidence: [a.line, b.line].map((l) => `${l.description}: ${l.quantity} × ${l.unitPrice} = ${l.total}`),
+          confidence: "low", confidenceReason: "The wording or quantity differs, so this is weaker evidence than an identical repeat.",
+          uncertainty: "They may cover different dates, people or locations.",
+          recommendedAction: "Ask the vendor what each of the two lines covers.",
+        }));
+      }
+    }
+  }
+  return out;
+}
+
 export const duplicateLineRule: Rule = (inv) => {
   const groups = new Map<string, typeof inv.lineItems>();
   for (const l of inv.lineItems) {
@@ -181,7 +277,7 @@ export const duplicateLineRule: Rule = (inv) => {
       ruleId: "duplicate_line", key: `line-${lines[0].id}`,
       classification: "REVIEW_NEEDED", severity: "medium",
       title: `"${lines[0].description}" is billed ${lines.length} times, identically`,
-      explanation: `${lines.length} lines share the same description, quantity (${lines[0].quantity}) and unit price (${lines[0].unitPrice}). Repeated items with different quantities or prices aren't flagged, but these are identical.`,
+      explanation: `${lines.length} lines share the same description, quantity (${lines[0].quantity}) and unit price (${lines[0].unitPrice}). These are identical.`,
       expected: "One line (or distinct quantities/prices)", actual: `${lines.length} identical lines`, difference: formatMoney(extra, inv.currency),
       evidence: lines.map((l) => `${l.description}: ${l.quantity} × ${l.unitPrice} = ${l.total}`),
       confidence: "medium",
@@ -191,5 +287,5 @@ export const duplicateLineRule: Rule = (inv) => {
       amountAtRisk: str2(extra),
     }));
   }
-  return out;
+  return [...out, ...nearDuplicateLines(inv)];
 };

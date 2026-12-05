@@ -1,0 +1,43 @@
+import { parseEml, type EmlContent } from "./eml";
+
+/**
+ * Runs the email parser in a dedicated Web Worker so a big file or a batch never freezes the page. Without Worker
+ * support (tests, very old browsers) or if the worker cannot start, the same parser runs on the main thread instead.
+ * The worker is created on first use, so none of this loads with the landing page or the dashboard.
+ */
+let worker: Worker | null = null;
+let broken = false;
+let nextId = 1;
+const pending = new Map<number, { ok: (v: never) => void; fail: (e: Error) => void }>();
+
+function get(): Worker | null {
+  if (broken || typeof Worker === "undefined" || typeof window === "undefined") return null;
+  if (worker) return worker;
+  try {
+    const w = new Worker(new URL("./parse.worker.ts", import.meta.url), { type: "module" });
+    w.onmessage = (e: MessageEvent<{ id: number; ok: boolean; value?: never; error?: string }>) => {
+      const p = pending.get(e.data.id);
+      if (!p) return;
+      pending.delete(e.data.id);
+      if (e.data.ok) p.ok(e.data.value as never); else p.fail(new Error(e.data.error));
+    };
+    w.onerror = () => { broken = true; worker = null; w.terminate(); for (const p of pending.values()) p.fail(new Error("worker")); pending.clear(); };
+    worker = w;
+    return w;
+  } catch { broken = true; return null; }
+}
+
+function call<T>(msg: object, transfer: Transferable[] = []): Promise<T> | null {
+  const w = get();
+  if (!w) return null;
+  const id = nextId++;
+  return new Promise<T>((ok, fail) => { pending.set(id, { ok: ok as (v: never) => void, fail }); w.postMessage({ id, ...msg }, transfer); });
+}
+
+export async function parseEmlOffThread(data: ArrayBuffer): Promise<EmlContent> {
+  // A copy goes to the worker so the caller's buffer survives (a PDF attachment may be needed afterwards).
+  const copy = data.slice(0);
+  try { const r = call<EmlContent>({ kind: "eml", data: copy }, [copy]); if (r) return await r; } catch { /* fall back below */ }
+  return parseEml(data);
+}
+

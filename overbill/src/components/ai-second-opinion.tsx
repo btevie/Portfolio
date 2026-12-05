@@ -1,9 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronDown, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronDown, FileSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Invoice } from "@/lib/types";
+import { AiBlocked, assertAiAllowed, cleanAiText, loopbackOllamaUrl } from "@/lib/extraction/ai-guard";
+import { safeJsonParse } from "@/lib/safe-json";
+import { CLOUD_REFUSAL, NOT_INSTALLED, isInstalled, readTags, runsRemotely } from "@/lib/extraction/model-name";
+import { setMedicalEgressLock } from "@/lib/security-firewall";
 
 interface AiFinding {
   code?: string;
@@ -19,39 +23,58 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
   const [endpoint, setEndpoint] = useState("http://localhost:11434/v1/chat/completions");
   const [model, setModel] = useState("qwen2.5:7b");
   const [apiKey, setApiKey] = useState("");
+  useEffect(() => { setMedicalEgressLock(invoice.medical === true); return () => setMedicalEgressLock(false); }, [invoice.medical]); // the egress firewall refuses all model traffic while a medical bill is open
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [findings, setFindings] = useState<AiFinding[] | null>(null);
 
+  const [preview, setPreview] = useState(false);
+  const payload = {
+    invoice_id: invoice.number,
+    vendor: invoice.vendorName,
+    currency: invoice.currency,
+    subtotal: invoice.subtotal,
+    tax: invoice.taxAmount,
+    total: invoice.total,
+    lines: invoice.lineItems.map((l) => ({
+      desc: l.description,
+      qty: l.quantity,
+      unit: l.unitPrice,
+      amount: l.total,
+      taxRate: l.taxRate ?? invoice.taxRate,
+    })),
+  };
+  // Only Ollama on this computer is accepted: any other host, port or scheme is refused, so a bill can never be sent elsewhere.
+  const target = loopbackOllamaUrl(endpoint);
+  const host = target?.host ?? "";
+  const endpointError = endpoint.trim() && !target ? "Only Ollama on this computer is allowed: http://localhost:11434 or http://127.0.0.1:11434." : null;
+
   async function runAiReview() {
+    try { assertAiAllowed({ medical: invoice.medical }); } catch (e) { setError(e instanceof AiBlocked ? e.message : "Blocked."); return; } // enforced here as well as in the UI
+    if (!target) { setError(endpointError ?? "Enter the address of Ollama on this computer."); return; }
+    setPreview(false);
     setLoading(true);
     setError(null);
     setFindings(null);
     try {
-      const payload = {
-        invoice_id: invoice.number,
-        vendor: invoice.vendorName,
-        currency: invoice.currency,
-        subtotal: invoice.subtotal,
-        tax: invoice.taxAmount,
-        total: invoice.total,
-        lines: invoice.lineItems.map((l) => ({
-          desc: l.description,
-          qty: l.quantity,
-          unit: l.unitPrice,
-          amount: l.total,
-          taxRate: l.taxRate ?? invoice.taxRate,
-        })),
-      };
+      const chosen = model.trim() || "qwen2.5:7b";
+      // Checked before any bill text is sent. If the list cannot be read, nothing is sent.
+      const installed = await fetch(`${target.origin}/api/tags`, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
+      const tags = await readTags(installed);
+      if (runsRemotely(chosen, tags)) { setError(CLOUD_REFUSAL); return; }
+      if (!isInstalled(chosen, tags)) { setError(NOT_INSTALLED); return; }
 
-      const res = await fetch(endpoint.trim(), {
+      const res = await fetch(target.href, {
         method: "POST",
+        redirect: "error",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
         headers: {
           "Content-Type": "application/json",
           ...(apiKey.trim() ? { Authorization: `Bearer ${apiKey.trim()}` } : {}),
         },
         body: JSON.stringify({
-          model: model.trim() || "qwen2.5:7b",
+          model: chosen,
           temperature: 0.1,
           response_format: { type: "json_object" },
           messages: [
@@ -63,14 +86,23 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
 
       if (!res.ok) throw new Error(`Endpoint returned HTTP ${res.status}`);
       const data = await res.json();
-      const raw = data?.choices?.[0]?.message?.content ?? "{}";
-      const parsed = JSON.parse(raw);
-      setFindings(Array.isArray(parsed.findings) ? parsed.findings : []);
+      const raw = data?.choices?.[0]?.message?.content;
+      if (typeof raw !== "string") throw new Error("The endpoint did not return a message");
+      const parsed: unknown = safeJsonParse(raw);
+      // An answer that is not the expected shape is an error, never "no anomalies". Each finding must be an object with a text reason.
+      const obj = parsed && typeof parsed === "object" ? (parsed as { findings?: unknown; clean?: unknown }) : undefined;
+      const list = obj?.findings;
+      if (!Array.isArray(list) || typeof obj?.clean !== "boolean") throw new Error("The model's answer was not in the expected format");
+      if (list.length === 0 && obj.clean === false) throw new Error("The model did not give a clear answer (no findings, but it did not say the invoice is clean)");
+      const clean: AiFinding[] = list.filter((f): f is Record<string, unknown> => f !== null && typeof f === "object" && typeof (f as { reason?: unknown }).reason === "string")
+        .map((f) => ({ code: typeof f.code === "string" ? cleanAiText(f.code, 60) : undefined, overcharge: typeof f.overcharge === "number" || typeof f.overcharge === "string" ? cleanAiText(String(f.overcharge), 30) : undefined, reason: cleanAiText(f.reason as string, 500), action: typeof f.action === "string" ? cleanAiText(f.action, 300) : undefined }));
+      if (clean.length < list.length) throw new Error("Some of the model's findings were not in the expected format");
+      setFindings(clean);
     } catch (e) {
       setError(
         e instanceof Error
-          ? `${e.message}. Make sure local Ollama is running (OLLAMA_ORIGINS="*" ollama serve) or check your API key/endpoint.`
-          : "Could not reach AI endpoint."
+          ? `${e.message}. Check that your AI service is running and that the address and key above are right. This is optional: your bill was already checked without it.`
+          : "Could not reach the AI service. This is optional: your bill was already checked without it."
       );
     } finally {
       setLoading(false);
@@ -78,17 +110,17 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
   }
 
   return (
-    <details className="group mt-6 rounded-2xl border border-line bg-card shadow-xs">
+    <details className="group mt-6 rounded-xl border border-line bg-card shadow-xs">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4">
         <div>
-          <p className="text-sm font-semibold">AI second opinion (optional · Local Ollama or BYOK)</p>
-          <p className="text-xs text-muted-foreground">Send structured line items to your own local Ollama model or OpenAI-compatible API</p>
+          <p className="text-sm font-semibold">Optional: ask an AI for a second opinion</p>
+          <p className="text-xs text-muted-foreground">Advanced, and most people can skip it. Your bill is already checked without AI.</p>
         </div>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       <div className="space-y-4 border-t border-line px-5 py-4">
         <p className="text-xs text-muted-foreground">
-          Overbill’s main audit runs 100% locally in your browser without AI. Use this optional check if you want a language model (such as local Ollama or your fine-tuned Overbill model) to inspect unusual wording.
+          Overbill’s checks above already ran on your device without AI, so you can ignore this box. It is only for people who run their own AI service (for example Ollama on this computer, or an AI account of their own) and want it to look at unusual wording. The line items of this bill are sent to the address you enter below.
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-xs font-medium">
@@ -106,12 +138,12 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               type="text"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder="qwen2.5:7b or ft:gpt-4o-mini..."
+              placeholder="qwen2.5:7b"
               className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
             />
           </label>
           <label className="text-xs font-medium">
-            API key (optional for Ollama)
+            API key (not needed for Ollama)
             <input
               type="password"
               value={apiKey}
@@ -122,12 +154,23 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" variant="secondary" size="sm" onClick={runAiReview} disabled={loading}>
-            <Sparkles className="mr-1.5 size-3.5" aria-hidden />
-            {loading ? "Analyzing invoice…" : "Run AI second opinion"}
+          <Button type="button" variant="secondary" size="sm" onClick={() => setPreview((p) => !p)} disabled={loading || !host}>
+            <FileSearch className="mr-1.5 size-3.5" aria-hidden />
+            {loading ? "Analyzing invoice…" : "Review what will be sent"}
           </Button>
-          {error && <p role="alert" className="text-xs text-bad">{error}</p>}
+          {(error ?? endpointError) && <p role="alert" className="text-xs text-bad">{error ?? endpointError}</p>}
         </div>
+
+        {preview && (
+          <div className="space-y-2 rounded-xl border border-line bg-canvas p-4" data-testid="ai-payload-preview">
+            <p className="text-xs font-medium">Nothing has been sent yet. Pressing Send will post this to <span className="num">{host}</span>:</p>
+            <pre className="max-h-48 overflow-auto rounded-lg bg-card p-3 text-xs">{JSON.stringify(payload, null, 2)}</pre>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" onClick={runAiReview}>Send to {host}</Button>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setPreview(false)}>Cancel</Button>
+            </div>
+          </div>
+        )}
 
         {findings !== null && (
           <div className="rounded-xl border border-line bg-canvas p-4">

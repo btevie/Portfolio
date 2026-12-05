@@ -1,0 +1,35 @@
+"use client";
+import { AlertTriangle, Check } from "lucide-react";
+import { deltaLabel, scanRows } from "@/lib/engagement";
+import type { AuditFinding, Invoice } from "@/lib/types";
+import { cn } from "@/lib/cn";
+
+const SWEEP_MS = 350, MAX_ROWS = 8;
+
+/** One quick pass down the lines: untouched lines settle green, flagged ones snap in with the exact gap. CSS only, so reduced motion shows the end state. */
+export function ScanSweep({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
+  const { lines, whole } = scanRows(inv, findings);
+  const flagged = lines.filter((r) => r.hits.length), clean = lines.filter((r) => !r.hits.length);
+  const keep = new Set([...flagged, ...clean.slice(0, Math.max(0, MAX_ROWS - flagged.length))]);
+  const shown = lines.filter((r) => keep.has(r));
+  const rows = [
+    ...shown.map((r) => ({ key: r.line.id, name: r.line.description, hits: r.hits })),
+    ...whole.map((f) => ({ key: f.id, name: "Whole bill", hits: [f] })),
+  ];
+  if (!rows.length) return null;
+  return (
+    <section aria-label="Line check" data-testid="scan-sweep" className="relative mb-3 w-full overflow-hidden rounded-xl bg-card">
+      <span aria-hidden className="sweep-beam" />
+      <ul className="divide-y divide-line">
+        {rows.map((r, n) => (
+          <li key={r.key} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm", r.hits.length ? "sweep-flag bg-warn-bg/60" : "sweep-ok")} style={{ animationDelay: `${Math.round((n / rows.length) * SWEEP_MS)}ms` }}>
+            {r.hits.length ? <AlertTriangle className="size-4 shrink-0 text-warn" aria-hidden /> : <Check className="size-4 shrink-0 text-ok" aria-hidden />}
+            <span className="min-w-0 flex-1 truncate">{r.name}<span className="sr-only">{r.hits.length ? " (flagged)" : " (nothing flagged)"}</span></span>
+            {r.hits.map((f) => <span key={f.id} className="num rounded-full bg-card px-2 py-0.5 text-xs font-semibold text-warn ring-1 ring-warn-line">{deltaLabel(f, inv.currency)}</span>)}
+          </li>
+        ))}
+      </ul>
+      {lines.length > shown.length && <p className="px-4 py-2 text-xs text-muted-foreground">{lines.length - shown.length} more lines with nothing flagged.</p>}
+    </section>
+  );
+}

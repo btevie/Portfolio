@@ -1,5 +1,5 @@
 import type { AuditFinding, Invoice, InvoiceLineItem } from "../types";
-import { D, formatMoney, str2 } from "./money";
+import { D, formatMoney, sum } from "./money";
 import { makeFinding, taxFactor, withTax } from "./rules/util";
 
 export interface SubsetMatch {
@@ -8,10 +8,14 @@ export interface SubsetMatch {
   residualCents: number;
 }
 
-const MAX_DP_CENTS = 2_500_000; // cap DP table at 25,000.00 to stay instantaneous in-browser
+const MAX_DP_CENTS = 500_000; // 5,000.00: above this the table stops being instantaneous, so no match is attempted
+const MAX_CANDIDATES = 25; // the largest 25 non-trivial lines; a 200-line superbill is reduced to what can explain a total
+const MIN_LINE_CENTS = 100; // lines under 1.00 cannot explain a meaningful gap
 
 /**
- * Bounded 0/1 Dynamic Programming Subset-Sum solver in exact integer cents.
+ * Bounded 0/1 subset-sum in exact integer cents, as a bit-parallel DP: one bit per reachable sum, a whole 32 sums per
+ * operation (`Uint32Array`), one layer per line so the chosen lines can be read back. At most 25 lines and 500,000 cents,
+ * so the work is bounded (about 25 x 15,600 words) however large the invoice is.
  * Finds the subset of line items whose sum is closest to `targetCents` (within `toleranceCents`).
  */
 export function solveLineSubsetSum(
@@ -20,49 +24,42 @@ export function solveLineSubsetSum(
   toleranceCents = 2
 ): SubsetMatch | null {
   if (targetCents <= 0 || targetCents > MAX_DP_CENTS || lines.length === 0) return null;
-
-  const candidates = lines
-    .map((line) => ({ line, cents: Math.round(Number(D(line.total).toFixed(2)) * 100) }))
-    .filter((x) => x.cents > 0 && x.cents <= targetCents + toleranceCents)
-    .slice(0, 40);
-
-  if (candidates.length === 0) return null;
-
   const limit = targetCents + toleranceCents;
-  const parentItem = new Int32Array(limit + 1).fill(-1);
-  const parentPrev = new Int32Array(limit + 1).fill(-1);
-  parentItem[0] = 0; // reachable base state
 
-  for (let idx = 0; idx < candidates.length; idx++) {
-    const w = candidates[idx].cents;
-    for (let s = limit; s >= w; s--) {
-      if (parentItem[s - w] !== -1 && parentItem[s] === -1) {
-        parentItem[s] = idx;
-        parentPrev[s] = s - w;
-      }
+  const all = lines
+    .map((line, order) => ({ line, order, cents: Math.round(Number(D(line.total).toFixed(2)) * 100) }))
+    .filter((x) => x.cents >= MIN_LINE_CENTS && x.cents <= limit);
+  if (all.length === 0) return null;
+  const candidates = (all.length > MAX_CANDIDATES ? [...all].sort((a, b) => b.cents - a.cents || a.order - b.order).slice(0, MAX_CANDIDATES) : all).sort((a, b) => a.order - b.order);
+
+  const words = (limit >>> 5) + 1;
+  const layers: Uint32Array[] = [new Uint32Array(words)];
+  layers[0][0] = 1; // sum 0 is reachable
+  for (const { cents: w } of candidates) {
+    const prev = layers[layers.length - 1];
+    const next = new Uint32Array(prev); // copy: not taking the line keeps every earlier sum
+    const ws = w >>> 5, bs = w & 31;
+    for (let i = words - 1; i >= ws; i--) {
+      const lo = prev[i - ws], carry = bs !== 0 && i - ws - 1 >= 0 ? prev[i - ws - 1] >>> (32 - bs) : 0;
+      next[i] |= (lo << bs) | carry;
     }
+    layers.push(next);
   }
+  const last = layers[layers.length - 1];
+  const has = (layer: Uint32Array, s: number) => (layer[s >>> 5] >>> (s & 31)) & 1;
 
-  let bestSum = -1;
-  let bestDiff = Infinity;
+  let bestSum = -1, bestDiff = Infinity;
   for (let s = Math.max(1, targetCents - toleranceCents); s <= limit; s++) {
-    if (parentItem[s] !== -1) {
-      const diff = Math.abs(s - targetCents);
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        bestSum = s;
-      }
-    }
+    if (has(last, s)) { const diff = Math.abs(s - targetCents); if (diff < bestDiff) { bestDiff = diff; bestSum = s; } }
   }
-
   if (bestSum === -1) return null;
 
   const chosen: InvoiceLineItem[] = [];
   let cur = bestSum;
-  while (cur > 0 && parentItem[cur] !== -1) {
-    const idx = parentItem[cur];
-    chosen.push(candidates[idx].line);
-    cur = parentPrev[cur];
+  for (let i = candidates.length; i >= 1 && cur > 0; i--) {
+    if (has(layers[i - 1], cur)) continue; // reachable without this line
+    chosen.push(candidates[i - 1].line);
+    cur -= candidates[i - 1].cents;
   }
 
   return {
@@ -71,6 +68,13 @@ export function solveLineSubsetSum(
     residualCents: targetCents - bestSum,
   };
 }
+
+/**
+ * A line that restates other lines ("Totaal stroom", "Subtotaal gas", "Samenvatting", "Summary of charges") is a rollup header,
+ * not something the vendor bills. Multi-page utility and telecom bills print the category summary on page 1 and the itemised
+ * sub-lines on pages 2-3; the two are the same money shown twice.
+ */
+export const ROLLUP_LABEL = /^\s*(?:(?:sub|tussen)?totaa?l(?:en)?|samenvatting|overzicht|summary|overview|subtotal)(?![\p{L}\d])/iu;
 
 export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
   const out: AuditFinding[] = [];
@@ -85,6 +89,11 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
   for (const candidate of sorted.slice(0, 4)) {
     const targetCents = Math.round(Number(D(candidate.total).toFixed(2)) * 100);
     if (targetCents < 1000) continue; // ignore trivial amounts under 10.00
+    // A rollup header already excluded from the arithmetic is not a billed line: the document balances without it.
+    if (ROLLUP_LABEL.test(candidate.description)) {
+      const rest = sum(inv.lineItems.map((l) => D(l.total))).minus(D(candidate.total)).minus(D(inv.discounts));
+      if (rest.minus(D(inv.total)).abs().lte("0.02") || rest.plus(D(inv.taxAmount)).minus(D(inv.total)).abs().lte("0.02")) continue;
+    }
     const others = positiveLines.filter((l) => l.id !== candidate.id);
     const match = solveLineSubsetSum(others, targetCents, 1);
     if (match && match.items.length >= 2) {

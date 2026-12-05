@@ -1,3 +1,4 @@
+import { INFLATION_DATA, lookupYear } from "../rules-data";
 import type { AuditFinding, Invoice } from "../types";
 import { netOf, priorInvoices } from "./history";
 import { D, formatMoney, str2 } from "./money";
@@ -5,24 +6,21 @@ import { daysBetween, parseISO } from "./normalize";
 import type { AuditContext } from "./types";
 import { makeFinding, taxFactor, withTax } from "./rules/util";
 
-// Annual Dutch CBS CPI & Eurozone HICP reference rates (%)
-export const BENCHMARK_INFLATION_PCT: Record<number, { nlCbs: number; euHicp: number }> = {
-  2021: { nlCbs: 2.7, euHicp: 2.6 },
-  2022: { nlCbs: 10.0, euHicp: 8.4 },
-  2023: { nlCbs: 3.8, euHicp: 5.4 },
-  2024: { nlCbs: 3.3, euHicp: 2.4 },
-  2025: { nlCbs: 3.1, euHicp: 2.2 },
-  2026: { nlCbs: 2.6, euHicp: 2.0 },
-};
+/** Back-compat view of the dated data in rules-data. */
+export const BENCHMARK_INFLATION_PCT: Record<number, { nlCbs: number; euHicp: number }> = Object.fromEntries(INFLATION_DATA.map((e) => [e.year, { nlCbs: e.nlCbs, euHicp: e.euHicp }]));
 
 const INDEXATION_WORDS = /\b(indexatie|prijsindexatie|cpi|inflatie|inflatiecorrectie|indexation|inflation adjustment|annual price adjustment)\b/i;
 
-export function benchmarkRateForYear(year: number, currency: string): { rate: number; label: string } {
-  const entry = BENCHMARK_INFLATION_PCT[year] ?? BENCHMARK_INFLATION_PCT[2026];
-  if (currency === "EUR") {
-    return { rate: entry.nlCbs, label: `Dutch CBS CPI (${year}: ${entry.nlCbs}%)` };
-  }
-  return { rate: entry.euHicp, label: `EU HICP benchmark (${year}: ${entry.euHicp}%)` };
+/**
+ * Benchmark inflation for a year. Only EUR invoices have a benchmark (Dutch CBS CPI): there is no like-for-like rate for other
+ * currencies here, so they return null instead of being labelled with a euro-area index. `stale` is true when the data year is
+ * older than the invoice year; the rate is then an older year's figure and must not back a high-confidence claim.
+ */
+export function benchmarkRateForYear(year: number, currency: string): { rate: number; label: string; stale: boolean; dataYear: number } | null {
+  if (currency !== "EUR") return null;
+  const { entry, stale } = lookupYear(INFLATION_DATA, year);
+  if (!entry) return null;
+  return { rate: entry.nlCbs, label: `Dutch CBS CPI (${entry.year}: ${entry.nlCbs}%)`, stale, dataYear: entry.year };
 }
 
 export function inflationIndexFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
@@ -32,6 +30,7 @@ export function inflationIndexFindings(inv: Invoice, ctx: AuditContext): AuditFi
 
   const year = Number(inv.date.slice(0, 4));
   const bench = benchmarkRateForYear(year, inv.currency);
+  if (!bench) return out;
   const m = (v: string) => formatMoney(v, inv.currency);
 
   const prior = priorInvoices(inv, ctx);
@@ -71,7 +70,8 @@ export function inflationIndexFindings(inv: Invoice, ctx: AuditContext): AuditFi
     ruleId: "price_history",
     key: `cpi-excess-${year}`,
     classification: "REVIEW_NEEDED",
-    severity: excessPts.gte("5.0") ? "high" : "medium",
+    ...(bench.stale ? { informational: true as const } : {}),
+    severity: bench.stale ? "low" : excessPts.gte("5.0") ? "high" : "medium",
     title: `Price hike (+${actualPct.toFixed(1)}%) exceeds ${bench.label} by +${excessPts.toFixed(1)} pts`,
     explanation: `${inv.vendorName} increased net charges from ${m(str2(prevNet))} (${baselineInv.date}) to ${m(str2(currNet))} (+${actualPct.toFixed(1)}%), outpacing ${bench.label} by ${excessPts.toFixed(1)} percentage points (${m(str2(excessAmount))} above pure inflation).`,
     expected: `${m(str2(fairInflationTotal))} (+${bench.rate}% inflation)`,
@@ -82,11 +82,13 @@ export function inflationIndexFindings(inv: Invoice, ctx: AuditContext): AuditFi
       `Current invoice ${inv.number} (${inv.date}): ${m(str2(currNet))} (+${actualPct.toFixed(1)}%)`,
       `Reference inflation: ${bench.label} → real excess +${excessPts.toFixed(1)} percentage points`,
     ],
-    confidence: "high",
-    confidenceReason: "Compares exact year-over-year invoice net totals against official Dutch CBS CPI / EU HICP inflation rates.",
+    confidence: bench.stale ? "low" : "medium",
+    confidenceReason: bench.stale
+      ? `Benchmark data is stale: the newest inflation figure held is for ${bench.dataYear}, but this invoice is from ${year}. Treat the comparison as indicative only.`
+      : "The invoice totals are exact, but the benchmark is an annual national average and the vendor's contract terms are unknown, so this is a prompt to check, not a finding of error.",
     uncertainty: "A vendor's contract may permit CPI + a fixed surcharge (e.g., CPI + 2%), or the bill may include upgraded scope/seats.",
     recommendedAction: `Ask ${inv.vendorName} to justify the +${excessPts.toFixed(1)}% real increase above ${bench.label}, or request an adjustment aligned with actual CPI.`,
-    amountAtRisk: withTax(excessAmount, taxFactor(inv, inv.taxRate)),
+    amountAtRisk: bench.stale ? "0.00" : withTax(excessAmount, taxFactor(inv, inv.taxRate)),
   }));
 
   return out;

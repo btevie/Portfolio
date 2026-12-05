@@ -1,0 +1,60 @@
+/**
+ * Dated reference data used by the audit. Every entry names the year it applies to, where it comes from and when a person last
+ * checked it. Entries are never applied to a later year silently: `lookupYear` reports staleness and callers must lower confidence.
+ * lastVerified records the date the figure was entered/checked against the source; re-verify each January.
+ */
+export interface Dated { year: number; sourceUrl: string; lastVerified: string }
+
+export interface InflationEntry extends Dated { nlCbs: number; euHicp: number }
+export const INFLATION_DATA: readonly InflationEntry[] = [
+  { year: 2021, nlCbs: 2.7, euHicp: 2.6, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
+  { year: 2022, nlCbs: 10.0, euHicp: 8.4, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
+  { year: 2023, nlCbs: 3.8, euHicp: 5.4, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
+  { year: 2024, nlCbs: 3.3, euHicp: 2.4, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
+  { year: 2025, nlCbs: 3.1, euHicp: 2.2, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
+  { year: 2026, nlCbs: 2.6, euHicp: 2.0, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
+];
+
+export interface EigenRisicoEntry extends Dated { amountEur: string }
+export const EIGEN_RISICO_DATA: readonly EigenRisicoEntry[] = [
+  { year: 2025, amountEur: "385", sourceUrl: "https://www.rijksoverheid.nl/onderwerpen/zorgverzekering/eigen-risico-zorgverzekering", lastVerified: "2026-11-29" },
+  { year: 2026, amountEur: "385", sourceUrl: "https://www.rijksoverheid.nl/onderwerpen/zorgverzekering/eigen-risico-zorgverzekering", lastVerified: "2026-11-29" },
+];
+
+export interface BikStaffelEntry extends Dated {
+  /** Marginal bands: `upTo` is the cumulative upper bound of the band (null = no limit), `pct` the percentage applied inside it. */
+  bands: readonly { upTo: number | null; pct: string }[];
+  minimumEur: string;
+  maximumEur: string;
+}
+export const BIK_STAFFEL_DATA: readonly BikStaffelEntry[] = [
+  {
+    year: 2026,
+    bands: [{ upTo: 2500, pct: "0.15" }, { upTo: 5000, pct: "0.10" }, { upTo: 10000, pct: "0.05" }, { upTo: 200000, pct: "0.01" }, { upTo: null, pct: "0.005" }],
+    minimumEur: "40", maximumEur: "6775",
+    sourceUrl: "https://wetten.overheid.nl/BWBR0018919", lastVerified: "2026-11-29",
+  },
+];
+
+export interface YearLookup<T extends Dated> {
+  /** Entry for exactly the requested year, else the nearest earlier one (stale), else null. */
+  entry: T | null;
+  /** True when no entry exists for the requested year: the figure is from an older year and must not be presented as current. */
+  stale: boolean;
+}
+
+export function lookupYear<T extends Dated>(data: readonly T[], year: number): YearLookup<T> {
+  const exact = data.find((e) => e.year === year);
+  if (exact) return { entry: exact, stale: false };
+  const older = data.filter((e) => e.year < year).sort((a, b) => b.year - a.year)[0];
+  return { entry: older ?? null, stale: older !== undefined };
+}
+
+export const ALL_RULES_DATA: readonly Dated[] = [...INFLATION_DATA, ...EIGEN_RISICO_DATA, ...BIK_STAFFEL_DATA];
+
+/** Entries whose lastVerified is more than `maxMonths` before `reference` (ISO date). Deterministic: the clock is passed in. */
+export function staleEntries(reference: string, maxMonths = 12, data: readonly Dated[] = ALL_RULES_DATA): Dated[] {
+  const ref = new Date(`${reference}T00:00:00Z`);
+  const cutoff = new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth() - maxMonths, ref.getUTCDate()));
+  return data.filter((e) => new Date(`${e.lastVerified}T00:00:00Z`) < cutoff);
+}

@@ -10,7 +10,7 @@
  */
 
 import * as React from "react";
-import { ArrowUpIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, CheckIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 function matches(accept: string | undefined, type: string, name = "") {
@@ -34,9 +34,11 @@ export interface FileDropzoneProps {
   hint?: string;
   inputLabel?: string;
   className?: string;
+  /** When set, the zone itself shows what was added (so nobody has to scroll down to find out), and invites more. */
+  status?: { title: string; detail?: string };
 }
 
-export function FileDropzone({ onFiles, accept, multiple = true, disabled, label = "Drop files to upload", hint, inputLabel = "Choose files", className }: FileDropzoneProps) {
+export function FileDropzone({ onFiles, accept, multiple = true, disabled, label = "Drop files to upload", hint, inputLabel = "Choose files", className, status }: FileDropzoneProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const depth = React.useRef(0);
   const [drag, setDrag] = React.useState<"idle" | "accept" | "reject">("idle");
@@ -57,7 +59,9 @@ export function FileDropzone({ onFiles, accept, multiple = true, disabled, label
     if (!multiple && items.length > 1) return "reject";
     // Drag items expose a MIME type but no file name, so an extension-only `accept` (".pdf,.csv") cannot be judged here; the drop is validated afterwards.
     const mimeRules = (accept ?? "").split(",").some((a) => a.trim().includes("/"));
-    return !mimeRules || items.every((i) => !i.type || matches(accept, i.type)) ? "accept" : "reject";
+    // An extension rule next to MIME rules (".csv,application/pdf") can match a file the drag cannot show a name for, so an unmatched type stays undecided until drop.
+    const extensionRules = (accept ?? "").split(",").some((a) => a.trim().startsWith("."));
+    return !mimeRules || extensionRules || items.every((i) => !i.type || matches(accept, i.type)) ? "accept" : "reject";
   };
 
   const over = drag !== "idle";
@@ -71,11 +75,11 @@ export function FileDropzone({ onFiles, accept, multiple = true, disabled, label
         htmlFor={id} role="button" tabIndex={disabled ? -1 : 0} aria-disabled={disabled || undefined} aria-describedby={`${id}-hint`} data-drag={drag}
         onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }}
         onDragEnter={(e) => { e.preventDefault(); if (disabled) return; depth.current += 1; setDrag(dragKind(e)); }}
-        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = reject || disabled ? "none" : "copy"; }}
+        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = disabled ? "none" : "copy"; /* rejected files still need to reach onFiles so the app can say why */ }}
         onDragLeave={() => { depth.current = Math.max(0, depth.current - 1); if (depth.current === 0) setDrag("idle"); }}
         onDrop={(e) => { e.preventDefault(); depth.current = 0; setDrag("idle"); if (!disabled && e.dataTransfer.files?.length) add(e.dataTransfer.files); }}
         className={cn(
-          "group/drop relative isolate flex w-full cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-xl bg-card px-6 py-12 text-center outline-none transition-colors duration-150",
+          "group/drop relative isolate flex w-full cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-xl bg-card px-6 py-14 text-center outline-none transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.995] sm:py-16",
           "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           !over && "hover:bg-muted/60",
           over && !reject && "bg-accent",
@@ -88,14 +92,14 @@ export function FileDropzone({ onFiles, accept, multiple = true, disabled, label
           <rect width="100%" height="100%" rx="11.5" fill="none" strokeWidth="1" strokeDasharray="6 5"
             className={cn("transition-[stroke] duration-150", reject ? "stroke-bad" : over ? "stroke-primary" : "stroke-input group-hover/drop:stroke-muted-foreground", over && !reject && "animate-[dash-march_0.6s_linear_infinite]")} />
         </svg>
-        <span className={cn("grid size-11 place-items-center rounded-xl border shadow-xs transition-[transform,background-color,border-color,color] duration-200",
-          reject ? "border-bad-line bg-card text-bad" : over ? "-translate-y-1 border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground group-hover/drop:-translate-y-0.5 group-hover/drop:text-foreground")}>
-          {reject ? <XIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}
+        <span className={cn("grid size-12 place-items-center rounded-xl border shadow-xs transition-[transform,background-color,border-color,color] duration-200",
+          reject ? "border-bad-line bg-card text-bad" : over ? "border-primary bg-primary text-primary-foreground" : status ? "border-ok-line bg-ok-bg text-ok" : "bg-card text-muted-foreground group-hover/drop:text-foreground")}>
+          {reject ? <XIcon className="size-4" /> : status && !over ? <CheckIcon className="size-5" /> : <ArrowUpIcon className="size-5" />}
         </span>
         <div className="space-y-1">
-          <p className="text-base font-semibold tracking-tight">{reject ? "That file type won't work" : over ? "Release to add" : label}</p>
+          <p className="font-heading text-lg font-semibold tracking-tight" data-testid={status && !over && !reject ? "dropzone-status" : undefined}>{reject ? "That file type won't work" : over ? "Release to add" : status ? status.title : label}</p>
           <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-            {reject ? "Try PDF, image or CSV files." : <><span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Browse</span><span className="pointer-coarse:hidden"> or drag here</span>{hint ? ` · ${hint}` : ""}</>}
+            {reject ? "Try PDF, image or CSV files." : status && !over ? <>{status.detail ? `${status.detail}, ` : ""}<span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Add more</span><span className="pointer-coarse:hidden"> or drag here</span></> : <><span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Browse</span><span className="pointer-coarse:hidden"> or drag here</span>{hint ? `, ${hint}` : ""}</>}
           </p>
         </div>
       </label>

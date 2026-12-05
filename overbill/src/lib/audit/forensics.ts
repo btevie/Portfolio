@@ -17,6 +17,8 @@ const BENFORD_EXPECTED: Record<number, number> = {
   9: 0.04576,
 };
 
+const BENFORD_MIN = 100;
+
 export interface VendorForensicProfile {
   invoiceCount: number;
   meanNet: string;
@@ -27,8 +29,8 @@ export interface VendorForensicProfile {
   anomalyLabel: "Consistent" | "Moderate variance" | "High forensic variance";
 }
 
-function leadingDigit(val: Decimal): number | null {
-  const s = val.abs().toFixed(2).replace(/^0+|\./g, "");
+export function leadingDigit(val: Decimal): number | null {
+  const s = val.abs().toFixed(2).replace(".", "").replace(/^0+/, "");
   const d = Number(s[0]);
   return d >= 1 && d <= 9 ? d : null;
 }
@@ -68,9 +70,9 @@ export function analyzeVendorForensics(invoices: Invoice[]): VendorForensicProfi
   const roundCount = allLineAmounts.filter(isRoundHundredOrFifty).length;
   const roundNumberRatio = allLineAmounts.length > 0 ? Number((roundCount / allLineAmounts.length).toFixed(2)) : 0;
 
-  // Benford's Law chi-square test across line-item amounts when sample >= 12
+  // Benford's Law chi-square test across line-item amounts; small samples give meaningless results
   let benfordChiSquare: number | null = null;
-  if (allLineAmounts.length >= 12) {
+  if (allLineAmounts.length >= BENFORD_MIN) {
     const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0 };
     let nDigits = 0;
     for (const amt of allLineAmounts) {
@@ -80,7 +82,7 @@ export function analyzeVendorForensics(invoices: Invoice[]): VendorForensicProfi
         nDigits++;
       }
     }
-    if (nDigits >= 12) {
+    if (nDigits >= BENFORD_MIN) {
       let chi2 = 0;
       for (let d = 1; d <= 9; d++) {
         const exp = BENFORD_EXPECTED[d] * nDigits;

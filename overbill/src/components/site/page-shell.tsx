@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-const FOOTER = [["How it works", "/how-it-works"], ["Help", "/help"], ["Your data", "/data"], ["Privacy", "/privacy"], ["Terms", "/terms"]] as const;
+const FOOTER = [["How it works", "/how-it-works"], ["Help", "/help"], ["Your data", "/data"], ["Pricing", "/pricing"], ["Privacy", "/privacy"], ["Terms", "/terms"]] as const;
 
 export function SiteFooter() {
   return (
@@ -20,12 +20,12 @@ export function PageShell({ title, intro, children }: { title: string; intro?: s
     <div className="flex min-h-screen flex-col bg-white text-foreground dark:bg-background [font-family:var(--font-display),system-ui,sans-serif]">
       <header className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 px-5 py-5">
         <Link href="/" className="flex min-h-11 items-center gap-2.5" aria-label="Overbill home">
-          <svg viewBox="0 0 28 28" className="size-9" aria-hidden><rect width="28" height="28" rx="8" className="fill-green-700" /><circle cx="14" cy="14" r="6.5" fill="none" stroke="white" strokeWidth="3" /><path d="M17.5 5.5 22 10" stroke="white" strokeOpacity="0.65" strokeWidth="3" strokeLinecap="round" /></svg>
+          <img src="/logo.jpg" alt="" width={36} height={36} decoding="async" className="size-9 rounded-lg object-cover" />
           <span className="text-xl font-semibold tracking-tight">Overbill</span>
         </Link>
         <div className="flex items-center gap-1.5">
           <ThemeToggle className="size-11 rounded-full" />
-          <Link href="/dashboard" className="inline-flex h-11 items-center rounded-full bg-green-700 px-4 text-sm font-semibold whitespace-nowrap text-white hover:bg-green-800">Open app</Link>
+          <Link href="/dashboard" className="inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover">Open app</Link>
         </div>
       </header>
       <main className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-16 sm:pt-12">

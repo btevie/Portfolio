@@ -1,3 +1,6 @@
+import { deepFreeze } from "../freeze";
+import { domainFindings } from "../domain";
+import { quantOutlierFindings } from "./quant-outlier";
 import { paymentArbitrageFindings } from "./payment-arbitrage";
 import { roundingBiasFindings } from "./rounding-bias";
 import { wkiStaircaseFindings } from "./wki-staircase";
@@ -13,6 +16,7 @@ import { inflationIndexFindings } from "./inflation-index";
 import { forensicAuditFindings } from "./forensics";
 import type { AuditFinding, AuditRule, Classification, Invoice, RuleId, UserSettings } from "../types";
 import { compareToHistory } from "./history";
+import { D, Decimal } from "./money";
 import { arithmeticRule } from "./rules/arithmetic";
 import { contractRateRule } from "./rules/contract";
 import { datesRule } from "./rules/dates";
@@ -22,7 +26,7 @@ import { priceHistoryRule } from "./rules/price";
 import { taxRule } from "./rules/tax";
 import { DEFAULT_CONFIG, SENSITIVITY_SCALE, type AuditConfig, type AuditContext, type AuditResult, type Rule } from "./types";
 
-export const RULES: (AuditRule & { run: Rule })[] = [
+export const RULES: (AuditRule & { run: Rule })[] = deepFreeze([
   { id: "arithmetic", name: "Arithmetic", description: "Quantity × price, line sums and subtotal − discounts + tax + fees = total, with rounding tolerance.", run: arithmeticRule },
   { id: "tax", name: "Tax", description: "Tax amount against the stated rate(s); supports several rates on one invoice.", run: taxRule },
   { id: "duplicate_invoice", name: "Duplicate invoices", description: "Exact duplicates and suspicious near-duplicates by vendor, number, total and date.", run: duplicateInvoiceRule },
@@ -31,7 +35,7 @@ export const RULES: (AuditRule & { run: Rule })[] = [
   { id: "price_history", name: "Price history", description: "Compares against previous, average, 3- and 6-month baselines with configurable thresholds.", run: priceHistoryRule },
   { id: "contract_rate", name: "Contract rates", description: "Line prices against rates and expected amounts you entered.", run: contractRateRule },
   { id: "unexpected_fee", name: "Unexpected fees", description: "Fee lines that never appeared on this vendor's earlier invoices.", run: unexpectedFeeRule },
-];
+]);
 
 export const RULE_META: AuditRule[] = RULES.map(({ id, name, description }) => ({ id, name, description }));
 
@@ -42,16 +46,74 @@ export function configFromSettings(s: Pick<UserSettings, "sensitivity" | "disabl
 
 const SEV = { high: 0, medium: 1, low: 2 } as const;
 
+/** Whether a finding id names this line. The line id must end the token: line "l1" is not line "l10". */
+export function findingNamesLine(findingId: string, lineId: string): boolean {
+  return findingId.endsWith(`-${lineId}`) || findingId.split(`line-${lineId}`).slice(1).some((rest) => !/^[\w-]/.test(rest));
+}
+
 export function classify(findings: AuditFinding[]): Classification {
-  if (findings.some((f) => f.classification === "LIKELY_ERROR")) return "LIKELY_ERROR";
-  return findings.length ? "REVIEW_NEEDED" : "CLEAR";
+  const real = findings.filter((f) => !f.informational);
+  if (real.some((f) => f.classification === "LIKELY_ERROR")) return "LIKELY_ERROR";
+  return real.length ? "REVIEW_NEEDED" : "CLEAR";
 }
 
 /** Pure, deterministic audit. No I/O, no LLM, no floating point money. */
 export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
   const active = RULES.filter((r) => !ctx.config.disabledRules.includes(r.id as RuleId));
-  const forensic = [...forensicAuditFindings(invoice, ctx), ...inflationIndexFindings(invoice, ctx), ...forecastAnomalyFindings(invoice, ctx), ...vendorGraphFindings(invoice, ctx), ...reconcileMathFindings(invoice), ...unitDecompositionFindings(invoice, ctx), ...holtSeasonalFindings(invoice, ctx), ...cusumChangePointFindings(invoice, ctx), ...paymentGuardFindings(invoice, ctx), ...semanticNoveltyFindings(invoice, ctx), ...wkiStaircaseFindings(invoice, ctx), ...roundingBiasFindings(invoice, ctx), ...paymentArbitrageFindings(invoice)].filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
-  const findings = [...active.flatMap((r) => r.run(invoice, ctx)), ...forensic]
+  const forensic = [...forensicAuditFindings(invoice, ctx), ...inflationIndexFindings(invoice, ctx), ...forecastAnomalyFindings(invoice, ctx), ...vendorGraphFindings(invoice, ctx), ...reconcileMathFindings(invoice), ...quantOutlierFindings(invoice, ctx), ...unitDecompositionFindings(invoice, ctx), ...holtSeasonalFindings(invoice, ctx), ...paymentGuardFindings(invoice, ctx), ...semanticNoveltyFindings(invoice, ctx), ...wkiStaircaseFindings(invoice, ctx), ...roundingBiasFindings(invoice, ctx), ...paymentArbitrageFindings(invoice)].filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
+  const core = active.flatMap((r) => r.run(invoice, ctx));
+  // The statistical price detectors (CUSUM, forecasting, inflation index, ...) are for increases the core rules miss. When a core
+  // price or contract-rate finding already explains this invoice they would report, and add to the amount at stake, the same money again.
+  // Only the exposure a core finding really covers is hidden: an invoice-level core finding covers the whole invoice, but a
+  // contract-rate finding on one line must not hide an independent price rise on a different line.
+  // Line ids in the finding id are exact; the quoted description is only a fallback, because two lines can share a description
+  // and one finding must not mark the other as covered.
+  const lineIdsIn = (f: AuditFinding) => {
+    const byId = invoice.lineItems.filter((l) => findingNamesLine(f.id, l.id)).map((l) => l.id);
+    if (byId.length) return byId;
+    return invoice.lineItems.filter((l) => l.description.length >= 3 && f.evidence.some((e) => e.includes(`"${l.description}"`))).map((l) => l.id);
+  };
+  const coveredLines = new Set<string>();
+  let wholeInvoiceExplained = false, wholeInvoiceAmount = D(0); // the largest money a whole-invoice price finding puts at stake
+  for (const f of core) {
+    if (f.ruleId !== "price_history" && f.ruleId !== "contract_rate") continue;
+    const lines = f.ruleId === "contract_rate" ? lineIdsIn(f) : [];
+    if (lines.length) lines.forEach((id) => coveredLines.add(id)); else { wholeInvoiceExplained = true; if (D(f.amountAtRisk).gt(wholeInvoiceAmount)) wholeInvoiceAmount = D(f.amountAtRisk); }
+  }
+  const itemLines = invoice.lineItems.filter((l) => l.kind === "item");
+  const alreadyCovered = (f: AuditFinding) => {
+    if (f.ruleId !== "price_history") return false;
+    if (wholeInvoiceExplained) return true;
+    if (!coveredLines.size) return false;
+    const lines = lineIdsIn(f);
+    return lines.length ? lines.every((id) => coveredLines.has(id)) : itemLines.length === 1 && coveredLines.has(itemLines[0].id);
+  };
+  const drift = cusumChangePointFindings(invoice, ctx).filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
+  // The threshold-hugging note on a fee the core fee rule already counts would put the same money at stake twice; keep the note, drop its amount.
+  const feeCounted = new Set(core.filter((f) => f.ruleId === "unexpected_fee" && D(f.amountAtRisk).gt(0)).flatMap(lineIdsIn));
+  // Sector rules (medical, tariff, usage log) sit between the core rules and the statistical detectors: the same money is only put at stake once.
+  const isPrice = (f: AuditFinding) => /:dom-(tariff|flat-tier|prorate|promo-cliff)-/.test(f.id);
+  const counted = new Set(core.filter((f) => D(f.amountAtRisk).gt(0)).flatMap(lineIdsIn));
+  const domainLines = new Set<string>();
+  const domain = domainFindings(invoice, ctx).map((f) => {
+    if (!D(f.amountAtRisk).gt(0)) return f; // a notice with no money never hides a later amount on the same line
+    // A price finding on the whole invoice already holds the money of a tariff or part-period finding. It says nothing about units never
+    // delivered or amounts above what the insurer allows, so those keep their own figure (exposure is still capped at the bill total).
+    // A tariff checked across several lines is only covered when every one of them is, and a whole-invoice rise can only be pinned on a bill with one item.
+    const group = f.id.includes(":dom-tariff-group-");
+    const lines = group ? invoice.lineItems.filter((l) => f.evidence.some((e) => e.startsWith(`Line "${l.description}":`))).map((l) => l.id) : lineIdsIn(f);
+    const covered = (group ? lines.every((id) => counted.has(id)) : lines.some((id) => counted.has(id))) || (isPrice(f) && itemLines.length === 1 && wholeInvoiceAmount.gt(0) && D(f.amountAtRisk).lte(wholeInvoiceAmount));
+    lines.forEach((id) => { counted.add(id); domainLines.add(id); });
+    return covered ? { ...f, amountAtRisk: "0.00" } : f;
+  });
+  const extra = [...forensic, ...drift].filter((f) => !alreadyCovered(f))
+    .map((f) => {
+      const lines = lineIdsIn(f);
+      const repeat = (f.id.includes(":quant-barrier-") && lines.some((id) => feeCounted.has(id))) || (lines.length > 0 && lines.every((id) => domainLines.has(id)))
+        || (f.ruleId === "price_history" && !lines.length && itemLines.length === 1 && domain.some((d) => isPrice(d) && D(d.amountAtRisk).gt(0)));
+      return repeat ? { ...f, amountAtRisk: "0.00" } : f;
+    });
+  const findings = [...core, ...domain, ...extra]
     .sort((a, b) => (a.classification === b.classification ? 0 : a.classification === "LIKELY_ERROR" ? -1 : 1) || SEV[a.severity] - SEV[b.severity]);
   return {
     invoiceId: invoice.id,
@@ -60,4 +122,34 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     comparison: compareToHistory(invoice, ctx),
     rulesRun: active.map((r) => r.id),
   };
+}
+
+/**
+ * Amount at stake as a deduplicated union, not a sum of overlapping findings. Informational findings count for nothing.
+ * Findings are grouped per invoice. Within an invoice, a finding that names an invoice line (see `findingNamesLine`) is
+ * scoped to that line and only the largest amount per line counts; every other finding is invoice-wide and only the
+ * largest of those counts. The invoice total is the larger of (sum of per-line maxima) and (largest invoice-wide amount),
+ * so two detectors reporting the same overcharge on one line are counted once. Pass `invoices` (the ones the findings
+ * belong to) to resolve line ids and cap each invoice at its total; without them every finding is treated as invoice-wide.
+ */
+export function dedupedAmountAtRisk(findings: AuditFinding[], invoices: Invoice[] = []): string {
+  const byInvoice = new Map<string, AuditFinding[]>();
+  for (const f of findings) if (!f.informational && D(f.amountAtRisk).gt(0)) byInvoice.set(f.invoiceId, [...(byInvoice.get(f.invoiceId) ?? []), f]);
+  let grand = D(0);
+  for (const [invoiceId, list] of byInvoice) {
+    const inv = invoices.find((i) => i.id === invoiceId);
+    const lineMax = new Map<string, Decimal>();
+    let wide = D(0);
+    for (const f of list) {
+      const amt = D(f.amountAtRisk);
+      const lines = inv ? inv.lineItems.filter((l) => findingNamesLine(f.id, l.id)).map((l) => l.id) : [];
+      if (lines.length === 0) { if (amt.gt(wide)) wide = amt; continue; }
+      const share = amt.div(lines.length);
+      for (const id of lines) if (share.gt(lineMax.get(id) ?? D(0))) lineMax.set(id, share);
+    }
+    let perInvoice = Decimal.max(wide, [...lineMax.values()].reduce((a, b) => a.plus(b), D(0)));
+    if (inv && D(inv.total).gt(0) && perInvoice.gt(inv.total)) perInvoice = D(inv.total);
+    grand = grand.plus(perInvoice);
+  }
+  return grand.toFixed(2);
 }

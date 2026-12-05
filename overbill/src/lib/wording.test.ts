@@ -1,3 +1,4 @@
+import { RULES } from "./audit/engine";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -13,9 +14,7 @@ describe("trust wording", () => {
   });
   it("keeps the upload check count in step with the engine", () => {
     const up = read("components/upload-flow.tsx");
-    const listed = up.match(/const CHECKS = \[([\s\S]*?)\];/)![1].split(",").length;
-    expect(listed).toBe(8);
-    expect(up).toContain("Running 8 checks");
+    expect(up).toContain("Running ${RULES.length} checks"); // the label reads the engine, so it cannot drift
   });
   it("labels recovery money as claimed until marked received", () => {
     expect(read("components/recovery.tsx")).toContain("Not money in hand");

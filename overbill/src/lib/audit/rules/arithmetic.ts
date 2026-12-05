@@ -1,13 +1,14 @@
 import type { AuditFinding } from "../../types";
+import { scaled } from "../currency-scale";
 import type { Invoice } from "../../types";
 import { D, Decimal, formatMoney, round2, str2, sum } from "../money";
 import type { Rule } from "../types";
-import { makeFinding, taxFactor, weightedTaxFactor, withTax } from "./util";
+import { isTaxInclusive, makeFinding, roundingAllowance, taxFactor, weightedTaxFactor, withTax } from "./util";
 
 const m = (v: Decimal.Value, inv: Invoice) => formatMoney(v, inv.currency);
 
 export const arithmeticRule: Rule = (inv, ctx) => {
-  const tol = D(ctx.config.roundingTolerance);
+  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency);
   const out: AuditFinding[] = [];
 
   // 1. quantity × unit price = line total
@@ -20,7 +21,7 @@ export const arithmeticRule: Rule = (inv, ctx) => {
         ruleId: "arithmetic",
         key: `line-${line.id}`,
         classification: "LIKELY_ERROR",
-        severity: diff.abs().gte(50) ? "high" : "medium",
+        severity: diff.abs().gte(scaled(50, inv.currency)) ? "high" : "medium",
         title: `Line total doesn't match quantity × price: "${line.description}"`,
         explanation: `${line.quantity} × ${m(line.unitPrice, inv)} should come to ${m(expected, inv)}, but the line shows ${m(line.total, inv)}. ${over ? "The line is higher than its own inputs support." : "The line is lower than its own inputs support."}`,
         expected: m(expected, inv),
@@ -38,7 +39,30 @@ export const arithmeticRule: Rule = (inv, ctx) => {
 
   // 2. sum of item lines = subtotal, sum of fee lines = fees
   const itemSum = sum(inv.lineItems.filter((l) => l.kind === "item").map((l) => D(l.total)));
-  const subDiff = D(inv.subtotal).minus(itemSum);
+  // A subtotal that was never listed reads as 0.00. That is a missing figure, not a stated one, so it must not be compared.
+  const subtotalMissing = D(inv.subtotal).eq(0) && D(inv.total).gt(0) && (inv.lineItems.length === 0 || itemSum.gt(0));
+  if (subtotalMissing && inv.lineItems.length === 0) {
+    // Nothing to check the total against: say so, quietly, instead of calling it an error.
+    out.push({ ...makeFinding(inv, {
+      ruleId: "arithmetic", key: "no-breakdown",
+      classification: "REVIEW_NEEDED", severity: "low",
+      title: "Couldn't verify the math: no subtotal or line items were listed",
+      explanation: `This bill only gave a total of ${m(inv.total, inv)}, so there is nothing to add up and compare it with. That is not a sign of an error.`,
+      expected: "A subtotal or itemised lines", actual: `Only a total of ${m(inv.total, inv)}`, difference: "—",
+      evidence: [`Stated total ${inv.total}`, "No subtotal and no line items were found on this document"],
+      confidence: "low", confidenceReason: "There is no breakdown to test, so this is a limit of the document, not a finding about the vendor.",
+      uncertainty: "The breakdown may exist on the original but was not picked up when it was read.",
+      recommendedAction: "If the original shows a breakdown, add it by pasting the full text. Otherwise check the total against what you expected to pay.",
+      amountAtRisk: "0.00",
+    }), informational: true });
+    return out;
+  }
+  const subtotal = subtotalMissing ? itemSum : D(inv.subtotal); // missing subtotal: use the sum of the line items, so the check becomes "line items = total"
+  // Tax-inclusive document: the line prices already contain the BTW/VAT, so the tax block is informational.
+  const inclusive = isTaxInclusive(inv, tol);
+  // A subtotal printed ex-tax next to tax-inclusive lines (lines − tax = subtotal) is the same document read two ways, not an error.
+  const subtotalIsNet = inclusive && !subtotalMissing && D(inv.subtotal).minus(itemSum.minus(D(inv.taxAmount))).abs().lte(tol.times(3));
+  const subDiff = subtotalMissing || subtotalIsNet ? D(0) : D(inv.subtotal).minus(itemSum);
   if (subDiff.abs().gt(tol)) {
     out.push(makeFinding(inv, {
       ruleId: "arithmetic", key: "subtotal",
@@ -72,16 +96,18 @@ export const arithmeticRule: Rule = (inv, ctx) => {
   }
 
   // 3. subtotal − discounts + tax + fees = total
-  const expectedTotal = D(inv.subtotal).minus(D(inv.discounts)).plus(D(inv.taxAmount)).plus(D(inv.fees));
+  const expectedTotal = inclusive
+    ? sum(inv.lineItems.map((l) => D(l.total))).minus(D(inv.discounts)) // tax-inclusive: the tax is inside the lines
+    : subtotal.minus(D(inv.discounts)).plus(D(inv.taxAmount)).plus(D(inv.fees));
   const totDiff = D(inv.total).minus(expectedTotal);
   if (totDiff.abs().gt(tol)) {
     out.push(makeFinding(inv, {
       ruleId: "arithmetic", key: "total",
       classification: "LIKELY_ERROR", severity: "high",
       title: "Total doesn't equal subtotal − discounts + tax + fees",
-      explanation: `Subtotal ${m(inv.subtotal, inv)} − discounts ${m(inv.discounts, inv)} + tax ${m(inv.taxAmount, inv)} + fees ${m(inv.fees, inv)} = ${m(expectedTotal, inv)}, but the invoice total is ${m(inv.total, inv)}.`,
+      explanation: `${subtotalMissing ? "Line items" : "Subtotal"} ${m(subtotal, inv)} − discounts ${m(inv.discounts, inv)} + tax ${m(inv.taxAmount, inv)} + fees ${m(inv.fees, inv)} = ${m(expectedTotal, inv)}, but the invoice total is ${m(inv.total, inv)}.`,
       expected: m(expectedTotal, inv), actual: m(inv.total, inv), difference: m(totDiff, inv),
-      evidence: [`Subtotal ${inv.subtotal}`, `Discounts ${inv.discounts}`, `Tax ${inv.taxAmount}`, `Fees ${inv.fees}`, `Stated total ${inv.total}`],
+      evidence: [`${subtotalMissing ? "Line items (no subtotal listed)" : "Subtotal"} ${str2(subtotal)}`, `Discounts ${inv.discounts}`, `Tax ${inv.taxAmount}`, `Fees ${inv.fees}`, `Stated total ${inv.total}`],
       confidence: "high",
       confidenceReason: "The components and the total are all printed on the invoice; the check is exact arithmetic.",
       uncertainty: "A charge or credit may appear on the document that wasn't captured in the extracted fields (for example a prior-balance carry-over).",

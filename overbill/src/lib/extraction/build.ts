@@ -2,7 +2,7 @@ import { normalizeVendor } from "../audit/normalize";
 import type { AppState, Invoice, Vendor } from "../types";
 import { newId } from "../ids";
 import { cleanText } from "./sanitize";
-import { MAX_NUMBER_CHARS, MAX_VENDOR_CHARS, type ExtractedInvoice } from "./types";
+import { MAX_NUMBER_CHARS, MAX_VENDOR_CHARS, type ExtractedInvoice, MAX_DESC_CHARS } from "./types";
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -20,9 +20,9 @@ export function buildInvoice(e: ExtractedInvoice, state: AppState, createdAt = D
   const id = `inv-up-${createdAt.toString(36)}-${newId().slice(0, 8)}`;
   const invoice: Invoice = {
     id, vendorId: vendor.id, vendorName: vendor.name, number, date: e.date, dueDate: e.dueDate, currency: e.currency,
-    lineItems: e.lines.map((l, i) => ({ ...l, id: `${id}-l${i + 1}` })),
+    lineItems: e.lines.map((l, i) => ({ ...l, description: cleanText(l.description, MAX_DESC_CHARS), id: `${id}-l${i + 1}` })),
     subtotal: e.subtotal, discounts: e.discounts, fees: e.fees, taxAmount: e.taxAmount, taxRate: e.taxRate, total: e.total,
-    paymentStatus: "unpaid", ...(e.isCredit ? { isCredit: true } : {}), source: "upload", ...(e.confirmedFields?.length ? { uncertainFields: [...e.confirmedFields] } : {}), extraction: e.method === "mock-demo" ? "mock" : e.method, createdAt,
+    paymentStatus: "unpaid", ...(e.isCredit ? { isCredit: true } : {}), source: "upload", ...(e.medical ? { medical: true } : {}), ...(e.confirmedFields?.length ? { uncertainFields: [...e.confirmedFields] } : {}), ...(e.notes?.length ? { readNotes: e.notes.slice(0, 10).map((n) => cleanText(n, 300)) } : {}), extraction: e.method === "mock-demo" ? "mock" : e.method, createdAt,
   };
   return { invoice, newVendor };
 }

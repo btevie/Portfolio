@@ -19,7 +19,7 @@ const FAQ: [string, string][] = [
 export default function Help() {
   return (
     <PageShell title="Help" intro="Short answers to the questions people ask first.">
-      <div className="divide-y rounded-2xl border">
+      <div className="divide-y rounded-xl border">
         {FAQ.map(([q, a]) => (
           <details key={q} className="group px-5 py-1">
             <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 text-base font-semibold sm:text-lg">{q}<span aria-hidden className="text-xl text-muted-foreground transition-transform group-open:rotate-45">+</span></summary>
@@ -27,7 +27,7 @@ export default function Help() {
           </details>
         ))}
       </div>
-      <p className="text-base text-muted-foreground">Want the details of each check? Read <Link href="/how-it-works" className="font-semibold text-green-700 underline dark:text-green-500">how it works</Link>.</p>
+      <p className="text-base text-muted-foreground">Want the details of each check? Read <Link href="/how-it-works" className="font-semibold text-primary underline">how it works</Link>.</p>
     </PageShell>
   );
 }

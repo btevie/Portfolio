@@ -1,4 +1,5 @@
 import type { AuditFinding, Invoice } from "../types";
+import { scaled } from "./currency-scale";
 import { priorInvoices } from "./history";
 import { D, formatMoney, str2 } from "./money";
 import { normalizeDescription } from "./normalize";
@@ -13,6 +14,24 @@ function quartile(sorted: number[], q: number): number {
   return sorted[base + 1] !== undefined
     ? sorted[base] + rest * (sorted[base + 1] - sorted[base])
     : sorted[base];
+}
+
+interface Rate { qty: number; unit: number; total: number; invNum: string }
+const rateCache = new WeakMap<Invoice, Map<string, Rate[]>>();
+/** One bill's unit rates by description, worked out once however many later bills compare against it. */
+function ratesOf(p: Invoice): Map<string, Rate[]> {
+  let m = rateCache.get(p);
+  if (m) return m;
+  m = new Map();
+  for (const pl of p.lineItems) {
+    if (!D(pl.quantity).gt(0) || !D(pl.total).gt(0)) continue;
+    const key = normalizeDescription(pl.description);
+    const rate = { qty: Number(D(pl.quantity).toFixed(4)), unit: Number(D(pl.total).div(D(pl.quantity)).toFixed(4)), total: Number(D(pl.total).toFixed(2)), invNum: p.number };
+    const list = m.get(key);
+    if (list) list.push(rate); else m.set(key, [rate]);
+  }
+  rateCache.set(p, m);
+  return m;
 }
 
 export function unitDecompositionFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
@@ -32,15 +51,7 @@ export function unitDecompositionFindings(inv: Invoice, ctx: AuditContext): Audi
     if (normDesc.length < 3) continue;
 
     // Gather historical unit rates and quantities for the exact same line description
-    const history: { qty: number; unit: number; total: number; invNum: string }[] = [];
-    for (const p of prior) {
-      for (const pl of p.lineItems) {
-        if (normalizeDescription(pl.description) === normDesc && D(pl.quantity).gt(0) && D(pl.total).gt(0)) {
-          const u = Number(D(pl.total).div(D(pl.quantity)).toFixed(4));
-          history.push({ qty: Number(D(pl.quantity).toFixed(4)), unit: u, total: Number(D(pl.total).toFixed(2)), invNum: p.number });
-        }
-      }
-    }
+    const history = prior.flatMap((p) => ratesOf(p).get(normDesc) ?? []);
 
     if (history.length < 2) continue;
 
@@ -62,14 +73,14 @@ export function unitDecompositionFindings(inv: Invoice, ctx: AuditContext): Audi
 
     const priceVariance = qty.times(effUnit.minus(oldUnit));
     const volumeVariance = qty.minus(oldQty).times(oldUnit);
-    if (priceVariance.lt(5)) continue;
+    if (priceVariance.lt(scaled(5, inv.currency))) continue;
 
     out.push(
       makeFinding(inv, {
         ruleId: "price_history",
         key: `pvm-tukey-${line.id}`,
         classification: "REVIEW_NEEDED",
-        severity: priceVariance.gte(50) ? "medium" : "low",
+        severity: priceVariance.gte(scaled(50, inv.currency)) ? "medium" : "low",
         title: `Hidden unit-rate hike (+${m(str2(priceVariance))}) masked by quantity change on "${line.description}"`,
         explanation: `Quantity changed from ${oldQty.toString()} to ${qty.toString()}, while the effective unit rate rose from ${m(str2(oldUnit))} to ${m(str2(effUnit))}. Decomposing the total change shows ${formatMoney(str2(volumeVariance), inv.currency, { signed: true })} from volume change and +${m(str2(priceVariance))} from an unannounced unit-rate increase.`,
         expected: `${m(str2(oldUnit))} / unit (Tukey upper fence: ${m(str2(D(upperFence.toFixed(2))))})`,

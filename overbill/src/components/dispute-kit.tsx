@@ -1,17 +1,29 @@
 "use client";
 
+import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { useMemo, useState } from "react";
-import { Check, ClipboardCopy, MailPlus, Printer } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { copySensitive } from "@/lib/clipboard";
+import Link from "next/link";
+import { CalendarPlus, Check, ClipboardCopy, Lock, Share2, MailPlus, Printer } from "lucide-react";
+import { useCan } from "@/lib/license";
+import { UpgradeCard } from "@/components/upgrade";
 import { celebrate } from "@/lib/celebrate";
 import { D } from "@/lib/audit/money";
 import { useAudited } from "@/lib/data/hooks";
 import { actions } from "@/lib/data/store";
+import { today } from "@/lib/data/selectors";
 import { draftNote } from "@/lib/dispute";
-import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, type DisputeRequest } from "@/lib/dispute-kit";
+import { followUpCalendar } from "@/lib/calendar";
+import { shareFile, shareText, useCanShare } from "@/lib/share";
+import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegReason } from "@/lib/opzegbrief";
+import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, safeMailto, type DisputeRequest } from "@/lib/dispute-kit";
 import { cn } from "@/lib/cn";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Textarea } from "@/components/ui/textarea";
-import { Button, Disclosure } from "@/components/ui";
+import { unfilledBlanks } from "@/components/unfilled";
+import { applyFills, STAGES, stageLetter, type DisputeStage } from "@/lib/dispute-stages";
+import { Button, Disclosure, SPRING } from "@/components/ui";
 
 const ALL = "all";
 
@@ -20,62 +32,100 @@ const ALL = "all";
  * Overbill never sends anything. Every finding is an unconfirmed anomaly until the user confirms it.
  */
 export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; findings: AuditFinding[]; onDone: () => void }) {
+  const canShare = useCanShare();
+  const canSend = useCan("dispute-send");
+  const canPack = useCan("dispute-pack");
   const { state } = useAudited();
   const sender = state.user.name;
   const [scope, setScope] = useState<string>(findings.length === 1 ? findings[0].id : ALL);
+  const [stage, setStage] = useState<DisputeStage>("day0");
+  // What the user typed into the [blank] chips; applied to every stage so an account number is typed once.
+  const [fills, setFills] = useState<Record<string, string>>({});
   const finding = findings.find((f) => f.id === scope);
   const [requests, setRequests] = useState<Record<string, DisputeRequest>>({});
   const request: DisputeRequest = finding ? (requests[finding.id] && availableRequests(finding).includes(requests[finding.id]) ? requests[finding.id] : defaultRequest(finding)) : "explain";
   // Edits are remembered per finding and per ask, so switching around never throws away what you typed.
   const [edits, setEdits] = useState<Record<string, string>>({});
-  const key = `${scope}|${finding ? request : ""}`;
+  // Price went up: offer the Dutch penalty-free cancellation letter (opzegbrief) next to the dispute note.
+  const rise = stage === "day0" ? (finding ? [finding] : findings).find(isPriceRise) : undefined;
+  const [letter, setLetter] = useState<OpzegReason | null>(null);
+  const activeLetter = rise ? letter : null;
+  const key = `${stage}|${activeLetter ? `opzeg|${activeLetter}` : `${scope}|${finding ? request : ""}`}`;
+  const stageFinding = finding ?? findings[0];
+  const later = useMemo(() => (stage === "day0" || !stageFinding ? null : stageLetter(stage, inv, stageFinding, sender, state.recovery.find((r) => r.findingId === stageFinding.id))), [stage, inv, stageFinding, sender, state.recovery]);
   const kit = useMemo(() => (finding ? buildDisputeKit(inv, finding, state.decisions[finding.id], sender, request) : null), [inv, finding, state.decisions, sender, request]);
-  const generated = kit ? kit.message : draftNote(inv, findings, state.decisions, sender);
-  const text = edits[key] ?? generated;
+  const opzeg = useMemo(() => (activeLetter ? draftOpzegbrief(inv, rise, sender, activeLetter) : null), [activeLetter, inv, rise, sender]);
+  const generated = later ? later.body : opzeg ? opzegbriefText(opzeg) : kit ? kit.message : draftNote(inv, findings, state.decisions, sender);
+  const text = applyFills(edits[key] ?? generated, fills);
   const dirty = edits[key] !== undefined && edits[key] !== generated;
 
   const [copied, setCopied] = useState<"idle" | "ok" | "fail" | "evidence">("idle");
   const [logged, setLogged] = useState(false);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const inScope = finding ? [finding] : findings;
 
   // Most mail apps cap the link length, so a long note is trimmed here; "Copy to clipboard" always has the full text.
-  const mailto = `mailto:?subject=${encodeURIComponent(kit?.subject ?? `Invoice ${inv.number}: query about charges`)}&body=${encodeURIComponent(text.length > 1800 ? `${text.slice(0, 1800)}\n…` : text)}`;
+  const mailto = safeMailto(later?.subject ?? opzeg?.subject ?? kit?.subject ?? `Invoice ${inv.number}: query about charges`, text);
 
-  async function copyText(value: string, ok: "ok" | "evidence") {
+  async function copyText(value: string, ok: "ok" | "evidence"): Promise<boolean> {
     try {
-      await navigator.clipboard.writeText(value);
+      await copySensitive(value); // cleared again after 60 s
       setCopied(ok);
+      return true;
     } catch {
-      const ta = document.getElementById("note-text") as HTMLTextAreaElement | null; // fall back to manual copy
-      ta?.select();
-      try { setCopied(document.execCommand("copy") ? ok : "fail"); } catch { setCopied("fail"); }
+      // Fall back to a throwaway textarea holding exactly the requested value (the visible note may hold something else).
+      const ta = document.createElement("textarea");
+      ta.value = value; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+      document.body.appendChild(ta); ta.select();
+      let done = false;
+      try { done = document.execCommand("copy"); } catch { done = false; }
+      setCopied(done ? ok : "fail");
+      ta.remove();
+      return done;
     }
+  }
+
+  async function addFollowUp() {
+    const ics = followUpCalendar({ uid: `followup-${inv.id}-${Date.now()}`, title: `Follow up: ${inv.vendorName} ${activeLetter ? "cancellation" : "invoice query"} (${inv.number})`, description: `Check whether ${inv.vendorName} has replied or refunded. Overbill never sends anything for you.` });
+    const name = `overbill-follow-up-${inv.number.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 60)}.ics`;
+    const shared = await shareFile(new File([ics], name, { type: "text/calendar" }), "Follow-up reminder");
+    if (shared === "shared" || shared === "cancelled") return; // phones: the share sheet saves it to Calendar or Files. Unsupported or failed falls back to a download.
+    downloadBlob(ics, `overbill-follow-up-${inv.number.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.ics`, "text/calendar");
   }
 
   function printPack() {
     if (!finding || !kit) return;
-    const url = URL.createObjectURL(new Blob([disputePackHtml(inv, finding, kit, text)], { type: "text/html" }));
-    window.open(url, "_blank", "noopener");
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    openBlobInTab(disputePackHtml(inv, finding, kit, text));
   }
 
   function logDisputed() {
+    if (logged) return;
+    if (stage !== "day0") { setLogged(true); setStep(3); return; } // later rungs follow a dispute that is already logged
     for (const f of inScope) {
+      if (D(f.amountAtRisk).isZero()) continue; // nothing to recover: nothing to track
       const existing = state.recovery.find((r) => r.findingId === f.id);
-      // Never move a case backwards: a recovered, credited or dismissed record must not be reverted by re-logging a dispute.
-      if (existing) { if (existing.status === "flagged") actions.updateRecovery(existing.id, { status: "disputed" }); }
-      else actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, status: "disputed", notes: "Note drafted in Overbill and sent by me." });
+      // "contacted" moves a flagged case to disputed (never backwards) and sets a 7-day follow-up reminder.
+      const rec = existing ?? actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" });
+      actions.recordRecoveryEvent(rec.id, { kind: "contacted", date: today(), text: "Dispute note sent (drafted in Overbill)" });
     }
     celebrate({ kind: "step", message: "Dispute logged" });
     setLogged(true);
+    setStep(3);
   }
 
-  const chip = (active: boolean) => cn("inline-flex min-h-10 shrink-0 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70");
+  const chip = (active: boolean) => cn("inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70");
 
   return (
     <div>
-      <p className="mb-3 rounded-md bg-primary-soft px-3 py-2 text-sm text-primary">Overbill never sends anything. These are automated findings, not confirmed errors. Read and edit the message, check it against your contract, then send it yourself. It is a draft, not legal advice.</p>
+      <p className="mb-3 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm text-primary">Overbill never sends anything. These are automated findings, not confirmed errors. Read and edit the message, check it against your contract, then send it yourself. It is a draft, not legal advice.</p>
 
+      <ol className="mb-4 flex gap-2 text-xs font-medium" aria-label="Steps">{["Check the draft", "Send it", "Done"].map((t, i) => <li key={t} aria-current={step === i + 1 ? "step" : undefined} className={cn("flex-1 rounded-full px-3 py-1.5 text-center", step === i + 1 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{i + 1}. {t}</li>)}</ol>
+
+      {step === 1 && <>
+      <StageTabs stage={stage} onChange={(st) => { setStage(st); setCopied("idle"); setLogged(false); }} />
+      {later?.regulator && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground"><strong className="font-semibold text-foreground">Send this to {later.regulator.name}.</strong> {later.regulator.note}</p>}
+      {stage !== "day0" && !later && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground">This rung is not available for this finding.</p>}
+      <Disclosure className="mb-3" title="Escalate or change what you're asking for" subtitle="Optional. The tone is already chosen for you.">
       {findings.length > 1 && (
         <div role="group" aria-label="Which finding" className="mb-3">
           <p className="mb-1.5 text-sm font-medium">Which finding?</p>
@@ -86,7 +136,18 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         </div>
       )}
 
-      {finding && (
+      {rise && stage === "day0" && (
+        <div role="group" aria-label="Letter type" className="mb-3">
+          <p className="mb-1.5 text-sm font-medium">Price went up? You may be able to leave</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={!activeLetter} onClick={() => { setLetter(null); setCopied("idle"); }} className={chip(!activeLetter)}>Dispute note</button>
+            {(Object.keys(OPZEG_LABEL) as OpzegReason[]).map((r) => <button key={r} type="button" aria-pressed={activeLetter === r} onClick={() => { setLetter(r); setCopied("idle"); }} className={chip(activeLetter === r)}>Opzegbrief: {OPZEG_LABEL[r]}</button>)}
+          </div>
+          {activeLetter && <p className="mt-2 text-xs text-muted-foreground">Dutch draft. Whether you can cancel without a penalty depends on your contract and sector (telecom, energy, other), so check your terms or ask the Consumentenbond or ACM ConsuWijzer before you send it. Not legal advice.</p>}
+        </div>
+      )}
+
+      {finding && !activeLetter && stage === "day0" && (
         <div role="radiogroup" aria-label="What are you asking for?" className="mb-3">
           <p className="mb-1.5 text-sm font-medium">What are you asking for?</p>
           <div className="flex flex-wrap gap-2">
@@ -97,17 +158,20 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         </div>
       )}
 
-      <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">· edited</span>}</label>
-      <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={finding ? 13 : 16} className="font-mono text-sm leading-relaxed" />
+      </Disclosure>
+      <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">(edited)</span>}</label>
+      <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={finding ? 13 : 16} className="text-sm leading-relaxed" />
+      <BlankChips text={edits[key] ?? generated} fills={fills} onFill={(b, v) => setFills((f) => ({ ...f, [b]: v }))} />
       {dirty && <button type="button" onClick={() => setEdits((m) => { const { [key]: _drop, ...rest } = m; void _drop; return rest; })} className="mt-1 min-h-9 cursor-pointer text-xs font-medium text-primary hover:underline">Reset to the suggested wording</button>}
+      <div className="mt-2 flex flex-wrap items-center gap-3"><CopyMorph size="sm" done={copied === "ok"} onClick={() => copyText(text, "ok")}>Copy message</CopyMorph></div>
       <p role="status" className="mt-2 min-h-5 text-sm">
         {copied === "ok" && <span className="text-ok">Copied to clipboard.</span>}
         {copied === "evidence" && <span className="text-ok">Evidence copied to clipboard.</span>}
-        {copied === "fail" && <span className="text-bad">Couldn&apos;t access the clipboard. Select the text and copy it yourself.</span>}
-        {logged && <span className="text-ok"> Logged as disputed in Recovery.</span>}
+        {copied === "fail" && <span className="text-bad">Couldn’t access the clipboard. Select the text and copy it yourself.</span>}
+        {logged && <span className="text-ok"> Logged as disputed in Disputes.</span>}
       </p>
 
-      {finding && kit && (
+      {finding && kit && stage === "day0" && (
         <Disclosure className="mt-3" title="Details behind this message" subtitle="Invoice, line, calculation and evidence">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
             {kit.invoiceFacts.map(([k, v]) => <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="num font-medium">{v}</dd></div>)}
@@ -120,23 +184,105 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
             </ul>
           ) : <p className="mt-1 text-sm text-muted-foreground">This finding is about the whole invoice, not one line.</p>}
 
-          <h3 className="mt-5 text-sm font-semibold">The calculation <span className="font-normal text-muted-foreground">· {kit.rule} check</span></h3>
+          <h3 className="mt-5 text-sm font-semibold">The calculation <span className="font-normal text-muted-foreground">({kit.rule} check)</span></h3>
           <dl className="mt-1.5 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line text-sm sm:grid-cols-4">
             {kit.calculation.map(([k, v]) => <div key={k} className="bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">{k}</dt><dd className={cn("num font-semibold", k === "Difference" && "text-primary")}>{v}</dd></div>)}
           </dl>
           <p className="mt-2 text-sm text-muted-foreground">{kit.why}</p>
 
-          <h3 className="mt-5 text-sm font-semibold">Evidence to attach <span className="font-normal text-muted-foreground">· amounts in {inv.currency}</span></h3>
+          <h3 className="mt-5 text-sm font-semibold">Evidence to attach <span className="font-normal text-muted-foreground">(amounts in {inv.currency})</span></h3>
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm">{kit.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul>
-          <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"><strong className="text-foreground">What we can&apos;t be sure about:</strong> {kit.uncertainty}</p>
-          <div className="mt-3"><div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}><ClipboardCopy className="size-3.5" aria-hidden />Copy evidence summary</Button><Button size="sm" onClick={printPack}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button></div></div>
+          <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"><strong className="text-foreground">What we can’t be sure about:</strong> {kit.uncertainty}</p>
+          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph>{canPack ? <Button size="sm" onClick={printPack}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div></div>
         </Disclosure>
       )}
 
-      <div className="mt-4 flex flex-wrap justify-between gap-2">
-        <Button onClick={logDisputed} disabled={logged || inScope.every((f) => D(f.amountAtRisk).isZero())}>I sent it, log as disputed</Button>
-        <div className="flex flex-wrap gap-2"><Button onClick={onDone}>Close</Button><a href={mailto} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-input px-3 text-sm font-medium hover:bg-muted"><MailPlus className="size-4" aria-hidden />Open in email app</a><Button variant="primary" onClick={() => copyText(text, "ok")}>{copied === "ok" ? <Check className="size-4" aria-hidden /> : <ClipboardCopy className="size-4" aria-hidden />}{copied === "ok" ? "Copied" : "Copy to clipboard"}</Button></div>
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] mt-4 flex flex-wrap justify-end gap-2"><Button onClick={onDone}>Cancel</Button><Button variant="primary" onClick={() => setStep(2)}>Looks good, next</Button></div>
+      </>}
+
+      {step === 2 && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">Overbill never sends anything for you, and this is information, not legal advice. Pick how you want to send it. We’ll move this bill to Disputes and remind you in 7 days.</p>
+          {!canSend && <UpgradeCard feature="dispute-send" />}
+          <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
+            {canSend && <>
+            <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
+            {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
+            <CopyMorph done={copied === "ok"} className="min-h-11" onClick={async () => { if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>
+            </>}
+            <Button className="min-h-11" onClick={() => setStep(1)}>Back</Button>
+          </div>
+          <p role="status" className="min-h-5 text-sm text-bad">{copied === "fail" && "Couldn't access the clipboard. Go back, select the text and copy it yourself."}</p>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div role="status" className="space-y-3">
+          <p className="flex items-center gap-2 text-base font-semibold text-ok"><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. Keep a copy of what you sent and the date." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
+          {stage === "day0" && <p className="text-sm text-muted-foreground">We’ll remind you in 7 days if the vendor hasn’t replied.</p>}
+          <div className="flex flex-wrap gap-2"><a href="/disputes" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Segmented pill bar for the three rungs; the active pill slides between them on a spring. */
+function StageTabs({ stage, onChange }: { stage: DisputeStage; onChange: (s: DisputeStage) => void }) {
+  return (
+    <div role="tablist" aria-label="Escalation stage" className="mb-4 grid grid-cols-3 gap-1 rounded-full border border-border/50 bg-muted/60 p-1">
+      {STAGES.map((st) => {
+        const active = st.id === stage;
+        return (
+          <button key={st.id} type="button" role="tab" aria-selected={active} onClick={() => onChange(st.id)}
+            className={cn("relative min-h-11 cursor-pointer rounded-full px-2 py-1.5 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:min-h-10", active ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+            {active && <motion.span layoutId="dispute-stage-pill" transition={SPRING} className="absolute inset-0 rounded-full bg-primary" />}
+            <span className="relative block text-xs leading-tight font-semibold opacity-80">{st.day}</span>
+            <span className="relative block text-xs leading-tight font-semibold sm:text-sm">{st.name}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Each [blank] left in the draft becomes a chip you type into; it turns green once filled and the letter updates in place. */
+function BlankChips({ text, fills, onFill }: { text: string; fills: Record<string, string>; onFill: (blank: string, value: string) => void }) {
+  const blanks = [...new Set([...unfilledBlanks(text), ...Object.keys(fills).filter((b) => fills[b].trim())])];
+  if (!blanks.length) return null;
+  const left = blanks.filter((b) => !fills[b]?.trim()).length;
+  return (
+    <div data-testid="unfilled-notice" className="mt-3 rounded-xl border border-border/50 bg-muted/40 p-3">
+      <p role="status" className="mb-2 text-xs text-muted-foreground">{left ? `${left} blank${left === 1 ? "" : "s"} to fill in before you send. Type here and the message updates.` : "All blanks filled in."}</p>
+      <div className="flex flex-wrap gap-2">
+        {blanks.map((b) => {
+          const done = Boolean(fills[b]?.trim());
+          return (
+            <label key={b} className={cn("inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors focus-within:ring-2 focus-within:ring-ring", done ? "border-ok-line bg-ok-bg text-ok" : "border-warn-line bg-warn-bg text-warn")}>
+              {done ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
+              <span className="font-medium">{b.slice(1, -1)}</span>
+              <input value={fills[b] ?? ""} onChange={(e) => onFill(b, e.target.value)} aria-label={`Fill in ${b.slice(1, -1)}`} placeholder="type here" maxLength={80} className="num h-7 w-28 min-w-0 rounded-md border-0 bg-background/60 px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground" />
+            </label>
+          );
+        })}
       </div>
     </div>
+  );
+}
+
+/** Copy button whose icon and label morph into a check on success. */
+function CopyMorph({ done, onClick, children, size, className }: { done: boolean; onClick: () => void; children: React.ReactNode; size?: "sm" | "md"; className?: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <Button size={size} className={className} onClick={onClick} aria-live="polite">
+      <span className="relative grid size-4 place-items-center" aria-hidden>
+        <AnimatePresence mode="wait" initial={false}>
+          {done
+            ? <motion.span key="ok" initial={reduce ? false : { scale: 0.4, rotate: -45, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} exit={{ opacity: 0 }} transition={SPRING} className="text-ok"><Check className="size-4" /></motion.span>
+            : <motion.span key="copy" initial={reduce ? false : { scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={SPRING}><ClipboardCopy className="size-4" /></motion.span>}
+        </AnimatePresence>
+      </span>
+      {done ? "Copied to clipboard" : children}
+    </Button>
   );
 }

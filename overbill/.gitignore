@@ -23,6 +23,20 @@
 # misc
 .DS_Store
 *.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.jks
+id_rsa*
+id_ed25519*
+
+# local backups and data dumps: they hold real invoices and must never be committed
+overbill-backup*
+*.encrypted.json
+overbill-export*
+*.sqlite
+*.db
 
 # debug
 npm-debug.log*
@@ -32,6 +46,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -52,3 +67,7 @@ next-env.d.ts
 /playwright-report/
 /.playwright-mcp/
 training/
+/playwright.tmp.config.ts
+
+# login server database and secret (accounts, hashed sessions, 2FA seeds)
+/.data/

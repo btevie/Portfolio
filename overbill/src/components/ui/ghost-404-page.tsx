@@ -54,7 +54,7 @@ export function NotFound() {
         </motion.h1>
 
         <motion.p className="mb-8 select-none text-balance text-base text-muted-foreground sm:text-lg md:mb-12 md:text-xl" variants={itemVariants}>
-          Whoops! This page must be a ghost - it&apos;s not here!
+          This page doesn’t exist.
         </motion.p>
 
         <motion.div variants={itemVariants}>

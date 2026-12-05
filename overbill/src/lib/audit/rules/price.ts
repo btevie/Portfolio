@@ -53,7 +53,7 @@ export const priceHistoryRule: Rule = (inv, ctx) => {
     classification: "REVIEW_NEEDED", severity,
     title: promoExpired
       ? `Possible expired promo or contract rollover (+${cmp.pctDiff}%) with ${inv.vendorName}`
-      : `Charge is ${cmp.pctDiff}% higher than your usual with ${inv.vendorName}`,
+      : `Charge is ${cmp.pctDiff}% higher than the ${cmp.baselineLabel} with ${inv.vendorName}`,
     explanation: promoExpired
       ? `After ${cmp.sampleSize} identical bills of ${m(cmp.baseline)}, ${inv.vendorName} jumped to ${m(cmp.current)} (${formatMoney(diff, inv.currency, { signed: true })}). This pattern commonly happens when an introductory discount (welkomstkorting) or fixed-rate term expires.`
       : `The net charge is ${m(cmp.current)} against a ${cmp.baselineLabel} of ${m(cmp.baseline)} (${formatMoney(diff, inv.currency, { signed: true })}). This is an anomaly, not proof of an error. Vendors do raise prices.`,
@@ -73,7 +73,7 @@ export const priceHistoryRule: Rule = (inv, ctx) => {
       ? "The jump may reflect an expired welcome discount, a scheduled annual indexation, or an upgraded plan tier."
       : "The vendor may have changed their pricing, added seats or services, or applied an indexation clause. Medium confidence at most that this is an error.",
     recommendedAction: promoExpired
-      ? "If an introductory discount or fixed contract just ended, your minimum lock-in period is likely over—contact the provider for a retention discount or switch plans."
+      ? "If an introductory discount or fixed contract just ended, your minimum lock-in period is likely over. Contact the provider for a retention discount or switch plans."
       : "Check whether you were notified of a price change or changed your plan. If not, ask the vendor to explain the increase.",
     amountAtRisk: str2(diff.times(1 + taxFactor)),
   })];

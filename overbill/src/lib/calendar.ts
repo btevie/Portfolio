@@ -1,6 +1,10 @@
+import { balanceDue } from "./bill-ops";
 import type { Invoice } from "./types";
 
-const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+/** RFC 5545 TEXT escaping. Every line break (CRLF, CR, LF, NEL, LS, PS) becomes \n and other control characters are dropped, so text from a document can never start a new property line. */
+export const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|[\r\n\u0085\u2028\u2029]/g, "\\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+/** UID values come from stored data: keep only safe characters. */
+const uid = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "-").slice(0, 80);
 const day = (iso: string) => iso.replace(/-/g, "");
 /** RFC 5545 asks for lines of at most 75 octets; fold longer ones. */
 const fold = (line: string) => (line.length <= 73 ? line : line.match(/.{1,73}/g)!.join("\r\n "));
@@ -19,15 +23,47 @@ export function dueDatesCalendar(invoices: Invoice[], flagged: Set<string>, stam
       const hold = flagged.has(i.id);
       return [
         "BEGIN:VEVENT",
-        `UID:${i.id}@overbill.local`,
+        `UID:${uid(i.id)}@overbill.local`,
         `DTSTAMP:${dtstamp}`,
         `DTSTART;VALUE=DATE:${start}`,
         `DTEND;VALUE=DATE:${end}`,
-        fold(`SUMMARY:${esc(`${hold ? "Review before paying: " : "Pay "}${i.vendorName} ${i.number} (${i.total} ${i.currency})`)}`),
+        fold(`SUMMARY:${esc(`${hold ? "Review before paying: " : "Pay "}${i.vendorName} ${i.number} (${balanceDue(i)} ${i.currency})`)}`),
         fold(`DESCRIPTION:${esc(hold ? "Overbill flagged findings on this invoice. Review them before you pay." : "No issues detected by Overbill's checks. Not a guarantee.")}`),
         "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P2D", "DESCRIPTION:Invoice due in 2 days", "END:VALARM",
         "END:VEVENT",
       ];
     });
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Overbill//Due dates//EN", "CALSCALE:GREGORIAN", ...events, "END:VCALENDAR"].join("\r\n") + "\r\n";
+}
+
+export interface CalendarDeadline { id: string; date: string; label: string; source: string; title: string }
+
+/** An .ics file of dates the person entered (appeal windows, payment plans, notices), each with where it came from. */
+export function deadlinesCalendar(items: CalendarDeadline[], stamp = new Date()): string {
+  const dtstamp = stamp.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const events = items.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.date)).flatMap((d) => [
+    "BEGIN:VEVENT", `UID:${uid(d.id)}@overbill.local`, `DTSTAMP:${dtstamp}`, `DTSTART;VALUE=DATE:${day(d.date)}`,
+    `DTEND;VALUE=DATE:${day(new Date(Date.parse(d.date) + 86_400_000).toISOString().slice(0, 10))}`,
+    fold(`SUMMARY:${esc(`${d.label}: ${d.title}`)}`),
+    fold(`DESCRIPTION:${esc(`Source you gave: ${d.source}. Entered by you in Overbill; check it against the original letter.`)}`),
+    "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P3D", "DESCRIPTION:Date coming up", "END:VALARM", "END:VEVENT",
+  ]);
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Overbill//Deadlines//EN", "CALSCALE:GREGORIAN", ...events, "END:VCALENDAR"].join("\r\n") + "\r\n";
+}
+
+/** A single all-day reminder `days` after `from`, for "did they reply or refund?". Nothing is sent anywhere. */
+export function followUpCalendar(opts: { uid: string; title: string; description: string; from?: Date; days?: number; stamp?: Date }): string {
+  const stamp = opts.stamp ?? new Date();
+  const from = opts.from ?? stamp;
+  const due = new Date(Date.UTC(from.getFullYear(), from.getMonth(), from.getDate() + (opts.days ?? 14)));
+  const iso = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
+  const dtstamp = stamp.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  return [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Overbill//Follow-up//EN", "CALSCALE:GREGORIAN",
+    "BEGIN:VEVENT", `UID:${uid(opts.uid)}@overbill.local`, `DTSTAMP:${dtstamp}`,
+    `DTSTART;VALUE=DATE:${iso(due)}`, `DTEND;VALUE=DATE:${iso(new Date(due.getTime() + 86_400_000))}`,
+    fold(`SUMMARY:${esc(opts.title)}`), fold(`DESCRIPTION:${esc(opts.description)}`),
+    "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:PT9H", fold(`DESCRIPTION:${esc(opts.title)}`), "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR",
+  ].join("\r\n") + "\r\n";
 }

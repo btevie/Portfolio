@@ -9,6 +9,8 @@ export function haptic(ms: number | number[] = 10) {
 
 export function celebrate(c: Celebration) {
   if (typeof window === "undefined") return;
-  haptic(c.kind === "win" ? [12, 40, 24] : c.kind === "clear" ? [10, 30, 10] : 8);
+  // A "nothing flagged" result is not a guarantee, so it gets no reward moment. Only real progress does.
+  if (c.kind === "clear") return;
+  haptic(c.kind === "win" ? [12, 40, 24] : 8);
   window.dispatchEvent(new CustomEvent<Celebration>("overbill:celebrate", { detail: c }));
 }

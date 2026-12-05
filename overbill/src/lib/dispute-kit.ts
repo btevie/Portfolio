@@ -35,8 +35,11 @@ export interface KitLine { description: string; quantity: string; unitPrice: str
 
 /** The invoice lines a finding is about. Invoice-level findings (duplicates, subtotal, dates) have none. */
 export function relatedLines(invoice: Invoice, f: AuditFinding): InvoiceLineItem[] {
+  // Match the whole line id at the end of the finding id: "...-i-l1" must not also select "i-l10".
+  const byId = invoice.lineItems.filter((l) => f.id.endsWith(`-${l.id}`) || f.id.endsWith(`:${l.id}`));
+  if (byId.length) return byId;
   const text = `${f.title}\n${f.evidence.join("\n")}`;
-  return invoice.lineItems.filter((l) => f.id.includes(`line-${l.id}`) || f.id.endsWith(`-${l.id}`) || (l.description.length >= 3 && text.includes(`"${l.description}"`)));
+  return invoice.lineItems.filter((l) => l.description.length >= 3 && text.includes(`"${l.description}"`));
 }
 
 export interface DisputeKit {
@@ -65,7 +68,7 @@ function trapSpecificGuidance(f: AuditFinding): string | null {
     return "Under Dutch and EU commercial practice, standard annual indexation clauses follow official CBS CPI / EU HICP inflation rates rather than discretionary surcharges above inflation.";
   }
   if (f.id.includes("reverse-charge")) {
-    return "As a VAT-registered EU business (B2B), cross-border supplies should be billed at 0% VAT under the EU reverse-charge mechanism (BTW verlegd) with our VAT ID listed on the invoice.";
+    return "If this is a business-to-business supply and we are VAT-registered in the EU, my understanding is that it should be invoiced at 0% VAT under the EU reverse-charge mechanism (BTW verlegd), with our VAT ID shown on the invoice.";
   }
   if (f.id.includes("nl-vat9")) {
     return "Under Dutch VAT rules (Tabel I Wet OB), food, non-alcoholic catering, books, and passenger transport generally qualify for the reduced 9% BTW rate rather than 21%.";
@@ -119,7 +122,7 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
     `Hello ${invoice.vendorName} team,`,
     "",
     `I'm reviewing invoice ${invoice.number} dated ${fmtDate(invoice.date)} for ${money(invoice.total)}${lineRef}. ${confirmed ? "Our records show" : "It appears that"}: ${f.explanation}`,
-    ...(legalNote ? ["", legalNote] : []),
+    ...(legalNote ? ["", `For reference, my understanding of the rules (please correct me if I have this wrong): ${legalNote}`] : []),
     ...(hasCompare ? ["", `Expected: ${f.expected} · Invoiced: ${f.actual} · Difference: ${f.difference}`] : []),
     ...(amountAtStake ? [`The amount in question is up to ${amountAtStake} including tax.`] : []),
     "",
@@ -162,6 +165,13 @@ export function kitSummaryText(invoice: Invoice, f: AuditFinding, kit: DisputeKi
   ].join("\n");
 }
 
+/** A mailto: link from untrusted text. Control characters (CR/LF would add mail headers) are removed from the subject; the body keeps its line breaks, encoded. */
+export function safeMailto(subject: string, body: string, maxBody = 1800): string {
+  const s = subject.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+  const b = body.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "");
+  return `mailto:?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b.length > maxBody ? `${b.slice(0, maxBody)}\n…` : b)}`;
+}
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /**
@@ -174,7 +184,7 @@ export function disputePackHtml(invoice: Invoice, finding: AuditFinding, kit: Di
   const lines = kit.lines.length
     ? `<table><thead><tr><th>Line</th><th class="n">Qty</th><th class="n">Unit price</th><th class="n">Total</th></tr></thead><tbody>${kit.lines.map((l) => `<tr><td>${esc(l.description)}${l.kind === "fee" ? " (fee)" : ""}</td><td class="n">${esc(l.quantity)}</td><td class="n">${esc(l.unitPrice)}</td><td class="n">${esc(l.total)}</td></tr>`).join("")}</tbody></table>`
     : `<p>This finding concerns the whole invoice rather than a single line.</p>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dispute pack: invoice ${esc(invoice.number)}</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-hashes' 'sha256-MguIPR6qNR8D3B+eAlK+bIRTZe8t3wkOY4B/56Me9FU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dispute pack: invoice ${esc(invoice.number)}</title>
 <style>
 *{box-sizing:border-box}body{font:14px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;color:#0b1220;margin:0;padding:32px;max-width:780px;margin-inline:auto}
 h1{font-size:22px;margin:0}h2{font-size:15px;margin:26px 0 8px;border-bottom:1px solid #e2e8f0;padding-bottom:4px}.sub{color:#475569;margin:2px 0 18px}

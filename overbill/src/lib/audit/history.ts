@@ -18,8 +18,13 @@ export function isDuplicateCopy(a: Invoice, b: Invoice): boolean {
  * Net pricing: what the vendor charged before fees and tax, rebuilt from quantity × unit price so an
  * arithmetic slip is reported once (by the arithmetic rule) instead of again as a "price increase".
  */
-export const netOf = (i: Invoice): Decimal =>
-  sum(i.lineItems.filter((l) => l.kind === "item").map((l) => round2(D(l.quantity).times(D(l.unitPrice))))).minus(D(i.discounts));
+export const netOf = (i: Invoice): Decimal => {
+  let hit = netCache.get(i);
+  if (!hit) netCache.set(i, (hit = sum(i.lineItems.filter((l) => l.kind === "item").map((l) => round2(D(l.quantity).times(D(l.unitPrice))))).minus(D(i.discounts))));
+  return hit;
+};
+/** Every later bill asks for every earlier bill's net, so it is worked out once per bill. Bills are replaced, never edited. */
+const netCache = new WeakMap<Invoice, Decimal>();
 
 export function isEarlier(other: Invoice, inv: Invoice): boolean {
   const a = parseISO(other.date), b = parseISO(inv.date);
@@ -28,12 +33,57 @@ export function isEarlier(other: Invoice, inv: Invoice): boolean {
 }
 
 /** Prior invoices from the same vendor *in the same currency* (amounts are never compared across currencies), oldest → newest, with re-sent duplicates counted once. */
+const priorCache = new WeakMap<Invoice[], Map<string, { inv: Invoice; baseline: AuditContext["baseline"]; out: Invoice[] }>>();
+
+/**
+ * Every detector asks for this, so one audit pass would otherwise rescan and re-normalise the whole history a dozen times
+ * per invoice. The answer only depends on `inv` and the invoice list, so it is kept per list (a new list means new data)
+ * and each caller gets its own copy.
+ */
+const vendorIndexCache = new WeakMap<Invoice[], Map<string, Invoice[]>>();
+/** Invoices grouped by normalised vendor, built once per list (O(N)) instead of re-filtering the whole list for every invoice (O(N²)). */
+function vendorIndex(list: Invoice[]): Map<string, Invoice[]> {
+  let idx = vendorIndexCache.get(list);
+  if (!idx) {
+    idx = new Map();
+    for (const o of list) { const k = normalizeVendor(o.vendorName); const g = idx.get(k); if (g) g.push(o); else idx.set(k, [o]); }
+    vendorIndexCache.set(list, idx);
+  }
+  return idx;
+}
+
+const byDate = (a: Invoice, b: Invoice) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id);
+const sortedVendorCache = new WeakMap<Invoice[], Map<string, Invoice[]>>();
+/** Earlier same-vendor, same-currency invoices (oldest -> newest). Uses the per-list vendor index and a once-per-vendor sort, not a rescan of the whole list per invoice. */
+export function earlierSameVendor(inv: Invoice, ctx: AuditContext): Invoice[] {
+  let m = sortedVendorCache.get(ctx.invoices);
+  if (!m) { m = new Map(); sortedVendorCache.set(ctx.invoices, m); }
+  const key = normalizeVendor(inv.vendorName);
+  let group = m.get(key);
+  if (!group) { group = [...(vendorIndex(ctx.invoices).get(key) ?? [])].sort(byDate); m.set(key, group); }
+  return group.filter((o) => o.id !== inv.id && o.currency === inv.currency && isEarlier(o, inv));
+}
+
 export function priorInvoices(inv: Invoice, ctx: AuditContext): Invoice[] {
+  let perList = priorCache.get(ctx.invoices);
+  if (!perList) { perList = new Map(); priorCache.set(ctx.invoices, perList); }
+  const hit = perList.get(inv.id);
+  if (hit && hit.inv === inv && hit.baseline === ctx.baseline) return [...hit.out];
+  const out = computePrior(inv, ctx);
+  perList.set(inv.id, { inv, baseline: ctx.baseline, out });
+  return [...out];
+}
+
+function computePrior(inv: Invoice, ctx: AuditContext): Invoice[] {
   const vendor = normalizeVendor(inv.vendorName);
   const seen = new Map<string, Invoice[]>();
   const out: Invoice[] = [];
-  const candidates = ctx.invoices
-    .filter((o) => o.id !== inv.id && normalizeVendor(o.vendorName) === vendor && o.currency === inv.currency && isEarlier(o, inv))
+  // Baseline hygiene: an invoice the user confirmed as an overcharge (or dismissed as a one-off spike) must not become the new
+  // normal, and a bill later reversed by a credit note counts only for what was really kept.
+  const policy = ctx.baseline;
+  const candidates = (vendorIndex(ctx.invoices).get(vendor) ?? [])
+    .filter((o) => o.id !== inv.id && !policy?.exclude.has(o.id) && o.currency === inv.currency && isEarlier(o, inv))
+    .map((o) => policy?.adjusted.get(o.id) ?? o)
     .sort((a, b) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   for (const o of candidates) {
     const number = normalizeInvoiceNumber(o.number);
@@ -44,7 +94,8 @@ export function priorInvoices(inv: Invoice, ctx: AuditContext): Invoice[] {
       if (duplicateIndex >= 0) {
         const old = copies[duplicateIndex];
         const outputIndex = out.indexOf(old);
-        if (outputIndex >= 0) out[outputIndex] = o;
+        // The re-sent copy is the newest candidate so far: drop the old entry and append, which keeps oldest -> newest order.
+        if (outputIndex >= 0) { out.splice(outputIndex, 1); out.push(o); }
         copies[duplicateIndex] = o;
         continue;
       }

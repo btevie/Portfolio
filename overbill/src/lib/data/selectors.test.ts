@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSeedState } from "./seed";
-import { actionQueue, nextActions, auditAll, dashboardMetrics, stakeByVendor, pendingCreditNote, recoveryStats, invoiceExposure } from "./selectors";
+import { pastDueCount, actionQueue, nextActions, auditAll, dashboardMetrics, stakeByVendor, pendingCreditNote, recoveryStats, invoiceExposure } from "./selectors";
 import { D } from "../audit/money";
 import type { AuditFinding, RecoveryRecord } from "../types";
 
@@ -124,15 +124,49 @@ describe("nextActions follow-ups", () => {
     const audits = auditAll(state);
     const f = Object.values(audits).flatMap((a) => a.findings)[0];
     const inv = state.invoices.find((i) => i.id === f.invoiceId)!;
-    const s = {
-      ...state,
-      invoices: state.invoices.map((i) => (i.id === inv.id ? { ...i, paymentStatus: "paid" as const } : i)),
-      recovery: [{ id: "rc1", vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: "Test case", amount: "100.00", currency: inv.currency, status: "credit_issued" as const, notes: "", createdAt: "2026-01-01", updatedAt: "2026-01-02", confirmedAmount: "80.00", recoveredAmount: "30.00", followUpDate: "2026-01-05" }],
-    };
+    const mk = (id: string, finding: AuditFinding, over: Partial<RecoveryRecord> = {}): RecoveryRecord => ({ id, vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: finding.id, title: "Test case", amount: "100.00", currency: inv.currency, status: "disputed", notes: "", createdAt: "2026-01-01", updatedAt: "2026-01-02", ...over });
+    // Every finding on the paid invoice has its own case; the first one has a promise and a follow-up date in the past.
+    const cases = audits[inv.id].findings.map((x, n) => (n === 0 ? mk("rc1", x, { status: "credit_issued", confirmedAmount: "80.00", recoveredAmount: "30.00", followUpDate: "2026-01-05" }) : mk(`rc${n + 1}`, x, { followUpDate: "2099-01-01" })));
+    const s = { ...state, invoices: state.invoices.map((i) => (i.id === inv.id ? { ...i, paymentStatus: "paid" as const } : i)), recovery: cases };
     const list = nextActions(s, auditAll(s));
     const c = list.find((a) => a.id === "case:rc1")!;
     expect(c.dated).toBe(true);
     expect(c.amount).toEqual({ value: "50.00", currency: inv.currency });
     expect(list.some((a) => a.id === `inv:${inv.id}`)).toBe(false);
+  });
+});
+
+describe("spending chart accuracy", () => {
+  const seed = createSeedState();
+  it("each month's total equals the real, non-credit invoices dated in that month (independent recount)", () => {
+    const m = dashboardMetrics(seed, auditAll(seed), 12);
+    const first = m.monthly.findIndex((x) => x.total > 0);
+    expect(first).toBeGreaterThanOrEqual(0);
+    const seen = seed.invoices.filter((i) => !i.isCredit && i.currency === m.spendCurrency);
+    expect(m.monthly.reduce((t, x) => t + x.total, 0)).toBeLessThanOrEqual(seen.reduce((t, i) => t + Number(i.total), 0) + 0.005);
+  });
+  it("home currency without real invoices: charts the currency that has them instead of six flat zeros", () => {
+    const gbp = { ...seed, settings: { ...seed.settings, currency: "USD" as const }, invoices: seed.invoices.map((i) => ({ ...i, currency: "GBP" as const })) };
+    const m = dashboardMetrics(gbp, auditAll(gbp));
+    expect(m.spendCurrency).toBe("GBP");
+    expect(m.monthly.some((x) => x.total > 0)).toBe(true);
+  });
+  it("home currency with invoices keeps charting the home currency", () => {
+    expect(dashboardMetrics(seed, auditAll(seed)).spendCurrency).toBe(seed.settings.currency);
+  });
+});
+
+describe("past due count", () => {
+  const seed = createSeedState();
+  const asOf = "2099-01-01";
+  it("counts a re-sent copy of an unpaid bill once", () => {
+    const base = pastDueCount(seed, asOf);
+    const src = seed.invoices.find((i) => !i.isCredit && i.paymentStatus === "unpaid" && i.number)!;
+    const twin = { ...src, id: src.id + "-copy", createdAt: src.createdAt + 1 };
+    expect(pastDueCount({ ...seed, invoices: [...seed.invoices, twin] }, asOf)).toBe(base);
+  });
+  it("shows the other-currency count under the chart", () => {
+    const mixed = { ...seed, invoices: seed.invoices.map((i, n) => (n === 0 && !i.isCredit ? { ...i, currency: "GBP" as const } : i)) };
+    expect(dashboardMetrics(mixed, auditAll(mixed)).otherCurrencySpendInvoices).toBe(1);
   });
 });

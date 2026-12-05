@@ -1,12 +1,14 @@
+import { domainBasis } from "./domain/basis";
 import type { AuditFinding, Invoice, RuleId } from "./types";
 import { RULE_META } from "./audit/engine";
+import { MEDICAL_VERIFY_FIRST } from "./medical";
 
 /**
  * Presentation-only helpers. They never change what the audit rules find: they explain, for one finding, what was
  * checked, which figures were compared, where each figure came from, and what to confirm on the original bill.
  */
 
-export type ExtractionKind = "simulated" | "csv" | "text" | "pdf" | "sample" | "unknown";
+export type ExtractionKind = "simulated" | "csv" | "text" | "pdf" | "ocr" | "sample" | "unknown";
 
 export interface ExtractionInfo {
   kind: ExtractionKind;
@@ -35,6 +37,9 @@ export function extractionInfo(inv: Pick<Invoice, "extraction" | "source">): Ext
     case "pdf":
       return { kind: "pdf", short: "from the PDF's text", label: "Read from the PDF's embedded text",
         detail: "Overbill took the text stored inside the PDF. It did not look at the page image and used no optical character recognition. Columns can be scrambled in the stored text, so check line items against the printed bill.", fromYourDocument: true };
+    case "ocr":
+      return { kind: "ocr", short: "read from a scan", label: "Read from a scan or photo with text recognition",
+        detail: "Overbill read the page image with optical character recognition. A digit or letter can be misread, so every figure needs to be checked against the printed bill.", fromYourDocument: true };
     default:
       return inv.source === "demo"
         ? { kind: "sample", short: "sample data", label: "Fictional sample data",
@@ -51,6 +56,9 @@ const FIELD_LABEL: Record<string, string> = {
   vendorName: "vendor name", number: "invoice number", date: "invoice date", dueDate: "due date", currency: "currency", total: "total",
 };
 export const uncertainFieldLabels = (inv: Pick<Invoice, "uncertainFields">) => (inv.uncertainFields ?? []).map((k) => FIELD_LABEL[k] ?? k);
+
+/** "a", "a and b", "a, b and c". */
+export const joinList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 
 export interface EvidenceRow { label: string; value: string; from: string }
 
@@ -161,8 +169,10 @@ export function findingGuide(f: AuditFinding, inv: Invoice): FindingGuide {
   const readingNotes: string[] = [];
   if (!info.fromYourDocument && info.kind === "simulated") readingNotes.push(info.detail);
   else if (info.kind !== "sample") readingNotes.push(info.detail);
+  if (/:nl-(bik|wki)/.test(f.id)) readingNotes.push("This compares the bill with Dutch collection-fee rules as Overbill understands them. It is not legal advice and the rules have exceptions: check with a consumer advice service before you dispute or refuse to pay.");
+  for (const n of inv.readNotes ?? []) readingNotes.push(n);
   const unc = uncertainFieldLabels(inv);
-  if (unc.length) readingNotes.push(`Overbill was unsure about the ${unc.join(", ")} and you confirmed ${unc.length === 1 ? "it" : "them"} before the check ran. If you confirmed from memory, re-check.`);
+  if (unc.length) readingNotes.push(`Overbill was unsure about the ${joinList(unc)}. You confirmed ${unc.length === 1 ? "it" : "them"} before the check ran; if you did so from memory, check the original bill again.`);
 
   const compared: EvidenceRow[] = [
     { label: "Expected", value: f.expected, from: k.expectedFrom },
@@ -171,6 +181,22 @@ export function findingGuide(f: AuditFinding, inv: Invoice): FindingGuide {
   ];
   const verify = info.kind === "simulated"
     ? ["Do not use this result. Upload a CSV, paste the invoice text, or use a PDF that has selectable text to run a real check."]
-    : [...(info.kind === "pdf" || info.kind === "text" ? ["Confirm that the figures in “Invoice says” match what is printed on your bill."] : []), ...k.verify];
-  return { checked: k.checked, ruleName: meta?.name ?? f.ruleId, compared, verify, readingNotes };
+    : [...(info.kind === "pdf" || info.kind === "ocr" || info.kind === "text" ? ["Confirm that the figures in “Invoice says” match what is printed on your bill."] : []), ...k.verify];
+  return { checked: k.checked, ruleName: meta?.name ?? f.ruleId, compared, verify: inv.medical && info.kind !== "simulated" ? [MEDICAL_VERIFY_FIRST, ...verify] : verify, readingNotes };
+}
+
+export type FindingBasis = "exact" | "contract" | "estimate";
+
+/** How a finding was reached, so people can tell a proven slip from a guess. Presentation only; never changes what the rules find. */
+export function findingBasis(f: Pick<AuditFinding, "ruleId"> & Partial<Pick<AuditFinding, "id">>): { kind: FindingBasis; label: string; detail: string } {
+  const sector = domainBasis(f.id ?? "");
+  if (sector) return sector;
+  switch (f.ruleId) {
+    case "arithmetic": case "tax": case "duplicate_invoice": case "duplicate_line": case "dates":
+      return { kind: "exact", label: "Exact check", detail: "Worked out from the bill's own figures or an identical earlier bill." };
+    case "contract_rate":
+      return { kind: "contract", label: "Matches your contract", detail: "Compared with a rate you entered. Only as right as that rate." };
+    default:
+      return { kind: "estimate", label: "Pattern or estimate", detail: "Based on history or a statistical pattern. It may be legitimate, so verify before disputing." };
+  }
 }

@@ -1,28 +1,31 @@
+import { clipLines } from "./limits";
 import { D, isValidDecimal, round2, str2 } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import { isCurrency, SYMBOLS } from "../currencies";
 import type { Currency } from "../types";
 import { cleanText } from "./sanitize";
+import { looseRead } from "./loose";
+import { hasMixedScriptHomograph } from "../iban-guard";
+import { splitLabelled } from "./split-labelled";
+import { dayFirstToIso, detectLocale, parseLocaleAmount, type NumberLocale } from "./locale";
+import { looksMedical } from "../medical";
 import { MAX_DESC_CHARS, MAX_LINES, MAX_NUMBER_CHARS, MAX_VENDOR_CHARS, type ExtractedInvoice, type FieldKey } from "./types";
 
 type Line = ExtractedInvoice["lines"][number];
 
 const toCurrency = (raw: string | undefined): Currency | undefined => { const t = (raw ?? "").trim(); const up = t.toUpperCase(); return isCurrency(up) ? up : SYMBOLS[t]; };
+/** Set for the duration of one `parseText` call (synchronous), so every amount and date in that bill is read with the same locale. */
+let activeLocale: NumberLocale | undefined;
 const num = (s: string | undefined): string | undefined => {
   if (!s) return undefined;
   let cleaned = s;
   for (const symbol of Object.keys(SYMBOLS)) cleaned = cleaned.replaceAll(symbol, "");
-  let c = cleaned.trim().replace(/^[A-Za-z]{3}\s+|\s+[A-Za-z]{3}$/g, "").replace(/\s/g, "");
-  const comma = c.lastIndexOf(","), dot = c.lastIndexOf(".");
-  if (comma >= 0 && dot >= 0) {
-    // When both separators occur, the last one is the decimal separator.
-    c = comma > dot ? c.replace(/\./g, "").replace(",", ".") : c.replace(/,/g, "");
-  } else if (comma >= 0) {
-    if (/^\d{1,3}(,\d{3})+$/.test(c)) c = c.replace(/,/g, "");
-    else c = c.replace(",", ".");
-  }
+  const c0 = cleaned.trim().replace(/^[A-Za-z]{3}\s+|\s+[A-Za-z]{3}$/g, "");
   // Amounts are normalized to non-negative values; credit-note documents are normalized before parsing.
-  return isValidDecimal(c) && !c.startsWith("-") ? c : undefined;
+  const c = /^\d[\d\s\u00a0.,']*$/.test(c0) && /\d/.test(c0) ? parseLocaleAmount(c0, activeLocale, "decimal") : null;
+  if (c !== null) return isValidDecimal(c) ? c : undefined;
+  const plain = c0.replace(/\s/g, "");
+  return isValidDecimal(plain) && !plain.startsWith("-") ? plain : undefined;
 };
 const optionalNumber = (raw: string | undefined, field: string): string | undefined => {
   if (raw === undefined || !raw.trim()) return undefined;
@@ -39,6 +42,10 @@ const iso = (s: string | undefined): string => {
   if (!s) return "";
   const t = s.trim();
   if (parseISO(t) !== null) return t;
+  const ymd = /^(\d{4})[./](\d{1,2})[./](\d{1,2})$/.exec(t); // 2026/10/05 and 2026.10.05
+  if (ymd) { const v = `${ymd[1]}-${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`; if (parseISO(v) !== null) return v; }
+  // Dutch/European bill (EUR, factuurdatum, BTW, KvK …): 04-05-2026 is 4 May.
+  if (activeLocale === "eu") { const v = dayFirstToIso(t); if (v) return v; }
   const m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(t);
   if (m) {
     const a = Number(m[1]), b = Number(m[2]);
@@ -80,19 +87,36 @@ function finalize(p: {
   }, D(0));
   // Stated values are kept as-is. Only genuinely absent ones are derived, so a wrong stated total still gets audited.
   const subtotal = p.subtotal ?? str2(sumItems);
-  const taxAmount = p.taxAmount ?? (taxableGroups.size ? str2(estimatedTax) : "0.00");
+  // Prices that already include BTW/VAT: the lines add up to the stated total on their own, so the tax figure is a breakdown
+  // inside them (rate / (100 + rate) of each group), not an extra charge on top.
+  const taxInclusive = p.taxAmount === undefined && p.total !== undefined && taxableGroups.size > 0 && estimatedTax.gt(0)
+    && gross.minus(discounts).minus(D(p.total)).abs().lte("0.02") && gross.minus(discounts).plus(estimatedTax).minus(D(p.total)).abs().gt("0.02");
+  const embeddedTax = [...taxableGroups].reduce((t, [rate, base]) => {
+    const discountShare = gross.isZero() ? D(0) : discounts.times(base).div(gross);
+    return t.plus(base.minus(discountShare).times(D(rate)).div(D(100).plus(D(rate))));
+  }, D(0));
+  const taxAmount = p.taxAmount ?? (taxInclusive ? str2(embeddedTax) : taxableGroups.size ? str2(estimatedTax) : "0.00");
   const total = p.total ?? str2(D(subtotal).minus(discounts).plus(D(taxAmount)).plus(fees));
   const low: FieldKey[] = [];
-  if (!vendorName) low.push("vendorName");
+  const homograph = vendorName !== undefined && hasMixedScriptHomograph(vendorName);
+  if (!vendorName || homograph) low.push("vendorName");
   if (!number) low.push("number");
   if (!p.date || parseISO(p.date) === null) low.push("date");
-  if (!p.dueDate || parseISO(p.dueDate) === null) low.push("dueDate");
+  // A due date before the invoice date is a misread, not a fact: leave it out and ask.
+  const dueBeforeInvoice = Boolean(p.date && p.dueDate && parseISO(p.date) !== null && parseISO(p.dueDate) !== null && p.dueDate < p.date);
+  if (!p.dueDate || parseISO(p.dueDate) === null || dueBeforeInvoice) low.push("dueDate");
   if (!p.currency?.trim() || ["$", "¥"].includes(p.currency.trim())) low.push("currency");
   if (p.total === undefined) low.push("total");
+  const finNotes = [
+    ...(homograph ? ["The vendor name mixes Latin letters with look-alike Cyrillic or Greek ones, a common trick to fake a payee. Check the name and the account number against a bill you trust."] : []),
+    ...(dueBeforeInvoice ? [`The due date (${p.dueDate}) is before the invoice date (${p.date}), so it was not accepted. Enter it by hand.`] : []),
+  ];
   return {
-    vendorName: vendorName ?? "", number: number ?? "", date: p.date ?? "", dueDate: p.dueDate ?? "",
+    vendorName: vendorName ?? "", number: number ?? "", date: p.date ?? "", dueDate: dueBeforeInvoice ? "" : p.dueDate ?? "",
+    ...(finNotes.length ? { notes: finNotes } : {}),
     currency: currency ?? p.defaultCurrency, lines: p.lines,
     subtotal, discounts: str2(discounts), fees: str2(fees), taxAmount, taxRate: p.taxRate, total, lowConfidence: low, method: p.method,
+    ...(looksMedical(vendorName ?? "", p.lines.map((l) => l.description)) ? { medical: true } : {}),
     ...(p.isCredit ? { isCredit: true } : {}),
   };
 }
@@ -170,10 +194,19 @@ Tax: 11.34
 Total: 65.34`;
 
 /** Key/value lines plus pipe-delimited items:  description | qty | unit price | total [| fee] */
-export function parseText(text: string, defaultCurrency: Currency, method: "text" | "pdf" | "ocr" = "text"): ExtractedInvoice {
+export function parseText(rawText: string, defaultCurrency: Currency, method: "text" | "pdf" | "ocr" = "text"): ExtractedInvoice {
+  const text = clipLines(rawText); // bounded input: no pattern below can be made to backtrack on a giant line
+  const previous = activeLocale;
+  activeLocale = detectLocale(text, /\b(EUR|USD|GBP)\b/.exec(text.toUpperCase())?.[1] ?? (/€/.test(text) ? "EUR" : undefined));
+  try { return parseTextCore(text, defaultCurrency, method); } finally { activeLocale = previous; }
+}
+
+function parseTextCore(text: string, defaultCurrency: Currency, method: "text" | "pdf" | "ocr"): ExtractedInvoice {
   const kv: Record<string, string> = {};
   const lines: Line[] = [];
-  for (const raw of text.split(/\r?\n/)) {
+  // Two labelled fields on one line ("Invoice date: 12/11/2026   Due date: 26/11/2026") are two fields, not one long date.
+  const split = text.split(/\r?\n/).flatMap((r) => (r.includes("|") ? [r] : splitLabelled(r)));
+  for (const raw of split) {
     const l = raw.trim();
     if (!l) continue;
     if (l.includes("|")) {
@@ -194,14 +227,46 @@ export function parseText(text: string, defaultCurrency: Currency, method: "text
   const vatIsRate = Boolean(kv["vat"]?.trim().endsWith("%"));
   const taxRate = optionalRate(kv["taxrate"] ?? kv["vatrate"] ?? (vatIsRate ? kv["vat"] : undefined), "Tax rate");
   if (taxRate) lines.forEach((l) => (l.taxRate = taxRate));
-  if (lines.length === 0) throw new Error("No line items found. Use one line per item: description | quantity | unit price | total");
-  return finalize({
-    vendorName: kv["vendor"] ?? kv["from"] ?? kv["supplier"], number: kv["invoice"] ?? kv["invoice#"] ?? kv["invoiceno"] ?? kv["invoicenumber"] ?? kv["invoicenumber"] ?? kv["no"],
-    date: iso(kv["invoicedate"] ?? kv["date"]), dueDate: iso(kv["duedate"] ?? kv["due"]), currency: kv["currency"], taxRate, lines,
-    subtotal: optionalNumber(kv["subtotal"], "Subtotal"), discounts: optionalNumber(kv["discount"] ?? kv["discounts"], "Discounts"), taxAmount: optionalNumber(kv["tax"] ?? (vatIsRate ? undefined : kv["vat"]), "Tax amount"),
-    total: optionalNumber(kv["total"] ?? kv["amountdue"], "Invoice total"), method, defaultCurrency,
+  let loose: ReturnType<typeof looseRead> | undefined;
+  if (lines.length === 0) {
+    // Not in Overbill's own format (receipts, notes, other languages, tab-separated tables): read it loosely, and say what was assumed.
+    loose = looseRead(text, defaultCurrency);
+    if (!loose.lines.length) throw new Error("Couldn't find any line items or a total in that text. Paste the lines of the bill with their amounts, or use: description | quantity | unit price | total");
+    if (loose.lines.length > MAX_LINES) throw new Error(`More than ${MAX_LINES} line items. Split it into smaller invoices.`);
+    for (const l of loose.lines) lines.push(line(l.description, l.quantity, l.unitPrice, l.total, l.kind));
+  }
+  const L = loose; // values the person wrote as "Key: value" win; the loose read only fills gaps
+  const ownVendor = kv["vendor"] ?? kv["from"] ?? kv["supplier"];
+  const ownNumber = kv["invoice"] ?? kv["invoice#"] ?? kv["invoiceno"] ?? kv["invoicenumber"] ?? kv["no"];
+  const ownDate = kv["invoicedate"] ?? kv["date"], ownDue = kv["duedate"] ?? kv["due"];
+  // Own format but with header lines missing: read the text around the lines for them, and ask the person to confirm what was guessed.
+  const H = !L && (!ownVendor || !ownNumber || !ownDate || !ownDue) ? looseRead(text, defaultCurrency) : undefined;
+  const guessed: FieldKey[] = [];
+  if (H) { if (!ownVendor && H.vendorName) guessed.push("vendorName"); if (!ownNumber && H.number) guessed.push("number"); if (!ownDate && H.date) guessed.push("date"); if (!ownDue && H.dueDate) guessed.push("dueDate"); }
+  const result = finalize({
+    vendorName: ownVendor ?? L?.vendorName ?? H?.vendorName, number: ownNumber ?? L?.number ?? H?.number,
+    date: iso(ownDate ?? L?.date ?? H?.date), dueDate: iso(ownDue ?? L?.dueDate ?? H?.dueDate), currency: kv["currency"] ?? L?.currency ?? H?.currency, taxRate: taxRate ?? L?.taxRate, lines,
+    subtotal: optionalNumber(kv["subtotal"] ?? L?.subtotal, "Subtotal"), discounts: optionalNumber(kv["discount"] ?? kv["discounts"] ?? L?.discounts, "Discounts"),
+    taxAmount: optionalNumber(kv["tax"] ?? (vatIsRate ? undefined : kv["vat"]) ?? L?.taxAmount, "Tax amount"),
+    total: optionalNumber(kv["total"] ?? kv["amountdue"] ?? L?.total, "Invoice total"), method, defaultCurrency,
   });
+  if (!L) return guessed.length ? { ...result, lowConfidence: [...new Set([...result.lowConfidence, ...guessed])] } : result;
+  // Everything the loose read guessed must be confirmed by the person before the audit runs.
+  const low = new Set(result.lowConfidence);
+  low.add("total");
+  if (L.ambiguousDate) low.add("date");
+  return { ...result, lowConfidence: [...low], notes: [...(result.notes ?? []), ...L.notes] };
 }
+
+/** Messy but realistic pastes, so people can see that "just paste whatever you have" works. */
+export const MESSY_EXAMPLES: { label: string; hint: string; text: string }[] = [
+  { label: "A café receipt", hint: "English receipt: check VAT and total", text: "Bean There Coffee Co\nReceipt #4471  12 Nov 2026\n2x Flat white  7.00\n1x Croissant 3.50\nSubtotal 10.50\nVAT 21% 2.20\nTotal due: €12.70" },
+  { label: "A note to myself", hint: "Turn a casual message into line items", text: "hey here's the bill from northwind hosting\nthey charged me 166.98 this month for the server\nplus 9.99 backup addon\ntotal 176.97 thanks" },
+  { label: "A Dutch utility bill", hint: "Dutch: VAT doesn’t match 21%", text: "ENERGIE NV\nFactuur nr: 2026-8812\nDatum 03-11-2026 Vervaldatum 17-11-2026\nStroom verbruik 312 kWh x 0,28 = 87,36\nVaste kosten 12,50\nBTW 21% 21,03\nTotaal te betalen 120,89 EUR" },
+  { label: "An energy bill that doesn't add up", hint: "Dutch: total is €10 too high", text: "Noordkust Energie B.V.\nFactuur nr: 2026-114807\nDatum 21-11-2026 Vervaldatum 05-12-2026\nBTW-nr NL8123.45.678.B01\nStroom normaal 214 kWh x 0,2386 = 51,06\nStroom dal 98 kWh x 0,2217 = 21,73\nEnergiebelasting 312 kWh x 0,1088 = 33,95\nVaste leveringskosten 5,95\nNetbeheerkosten 24,47\nSubtotaal 137,16\nBTW 21% 28,80\nTotaal te betalen 175,96 EUR" },
+  { label: "A dentist invoice with a repeat", hint: "Dutch: same treatment billed twice", text: "Tandartspraktijk De Linde\nDeclaratie nr: 2026-0417\nBehandeldatum 04-11-2026 Vervaldatum 18-11-2026\nPeriodiek mondonderzoek 1 x 26,64 = 26,64\nPeriodiek mondonderzoek 1 x 26,64 = 26,64\nRontgenfoto 1 x 18,37 = 18,37\nTotaal te betalen 71,65 EUR" },
+  { label: "A phone plan with a new fee", hint: "Dutch: VAT charged above 21%", text: "Delta Mobiel\nFactuur nr: DM-2026-5530219\nDatum 14-11-2026 Vervaldatum 28-11-2026\nAbonnement Sim Only 12 GB 1 x 14,05 = 14,05\nServicekosten 1 x 2,07 = 2,07\nSubtotaal 16,12\nBTW 21% 4,39\nTotaal te betalen 20,51 EUR" },
+];
 
 /** A ready-to-fill CSV in the format `parseCsv` reads. Header + one example row per kind. */
 export const CSV_TEMPLATE = `description,quantity,unit_price,line_total,kind,vendor,invoice_number,invoice_date,due_date,currency,tax_rate,discounts,tax,total

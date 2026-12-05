@@ -1,8 +1,9 @@
 import type { AuditFinding } from "../../types";
+import { scaled } from "../currency-scale";
 import { priorInvoices } from "../history";
 import { D, formatMoney, str2, sum } from "../money";
 import type { Rule } from "../types";
-import { makeFinding } from "./util";
+import { isTaxInclusive, makeFinding, roundingAllowance } from "./util";
 
 const REDUCED_VAT_9_PATTERNS = [
   /\b(lunch|broodjes|catering|bakkerij|voedingsmiddelen|boodschappen|supermarkt|groceries|food|non-alcoholic|frisdrank|koffie|thee)\b/i,
@@ -29,6 +30,8 @@ export const taxRule: Rule = (inv, ctx) => {
     groups.set(rate, (groups.get(rate) ?? D(0)).plus(D(l.total)));
   }
 
+  // Tax-inclusive prices ("inclusief BTW"): the tax is rate / (100 + rate) of the price, not rate / 100 on top of it.
+  const inclusive = isTaxInclusive(inv, roundingAllowance(ctx.config.roundingTolerance, inv.currency));
   let expected = D(0);
   const parts: string[] = [];
   for (const [rate, base] of groups) {
@@ -36,18 +39,18 @@ export const taxRule: Rule = (inv, ctx) => {
     // lines without a stated rate; their share reduces their own tax base (zero).
     const share = gross.isZero() ? D(0) : discount.times(base).div(gross);
     const taxable = base.minus(share);
-    const tax = taxable.times(D(rate)).div(100);
+    const tax = inclusive ? taxable.times(D(rate)).div(D(100).plus(D(rate))) : taxable.times(D(rate)).div(100);
     expected = expected.plus(tax);
-    parts.push(`${rate}% on ${str2(taxable)} = ${str2(tax)}`);
+    parts.push(`${rate}% ${inclusive ? "included in" : "on"} ${str2(taxable)} = ${str2(tax)}`);
   }
-  const tol = D(ctx.config.roundingTolerance).times(groups.size + 1);
+  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency, groups.size + 1);
   const diff = D(inv.taxAmount).minus(expected);
   const m = (v: Parameters<typeof D>[0]) => formatMoney(D(v), inv.currency);
 
   if (diff.abs().gt(tol)) {
     out.push(makeFinding(inv, {
       ruleId: "tax", key: "amount",
-      classification: "LIKELY_ERROR", severity: diff.abs().gte(20) ? "high" : "medium",
+      classification: "LIKELY_ERROR", severity: diff.abs().gte(scaled(20, inv.currency)) ? "high" : "medium",
       title: "Tax amount doesn't match the stated rate",
       explanation: `Applying the stated tax rate${groups.size > 1 ? "s" : ""} to the taxable amount gives ${m(expected)}, but the invoice charges ${m(inv.taxAmount)}.`,
       expected: m(expected), actual: m(inv.taxAmount), difference: formatMoney(diff, inv.currency),
@@ -75,7 +78,7 @@ export const taxRule: Rule = (inv, ctx) => {
       ruleId: "tax",
       key: `nl-vat9-${line.id}`,
       classification: "REVIEW_NEEDED",
-      severity: overcharge.gte(15) ? "medium" : "low",
+      severity: overcharge.gte(scaled(15, inv.currency)) ? "medium" : "low",
       title: `21% VAT charged on likely 9% Dutch reduced-rate item: "${line.description}"`,
       explanation: `This line is taxed at 21% (${m(billedTax)}), but food, non-alcoholic catering, books, passenger transport, and basic repairs generally qualify for the 9% Dutch BTW rate (${m(reducedTax)}).`,
       expected: `9% (${m(reducedTax)})`,
@@ -100,7 +103,7 @@ export const taxRule: Rule = (inv, ctx) => {
       ruleId: "tax",
       key: "reverse-charge-taxed",
       classification: "LIKELY_ERROR",
-      severity: D(inv.taxAmount).gte(20) ? "high" : "medium",
+      severity: D(inv.taxAmount).gte(scaled(20, inv.currency)) ? "high" : "medium",
       title: "Tax charged on an invoice marked reverse-charge (BTW verlegd)",
       explanation: `An invoice line references reverse-charge (BTW verlegd), yet ${m(inv.taxAmount)} in tax was charged.`,
       expected: m("0"),
@@ -118,9 +121,9 @@ export const taxRule: Rule = (inv, ctx) => {
       ruleId: "tax",
       key: "eu-b2b-reverse-charge",
       classification: "REVIEW_NEEDED",
-      severity: D(inv.taxAmount).gte(25) ? "medium" : "low",
+      severity: D(inv.taxAmount).gte(scaled(25, inv.currency)) ? "medium" : "low",
       title: `VAT charged by cross-border supplier ${inv.vendorName} (check EU B2B BTW verlegd)`,
-      explanation: `${inv.vendorName} charged ${m(inv.taxAmount)} in VAT. For Dutch VAT-registered businesses (B2B), cross-border EU/international SaaS invoices should normally be billed at 0% reverse-charge (BTW verlegd)—VAT charged in error cannot be reclaimed on a Dutch BTW return.`,
+      explanation: `${inv.vendorName} charged ${m(inv.taxAmount)} in VAT. For Dutch VAT-registered businesses (B2B), cross-border EU/international SaaS invoices should normally be billed at 0% reverse-charge (BTW verlegd). VAT charged in error cannot be reclaimed on a Dutch BTW return.`,
       expected: `0% BTW verlegd (${m("0")})`,
       actual: m(inv.taxAmount),
       difference: formatMoney(inv.taxAmount, inv.currency, { signed: true }),

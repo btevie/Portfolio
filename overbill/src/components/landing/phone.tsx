@@ -40,7 +40,7 @@ export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobi
                 <div className="absolute overflow-hidden bg-[#edf0f7]" style={{ inset: "0.9% 2%", borderRadius: "10.5% / 5.2%" }}>
                   <div className="absolute inset-x-0 top-0 z-10 flex h-[5.2%] items-center justify-between px-[9%] text-[0.5rem] font-semibold text-slate-900 sm:text-[0.55rem]">
                     <span>9:41</span>
-                    <span className="flex items-center gap-[3px]" aria-hidden>
+                    <span className="flex items-center gap-1" aria-hidden>
                       <svg viewBox="0 0 18 12" className="h-[0.5rem]" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="0.8" /><rect x="5" y="5" width="3" height="7" rx="0.8" /><rect x="10" y="2.5" width="3" height="9.5" rx="0.8" /><rect x="15" y="0" width="3" height="12" rx="0.8" /></svg>
                       <svg viewBox="0 0 24 12" className="h-[0.5rem]" fill="none" stroke="currentColor" strokeWidth="1.2"><rect x="0.6" y="0.6" width="20" height="10.8" rx="3" /><rect x="2.4" y="2.4" width="14" height="7.2" rx="1.6" fill="currentColor" stroke="none" /><rect x="21.5" y="4" width="1.8" height="4" rx="0.9" fill="currentColor" stroke="none" /></svg>
                     </span>
@@ -63,7 +63,7 @@ export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobi
           <motion.div key="dup" className="absolute top-[26%] left-[1%] z-10 hidden sm:block" initial={{ opacity: 0, x: -24, scale: 0.9 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: -16, scale: 0.95 }} transition={{ type: "spring", stiffness: 160, damping: 16 }}>
             <div className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-slate-900 shadow-lg">
               <span className="grid size-7 place-items-center rounded-full bg-green-100 text-green-700"><Check className="size-4" /></span>
-              <div className="leading-tight"><p className="text-xs font-semibold">Duplicate caught</p><p className="text-[10px] text-slate-500">before you paid it</p></div>
+              <div className="leading-tight"><p className="text-xs font-semibold">Duplicate caught</p><p className="text-[11px] text-slate-600">before you paid it</p></div>
             </div>
           </motion.div>
         )}
@@ -71,7 +71,7 @@ export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobi
           <motion.div key="back" className="absolute top-[52%] left-[0%] z-10 hidden sm:block" initial={{ opacity: 0, x: 24, scale: 0.9 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 16, scale: 0.95 }} transition={{ type: "spring", stiffness: 160, damping: 16 }}>
             <div className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-slate-900 shadow-lg">
               <span className="grid size-7 place-items-center rounded-full bg-slate-100 text-slate-700"><ArrowUpRight className="size-4" /></span>
-              <div className="leading-tight"><p className="text-xs font-semibold tabular-nums">€192.40 back</p><p className="text-[10px] text-slate-500">example, recovered so far</p></div>
+              <div className="leading-tight"><p className="text-xs font-semibold">Overcharge disputed</p><p className="text-[11px] text-slate-600">with a ready-to-send note</p></div>
             </div>
           </motion.div>
         )}
