@@ -1,4 +1,5 @@
 "use client";
+import { StarButton } from "@/components/pins";
 import { ForensicPill, MathTrailBar } from "@/components/forensic-trail";
 import { haptic } from "@/lib/celebrate";
 import { copySensitive } from "@/lib/clipboard";
@@ -163,6 +164,7 @@ export function InvoiceDetail({ id }: { id: string }) {
         actions={<>
           <span className="max-sm:hidden">{inv.isCredit ? <Pill tone="info">Credit note</Pill> : isSimulated(inv) ? <Pill tone="bad">Simulated, not your bill</Pill> : null /* the verdict card below already says it */}</span>
           {!inv.isCredit && !isSimulated(inv) && <SplitBill inv={inv} checked={ok} />}
+          <StarButton type="invoice" id={inv.id} name={`${inv.vendorName} ${inv.number}`} />
           <Button variant="secondary" className="text-bad" onClick={() => setConfirmDelete(true)} aria-label="Delete invoice"><Trash2 className="size-4" aria-hidden /></Button>
         </>}
       />

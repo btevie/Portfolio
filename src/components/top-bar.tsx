@@ -3,6 +3,8 @@ import { setSearch } from "@/lib/search-intent";
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
+import { PrivacyToggle } from "@/components/privacy-mode";
+import { DensityToggle } from "@/components/density-toggle";
 import { UserMenu } from "@/components/user-menu";
 import { BackupNudge } from "@/components/backup-nudge";
 import { NotificationBell } from "@/components/notification-bell";
@@ -29,6 +31,8 @@ export function TopBar() {
         </div>
       </form>
       <BackupNudge />
+      <DensityToggle />
+      <PrivacyToggle />
       <NotificationBell />
       <UserMenu size={44} />
     </div>
