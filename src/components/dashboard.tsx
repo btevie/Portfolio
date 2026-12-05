@@ -1,4 +1,6 @@
 "use client";
+import { useSearchParams } from "next/navigation";
+import { AskLedger } from "@/components/ask-ledger";
 import { DashboardInsights, RadarBanner } from "@/components/insights/dashboard-insights";
 import { setSearch } from "@/lib/search-intent";
 import { TrendsPanel } from "@/components/analytics-panels";
@@ -199,6 +201,7 @@ export function Dashboard() {
   const cur = m.currency;
   const backupDays = useBackupAge();
   const wide = useWide();
+  const ask = useSearchParams().get("ask")?.slice(0, 200) ?? "";
   const medicalUnpaid = state.invoices.filter((i) => i.medical && !i.isCredit && i.paymentStatus !== "paid");
   const hasOwnData = state.invoices.some((i) => i.source !== "demo" && !isSimulated(i)); // scripted examples need no backup
   const whole = (v: number) => formatMoney(v.toFixed(2), cur);
@@ -373,6 +376,7 @@ export function Dashboard() {
     <div className="grid w-full min-w-0 grid-cols-1 gap-6">
       <h1 className="sr-only">Home</h1>
       <Greeting className="text-3xl" />
+      <AskLedger key={ask} initial={ask} />
       <div className="grid min-w-0 grid-cols-2 gap-x-8">
         {figures}
         <div className="flex min-w-0 flex-col gap-4">
@@ -405,6 +409,7 @@ export function Dashboard() {
     <div className="grid w-full min-w-0 grid-cols-1 gap-4">
       <h1 className="sr-only">Home</h1>
       {figures}
+      <AskLedger key={ask} initial={ask} />
       <NextActions actions={actions} compact />
       {reminders}
       <Disclosure title="More" subtitle="Shortcuts, audit health, spending and forecasts">

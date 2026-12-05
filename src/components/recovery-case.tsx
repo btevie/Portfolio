@@ -1,4 +1,5 @@
 "use client";
+import { DossierBuilder } from "@/components/money-extras";
 import { CaseProgress } from "@/components/insights/case-progress";
 import { ToneExport } from "@/components/quant/tone-export";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -127,6 +128,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
         {r.status !== "dismissed" && (f.applied.gt(0) || f.received.gt(0)) && <CorrectionForm key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
 
         {!done && <ToneExport r={r} sender={userName} />}
+        {!done && <DossierBuilder r={r} />}
         {act && (
           <section aria-label="Next action" className={`rounded-xl border p-3.5 ${act.tone === "bad" ? "border-bad/40 bg-bad-bg" : "bg-muted/40"}`}>
             <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><CalendarClock className="size-3.5" aria-hidden />Next action{act.overdueDays > 0 && <span className="text-bad">({act.overdueDays} day{act.overdueDays === 1 ? "" : "s"} overdue)</span>}</p>

@@ -366,6 +366,18 @@ export const actions = {
     }));
     return null;
   },
+  setAlertDays(alertDays: number[]) {
+    update((s) => ({ ...s, subscriptions: { vendors: s.subscriptions?.vendors ?? {}, alertDays: [...new Set(alertDays)].filter((n) => Number.isInteger(n) && n >= 0 && n <= 90).slice(0, 6) } }));
+  },
+  setSubscription(vendorId: string, patch: { trialEnds?: string; reviewedOn?: string }) {
+    withUndo(patch.reviewedOn ? "Marked as reviewed" : "Trial date saved", () => update((s) => {
+      const prefs = s.subscriptions ?? { alertDays: [7, 3, 1], vendors: {} };
+      return { ...s, subscriptions: { ...prefs, vendors: { ...prefs.vendors, [vendorId]: { ...prefs.vendors[vendorId], ...patch, ...("trialEnds" in patch && !patch.trialEnds ? { trialEnds: undefined } : {}) } } } };
+    }));
+  },
+  setShare(invoiceId: string, pct: number) {
+    update((s) => { const { [invoiceId]: _old, ...rest } = s.shares ?? {}; void _old; return { ...s, shares: pct > 0 ? { ...rest, [invoiceId]: Math.min(100, Math.round(pct)) } : rest }; });
+  },
   setTriage(id: string, entry: TriageEntry | null) {
     withUndo(entry?.status === "approved" ? "Approved to pay" : entry ? "Put off" : "Back in the queue", () => update((s) => {
       const { [id]: _old, ...rest } = s.triage ?? {}; void _old;

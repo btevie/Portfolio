@@ -293,7 +293,19 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     ? (cap as unknown as NonNullable<AppState["plan"]>) : undefined;
   if (cap !== undefined && !outOfPocket) dropped++;
 
-  return { state: { ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
+  let subs: AppState["subscriptions"];
+  if (x.subscriptions !== undefined) {
+    const raw = x.subscriptions;
+    if (isObj(raw) && Array.isArray(raw.alertDays) && raw.alertDays.length <= 6 && raw.alertDays.every((n) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 90) && isObj(raw.vendors)) {
+      const kept: NonNullable<AppState["subscriptions"]>["vendors"] = {};
+      for (const [k, v] of Object.entries(raw.vendors)) if (recordId(k) && vendorItems.some((y) => y.id === k) && isObj(v) && [v.trialEnds, v.reviewedOn].every((d) => d === undefined || isoDate(d))) kept[k] = v as { trialEnds?: string; reviewedOn?: string };
+      subs = { alertDays: raw.alertDays as number[], vendors: kept };
+    } else dropped++;
+  }
+  const shares: Record<string, number> = {};
+  if (isObj(x.shares)) for (const [k, v] of Object.entries(x.shares)) if (recordId(k) && inv.items.some((i) => i.id === k) && Number.isInteger(v) && (v as number) > 0 && (v as number) <= 100) shares[k] = v as number;
+
+  return { state: { ...(subs ? { subscriptions: subs } : {}), ...(Object.keys(shares).length ? { shares } : {}), ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
 }
 
 export const LIMITS = { MAX_LINES, MAX_INT_DIGITS };

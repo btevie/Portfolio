@@ -347,6 +347,8 @@ export type ExceptionRuleId = RuleId;
 
 /** Your own call on an unpaid bill in the review queue. */
 export interface TriageEntry { status: "approved" | "snoozed"; until?: ISODate }
+/** Renewal alert windows, plus what the person recorded per vendor. `shares` is the percentage of a bill other people carry. */
+export interface SubscriptionPrefs { alertDays: number[]; vendors: Record<string, { trialEnds?: ISODate; reviewedOn?: ISODate }> }
 /** The insurance plan year and out-of-pocket cap you entered, tracked across the providers you pick. */
 export interface OutOfPocketPlan { currency: Currency; cap: string; yearStart: ISODate; vendorIds: string[] }
 
@@ -402,6 +404,8 @@ export interface AppState {
   decisions: Record<string, FindingDecision>;
   triage?: Record<string, TriageEntry>;
   plan?: OutOfPocketPlan;
+  subscriptions?: SubscriptionPrefs;
+  shares?: Record<string, number>;
   /** Why the user dismissed or confirmed a finding, keyed by finding id. Absent in data saved by older versions. */
   decisionReasons?: Record<string, string>;
   /** Bills ("inv:<id>") and cases ("case:<id>") the person put off, with the day they come back. Absent in data saved by older versions. */

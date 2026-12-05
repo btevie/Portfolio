@@ -4,6 +4,7 @@ import { fmtDate } from "../format";
 import { baselinePolicy, creditedByInvoice, creditedForCopies } from "../credits";
 import { isSimulated } from "../evidence";
 import { isSnoozed } from "../polish";
+import { alerts, EVENT_LABEL } from "../subs";
 import { auditInvoice, configFromSettings, RULES } from "../audit/engine";
 import { D, Decimal, pct, sum } from "../audit/money";
 import { isDuplicateCopy, netOf } from "../audit/history";
@@ -606,6 +607,13 @@ export function activeReminders(state: AppState, audits: Audits, now = Date.now(
       if (toRenewal < 0 || toNotice > 30) continue;
       const when = toNotice > 0 ? `Decide by ${fmtShortDate(renew - notice * day)} (${toNotice} day${toNotice === 1 ? "" : "s"})` : `The notice period has started; renewal is in ${toRenewal} day${toRenewal === 1 ? "" : "s"}`;
       out.push({ id: `renewal:${v.id}:${c.renewalDate}`, kind: "renewal", text: `${v.name} renews on ${c.renewalDate}. ${when} if you want to cancel or renegotiate.`, href: `/vendors/${v.id}` });
+    }
+  }
+  if (r.upcomingDue) {
+    // Trial cliffs and last cancel days inside the alert windows the person chose.
+    for (const a of alerts(state, today())) {
+      if (a.kind === "renewal" || !canNotify(a.vendorId)) continue; // renewals are listed above
+      out.push({ id: `sub:${a.kind}:${a.vendorId}:${a.date}:${a.window}`, kind: "renewal", text: `${a.vendorName}: ${EVENT_LABEL[a.kind].toLowerCase()} ${a.daysAway === 0 ? "today" : `in ${a.daysAway} day${a.daysAway === 1 ? "" : "s"}`}`, href: "/subscriptions" });
     }
   }
   if (r.vendorReply) {

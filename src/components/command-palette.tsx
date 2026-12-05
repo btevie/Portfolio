@@ -47,6 +47,7 @@ export function CommandPalette() {
       { id: "p-rec", label: "Disputes", icon: PiggyBank, run: go("/disputes") },
       { id: "p-pay", label: "Bills to pay", icon: Wallet, run: go("/pay-run") },
       { id: "p-tri", label: "Review queue (triage)", icon: Wallet, run: go("/triage") },
+      { id: "p-sub", label: "Subscriptions and renewals", icon: Store, run: go("/subscriptions") },
       { id: "p-set", label: "Settings", icon: Settings, run: go("/settings") },
       { id: "p-acc", label: "Export findings for your accountant", hint: "Data", icon: FileSpreadsheet, run: go("/data") },
       { id: "p-bak", label: "Download a backup", hint: "Data", icon: Download, run: go("/data") },
@@ -72,6 +73,8 @@ export function CommandPalette() {
       const query = [pay && `pay=${pay}`, over && `min=${over}`].filter(Boolean).join("&");
       if (query) return [{ id: "p-filter", label: `Show ${[pay, over && `above ${over}`].filter(Boolean).join(", ")} bills`, icon: Search, run: () => router.push(`/invoices?${query}`) }];
     }
+    // A question ("what is overdue?") is answered on Home by Ask your ledger.
+    if (/^(ask |what|which|how|show me)/.test(t)) return [{ id: "p-ask", label: `Ask your ledger: ${q.trim().replace(/^ask /i, "")}`, icon: Search, run: () => router.push(`/dashboard?ask=${encodeURIComponent(q.trim().replace(/^ask /i, ""))}`) }];
     return (t ? items.filter((i) => t.split(/\s+/).every((w) => i.label.toLowerCase().includes(w))) : items.slice(0, 7)).slice(0, 8);
   }, [items, q, router]);
 

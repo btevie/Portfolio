@@ -1,4 +1,5 @@
 "use client";
+import { ShareSplit } from "@/components/money-extras";
 import { Scenarios } from "@/components/insights/scenarios";
 import { Waterfall } from "@/components/quant/waterfall";
 import { LineActions } from "@/components/quant/line-actions";
@@ -238,7 +239,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       </Disclosure>}
       {!simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /></>}
       <QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} />
-      {!simulated && !inv.isCredit && <><div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div><div className="mt-4"><LineActions inv={inv} findings={open} /></div><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /></>}
+      {!simulated && !inv.isCredit && <><div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div><div className="mt-4"><LineActions inv={inv} findings={open} /></div><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /><ShareSplit inv={inv} /></>}
         </div>
       </details>
       </TabsContent>
