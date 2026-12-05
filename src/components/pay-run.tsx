@@ -95,7 +95,7 @@ export function PayRun() {
   const readySection = (
     <section aria-labelledby="ready-h" className={cn(ready.length === 0 && "mt-4 rounded-xl bg-muted px-4 py-3")}>
         <div className={cn("flex flex-wrap items-center justify-between gap-2", ready.length > 0 && "mb-2")}>
-          <h2 id="ready-h" className="flex items-center gap-2 text-sm font-semibold"><CheckCircle2 className="size-4 text-ok" aria-hidden />Safe to Pay</h2>
+          <h2 id="ready-h" className="flex items-center gap-2 text-sm font-semibold"><CheckCircle2 className="size-4 text-ok" aria-hidden />OK to pay</h2>
           {ready.length > 0 && (
             <div className="flex gap-2">
               <Button onClick={exportReady}><Download className="size-4" aria-hidden />Payment list (CSV)</Button>
@@ -117,14 +117,14 @@ export function PayRun() {
             })}
           </ul>
         )}
-        <p className={cn("text-xs text-muted-foreground", ready.length > 0 ? "mt-3" : "mt-1")}>“Safe to Pay” means these checks found no issues. It is not a guarantee. Overbill never makes payments; this list is for you to pay from your own bank.</p>
+        <p className={cn("text-xs text-muted-foreground", ready.length > 0 ? "mt-3" : "mt-1")}>“OK to pay” means these checks found no issues. It is not a guarantee. Overbill never makes payments; this list is for you to pay from your own bank.</p>
       </section>
   );
 
   if (ready.length + hold.length === 0) {
     return (
       <>
-        <header className="mb-4"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Pay run</h1></header>
+        <header className="mb-4"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Bills to pay</h1></header>
         {credits.length > 0 && <p className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">You have {credits.length} credit note{credits.length === 1 ? "" : "s"} worth {totals(credits)}. They are not subtracted here. <Link href="/invoices?status=credits" className="font-medium text-primary hover:underline">Check whether each was applied or refunded</Link>.</p>}
         <EmptyState icon={Wallet} title="Nothing to pay" action={<LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton>}>{state.invoices.some((i) => !i.isCredit) ? "Every bill is marked paid. New invoices you check will show up here." : "No bills have been added yet. Credit notes are tracked separately and are not payable."}</EmptyState>
       </>
@@ -134,15 +134,15 @@ export function PayRun() {
   return (
     <div className="mx-auto max-w-3xl lg:max-w-none">
       <header className="mb-4 sm:mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Pay run</h1>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Bills to pay</h1>
         <p className="mt-1 text-sm text-muted-foreground">Before you pay this batch: what is clear, and what to hold.</p>
-        <p className="mt-2 text-sm"><Link href="/payments" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check a bank statement for double payments</Link></p>
-        <p className="mt-1 text-sm"><button type="button" onClick={exportCalendar} className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary hover:underline">Add due dates to your calendar (.ics)</button></p>
+        <div className="mt-1 flex flex-wrap gap-x-5 text-sm"><Link href="/payments" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check a bank statement for double payments</Link>
+        <button type="button" onClick={exportCalendar} className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary hover:underline">Add due dates to your calendar (.ics)</button></div>
       </header>
 
       <section aria-label="Summary" className={cn("mb-4 grid gap-3", ready.length > 0 && "grid-cols-2")}>
-        {ready.length > 0 && <div className="rounded-xl bg-ok-bg px-3.5 py-3.5 text-ok ring-1 ring-ok-line"><p className="text-xs">Safe to Pay</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(ready.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{ready.length} invoice{ready.length === 1 ? "" : "s"}</p></div>}
-        <div className="rounded-xl bg-warn-bg px-3.5 py-3.5 text-warn ring-1 ring-warn-line"><p className="text-xs">Hold and review</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(hold.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{hold.length} invoice{hold.length === 1 ? "" : "s"}</p></div>
+        {ready.length > 0 && <div className="rounded-xl bg-ok-bg px-3.5 py-3.5 text-ok ring-1 ring-ok-line"><p className="text-xs">OK to pay</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(ready.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{ready.length} invoice{ready.length === 1 ? "" : "s"}</p></div>}
+        <div className="rounded-xl bg-warn-bg px-3.5 py-3.5 text-warn ring-1 ring-warn-line"><p className="text-xs">Don’t pay yet</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(hold.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{hold.length} invoice{hold.length === 1 ? "" : "s"}</p></div>
       </section>
 
       {copies.length > 0 && <p role="note" data-testid="resent-note" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">These totals include {copies.length} re-sent cop{copies.length === 1 ? "y" : "ies"} of a bill ({totals(copies)}). Pay each bill once.</p>}
@@ -154,7 +154,7 @@ export function PayRun() {
       {hold.length > 0 && (
         <section aria-labelledby="hold-h" className="mb-5">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 id="hold-h" className="flex items-center gap-2 text-sm font-semibold"><PauseCircle className="size-4 text-warn" aria-hidden />Hold: review before paying</h2>
+            <h2 id="hold-h" className="flex items-center gap-2 text-sm font-semibold"><PauseCircle className="size-4 text-warn" aria-hidden />Don’t pay yet</h2>
             <button type="button" onClick={exportHold} className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-medium text-primary hover:underline sm:min-h-9"><Download className="size-3.5" aria-hidden />Hold list (CSV)</button>
           </div>
           <ul className="space-y-2">
@@ -163,7 +163,7 @@ export function PayRun() {
               return (
                 <motion.li key={i.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(k, 8) * 0.03, duration: 0.25 }}>
                   <Link href={`/invoices/${i.id}`} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border transition-transform active:scale-[0.98]">
-                    <div className="min-w-0"><p className="truncate text-sm font-semibold">{i.vendorName}</p><p className="truncate text-xs text-muted-foreground">{wait.length ? `Medical bill, waiting on you: ${wait.join(" and ")}` : open[0]?.title ?? (i.medical ? "Medical bill: checked by you, with open findings" : i.number)}</p><p className={cn("text-xs font-medium", due.late ? "text-bad" : "text-muted-foreground")}>{due.text}</p></div>
+                    <div className="min-w-0"><p className="truncate text-sm font-semibold">{i.vendorName} <span className="num font-normal text-muted-foreground">{i.number}</span></p><p className="truncate text-xs text-muted-foreground">{wait.length ? `Medical bill, waiting on you: ${wait.join(" and ")}` : open[0]?.title ?? (i.medical ? "Medical bill: checked by you, with open findings" : i.number)}</p><p className={cn("text-xs font-medium", due.late ? "text-bad" : "text-muted-foreground")}>{due.text}</p></div>
                     <div className="shrink-0 text-right"><p className="num text-sm font-semibold">{formatMoney(balanceDue(i), i.currency)}</p>{i.paidAmount && <p className="num text-xs text-muted-foreground">{formatMoney(i.paidAmount, i.currency)} already paid</p>}{exposure.gt(0) && <p className="num text-xs font-medium text-warn">{formatMoney(exposure, i.currency)} possible overcharge</p>}{(() => { const y = open.map((f) => annualImpact(f, i, state.invoices)).reduce<ReturnType<typeof D>>((t, v) => (v ? t.plus(v) : t), D(0)); return y.gt(0) ? <p className="num text-xs text-muted-foreground">= {formatMoney(y, i.currency)}/yr if uncorrected</p> : null; })()}</div>
                   </Link>
                 </motion.li>
@@ -182,12 +182,12 @@ export function PayRun() {
       {ready.length === 0 && readySection}
 
       {watch.length > 0 && (
-        <section aria-labelledby="watch-h" className="mt-6" data-testid="recurring-watch">
-          <h2 id="watch-h" className="mb-1 text-sm font-semibold">Recurring bills to double-check</h2>
+        <details className="mt-6 rounded-xl bg-card px-4 ring-1 ring-line" data-testid="recurring-watch">
+          <summary className="min-h-12 cursor-pointer content-center text-sm font-semibold">Recurring bills to double-check ({watch.length})</summary>
           <p className="mb-2 text-xs text-muted-foreground">Worked out from each vendor’s own bill dates and totals. These are prompts to look, not proof of a problem.</p>
-          <ul className="space-y-2">
+          <ul className="space-y-2 pb-3">
             {watch.map((s) => (
-              <li key={`${s.vendorId}-${s.currency}-${s.kind}`} className="rounded-xl bg-card px-4 py-3 ring-1 ring-line">
+              <li key={`${s.vendorId}-${s.currency}-${s.kind}`} className="rounded-lg bg-muted/60 px-4 py-3">
                 <Link href={`/vendors/${s.vendorId}`} className="block">
                   <p className="text-sm font-semibold">{s.vendorName} <span className="font-normal text-muted-foreground">: {s.headline}</span></p>
                   <p className="mt-1 text-xs text-muted-foreground">{s.detail}</p>
@@ -196,7 +196,7 @@ export function PayRun() {
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
     </div>
   );

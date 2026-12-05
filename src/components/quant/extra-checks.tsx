@@ -56,7 +56,7 @@ export function ExtraChecks({ inv }: { inv: Invoice }) {
   }
   const choose = (text: string, c: SignConvention) => { rememberConvention(text, c); readBank(text, c); };
 
-  const field = (key: keyof typeof form, label: string) => <label className="text-xs text-muted-foreground">{label}<input className={fieldClass} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /></label>;
+  const field = (key: keyof typeof form, label: string) => <label className="block text-xs text-muted-foreground">{label}<input className={`${fieldClass} mt-1.5`} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /></label>;
 
   return (
     <div className="space-y-5 text-sm">
@@ -72,7 +72,7 @@ export function ExtraChecks({ inv }: { inv: Invoice }) {
       <section><h3 className="font-semibold">Tariff check (before tax)</h3>
         {rows.map((r) => <p key={r.description}>{r.description}: billed {m(r.billed)}, tariff says {m(r.expected)} ({formatMoney(r.difference, inv.currency, { signed: true })}).</p>)}
         {tariffs.map((t, n) => <p key={n} className="text-xs text-muted-foreground">Rule: lines containing &ldquo;{t.match}&rdquo; <button type="button" className="cursor-pointer text-primary underline" onClick={() => vendor && actions.updateVendor(vendor.id, { contract: { ...vendor.contract, tariffs: tariffs.filter((_, k) => k !== n) } })}>Remove</button></p>)}
-        <form onSubmit={addTariff} className="mt-2 grid gap-2 sm:grid-cols-2">{field("match", "Line contains")}{field("tiers", "Tiers (upTo:price, :price)")}{field("included", "Included units")}{field("promoPrice", "Promo unit price")}{field("promoEnds", "Promo ends (YYYY-MM-DD)")}<Button type="submit" className="self-end">Add tariff</Button></form>
+        <form onSubmit={addTariff} className="mt-3 grid gap-3 sm:grid-cols-2">{field("match", "Line contains")}{field("tiers", "Tiers (upTo:price, :price)")}{field("included", "Included units")}{field("promoPrice", "Promo unit price")}{field("promoEnds", "Promo ends (YYYY-MM-DD)")}<Button type="submit" className="self-end">Add tariff</Button></form>
         {msg && <p role="status" className="mt-1 text-xs">{msg}</p>}
       </section>
     </div>

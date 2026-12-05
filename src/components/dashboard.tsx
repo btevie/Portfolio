@@ -1,6 +1,7 @@
 "use client";
 import { setSearch } from "@/lib/search-intent";
 import { TrendsPanel } from "@/components/analytics-panels";
+import { TriageButton } from "@/components/triage-deck";
 import { AuditHealthCard } from "@/components/audit-health";
 import { CountUpMoney } from "@/components/count-up";
 import { DebitWatch } from "@/components/debit-watch";
@@ -107,8 +108,8 @@ function Detail({ wide, title, subtitle, children }: { wide: boolean; title: str
  * Each invoice appears once (findings rolled up). Amounts are possible, not confirmed, and shown per currency.
  * Row anatomy adapted from 21st.dev "Transaction List" (hari): round mark, name and detail, amount on the right.
  */
-function NextActions({ actions, compact = false }: { actions: NextAction[]; /** Phone: one row fewer and one line of reason, to keep the page short. */ compact?: boolean }) {
-  const shown = actions.slice(0, compact ? 3 : 4);
+function NextActions({ actions, compact = false }: { actions: NextAction[]; /** Phone: only the next one, with a quieter button, so the hero keeps the single main action. */ compact?: boolean }) {
+  const shown = actions.slice(0, compact ? 1 : 4);
   return (
     <section aria-labelledby="attn-h" data-testid="next-actions" className="flex min-w-0 flex-col">
       <div className="mb-2 flex items-center justify-between gap-3">
@@ -139,7 +140,7 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
                   <div className="pb-3">
                     <p className="text-sm">{a.reason}</p>
                     {amount && <p className="mt-0.5 text-xs text-muted-foreground">{a.kind === "followup" ? "Amount in dispute, not yet received" : "Possible overcharge, not confirmed"}</p>}
-                    <LinkButton href={a.href} variant="primary" className="mt-3 w-full">{a.cta}<ArrowRight className="size-4" aria-hidden /></LinkButton>
+                    <LinkButton href={a.href} variant={compact ? "secondary" : "primary"} className="mt-3 w-full">{a.cta}<ArrowRight className="size-4" aria-hidden /></LinkButton>
                   </div>
                 )}
               </li>
@@ -256,7 +257,7 @@ export function Dashboard() {
         <div className="grid min-w-0 grid-cols-1 content-start gap-4 lg:gap-6">
           <section aria-label="Key figures" className="grid min-w-0 grid-cols-1 gap-3">
             <div className={cn("rounded-3xl p-4 text-hero-foreground sm:rounded-[1.75rem] sm:p-7", flagged || top ? "bg-hero" : "bg-hero-clear")}>
-              <p className="flex items-center justify-between gap-3 text-sm font-medium">Possible overcharges<span className="rounded-full bg-hero-foreground/10 px-2.5 py-1 text-xs">{top?.currency ?? cur}</span></p>
+              <p className="flex items-center justify-between gap-3 text-sm font-medium">You may be overpaying<span className="rounded-full bg-hero-foreground/10 px-2.5 py-1 text-xs">{top?.currency ?? cur}</span></p>
               <Link href="/invoices?status=attention" className={cn("num mt-2 block min-h-11 w-fit content-center sm:mt-3 max-w-full font-heading leading-none font-semibold tracking-tight break-words", headline.length > 11 ? "text-3xl sm:text-5xl" : "text-[2.5rem] sm:text-6xl")}>
                 <CountUpMoney value={top ? top.amount.toString() : "0"} currency={top?.currency ?? cur} />
               </Link>
@@ -264,10 +265,10 @@ export function Dashboard() {
                 {flagged ? <>{m.needsReview.length} invoice{m.needsReview.length === 1 ? " needs" : "s need"} a look. Not confirmed yet.</> : "Nothing flagged by our checks. That is not a guarantee."}
                 {m.atStake.length > 1 && <> Also {m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}, kept separate by currency.</>}
               </p>
-              {parts.length > 1 && <StakeSplit parts={parts} />}
+              {wide && parts.length > 1 && <StakeSplit parts={parts} />}
               <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-5">
-                <Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex min-h-11 items-center justify-center rounded-full sm:min-h-12 bg-hero-foreground px-4 text-sm font-semibold text-white transition-transform active:scale-[0.98]">{flagged ? "Review bills" : "Check a bill"}</Link>
-                <Link href="/pay-run" className="flex min-h-11 items-center justify-center rounded-full sm:min-h-12 bg-white/75 px-4 text-sm font-semibold transition-transform hover:bg-white active:scale-[0.98]">Open pay run</Link>
+                <TriageButton className="flex h-auto min-h-11 items-center justify-center rounded-full border-0 bg-hero-foreground px-3 text-sm font-semibold text-white transition-transform hover:bg-hero-foreground active:scale-[0.98] sm:min-h-12" fallback={<Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex h-auto min-h-11 items-center justify-center rounded-full border-0 bg-hero-foreground px-3 text-sm font-semibold text-white transition-transform hover:bg-hero-foreground active:scale-[0.98] sm:min-h-12">{flagged ? "Review bills" : "Check a bill"}</Link>} />
+                <Link href="/pay-run" className="flex min-h-11 items-center justify-center rounded-full bg-white/75 px-3 text-sm font-semibold transition-transform hover:bg-white active:scale-[0.98] sm:min-h-12">Bills to pay</Link>
               </div>
             </div>
             <div className="grid grid-cols-[1.4fr_1fr] divide-x divide-line rounded-xl bg-card">
@@ -285,7 +286,7 @@ export function Dashboard() {
             </div>
           </section>
 
-          <Shortcuts />
+          {wide && <Shortcuts />}
         </div>
   );
   const spending = (
@@ -371,13 +372,17 @@ export function Dashboard() {
     <div className="grid w-full min-w-0 grid-cols-1 gap-6">
       <h1 className="sr-only">Home</h1>
       <Greeting className="text-3xl" />
-      <AuditHealthCard />
-      <div className="grid min-w-0 grid-cols-2 gap-x-8 gap-y-6">
+      <div className="grid min-w-0 grid-cols-2 gap-x-8">
         {figures}
         <div className="flex min-w-0 flex-col gap-4">
           {spending}
           <DebitWatch />
         </div>
+      </div>
+      <div className="grid min-w-0 auto-cols-fr grid-flow-col items-start gap-3 max-xl:[&_button[aria-expanded]]:min-h-20">
+        <TrendsPanel part="panels" />
+      </div>
+      <div className="grid min-w-0 grid-cols-2 gap-x-8">
         <NextActions actions={actions} />
         <section aria-labelledby="outlook-h" className="flex min-w-0 flex-col">
           <div className="mb-2 flex min-h-11 items-center"><h2 id="outlook-h" className="text-lg font-semibold">Spending outlook</h2></div>
@@ -385,30 +390,34 @@ export function Dashboard() {
         </section>
       </div>
       {reminders}
-      <div className="grid min-w-0 auto-cols-fr grid-flow-col items-start gap-3 [&_button[aria-expanded]]:min-h-[5.25rem]">
-        <TrendsPanel part="panels" />
+      <AuditHealthCard />
+      <div className="grid min-w-0 auto-cols-fr grid-flow-col items-start gap-3 max-xl:[&_button[aria-expanded]]:min-h-20">
         {details}
       </div>
     </div>
   );
 
+  // Phone: the amount, money received, the next bill. Everything else waits under "More"; reminders stay out because they can matter today.
   return (
     <div className="grid w-full min-w-0 grid-cols-1 gap-4">
       <h1 className="sr-only">Home</h1>
       {figures}
       <NextActions actions={actions} compact />
-      <AuditHealthCard />
-      {spending}
       {reminders}
-      <div className="grid min-w-0 grid-cols-1 gap-3">
-        <Disclosure title="Direct-debit watch" subtitle="Check a bank CSV for debits that went up">
-          <DebitWatch bare />
-        </Disclosure>
-        <Disclosure title="Spending outlook" subtitle="Forecast, recovery and price changes">
-          <TrendsPanel />
-          <div className="grid grid-cols-1 gap-3">{details}</div>
-        </Disclosure>
-      </div>
+      <Disclosure title="More" subtitle="Shortcuts, audit health, spending and forecasts">
+        <div className="grid min-w-0 grid-cols-1 gap-3">
+          <Shortcuts />
+          <AuditHealthCard />
+          {spending}
+          <Disclosure title="Direct-debit watch" subtitle="Check a bank CSV for debits that went up">
+            <DebitWatch bare />
+          </Disclosure>
+          <Disclosure title="Spending outlook" subtitle="Forecast, recovery and price changes">
+            <TrendsPanel />
+            <div className="grid grid-cols-1 gap-3">{details}</div>
+          </Disclosure>
+        </div>
+      </Disclosure>
     </div>
   );
 }

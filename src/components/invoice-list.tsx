@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, ArrowDownLeft, ArrowUpDown, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, Plus, Search, X, HeartPulse } from "lucide-react";
+import { AlertCircle, ArrowDownLeft, ArrowUpDown, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, Plus, Search, SlidersHorizontal, X, HeartPulse } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { parseISO } from "@/lib/audit/normalize";
 import { useAudited } from "@/lib/data/hooks";
@@ -17,7 +17,6 @@ import { isSimulated } from "@/lib/evidence";
 import { atStakeByCurrency, effectiveClassification, invoiceExposure, isOpen, paymentStatusAt, stakeSplit } from "@/lib/data/selectors";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { VendorMark } from "@/components/vendor-mark";
 import { DigitForensics } from "@/components/quant/deep-analysis";
 import { CreditStatusPill } from "@/components/credit-tracker";
 import { allCreditPositions, creditBalanceByCurrency, creditsToResolve, formatBalances } from "@/lib/credits";
@@ -45,7 +44,7 @@ const SORTS = {
 
 const FILTERS = [
   { value: "all", label: "All" },
-  { value: "attention", label: "Needs review" },
+  { value: "attention", label: "Needs checking" },
   { value: "clear", label: "Nothing flagged" },
   { value: "credits", label: "Credit notes" },
 ] as const;
@@ -55,23 +54,22 @@ function BillHealth({ clear, review, overdue, stake, split, others, onReview }: 
   const total = clear + review + overdue, flagged = review + overdue;
   const [, whole = "", cents = ""] = stake?.match(/^(.*?)([.,]\d{2})?$/) ?? [];
   return (
-    <section aria-label="Summary" className="flex flex-col items-center justify-center rounded-xl bg-card px-4 py-3 text-center">
-      <h2 className="font-sans text-sm font-normal text-muted-foreground">{stake ? "Possible overcharges" : "Nothing flagged"}</h2>
+    <section aria-label="Summary" className="flex flex-col items-center rounded-xl bg-card px-4 py-3 text-center">
+      <h2 className="font-sans text-sm font-normal text-muted-foreground">{stake ? "You may be overpaying" : "Nothing flagged"}</h2>
       {stake
-        ? <Link href="/disputes" aria-label={`Possible overcharges ${stake}. Open disputes`} className="num font-heading text-3xl leading-tight font-semibold tracking-tight">{whole}<span className="text-muted-foreground">{cents}</span></Link>
+        ? <Link href="/disputes" aria-label={`You may be overpaying ${stake}. Open disputes`} className="num font-heading text-3xl leading-tight font-semibold tracking-tight">{whole}<span className="text-muted-foreground">{cents}</span></Link>
         : <p className="num font-heading text-3xl leading-tight font-semibold">{clear}<span className="text-muted-foreground">/{total}</span></p>}
       {split && <p className="num text-xs text-muted-foreground" data-testid="stake-split">{split}</p>}
       {others.length > 0 && <p className="num text-sm text-muted-foreground">Also {others.join(", ")}</p>}
-      <ul className="mt-2 grid w-full grid-cols-3 divide-x divide-border rounded-lg bg-muted/60 py-1.5">
+      <ul className="mt-2 grid w-full flex-1 grid-cols-3 content-center divide-x divide-border rounded-lg bg-muted/60 py-1.5">
         {([[overdue, "Flagged, past due", "text-bad"], [review, "To review", "text-warn"], [clear, "Nothing flagged", "text-ok"]] as const).map(([n, label, tone]) => (
           <li key={label} className="px-1"><span className={cn("num block font-heading text-base leading-tight font-semibold", n > 0 ? tone : "text-muted-foreground")}>{n}</span><span className="block text-xs text-muted-foreground">{label}</span></li>
         ))}
       </ul>
       <div className="flex w-full flex-wrap justify-center gap-2 pt-2">
         {flagged > 0
-          ? <button type="button" onClick={onReview} className="min-h-10 flex-1 cursor-pointer rounded-full bg-selected px-4 text-sm font-semibold whitespace-nowrap pointer-coarse:min-h-11 text-background outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]">Review {flagged} flagged {flagged === 1 ? "bill" : "bills"}</button>
+          ? <TriageButton className="h-10 flex-1 pointer-coarse:h-11" fallback={<button type="button" onClick={onReview} className="min-h-10 flex-1 cursor-pointer rounded-full bg-selected px-4 text-sm font-semibold whitespace-nowrap pointer-coarse:min-h-11 text-background outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]">Review {flagged} flagged {flagged === 1 ? "bill" : "bills"}</button>} />
           : <LinkButton href="/invoices/new" variant="primary" className="w-full">Check a new bill</LinkButton>}
-        <TriageButton secondary className="h-10 flex-1 pointer-coarse:h-11" />
         <p className="w-full text-xs text-muted-foreground">Our checks are not a guarantee.</p>
       </div>
     </section>
@@ -239,18 +237,10 @@ export function InvoiceList() {
   const pageRows = rows.slice((page - 1) * pageSize, printing ? rows.length : page * pageSize);
 
   const sel = useSelection(rows.map((r) => r.invoice.id));
-  // The vendors with the most pressing flagged bills.
-  const watch = useMemo(() => {
-    const m = new Map<string, { id: string; name: string; flagged: number; overdue: boolean }>();
-    for (const i of state.invoices) {
-      if (i.isCredit || isSimulated(i) || effectiveClassification(state, audits[i.id], audits) === "CLEAR") continue;
-      const v = m.get(i.vendorId) ?? { id: i.vendorId, name: i.vendorName, flagged: 0, overdue: false };
-      v.flagged += 1; v.overdue ||= paymentStatusAt(i) === "overdue";
-      m.set(i.vendorId, v);
-    }
-    return [...m.values()].sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.flagged - a.flagged).slice(0, 4);
-  }, [state, audits]);
-
+  // Extra filters stay folded until asked for, but open by themselves when one is already narrowing the list.
+  const [filtersShown, setFiltersShown] = useState<boolean | null>(null);
+  const narrowed = Boolean(vendorFilter || payFilter || quick || period || minText) || status === "clear" || status === "credits";
+  const filtersOpen = filtersShown ?? narrowed;
   // Money at stake per currency (never summed across currencies); duplicate-counting of overlapping findings is handled in the selector.
   const stakeAll = useMemo(() => atStakeByCurrency(state, audits), [state, audits]);
   const stake = { top: stakeAll.totals[0] ? ([stakeAll.totals[0].currency, stakeAll.totals[0].amount] as const) : undefined, others: stakeAll.totals.slice(1).map((t) => formatMoney(t.amount, t.currency)), tone: stakeAll.tone };
@@ -291,43 +281,31 @@ export function InvoiceList() {
         <EmptyState icon={FileText} title="No invoices yet" action={<LinkButton href="/invoices/new" variant="primary">Upload an invoice</LinkButton>}>Your invoice history starts here. Upload a bill to begin.</EmptyState>
       ) : (
         <>
-          <div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="mb-5">
             <BillHealth clear={counts.clear} review={counts.attention - counts.overdue} overdue={counts.overdue} stake={stake.top ? formatMoney(stake.top[1], stake.top[0]) : null} split={split} others={stake.others} onReview={() => set("status", "attention")} />
-            {/* Hidden while searching or filtering, so the results are the only vendor links on screen. */}
-            {!q && status === "all" && !vendorFilter && !payFilter && !quick && !period && !minText && watch.length > 0 && (
-              <section aria-labelledby="watch-h" className={cn(card, "flex flex-col px-4 py-3")}>
-                <h2 id="watch-h" className="font-sans text-sm font-normal text-muted-foreground">Vendors to look at</h2>
-                {/* One panel with equal rows, so one vendor or four, it never turns into odd-sized boxes. */}
-                <ul className="mt-1 divide-y divide-line">
-                  {watch.map((v, n) => (
-                    <li key={v.id} className={cn(n > 1 && "max-lg:hidden")}>
-                      <Link href={`/vendors/${v.id}`} className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:hover:bg-muted/60">
-                        <VendorMark name={v.name} className="size-8 text-xs" />
-                        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{v.name}</span><span className="num block text-xs text-muted-foreground">{v.flagged} flagged {v.flagged === 1 ? "bill" : "bills"}</span></span>
-                        <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", v.overdue ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn")}>{v.overdue ? "Past due" : "Review"}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <Link href="/vendors" className="mt-auto hidden min-h-9 items-center justify-center rounded-full bg-muted text-sm font-semibold lg:flex">See all vendors</Link>
-              </section>
-            )}
           </div>
 
           <section aria-label="Invoice register" className={cn(card, "p-3 sm:p-4")}>
             <h2 className="sr-only">Invoice register</h2>
-            <p aria-hidden className="mb-3 text-sm text-muted-foreground">Invoice list</p>
+            <div className="-mt-3 mb-1 flex min-h-11 flex-wrap items-center justify-between gap-2 sm:-mt-4">
+            <p aria-hidden className="text-sm text-muted-foreground">Invoice list</p>
+            <div data-no-print className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              <SavedViews scope="invoices" current={{ status: status === "all" ? "" : status, vendor: vendorFilter, pay: payFilter, period, min: minText, cur: minText ? minCur : "", sort: sort === "date_desc" ? "" : sort, quick }} onApply={(f) => { setQ(""); setMany({ status: "", vendor: "", pay: "", period: "", min: "", cur: "", sort: "", quick: "", ...f }); }} />
+              <button type="button" aria-pressed={sel.on} onClick={sel.toggleMode} className="ml-auto min-h-11 cursor-pointer rounded-full px-3 text-sm font-semibold text-primary">{sel.on ? "Done selecting" : "Select"}</button>
+            </div>
+            </div>
             <div className="flex items-center gap-2">
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <input aria-label="Search invoices" type="search" enterKeyHint="search" placeholder="Search invoices" value={q} onChange={(event) => setQ(event.target.value)} className="h-10 w-full min-w-0 rounded-full bg-muted pr-10 pl-10 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden" />
+                <input aria-label="Search invoices" type="search" enterKeyHint="search" placeholder="Search" value={q} onChange={(event) => setQ(event.target.value)} className="h-10 w-full min-w-0 rounded-full bg-muted pr-10 pl-10 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden" />
                 {q && <button type="button" onClick={() => setQ("")} aria-label="Clear search" className="absolute top-1/2 right-0.5 grid size-9 -translate-y-1/2 place-items-center rounded-full text-muted-foreground active:scale-90"><X className="size-4" aria-hidden /></button>}
               </div>
               <SortMenu value={sort} onChange={(v) => set("sort", v)} />
+              <button type="button" aria-expanded={filtersOpen} aria-controls="more-filters" onClick={() => setFiltersShown(!filtersOpen)} className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-muted px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11"><SlidersHorizontal className="size-4" aria-hidden />Filter</button>
             </div>
 
             <div role="group" aria-label="Filter invoices by status" className={"mt-2 flex flex-wrap gap-1"}>
-              {FILTERS.filter((f) => f.value !== "credits" || counts.credits > 0).map((f) => {
+              {FILTERS.filter((f) => f.value === "all" || f.value === "attention" || (filtersOpen && (f.value !== "credits" || counts.credits > 0))).map((f) => {
                 const active = status === f.value;
                 return (
                   <motion.button key={f.value} type="button" aria-pressed={active} whileTap={{ scale: 0.94 }} onClick={() => set("status", f.value)}
@@ -339,6 +317,8 @@ export function InvoiceList() {
               })}
             </div>
 
+            {filtersOpen && (
+              <div id="more-filters">
             <QuickChips active={chips} counts={chipTotals} onChange={(next) => set("quick", next.join(","))} />
 
             <div className="mt-2 grid grid-cols-2 gap-2 lg:flex lg:[&>label]:w-56">
@@ -353,10 +333,8 @@ export function InvoiceList() {
             </div>
             {minText.trim() && min === null && <p role="status" className="mt-1 text-xs text-bad">Enter an amount such as 100 or 99,50. The amount filter is off.</p>}
 
-            <div data-no-print className="mt-2 flex flex-wrap items-center justify-between gap-2">
-              <SavedViews scope="invoices" current={{ status: status === "all" ? "" : status, vendor: vendorFilter, pay: payFilter, period, min: minText, cur: minText ? minCur : "", sort: sort === "date_desc" ? "" : sort, quick }} onApply={(f) => { setQ(""); setMany({ status: "", vendor: "", pay: "", period: "", min: "", cur: "", sort: "", quick: "", ...f }); }} />
-              <button type="button" aria-pressed={sel.on} onClick={sel.toggleMode} className="ml-auto min-h-11 cursor-pointer rounded-full px-3 text-sm font-semibold text-primary">{sel.on ? "Done selecting" : "Select"}</button>
-            </div>
+              </div>
+            )}
             {sel.on && <InvoiceBulkBar state={state} audits={audits} listed={rows.map((r) => r.invoice)} sel={sel} />}
 
             {status === "credits" && (
@@ -366,7 +344,7 @@ export function InvoiceList() {
                   : <p><strong>{creditsToDo.length} credit note{creditsToDo.length === 1 ? " needs" : "s need"} you.</strong> {creditsToDo.filter((p) => p.status === "unmatched").length > 0 && <>{creditsToDo.filter((p) => p.status === "unmatched").length} not matched to a bill. </>}Open one to match it and confirm whether it was applied or refunded. Still unaccounted for: <span className="num font-semibold">{formatBalances(creditBalanceByCurrency(creditsToDo))}</span>. Credit notes are never counted in spending or amounts to pay.</p>}
               </div>
             )}
-            <PeriodBreakdown rows={rows} />
+            {filtersOpen && <PeriodBreakdown rows={rows} />}
             {rows.length === 0 ? (
               <EmptyState icon={Search} title="Nothing matches that" action={<button type="button" onClick={clearFilters} className="min-h-11 text-sm font-semibold text-primary hover:underline">Clear filters</button>}>Try a different search or filter to see more invoices.</EmptyState>
             ) : (

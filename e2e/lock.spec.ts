@@ -65,7 +65,7 @@ test("the lock encrypts saved data, asks for the passphrase, and can be turned o
   // A reload locks again (the key lives only in memory), so from here the test moves around by clicking, as a person would.
   const toLumen = async () => {
     await page.getByRole("link", { name: /^Bills/ }).first().click();
-    await page.locator('a[href="/invoices/inv-lumen-7"]').first().click();
+    await page.locator('#main a[href="/invoices/inv-lumen-7"]').first().click(); // the list row, not the recent chip a phone hides
   };
   await toLumen();
   await page.getByRole("tab", { name: "Medical & notes" }).click();

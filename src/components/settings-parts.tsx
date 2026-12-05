@@ -37,11 +37,11 @@ export function Row({ label, hint, htmlFor, children, danger }: { label: string;
 type Section<T> = { value: T; label: string; about: string; icon: LucideIcon; group: string };
 
 /** One settings row: round icon, name, a line saying what is inside, and a chevron. */
-export const menuRow = "flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left outline-none transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-muted";
+export const menuRow = "group flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left outline-none transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-muted";
 export function MenuRowBody({ icon: Icon, label, about, aboutId, trailing }: { icon: LucideIcon; label: string; about?: string; aboutId?: string; trailing?: ReactNode }) {
   return (
     <>
-      <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-muted"><Icon className="size-5" /></span>
+      <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-muted transition-transform duration-200 ease-(--ease-spring) group-hover:scale-110 motion-reduce:transform-none"><Icon className="size-5" /></span>
       <span className="min-w-0 flex-1">
         <span className="block text-[0.9375rem] font-semibold">{label}</span>
         {about && <span id={aboutId} className="block text-sm text-muted-foreground">{about}</span>}
@@ -56,8 +56,8 @@ export function SettingsNav<T extends string>({ items, value, onChange }: { item
   const groups = [...new Set(items.map((i) => i.group))];
   return (
     <nav aria-label="Settings sections" className="grid gap-5">
-      {groups.map((g) => (
-        <div key={g}>
+      {groups.map((g, gi) => (
+        <motion.div key={g} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 380, damping: 30, delay: 0.08 + gi * 0.08 }}>
           <p className="mb-2 px-1 text-sm text-muted-foreground">{g}</p>
           <ul className="divide-y divide-border rounded-xl bg-card">
             {items.filter((i) => i.group === g).map((it) => (
@@ -69,7 +69,7 @@ export function SettingsNav<T extends string>({ items, value, onChange }: { item
               </li>
             ))}
           </ul>
-        </div>
+        </motion.div>
       ))}
     </nav>
   );

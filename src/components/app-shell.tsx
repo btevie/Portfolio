@@ -36,7 +36,7 @@ import { useServerSession } from "@/lib/server-auth";
 import { MilestoneWatcher } from "@/components/milestone-watcher";
 import { GlobalDrop } from "@/components/global-drop";
 
-const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone"]);
+const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
 
 const NAV = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard, match: ["/dashboard", "/pay-run", "/todo"] },
@@ -105,9 +105,9 @@ function SampleBar({ canSwitch, canSignUp }: { canSwitch: boolean; canSignUp: bo
   const [open, setOpen] = useState(false);
   const pill = "inline-flex min-h-10 cursor-pointer items-center rounded-full bg-card px-4 text-xs font-semibold text-foreground pointer-coarse:min-h-11";
   return (
-    <div className="mx-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-muted py-1 pr-1 pl-3 text-xs text-muted-foreground sm:mx-6 lg:mx-10 lg:mt-4" role="note" data-testid="demo-banner" data-no-print>
+    <div className="mx-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-muted py-0 pr-1 pl-3 text-xs sm:py-1 text-muted-foreground sm:mx-6 lg:mx-10 lg:mt-4" role="note" data-testid="demo-banner" data-no-print>
       <span><strong className="text-foreground">Demo data.</strong> <span className="max-sm:sr-only">All vendors and amounts are fictional.</span></span>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cn(pill, "sm:hidden")}>{open ? "Close" : "Options"}</button>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="min-h-11 cursor-pointer px-2 text-xs font-semibold text-foreground underline underline-offset-2 sm:hidden">{open ? "Close" : "Options"}</button>
       <div className={cn("flex flex-wrap items-center gap-2 max-sm:w-full max-sm:pb-1", !open && "max-sm:hidden")}>
         {canSwitch && <label className="inline-flex items-center gap-1.5">Sample set
           <select className="min-h-10 rounded-full border bg-card px-3 text-foreground pointer-coarse:min-h-11" value="" onChange={(e) => { const v = e.target.value; if (v === "blank") actions.removeSample(); else if (v) actions.resetDemo(v as SampleKind); }}>

@@ -266,9 +266,9 @@ export function Disclosure({ title, subtitle, aside, defaultOpen = false, childr
   return (
     <section className={cn("overflow-hidden rounded-xl bg-card", className)}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
-        className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5">
+        className="flex min-h-14 w-full cursor-pointer items-start justify-between gap-3 px-4 pt-3 pb-3 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5">
         <span><span className="block text-sm font-semibold">{title}</span>{subtitle && <span className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</span>}</span>
-        <span className="flex shrink-0 items-center gap-3">{aside}<ChevronDown className={cn("size-4 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden strokeWidth={1.75} /></span>
+        <span className="flex shrink-0 items-center gap-3 self-center">{aside}<ChevronDown className={cn("size-4 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden strokeWidth={1.75} /></span>
       </button>
       <AnimatePresence initial={false}>
         {open && <Reveal><div id={id} className="border-t p-4 sm:p-5">{children}</div></Reveal>}

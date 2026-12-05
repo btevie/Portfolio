@@ -17,6 +17,7 @@ test("snooze removes an item from the list and undo brings it back", async ({ pa
 
 test("quick chips filter bills and combine", async ({ page }) => {
   await open(page, "/invoices");
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   const chip = page.getByRole("group", { name: "Quick filters" }).getByRole("button", { name: /Has overcharge/ });
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
@@ -26,6 +27,7 @@ test("quick chips filter bills and combine", async ({ page }) => {
 test("a bill shows the cost bar and a stamped receipt", async ({ page }) => {
   await open(page, "/invoices?status=attention");
   await page.locator('a[href^="/invoices/"]:not([href="/invoices/new"]):visible').first().click();
+  await page.getByText("More details").click();
   await expect(page.getByRole("region", { name: "Where did the money go" })).toBeVisible();
   await page.getByRole("tab", { name: "Line items" }).click();
   await page.getByRole("button", { name: /Receipt preview/ }).click();

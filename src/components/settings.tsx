@@ -80,15 +80,15 @@ function LocalAiGroup() {
 }
 
 /** Three facts about where the data is right now, so "your data stays here" is something you can see rather than a promise. */
-function DataFacts({ invoices }: { invoices: number }) {
+function DataFacts({ invoices, sample }: { invoices: number; sample: number }) {
   const locked = useSyncExternalStore(subscribeLock, vaultEnabled, () => false);
   const backup = useBackupAge();
   const backupText = backup === undefined ? "Checking…" : backup === null ? "Never" : backup === 0 ? "Today" : `${backup} day${backup === 1 ? "" : "s"} ago`;
   return (
     <dl className="grid gap-5 border-b border-border pb-6 sm:grid-cols-3" data-testid="data-facts">
-      <div><dt className="text-sm text-muted-foreground">Kept in this browser</dt><dd className="mt-0.5 text-sm font-medium">{invoices} invoice{invoices === 1 ? "" : "s"}</dd></div>
+      <div><dt className="text-sm text-muted-foreground">Kept in this browser</dt><dd className="mt-0.5 text-sm font-medium">{invoices} invoice{invoices === 1 ? "" : "s"}{sample > 0 && (sample === invoices ? ", all sample data" : `, ${sample} of them sample data`)}</dd></div>
       <div><dt className="text-sm text-muted-foreground">Lock</dt><dd className="mt-0.5 text-sm font-medium">{locked ? "On, data is encrypted" : <>Off, data is not encrypted. <button type="button" onClick={() => document.querySelector('[data-testid="lock-settings"]')?.scrollIntoView({ behavior: "smooth", block: "center" })} className="cursor-pointer font-semibold text-primary underline">Turn on the lock</button></>}</dd></div>
-      <div><dt className="text-sm text-muted-foreground">Last backup</dt><dd className="mt-0.5 text-sm font-medium">{backupText}{backup === null && invoices > 0 && <>. <Link href="/data" className="font-semibold text-primary underline">Back up now</Link></>}</dd></div>
+      <div><dt className="text-sm text-muted-foreground">Last backup</dt><dd className="mt-0.5 text-sm font-medium">{backupText}{backup === null && invoices > sample && <>. <Link href="/data" className="font-semibold text-primary underline">Back up now</Link></>}</dd></div>
     </dl>
   );
 }
@@ -142,11 +142,11 @@ export function SettingsView() {
       )}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-8">
         <div className={cn("grid min-w-0 gap-5", view !== "menu" && "max-lg:hidden")}>
-          <button type="button" onClick={() => openSection("account")} className="flex cursor-pointer flex-col items-center rounded-xl py-3 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <motion.button type="button" onClick={() => openSection("account")} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} transition={{ type: "spring", stiffness: 380, damping: 26 }} className="flex cursor-pointer flex-col items-center rounded-xl py-3 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <Avatar name={s.user.name} email={s.user.email} picture={s.user.picture} size={88} />
             <span className="mt-3 max-w-full truncate font-heading text-xl font-semibold">{s.user.name || "Your profile"}</span>
             <span className="max-w-full truncate text-sm text-muted-foreground">{s.user.email || "Add your name and email"}</span>
-          </button>
+          </motion.button>
           <SettingsNav items={TABS} value={tab} onChange={openSection} />
           <div>
             <p className="mb-2 px-1 text-sm text-muted-foreground">More</p>
@@ -158,8 +158,8 @@ export function SettingsView() {
         </div>
 
         <div className={cn("min-w-0 max-w-2xl lg:-mt-14", view === "menu" && "max-lg:hidden")}>
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} className="space-y-10">
+          <AnimatePresence mode="wait">
+            <motion.div key={tab} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }} className="space-y-10">
               {tab === "account" && (<>
                 <Group title="Your details" onSubmit={(e) => { e.preventDefault(); actions.updateUser(profile); setDraft({}); saved("Profile saved."); }}>
                   <div className="flex items-center gap-4 px-4 py-4">
@@ -233,7 +233,7 @@ export function SettingsView() {
 
               {tab === "privacy" && (<>
                 <div>
-                  <DataFacts invoices={s.invoices.filter((i) => i.source === "upload").length} />
+                  <DataFacts invoices={s.invoices.length} sample={s.invoices.filter((i) => i.source !== "upload").length} />
                   <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">Stored unencrypted unless you turn the lock on.<InfoTip label="how your data is handled">Files are never uploaded; only the extracted fields are kept. Overbill never contacts vendors or banks, and has no analytics or tracking.</InfoTip></p>
                 </div>
 

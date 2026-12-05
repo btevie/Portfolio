@@ -61,7 +61,7 @@ function Diagnostics({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
       <Block title="Shape of the history (persistent homology)" flag={t.split ? "Possible split billing" : undefined} value={t.shape ? `${t.shape.clusters} cluster${t.shape.clusters === 1 ? "" : "s"} (H₀), ${t.shape.loops} lasting loop${t.shape.loops === 1 ? "" : "s"} (H₁, longest ${n(t.shape.longest)}), changed ${n(t.shape.change)} with this bill` : "Needs 5 bills"}>
         <p>Points are amount, days since the last bill and tax share. A loop means the billing cycles through states. It does not by itself show splitting.</p>
         {t.split && <p className="mt-1 text-foreground">{t.split.amounts.map(m).join(" + ")} = {m(t.split.total)} between {t.split.dates[0]} and {t.split.dates.at(-1)}, each under your limit.</p>}
-        <label className="mt-2 block max-w-56">Approval limit to test for splitting ({inv.currency})<input inputMode="decimal" className={fieldClass} value={limit} onChange={(e) => { setLimit(e.target.value); try { localStorage.setItem(LIMIT_KEY, e.target.value); } catch { /* kept for this visit */ } }} /></label>
+        <label className="mt-3 block max-w-56">Approval limit to test for splitting ({inv.currency})<input inputMode="decimal" className={`${fieldClass} mt-1.5`} value={limit} onChange={(e) => { setLimit(e.target.value); try { localStorage.setItem(LIMIT_KEY, e.target.value); } catch { /* kept for this visit */ } }} /></label>
       </Block>
     </div>
   );

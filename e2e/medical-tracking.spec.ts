@@ -21,6 +21,13 @@ async function openChecks(page: import("@playwright/test").Page) {
 
 test.use({ viewport: { width: 390, height: 844 } }); // a phone
 
+/** Panels open with a spring. A tap made while the target is still sliding lands beside it, so wait until it holds still. */
+async function tapWhenStill(target: import("@playwright/test").Locator) {
+  let last = "", same = 0;
+  await expect.poll(async () => { const now = JSON.stringify(await target.boundingBox()); same = now === last ? same + 1 : 0; last = now; return same; }, { intervals: [150] }).toBeGreaterThanOrEqual(3);
+  await target.click();
+}
+
 test("medical bill: checks gate the pay run, the insurer figure is compared, dates need a source, drafts are copy-only", async ({ page }) => {
   await page.goto("/demo");
   await expect(page).toHaveURL(/\/dashboard/);
@@ -83,6 +90,7 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
 
   // No AI second opinion for health data.
   await page.getByRole("tab", { name: "Findings" }).click();
+  await page.getByText("More details").click();
   await page.getByRole("button", { name: /Which checks ran/ }).click();
   await expect(page.getByText(/AI second opinion is switched off for medical bills/)).toBeVisible();
 
@@ -108,12 +116,12 @@ test("medical bill: statement lines, plan year questions and visit grouping", as
   await tracker.getByRole("textbox", { name: "Statement line" }).fill("Blood test");
   await tracker.getByLabel("Code (optional)").fill("80053");
   await tracker.getByLabel(/You owe/).fill("40.00");
-  await tracker.getByRole("button", { name: "Add line" }).click();
+  await tapWhenStill(tracker.getByRole("button", { name: "Add line" }));
   await expect(tracker).toContainText("On the statement but not matched to a line on the bill");
   await tracker.getByLabel("Code (optional)").fill("not a code");
   await tracker.getByRole("textbox", { name: "Statement line" }).fill("x");
   await tracker.getByLabel(/You owe/).fill("1");
-  await tracker.getByRole("button", { name: "Add line" }).click();
+  await tapWhenStill(tracker.getByRole("button", { name: "Add line" }));
   await expect(tracker.getByRole("alert").first()).toContainText("billing code is 3 to 8");
 
   // Plan year: a question, not a verdict.
@@ -121,7 +129,7 @@ test("medical bill: statement lines, plan year questions and visit grouping", as
   await tracker.getByLabel("Out-of-pocket maximum").fill("100.00");
   await tracker.getByLabel("Out-of-pocket paid so far").fill("90.00");
   await expect(tracker.getByLabel("Out-of-pocket maximum")).toHaveValue("100.00");
-  await tracker.getByRole("button", { name: "Save plan figures" }).click();
+  await tapWhenStill(tracker.getByRole("button", { name: "Save plan figures" }));
   await expect(tracker).toContainText(/left before your out-of-pocket maximum/);
 
   // Visit grouping.
@@ -131,7 +139,7 @@ test("medical bill: statement lines, plan year questions and visit grouping", as
   await tracker.getByLabel("Visit or stay").blur();
   await expect(tracker).toContainText("Hospital stay Nov 2026: 1 bill");
   await tracker.getByLabel(/One statement figure for the whole visit/).fill("50.00");
-  await tracker.getByRole("button", { name: "Save", exact: true }).last().click();
+  await tapWhenStill(tracker.getByRole("button", { name: "Save", exact: true }).last());
   await expect(tracker).toContainText(/more than the statement figure/);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);

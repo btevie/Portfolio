@@ -123,7 +123,7 @@ export function PaymentsCheck() {
   const resultsReady = parsed && !parsed.error && !parsed.ambiguous;
   return (
     <div className="mx-auto max-w-3xl lg:max-w-none">
-      <p className="mb-2 text-sm"><Link href="/pay-run" className="inline-flex min-h-11 items-center gap-1 rounded-full bg-card px-4 ring-1 ring-border"><ChevronLeft className="-ml-1 size-4" aria-hidden />Pay run</Link></p>
+      <p className="mb-2 text-sm"><Link href="/pay-run" className="inline-flex min-h-11 items-center gap-1 rounded-full bg-card px-4 ring-1 ring-border"><ChevronLeft className="-ml-1 size-4" aria-hidden />Bills to pay</Link></p>
       <header className="mb-4">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Paid twice?</h1>
         <p className="mt-1 text-sm text-muted-foreground">Drop a bank or card statement (CSV). Overbill compares it with your invoices to suggest payments that may have been made more than once. The file is read on this device and never uploaded or saved.</p>
