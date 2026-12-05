@@ -37,6 +37,9 @@ const idb = <T,>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBReques
 });
 
 let pending: Promise<void> = Promise.resolve();
+/** Set while the copy of the older data is not yet safe. Resolves true once it is. */
+let gate: Promise<boolean> | null = null;
+export const backupGate = (): Promise<boolean> | null => gate;
 
 /** Call right after reading saved data and before anything writes. The schema marker only advances once a copy is really saved. */
 export function guardUpgrade(raw: string, dropped: number): Promise<void> {
@@ -44,9 +47,17 @@ export function guardUpgrade(raw: string, dropped: number): Promise<void> {
   if (from === SCHEMA_VERSION && dropped === 0) return pending;
   const snap: Snapshot = { at: new Date().toISOString(), fromSchema: from, dropped, raw };
   const advance = () => { try { window.localStorage.setItem(SCHEMA_KEY, String(SCHEMA_VERSION)); } catch { /* asked again next load, which only repeats the snapshot */ } };
-  try { window.localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); advance(); }
+  try { window.localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); advance(); gate = null; }
   catch {
-    if (typeof indexedDB !== "undefined") pending = idb("readwrite", (s) => s.put(snap, SNAP_KEY)).then(advance, () => { /* not saved: the marker stays, so the next load tries again */ });
+    if (typeof indexedDB === "undefined") gate = Promise.resolve(false);
+    else {
+      const mine: Promise<boolean> = idb("readwrite", (s) => s.put(snap, SNAP_KEY)).then(
+        () => { advance(); if (gate === mine) gate = null; return true; },
+        () => false, // not saved: nothing is written over the older data, and the next load tries again
+      );
+      gate = mine;
+      pending = mine.then(() => {});
+    }
   }
   return pending;
 }
@@ -61,6 +72,7 @@ export async function readSnapshot(): Promise<Snapshot | null> {
 
 /** Resolves true only once both copies are gone. */
 export async function clearSnapshot(): Promise<boolean> {
+  gate = null; // the person is erasing, so there is nothing left to protect
   let ok = true;
   try { window.localStorage.removeItem(SNAP_KEY); } catch { ok = false; }
   if (typeof indexedDB !== "undefined") try { await idb("readwrite", (s) => s.delete(SNAP_KEY)); } catch { ok = false; }

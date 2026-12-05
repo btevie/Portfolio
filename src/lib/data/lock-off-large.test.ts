@@ -71,3 +71,34 @@ describe("large data", () => {
     expect(store.has("overbill:big")).toBe(false);
   });
 });
+
+describe("failed saves", () => {
+  it("reports a large-data save that fails later", async () => {
+    const repo = await import("./repository");
+    const status = await import("./save-status");
+    store.set("overbill:big-limit", "1");
+    vi.stubGlobal("indexedDB", brokenIndexedDB());
+
+    repo.localRepository.save(createSeedState());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(status.saveBroken()).toBe(true);
+  });
+
+  it("does not write over older data when its upgrade backup cannot be saved", async () => {
+    const repo = await import("./repository");
+    const status = await import("./save-status");
+    const snapshot = await import("./snapshot");
+    const older = "older copy";
+    store.set("overbill:v1", older);
+    const ls = (window as unknown as { localStorage: Storage }).localStorage;
+    const set = ls.setItem;
+    ls.setItem = (k: string, v: string) => { if (k === "overbill:snapshot") throw new Error("QuotaExceededError"); set(k, v); };
+    vi.stubGlobal("indexedDB", brokenIndexedDB());
+
+    await snapshot.guardUpgrade(older, 1);
+    repo.localRepository.save(createSeedState());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(store.get("overbill:v1")).toBe(older);
+    expect(status.saveBroken()).toBe(true);
+  });
+});

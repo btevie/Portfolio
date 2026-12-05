@@ -1,5 +1,6 @@
 "use client";
 import { clearSnapshot } from "./snapshot";
+import { reportSave } from "./save-status";
 import { entityClear, entitySave, markLoaded } from "./entity-store";
 import { randomBytes } from "../crypto-guard";
 import { cryptoClient } from "../crypto/client";
@@ -166,7 +167,7 @@ export function flushSeal(): Promise<void> {
   const json = pending;
   pending = null;
   if (json === null || key === null) return writing;
-  writing = writing.then(async () => { try { await store(await seal(json)); sealFailed = false; } catch { sealFailed = true; /* storage full: the next save tries again */ } });
+  writing = writing.then(async () => { try { await store(await seal(json)); sealFailed = false; reportSave(true); } catch { sealFailed = true; if (key !== null) reportSave(false); /* storage full: the next save tries again */ } });
   return writing;
 }
 
@@ -188,6 +189,7 @@ export async function disableVault(currentJson: string): Promise<void> {
     markLoaded(); // this tab already holds what was just written, so its later saves must not wait for a load
   }
   window.localStorage.removeItem(SEALED_KEY);
+  reportSave(true);
   void kvDelete(SEALED_IDB).catch(() => {});
   dropKey(); saltB64 = "";
   emit();

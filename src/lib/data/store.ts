@@ -12,6 +12,7 @@ import { applyEvent, caseFigures, MAX_EVENTS, validateEvent, type EventInput } f
 import { hydrateBig, isKnownRaw, localRepository, needsHydration, onBigDataChanged, type Repository } from "./repository";
 import { parseStoredState } from "./validate-state";
 import { clearSnapshot, readSnapshot } from "./snapshot";
+import { onSaveStatus, saveBroken } from "./save-status";
 import { applyEdit, carryEdits, validateEdit, validateFx, validatePartial } from "../bill-ops";
 import { normalizeVendor } from "../audit/normalize";
 import { createSeedState, recovery as seedRecovery, createSampleState, type SampleKind } from "./seed";
@@ -57,8 +58,9 @@ export function flushSave() {
   dirty = false;
   const failed = !repo.save(state);
   if (!failed) saveChain(state); // tamper-evident ledger, refreshed with every successful save
-  if (failed !== status.saveFailed) setStatus({ ...status, saveFailed: failed });
+  setStatus({ ...status, saveFailed: failed || saveBroken() });
 }
+onSaveStatus(() => setStatus({ ...status, saveFailed: saveBroken() }));
 
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", flushSave);

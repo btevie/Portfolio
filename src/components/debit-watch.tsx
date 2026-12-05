@@ -21,6 +21,8 @@ export function DebitWatch() {
   const state = useAppState();
   const [asking, setAsking] = useState<string | null>(null); // a statement waiting for the person to say which sign means "paid out"
 
+  const [signed, setSigned] = useState<{ text: string; as: SignConvention } | null>(null);
+
   async function onFile(f: File | undefined) {
     if (!f) return;
     if (f.size > MAX_BYTES) { setMsg("That file is too large (5 MB max)."); return; }
@@ -29,8 +31,9 @@ export function DebitWatch() {
 
   function read(text: string, convention = rememberedConvention(text)) {
     const st = parseStatement(text, { convention });
-    if (st.ambiguous) { setAsking(text); setAlerts(null); setIssues([]); setMsg(""); return; } // never guess which sign means money out
+    if (st.ambiguous) { setSigned(null); setAsking(text); setAlerts(null); setIssues([]); setMsg(""); return; } // never guess which sign means money out
     setAsking(null);
+    setSigned(st.convention && st.convention !== "split-columns" ? { text, as: st.convention } : null);
     const credits = state.invoices.filter((i) => i.isCredit).map((credit) => ({ credit, remaining: creditPosition(state, credit).remaining.toString() }));
     setIssues(reconcile(st.txs, state.invoices, credits));
     const rows = parseBankCsv(text, convention);
@@ -49,6 +52,7 @@ export function DebitWatch() {
       </div>
       {msg && <p role="status" className="mt-2 text-xs text-muted-foreground">{msg}</p>}
       {asking !== null && <div role="group" aria-label="Choose how amounts are signed" className="mt-3 grid gap-2 text-sm"><p>Which amounts in this file are payments you made?</p>{(["negative-out", "positive-out"] as const).map((c) => <Button key={c} className="h-auto min-h-11 whitespace-normal py-2 text-left" onClick={() => { rememberConvention(asking, c); read(asking, c); }}>{CONVENTION_LABEL[c]}</Button>)}</div>}
+      {signed && <p className="mt-1 text-xs">Reading amounts as: {CONVENTION_LABEL[signed.as]}. <button type="button" className="min-h-11 cursor-pointer font-semibold text-primary underline" onClick={() => { const next = signed.as === "negative-out" ? "positive-out" : "negative-out"; rememberConvention(signed.text, next); read(signed.text, next); }}>That’s wrong, switch</button></p>}
       {issues.length > 0 && <ul aria-label="Bank and bill mismatches" className="mt-3 divide-y divide-line">{issues.map((i) => <li key={`${i.kind}${i.line}`} className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-sm"><span className="min-w-0">{i.why}</span><Pill tone="warn">{formatMoney(i.amount, state.invoices.find((x) => x.id === i.invoiceId)?.currency ?? "EUR")}</Pill></li>)}</ul>}
       {alerts && (alerts.length === 0 ? <p className="mt-3 text-sm text-ok">No increased debits inside the refund window.</p> : (
         <ul className="mt-3 divide-y divide-line">

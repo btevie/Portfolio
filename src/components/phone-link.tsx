@@ -47,7 +47,7 @@ function Pairing({ onFile }: { onFile: (f: File) => void }) {
     pc.current = peer;
     const ch = peer.createDataChannel("overbill");
     ch.binaryType = "arraybuffer";
-    ch.onopen = () => setStep("connected");
+    ch.onopen = () => { setMsg(""); setStep("connected"); };
     ch.onmessage = (e) => handle(e.data);
     const handle = receiver((f) => { setReceived((n) => n + 1); onFileRef.current(f); }, (m) => setMsg(m));
     (async () => {
@@ -65,8 +65,10 @@ function Pairing({ onFile }: { onFile: (f: File) => void }) {
 
   async function accept(code: string) {
     try {
-      await pc.current!.setRemoteDescription(await unpackDescription(code));
+      const peer = pc.current!;
+      await peer.setRemoteDescription(await unpackDescription(code));
       setMsg("");
+      setTimeout(() => { if (alive.current && peer.connectionState !== "connected" && peer.signalingState !== "closed") setMsg("Still not connected. Check that both devices are on the same Wi-Fi, turn off any VPN on either one, then close this window and try again."); }, 12_000);
     } catch (e) { setMsg(e instanceof Error ? e.message : "That code could not be read."); }
   }
 
