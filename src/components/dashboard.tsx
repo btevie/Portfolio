@@ -257,7 +257,7 @@ export function Dashboard() {
           <section aria-label="Key figures" className="grid min-w-0 grid-cols-1 gap-3">
             <div className={cn("rounded-3xl p-4 text-hero-foreground sm:rounded-[1.75rem] sm:p-7", flagged || top ? "bg-hero" : "bg-hero-clear")}>
               <p className="flex items-center justify-between gap-3 text-sm font-medium">Possible overcharges<span className="rounded-full bg-hero-foreground/10 px-2.5 py-1 text-xs">{top?.currency ?? cur}</span></p>
-              <Link href="/invoices?status=attention" className={cn("num mt-2 block w-fit sm:mt-3 max-w-full font-heading leading-none font-semibold tracking-tight break-words", headline.length > 11 ? "text-3xl sm:text-5xl" : "text-[2.5rem] sm:text-6xl")}>
+              <Link href="/invoices?status=attention" className={cn("num mt-2 block min-h-11 w-fit content-center sm:mt-3 max-w-full font-heading leading-none font-semibold tracking-tight break-words", headline.length > 11 ? "text-3xl sm:text-5xl" : "text-[2.5rem] sm:text-6xl")}>
                 <CountUpMoney value={top ? top.amount.toString() : "0"} currency={top?.currency ?? cur} />
               </Link>
               <p className="mt-2 text-sm" data-testid="plain-summary">

@@ -18,8 +18,13 @@ export function isDuplicateCopy(a: Invoice, b: Invoice): boolean {
  * Net pricing: what the vendor charged before fees and tax, rebuilt from quantity × unit price so an
  * arithmetic slip is reported once (by the arithmetic rule) instead of again as a "price increase".
  */
-export const netOf = (i: Invoice): Decimal =>
-  sum(i.lineItems.filter((l) => l.kind === "item").map((l) => round2(D(l.quantity).times(D(l.unitPrice))))).minus(D(i.discounts));
+export const netOf = (i: Invoice): Decimal => {
+  let hit = netCache.get(i);
+  if (!hit) netCache.set(i, (hit = sum(i.lineItems.filter((l) => l.kind === "item").map((l) => round2(D(l.quantity).times(D(l.unitPrice))))).minus(D(i.discounts))));
+  return hit;
+};
+/** Every later bill asks for every earlier bill's net, so it is worked out once per bill. Bills are replaced, never edited. */
+const netCache = new WeakMap<Invoice, Decimal>();
 
 export function isEarlier(other: Invoice, inv: Invoice): boolean {
   const a = parseISO(other.date), b = parseISO(inv.date);

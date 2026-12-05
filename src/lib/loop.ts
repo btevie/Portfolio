@@ -4,12 +4,12 @@ import { isSimulated } from "./evidence";
 import { caseFigures } from "./recovery";
 import type { AuditFinding, Currency, FindingDecision, Invoice, RecoveryRecord } from "./types";
 
-/** Money the vendor holds: promised and not yet back, or claimed on a bill already paid in full. An unpaid claim is not money held. */
+/** Money the vendor holds: claimed or promised on a bill already paid in full, or promised on a case with no bill. Nothing on an unpaid bill is money held. */
 export function pendingWithVendor(records: RecoveryRecord[], invoices: Invoice[], currency: Currency): Decimal {
   const paid = new Set(invoices.filter((i) => i.paymentStatus === "paid").map((i) => i.id));
   return records
     .filter((r) => r.currency === currency && r.status !== "dismissed" && r.status !== "recovered")
-    .filter((r) => r.status === "credit_issued" || (r.invoiceId !== undefined && paid.has(r.invoiceId)))
+    .filter((r) => (r.invoiceId === undefined ? r.status === "credit_issued" : paid.has(r.invoiceId)))
     .reduce((t, r) => t.plus(caseFigures(r).outstanding), D(0));
 }
 
