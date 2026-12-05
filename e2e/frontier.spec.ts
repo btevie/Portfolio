@@ -1,0 +1,17 @@
+import { expect, test } from "@playwright/test";
+
+test("the command palette opens frontier diagnostics in forensic mode", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/invoices/inv-northwind-7");
+  await page.waitForSelector("html[data-hydrated]");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("textbox", { name: "Type a command" }).fill("frontier");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: /Frontier telemetry/ }).click();
+  const panel = page.getByTestId("frontier-panel");
+  for (const title of ["Billing shape drift", "Sequential evidence", "Dispute timing", "Fee loops", "Fisher-Rao", "persistent homology"]) await expect(panel.getByRole("heading", { name: new RegExp(title) })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/frontier.png` });
+  expect(errors).toEqual([]);
+});
