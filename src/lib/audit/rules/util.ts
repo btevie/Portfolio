@@ -19,6 +19,9 @@ export function taxFactor(inv: Invoice, lineRate?: string): number {
   return r ? D(r).div(100).toNumber() : 0;
 }
 
+/** Like `taxFactor`, but nothing is added when the line prices already include tax. */
+export const lineTaxFactor = (inv: Invoice, lineRate?: string): number => (isTaxInclusive(inv, D("0.01")) ? 0 : taxFactor(inv, lineRate));
+
 /** Weighted tax estimate for an amount spread across lines with different rates. */
 export function weightedTaxFactor(lines: InvoiceLineItem[], fallbackRate?: string): number {
   const amounts = lines.map((line) => D(line.quantity).times(D(line.unitPrice)));
@@ -52,7 +55,8 @@ export function roundingAllowance(configured: string, currency: string, roundedF
 export function isTaxInclusive(inv: Invoice, tol: ReturnType<typeof D>): boolean {
   const tax = D(inv.taxAmount);
   if (tax.lte(tol) || inv.lineItems.length === 0) return false;
-  const base = sum(inv.lineItems.map((l) => D(l.total))).minus(D(inv.discounts));
+  const outside = inv.lineItems.some((l) => l.kind === "fee") ? D(0) : D(inv.fees); // a fee stated only in the summary is part of the total too
+  const base = sum(inv.lineItems.map((l) => D(l.total))).plus(outside).minus(D(inv.discounts));
   const total = D(inv.total);
   return base.minus(total).abs().lte(tol) && base.plus(tax).minus(total).abs().gt(tol);
 }

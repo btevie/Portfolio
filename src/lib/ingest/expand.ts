@@ -34,9 +34,11 @@ export async function expandBundle(input: File[], parse: (b: ArrayBuffer) => Pro
     // Pictures are usually logos; they are only used when there is nothing else and no billing table.
     const images = (mail.files ?? []).filter((x) => /\.(png|jpe?g|webp)$/i.test(x.name) && x.data.byteLength > 30_000);
     const attached = docs.length ? docs : mail.billLines?.length ? [] : images;
-    if (attached.length) { for (const a of attached) out.files.push(file(a.name.replace(/[/\\]/g, "_"), a.data)); out.notes.push(`${f.name}: ${attached.length} attachment${attached.length === 1 ? "" : "s"} taken out.`); }
+    if (attached.length) { // An attachment recognised by its content type may carry no usable extension (or an encoded name): give it one, or it is refused.
+      for (const a of attached) { const name = a.name.replace(/[/\\]/g, "_"); out.files.push(file(WANTED.test(name) || !mail.pdfs.includes(a) ? name : `${name.replace(/[^\w. -]+/g, "_").slice(0, 80)}.pdf`, a.data)); } out.notes.push(`${f.name}: ${attached.length} attachment${attached.length === 1 ? "" : "s"} taken out.`); }
     out.mails.push({ name: f.name, mail, file: f, taken: attached.length > 0 });
   }
   for (const f of input.slice(0, 100)) await one(f, false);
+  if (input.length > 100) out.notes.push(`${input.length - 100} files were not opened: add at most 100 at once.`);
   return out;
 }

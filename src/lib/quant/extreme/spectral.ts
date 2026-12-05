@@ -50,15 +50,21 @@ function bestSplit(x: number[]): Split | null {
   const n = x.length, m = mean(x), total = x.reduce((a, v) => a + (v - m) ** 2, 0);
   if (!(total > 1e-9)) return null;
   let best: Split | null = null;
-  for (let p = 2; p <= Math.floor(n / 2); p++) for (let phase = 0; phase < p; phase++) {
-    const inA: number[] = [], rest: number[] = [];
-    x.forEach((v, i) => (i % p === phase ? inA : rest).push(v));
-    if (inA.length < 2 || rest.length < 2) continue;
-    const a = mean(inA), b = mean(rest);
-    if (a <= b) continue;
-    const r2 = (inA.length * (a - m) ** 2 + rest.length * (b - m) ** 2) / total;
-    if (!best || r2 > best.r2 + 1e-12) best = { period: p, phase, r2, contrast: median(inA) - median(rest) };
+  const all = x.reduce((a, v) => a + v, 0);
+  for (let p = 2; p <= Math.floor(n / 2); p++) {
+    // One pass per period collects every phase, so the shuffling test stays quick on long histories.
+    const sums = new Array<number>(p).fill(0), counts = new Array<number>(p).fill(0);
+    for (let i = 0; i < n; i++) { sums[i % p] += x[i]; counts[i % p]++; }
+    for (let phase = 0; phase < p; phase++) {
+      const k = counts[phase];
+      if (k < 2 || n - k < 2) continue;
+      const a = sums[phase] / k, b = (all - sums[phase]) / (n - k);
+      if (a <= b) continue;
+      const r2 = (k * (a - m) ** 2 + (n - k) * (b - m) ** 2) / total;
+      if (!best || r2 > best.r2 + 1e-12) best = { period: p, phase, r2, contrast: 0 };
+    }
   }
+  if (best) { const { period, phase } = best; best.contrast = median(x.filter((_, i) => i % period === phase)) - median(x.filter((_, i) => i % period !== phase)); }
   return best;
 }
 

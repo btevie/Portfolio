@@ -74,11 +74,11 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     return invoice.lineItems.filter((l) => l.description.length >= 3 && f.evidence.some((e) => e.includes(`"${l.description}"`))).map((l) => l.id);
   };
   const coveredLines = new Set<string>();
-  let wholeInvoiceExplained = false;
+  let wholeInvoiceExplained = false, wholeInvoiceAmount = D(0); // the largest money a whole-invoice price finding puts at stake
   for (const f of core) {
     if (f.ruleId !== "price_history" && f.ruleId !== "contract_rate") continue;
     const lines = f.ruleId === "contract_rate" ? lineIdsIn(f) : [];
-    if (lines.length) lines.forEach((id) => coveredLines.add(id)); else wholeInvoiceExplained = true;
+    if (lines.length) lines.forEach((id) => coveredLines.add(id)); else { wholeInvoiceExplained = true; if (D(f.amountAtRisk).gt(wholeInvoiceAmount)) wholeInvoiceAmount = D(f.amountAtRisk); }
   }
   const itemLines = invoice.lineItems.filter((l) => l.kind === "item");
   const alreadyCovered = (f: AuditFinding) => {
@@ -92,11 +92,14 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
   // The threshold-hugging note on a fee the core fee rule already counts would put the same money at stake twice; keep the note, drop its amount.
   const feeCounted = new Set(core.filter((f) => f.ruleId === "unexpected_fee" && D(f.amountAtRisk).gt(0)).flatMap(lineIdsIn));
   // Sector rules (medical, tariff, usage log) sit between the core rules and the statistical detectors: the same money is only put at stake once.
+  const isPrice = (f: AuditFinding) => /:dom-(tariff|flat-tier|prorate|promo-cliff)-/.test(f.id);
   const counted = new Set(core.filter((f) => D(f.amountAtRisk).gt(0)).flatMap(lineIdsIn));
   const domainLines = new Set<string>();
   const domain = domainFindings(invoice, ctx).map((f) => {
     if (!D(f.amountAtRisk).gt(0)) return f; // a notice with no money never hides a later amount on the same line
-    const lines = lineIdsIn(f), covered = lines.some((id) => counted.has(id)) || (f.ruleId === "contract_rate" && wholeInvoiceExplained);
+    // A price finding on the whole invoice already holds the money of a tariff or part-period finding. It says nothing about units never
+    // delivered or amounts above what the insurer allows, so those keep their own figure (exposure is still capped at the bill total).
+    const lines = lineIdsIn(f), covered = lines.some((id) => counted.has(id)) || (isPrice(f) && wholeInvoiceAmount.gt(0) && D(f.amountAtRisk).lte(wholeInvoiceAmount));
     lines.forEach((id) => { counted.add(id); domainLines.add(id); });
     return covered ? { ...f, amountAtRisk: "0.00" } : f;
   });
@@ -104,7 +107,7 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     .map((f) => {
       const lines = lineIdsIn(f);
       const repeat = (f.id.includes(":quant-barrier-") && lines.some((id) => feeCounted.has(id))) || (lines.length > 0 && lines.every((id) => domainLines.has(id)))
-        || (f.ruleId === "price_history" && !lines.length && itemLines.length === 1 && domain.some((d) => d.ruleId === "contract_rate" && D(d.amountAtRisk).gt(0)));
+        || (f.ruleId === "price_history" && !lines.length && itemLines.length === 1 && domain.some((d) => isPrice(d) && D(d.amountAtRisk).gt(0)));
       return repeat ? { ...f, amountAtRisk: "0.00" } : f;
     });
   const findings = [...core, ...domain, ...extra]

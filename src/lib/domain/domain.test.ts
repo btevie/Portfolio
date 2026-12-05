@@ -3,6 +3,8 @@ import { auditInvoice, configFromSettings, dedupedAmountAtRisk } from "../audit/
 import type { AuditContext } from "../audit/types";
 import { createSeedState } from "../data/seed";
 import { auditAll, invoiceExposure } from "../data/selectors";
+import { findingBasis } from "../evidence";
+import { forensicBadge } from "../forensic-badge";
 import { carryEdits } from "../bill-ops";
 import { parseStoredState } from "../data/validate-state";
 import { buildRailLetter, reasonCode } from "../escalation-rails";
@@ -60,6 +62,41 @@ describe("tariff rules", () => {
   });
 });
 
+describe("false positives found on review", () => {
+  it("keeps the money for undelivered units even when the whole bill also rose, and labels its source", () => {
+    const state = createSeedState();
+    const inv = state.invoices.find((i) => i.id === "inv-northwind-7")!;
+    state.vendors.find((v) => v.id === inv.vendorId)!.contract = { usage: [{ month: inv.date.slice(0, 7), match: "Managed hosting", quantity: "0" }] };
+    const findings = auditAll(state)[inv.id].findings;
+    const phantom = findings.find((f) => f.id.includes("dom-phantom"))!;
+    expect(phantom.amountAtRisk).toBe("166.98");
+    expect(invoiceExposure(findings, inv.total).toFixed(2)).toBe(inv.total);
+    expect(findingBasis(phantom).label).toBe("Your usage log");
+    expect(forensicBadge(phantom)?.label).toBe("Your usage log");
+  });
+  it("does not read tiers line by line when an item is split", () => {
+    const t = { match: "energy", currency: "EUR", included: "100", tiers: [{ price: "0.30" }] };
+    expect(dom(bill([line("l1", "Energy day", "100", "0.30", "15.00"), line("l2", "Energy night", "100", "0.30", "15.00")]), ctx({ vendor: { ...vendor, contract: { tariffs: [t] } } }))).toEqual([]);
+  });
+  it("checks split lines against the tariff as one amount", () => {
+    const t = { match: "energy", currency: "EUR", included: "100", tiers: [{ price: "0.30" }] };
+    const found = dom(bill([line("l1", "Energy day", "100", "0.30", "30.00"), line("l2", "Energy night", "100", "0.30", "30.00")]), ctx({ vendor: { ...vendor, contract: { tariffs: [t] } } }));
+    expect(found).toHaveLength(1);
+    expect(found[0].title).toContain("across 2 lines");
+  });
+  it("leaves ordinary services and undated consultations alone", () => {
+    for (const d of ["Data recovery service fee", "Compliance training course fee", "Disaster recovery kosten", "Infrastructure management fee"]) expect(looksLikeDisguisedSurcharge(d)).toBe(false);
+    for (const d of ["Regulatory cost recovery fee", "Compliance surcharge", "Universal service charge"]) expect(looksLikeDisguisedSurcharge(d)).toBe(true);
+    expect(dom(bill([line("l1", "Consultation cardiology", "1", "90.00"), line("l2", "Consultation dermatology", "1", "80.00")], { medical: true }))).toEqual([]);
+  });
+  it("adds no tax on top of tax-inclusive prices", () => {
+    expect(dom(bill([line("l1", "Regulatory recovery fee", "1", "12.10")], { taxRate: "21", taxAmount: "2.10" }))[0].amountAtRisk).toBe("12.10");
+  });
+  it("reports a mistyped first usage row instead of skipping it", () => {
+    expect(parseUsageLog("2026/11,Seats,12\n2026-11,Seats,8").error).toMatch(/Row 1/);
+  });
+});
+
 describe("three-way match", () => {
   const rates = [{ id: "r", vendorId: "v1", match: "Seat", unitPrice: "10.00", unit: "seat", currency: "EUR" }];
   it("reads a log and finds phantom seats and rate escalation", () => {
@@ -99,6 +136,8 @@ describe("what-if sandbox", () => {
     expect(simulate(inv, { taxRate: "9" }).invoice).toMatchObject({ taxAmount: "7.20", total: "87.20" });
     expect(simulate(inv, { discounts: "-1" }).error).toBeTruthy();
     expect(simulate(inv, { discounts: "9999" }).error).toBeTruthy();
+    expect(simulate(inv, { taxRate: "5000" }).error).toBeTruthy();
+    expect(simulate(inv, { lines: { l1: { quantity: "999999999999", unitPrice: "999999" } } }).error).toMatch(/too large/);
   });
   it("carries an applied quantity onto a re-read of the same bill", () => {
     const applied = recordEdits(inv, simulate(inv, { lines: { l1: { quantity: "2" } } }), "2026-11-20");
@@ -128,6 +167,7 @@ describe("settlement and escalation", () => {
   it("writes a SEPA refund request inside eight weeks only", () => {
     const ok = buildRailLetter({ ...base, rail: "sepa_dd", debitDate: "2026-11-01" });
     expect(ok).toMatchObject({ deadline: "2026-12-27" });
+    expect("body" in ok && ok.body).toContain("Dear Sir or Madam,");
     expect("body" in ok && ok.body).toContain("21.78 EUR");
     expect("body" in ok && ok.body).toContain("[E1]");
     expect(buildRailLetter({ ...base, rail: "sepa_dd", debitDate: "2026-08-01" })).toHaveProperty("error");

@@ -1,3 +1,4 @@
+import { domainBasis } from "./domain/basis";
 import type { AuditFinding, Invoice, RuleId } from "./types";
 import { RULE_META } from "./audit/engine";
 import { MEDICAL_VERIFY_FIRST } from "./medical";
@@ -187,7 +188,9 @@ export function findingGuide(f: AuditFinding, inv: Invoice): FindingGuide {
 export type FindingBasis = "exact" | "contract" | "estimate";
 
 /** How a finding was reached, so people can tell a proven slip from a guess. Presentation only; never changes what the rules find. */
-export function findingBasis(f: Pick<AuditFinding, "ruleId">): { kind: FindingBasis; label: string; detail: string } {
+export function findingBasis(f: Pick<AuditFinding, "ruleId"> & Partial<Pick<AuditFinding, "id">>): { kind: FindingBasis; label: string; detail: string } {
+  const sector = domainBasis(f.id ?? "");
+  if (sector) return sector;
   switch (f.ruleId) {
     case "arithmetic": case "tax": case "duplicate_invoice": case "duplicate_line": case "dates":
       return { kind: "exact", label: "Exact check", detail: "Worked out from the bill's own figures or an identical earlier bill." };

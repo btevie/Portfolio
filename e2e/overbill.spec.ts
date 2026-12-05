@@ -984,3 +984,31 @@ test("a ZIP of invoices and an email with a billing table are read on the upload
   await expect(page.getByText("in-zip.csv").first()).toBeVisible();
   await expect(page.getByText(/1 file unpacked on this device/)).toBeVisible();
 });
+
+test("a counter-offer is weighed against escalating, and the new invoice panels fit a phone", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/invoices/inv-northwind-7");
+  for (const [section, open] of [["What-if sandbox", "Open the sandbox"], ["Escalation and chargeback letters", "Draft a letter"], ["Contract, bill and usage match", ""]]) {
+    await page.getByRole("button", { name: new RegExp(section) }).click();
+    if (open) await page.getByRole("button", { name: open }).click();
+  }
+  await page.getByLabel(/Usage log rows/).fill("2026-11, Managed hosting, 0");
+  // the sections are still growing: a click during that can start on the button and end elsewhere
+  await page.waitForFunction(() => new Promise<boolean>((done) => { const h = document.documentElement.scrollHeight; setTimeout(() => done(document.documentElement.scrollHeight === h), 400); }));
+  await page.getByRole("button", { name: "Save usage rows" }).click();
+  await expect(page.getByText(/delivery log shows 0/).first()).toBeVisible();
+  await page.screenshot({ path: "test-results/invoice-panels-375.png", fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.goto("/disputes");
+  await page.goto("/disputes?case=" + encodeURIComponent(await page.evaluate(() => JSON.parse(localStorage.getItem("overbill:v1")!).recovery.find((r: { status: string }) => !["recovered", "dismissed"].includes(r.status)).id)));
+  await page.getByText("Should I take the offer?").click();
+  await page.getByLabel(/^Offer \(/).fill("1,00");
+  await expect(page.getByText("Accept the offer now")).toBeVisible();
+  await expect(page.getByText(/\(best\)/)).toBeVisible();
+  await page.getByText("Should I take the offer?").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/settlement-375.png" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});

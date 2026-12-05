@@ -158,8 +158,9 @@ export function applyEvent(r: RecoveryRecord, e: EventInput, asOf: ISODate): Rec
     events.push(ev(e.kind, e.text?.trim() || (e.kind === "applied" ? "Credit applied to my account" : "Money received"), { amount: amount.toFixed(2), reference: e.reference?.trim() || undefined, date: e.date }));
     const prior = e.kind === "applied" ? base.applied : base.received;
     next = { ...next, [field]: prior.plus(amount).toFixed(2) };
-    if (next.followUpDate && next.followUpDate <= e.date) next.followUpDate = undefined; // the money answered that follow-up
     const after = caseFigures({ ...next, status: "credit_issued" });
+    // The money answered that follow-up, unless part of a promise is still on its way: then the reminder stays.
+    if (next.followUpDate && next.followUpDate <= e.date && !(base.promised && after.outstanding.gt(0))) next.followUpDate = undefined;
     if (after.outstanding.lte(0) && after.resolved.gte(after.claimed)) { move("recovered"); next.followUpDate = undefined; next.nextStep = undefined; }
     else if (after.outstanding.lte(0)) {
       if (r.status !== "vendor_responded") move("vendor_responded");

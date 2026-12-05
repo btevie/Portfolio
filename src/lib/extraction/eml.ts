@@ -63,10 +63,18 @@ function stripHtml(h: string): string {
 
 const cellText = (h: string) => stripHtml(h).replace(/[|\n]+/g, " ").replace(/&euro;/g, "€").replace(/&pound;/g, "£").trim();
 const HEAD = { d: /^(description|item|service|product|omschrijving|dienst)\b/i, q: /^(qty|quantity|aantal|units|seats)\b/i, p: /^(unit price|price|rate|prijs|tarief|stukprijs)\b/i, t: /^(amount|total|line total|bedrag|totaal)\b/i };
-/** Whole total labels only, with an optional rate or currency note: "VAT (21%)" is a total, "Tax advisory" is a charge. */
-// Applied to a label whose spaces are already collapsed, so every space here is at most one and matching stays linear.
-const TOTALS = /^(subtotal|subtotaal|tax|vat|btw|total|totaal|amount due|te betalen)(?: (?:amount|due|(?:incl|excl)\.? ?(?:vat|btw|tax)))?(?: ?(?:\([^)]{0,30}\)|(?:@ ?)?\d{1,2}(?:[.,]\d{1,3})? ?%|(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|PLN|CAD|AUD|JPY)\b|[€$£]))*$/i;
-const LABEL: Record<string, string> = { subtotaal: "Subtotal", btw: "Tax", vat: "Tax", totaal: "Total", "te betalen": "Total", "amount due": "Total" };
+/** A totals row is only the total's own name, perhaps with a rate, currency or "incl. VAT": "Tax advisory" or "Total care plan" are things that were bought. */
+const TOTAL_HEAD = /^(subtotal|subtotaal|total amount due|total payable|tax|vat|btw|total|totaal|amount due|te betalen)\b/i;
+// One token at a time, each anchored and without nested repetition, so a hostile label cannot make matching backtrack.
+const TOTAL_TAIL = /^ ?(?:amount\b|bedrag\b|due\b|payable\b|\(|\)|(?:incl|excl)\.? ?(?:vat|btw|tax)\b|(?:(?:vat|btw|tax) ?)?(?:@ ?)?\d{1,2}(?:[.,]\d{1,3})? ?%|(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|PLN|CAD|AUD|JPY)\b|[€$£]|:)/i;
+function totalLabel(label: string): string | null {
+  const head = label.length <= 80 ? TOTAL_HEAD.exec(label) : null;
+  if (!head) return null;
+  let rest = label.slice(head[0].length);
+  for (let m = TOTAL_TAIL.exec(rest); m; m = TOTAL_TAIL.exec(rest)) rest = rest.slice(m[0].length);
+  return rest.trim() ? null : head[1].toLowerCase();
+}
+const LABEL: Record<string, string> = { "total amount due": "Total", "total payable": "Total", subtotaal: "Subtotal", btw: "Tax", vat: "Tax", totaal: "Total", "te betalen": "Total", "amount due": "Total" };
 
 /** Reads the first HTML table whose header names a description and an amount. Linear scanning on a bounded string; nothing is rendered. */
 export function billTable(html: string): string[] {
@@ -80,9 +88,10 @@ export function billTable(html: string): string[] {
     const lines: string[] = [], totals: string[] = [];
     for (const r of rows.slice(at + 1)) {
       const label = r.find((c) => c)?.replace(/\s+/g, " ").trim().replace(/ ?:$/, "") ?? "", last = [...r].reverse().find((c) => /\d/.test(c));
-      if (TOTALS.test(label) && last && last !== label) { const k = TOTALS.exec(label)![1].toLowerCase(); totals.push(`${LABEL[k] ?? k[0].toUpperCase() + k.slice(1)}: ${last}`); continue; }
+      const k = totalLabel(label);
+      if (k && last && last !== label) { totals.push(`${LABEL[k] ?? k[0].toUpperCase() + k.slice(1)}: ${last}`); continue; }
       const desc = r[d], price = p >= 0 ? r[p] : r[t], total = t >= 0 ? r[t] : "";
-      const qty = q >= 0 ? r[q] : "1";
+      const qty = q >= 0 && r[q] ? r[q] : "1"; // a charge with an empty quantity cell (shipping, say) is one of it
       if (!desc || !/\d/.test(price ?? "") || !/\d/.test(qty ?? "")) continue;
       lines.push([desc, qty, p >= 0 ? price : q >= 0 ? "" : total, total].join(" | "));
     }
