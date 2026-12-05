@@ -44,15 +44,15 @@ export function auditAll(state: AppState): Audits {
   return result;
 }
 
-function auditAllUncached(state: AppState, baseline: BaselinePolicy): Audits {
+function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf = today(), only?: string): Audits {
   const config = configFromSettings(state.settings);
-  const asOf = today();
   const out: Audits = {};
   const vendorById = new Map(state.vendors.map((v) => [v.id, v]));
   // "Expected, remember this": a vendor-level exception switches that one check off for that vendor until it expires or is removed.
   const excepted = state.settings.exceptions.filter((e) => !e.expiresOn || e.expiresOn >= asOf);
   const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i)); // credit notes are tracked, not audited, and are not price history; simulated invoices are invented, so they are never evidence about real ones
   for (const inv of state.invoices) {
+    if (only !== undefined && inv.id !== only) continue;
     out[inv.id] = auditInvoice(inv, {
       today: asOf, invoices: bills, baseline, contractRates: state.contractRates,
       vendor: vendorById.get(inv.vendorId), config: inv.isCredit ? { ...config, disabledRules: RULES.map((r) => r.id) } : excepted.length ? { ...config, disabledRules: [...new Set([...config.disabledRules, ...excepted.filter((e) => e.vendorId === inv.vendorId).map((e) => e.ruleId)])] } : config,
@@ -60,6 +60,9 @@ function auditAllUncached(state: AppState, baseline: BaselinePolicy): Audits {
   }
   return out;
 }
+
+/** The audit of one invoice as of a given day, from the same inputs as the full audit. Used to replay audit receipts. */
+export const auditOne = (state: AppState, invoiceId: string, asOf: string): AuditResult | null => auditAllUncached(state, baselinePolicy(state), asOf, invoiceId)[invoiceId] ?? null;
 
 const RESOLVED = new Set(["recovered", "credit_issued", "dismissed"]);
 
