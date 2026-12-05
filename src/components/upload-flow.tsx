@@ -326,7 +326,7 @@ export function UploadFlow() {
 function ResultChip({ id }: { id: string }) {
   const { state, audits } = useAudited();
   const a = audits[id];
-  const c = a ? effectiveClassification(state, a) : null;
+  const c = a ? effectiveClassification(state, a, audits) : null;
   const invoice = state.invoices.find((i) => i.id === id);
   useEffect(() => { if (c === "CLEAR" && !invoice?.isCredit && !invoice?.medical && !(invoice && isSimulated(invoice))) celebrate({ kind: "clear", message: "Done. Nothing flagged (not a guarantee)" }); }, [c, invoice]);
   if (!a || !c) return null;
@@ -450,7 +450,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const [edited, setEdited] = useState(false);
   const [recalc, setRecalc] = useState(false);
   const num = (x: string) => x.trim().replace(",", ".");
-  const rowsOk = (!edited || rows.length > 0) && rows.every((l) => l.description.trim() && [l.quantity, l.unitPrice, l.total].every((x) => isValidDecimal(num(x))));
+  const rowsOk = (!edited || rows.length > 0) && rows.every((l) => l.description.trim() && [l.quantity, l.unitPrice, l.total].every((x) => isValidDecimal(num(x)) && !num(x).startsWith("-")));
   const cleanRows = rows.map((l) => ({ ...l, quantity: num(l.quantity), unitPrice: num(l.unitPrice), total: num(l.total) }));
   const sumOf = (kind: "item" | "fee") => cleanRows.filter((l) => l.kind === kind).reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2);
   const figures = recalc && rowsOk ? { subtotal: sumOf("item"), fees: sumOf("fee") } : {};

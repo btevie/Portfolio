@@ -910,3 +910,23 @@ test("after the fields are confirmed, a bill with nothing wrong is not left on R
   await expect(page.getByText("Review needed")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Clear to pay" })).toBeVisible();
 });
+
+test("forensic mode shows telemetry, runs the red team and verifies its own receipt", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/invoices/inv-northwind-7");
+  const telemetry = page.getByRole("region", { name: "Forensic telemetry" });
+  await expect(page.getByLabel("Forensic audit mode")).toBeVisible();
+  await expect(telemetry).toHaveCount(0);
+  await page.getByLabel("Forensic audit mode").check();
+  await expect(telemetry).toBeVisible();
+  await telemetry.getByRole("button", { name: "Run attacks" }).click();
+  await expect(telemetry.getByText(/Caught \d+ of \d+/)).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), telemetry.getByRole("button", { name: "Download receipt" }).click()]);
+  await telemetry.getByLabel("Verify a saved receipt").setInputFiles(await download.path());
+  await expect(telemetry.getByText("Verified: the audit replays identically.")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await telemetry.screenshot({ path: "test-results/telemetry-375.png" });
+  expect(errors).toEqual([]);
+});

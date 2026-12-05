@@ -170,7 +170,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
         <p className="text-xs text-muted-foreground">Case stages update from what you record. A promise is not money received; record the application or refund only after you confirm it.</p>
         <div>
           <label htmlFor={`notes-${r.id}`} className="mb-1.5 block text-sm font-medium">Notes</label>
-          <Textarea id={`notes-${r.id}`} rows={4} value={draft ?? r.notes} placeholder="Who you contacted, what they said…"
+          <Textarea id={`notes-${r.id}`} maxLength={5000} rows={4} value={draft ?? r.notes} placeholder="Who you contacted, what they said…"
             onChange={(e) => { setDraft(e.target.value); setSaved(false); }}
             onBlur={() => { if (draft !== null && draft !== r.notes) { actions.updateRecovery(r.id, { notes: draft }); setSaved(true); } setDraft(null); }} />
           <p role="status" className="mt-1 h-4 text-xs text-ok">{saved ? "Notes saved" : ""}</p>
