@@ -1,6 +1,7 @@
 "use client";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { SavingsCard } from "@/components/savings-card";
+import { WinsReport } from "@/components/wins-report";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
@@ -94,6 +95,7 @@ export function Recovery() {
       <div className="grid grid-cols-1 gap-3">
         <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="empty:hidden lg:col-span-2 [&>section]:mb-0"><SavingsCard /></div>
+          <div className="empty:hidden lg:col-span-2"><WinsReport /></div>
           <div role="group" aria-label="Dispute counts" className={cn("grid grid-cols-3 gap-1 rounded-[1.5rem] bg-muted p-1.5", state.recovery.length === 0 && "lg:col-span-2")}>
             {([FILTERS[0], FILTERS[2], FILTERS[1]] as const).map((f) => (
               <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => show(f.value)}

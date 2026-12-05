@@ -395,6 +395,8 @@ export interface AppState {
   decisions: Record<string, FindingDecision>;
   /** Why the user dismissed or confirmed a finding, keyed by finding id. Absent in data saved by older versions. */
   decisionReasons?: Record<string, string>;
+  /** Bills ("inv:<id>") and cases ("case:<id>") the person put off, with the day they come back. Absent in data saved by older versions. */
+  snoozes?: Record<string, ISODate>;
   /** Extra tracking for invoices the user marked as medical bills, keyed by invoice id. Absent in data saved by older versions. */
   medicalBills?: Record<string, MedicalBill>;
   medicalPlan?: MedicalPlan;

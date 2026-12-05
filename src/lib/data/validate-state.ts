@@ -5,6 +5,7 @@ import { parseISO } from "../audit/normalize";
 import type { AppState, ContractRate, CreditEvent, CreditRecord, FindingDecision, Invoice, InvoiceLineItem, MedicalBill, MedicalPlan, MedicalVisitStatement, RecoveryRecord, UserSettings, Vendor } from "../types";
 import { createSeedState } from "./seed";
 import { safeJsonParse } from "../safe-json";
+import { SNOOZE_KEY } from "../polish";
 
 /**
  * localStorage is user- (and extension-, and same-origin-script-) writable, so stored state is untrusted input.
@@ -263,7 +264,14 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     ? { ...x.settings, privacy: { keepUploadedFiles: false as const, analytics: x.settings.privacy.analytics } } : seed.settings;
   if (!settings(x.settings)) dropped++;
 
-  return { state: { version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), settings: s }, dropped };
+  // Snoozes are optional. A key for a deleted bill or case is simply forgotten.
+  const snoozes: Record<string, string> = {};
+  if (isObj(x.snoozes)) {
+    const live = new Set([...inv.items.map((i) => `inv:${i.id}`), ...recoveryItems.map((c) => `case:${c.id}`)]);
+    for (const [k, v] of Object.entries(x.snoozes)) { if (SNOOZE_KEY.test(k) && live.has(k) && isoDate(v) && v.length === 10) snoozes[k] = v; else if (!SNOOZE_KEY.test(k) || !isoDate(v)) dropped++; }
+  }
+
+  return { state: { version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
 }
 
 export const LIMITS = { MAX_LINES, MAX_INT_DIGITS };

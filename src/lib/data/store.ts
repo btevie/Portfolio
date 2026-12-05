@@ -22,6 +22,7 @@ import { forgetPins } from "../prefs";
 import { applyEdit, carryEdits, validateEdit, validateFx, validatePartial } from "../bill-ops";
 import { recordEdits, simulate, type SandboxEdits } from "../sim/what-if";
 import { normalizeVendor } from "../audit/normalize";
+import { SNOOZE_KEY, validateSnooze } from "../polish";
 import { createSeedState, recovery as seedRecovery, createSampleState, type SampleKind } from "./seed";
 import { addCreditNote, linkCredit, pruneCredits, recordSettlement, reverseSettlement, type CreditResult, type SettlementInput } from "../credits";
 
@@ -347,6 +348,19 @@ export const actions = {
     });
     });
   },
+  /** Put a bill or case out of the action queues until a day, or wake it with null. Returns an error message, or null when saved. */
+  snooze(key: string, until: string | null): string | null {
+    if (!SNOOZE_KEY.test(key)) return "That cannot be snoozed.";
+    const error = until === null ? null : validateSnooze(until, today());
+    if (error) return error;
+    withUndo(until ? `Snoozed until ${until}` : "Back in your list", () => update((s) => {
+      const { [key]: _old, ...rest } = s.snoozes ?? {}; void _old;
+      const { snoozes: _all, ...base } = s; void _all;
+      const next = until ? { ...rest, [key]: until } : rest;
+      return Object.keys(next).length ? { ...base, snoozes: next } : base;
+    }));
+    return null;
+  },
   setDecision(findingId: string, decision: FindingDecision, reason?: string) {
     return tracked("Finding decision changed", () => {
     update((s) => {
@@ -357,9 +371,9 @@ export const actions = {
     });
     });
   },
-  decideWithUndo(findingId: string, decision: FindingDecision) {
+  decideWithUndo(findingId: string, decision: FindingDecision, reason?: string) {
     if ((current().decisions[findingId] ?? "open") === decision) return;
-    withUndo(decision === "confirmed" ? "Marked as confirmed" : decision === "dismissed" ? "Finding dismissed" : "Finding reopened", () => actions.setDecision(findingId, decision));
+    withUndo(decision === "confirmed" ? "Marked as confirmed" : decision === "dismissed" ? "Finding dismissed" : decision === "resolved" ? "Marked as resolved" : "Finding reopened", () => actions.setDecision(findingId, decision, reason));
   },
   setInvoicePaymentStatus(id: string, paymentStatus: "paid" | "unpaid") {
     withUndo(paymentStatus === "paid" ? "Marked paid" : "Marked unpaid", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => i.id === id ? withStatus(i, paymentStatus) : i) })));
@@ -476,14 +490,14 @@ export const actions = {
     if (caseFigures(after).resolved.gt(caseFigures(before).resolved)) play("chime");
     if (before.status !== "recovered" && after.status === "recovered") celebrate({ kind: "win", message: `${formatMoney(caseFigures(after).resolved, after.currency)} recorded as back` });
     else celebrate({ kind: "step", message: "Saved to the case timeline" });
-    update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? after : r)) }));
+    withUndo("Case updated", () => update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? after : r)) })));
     return null;
     });
   },
   /** Set or clear the follow-up date and the next-step note the user wants to be reminded of. */
   setRecoveryFollowUp(id: string, followUpDate: string | undefined, nextStep?: string) {
     return tracked("Follow-up changed", () => {
-    update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? { ...r, followUpDate: followUpDate || undefined, nextStep: nextStep?.trim() || r.nextStep, updatedAt: today() } : r)) }));
+    withUndo("Follow-up changed", () => update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? { ...r, followUpDate: followUpDate || undefined, nextStep: nextStep?.trim() || r.nextStep, updatedAt: today() } : r)) })));
     });
   },
   /** Credit notes: link to a bill, record what the user confirmed happened, reverse a mistake, add a note. */

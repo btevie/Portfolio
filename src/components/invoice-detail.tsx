@@ -37,6 +37,8 @@ import { QuantPanel, useQuantMode } from "@/components/quant/quant-panel";
 import { FindingTelemetry, MathTelemetry } from "@/components/quant/telemetry";
 import { RateCapInput } from "@/components/quant/limited-fix";
 import { SplitBill } from "@/components/split-bill";
+import { SnoozeControl } from "@/components/snooze";
+import { BillDiff, CostBar, ReceiptPreview } from "@/components/bill-visuals";
 import { CorrectFigures, EarlierReadNotice, EvidenceDownload, FindingKeys, PartialPayment, PinnedRate } from "@/components/bill-tools";
 import { MedicalTracker } from "@/components/medical-tracker";
 import { buildDisputeKit } from "@/lib/dispute-kit";
@@ -201,6 +203,9 @@ export function InvoiceDetail({ id }: { id: string }) {
       ) : (
         <VerdictHero cls={cls} ok={ok} open={open} exposure={exposure.toFixed(2)} money={m} verdict={verdict} sealed={ok && audit.findings.length === 0 && !inv.medical} paid={paymentStatus === "paid"} onDispute={() => { for (const f of open) if (D(f.amountAtRisk).gt(0)) actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" }); setNoteFor(open); }} onPaid={() => requestPaid(inv.id)} />
       )}
+      {!simulated && !inv.isCredit && open.length > 0 && <SnoozeControl className="mb-4" itemKey={`inv:${inv.id}`} dueDate={inv.dueDate} what="this review" />}
+      {!simulated && !inv.isCredit && <CostBar bills={[inv]} atRisk={() => exposure} />}
+      {!simulated && !inv.isCredit && <BillDiff inv={inv} />}
       {!simulated && !inv.isCredit && <PartialPayment key={inv.paidAmount ?? "none"} inv={inv} exposure={exposure.toFixed(2)} />}
       {!simulated && <ScanSweep inv={inv} findings={open} />}
       {!simulated && <Totals findings={audit.findings} inv={inv} />}
@@ -223,6 +228,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       <QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} />
       </TabsContent>
       <TabsContent value="lines" keepMounted>
+      {!simulated && <ReceiptPreview inv={inv} atRisk={exposure} />}
       {!simulated && <CorrectFigures key={inv.id} inv={inv} />}
       {!simulated && <PinnedRate key={`fx-${inv.id}-${inv.fx?.rate ?? ""}`} inv={inv} />}
       {quant && !simulated && <Card className="mb-4 p-4"><MathTelemetry inv={inv} /></Card>}
@@ -361,11 +367,10 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
   const requested = sp.get("finding");
   const expanded = toggled ?? (requested ? requested === f.id : false); // collapsed by default: headline, euro difference and bar read in three seconds // open the finding you came for, else the first open one; the user can still collapse it
   const decision = state.decisions[f.id] ?? "open";
-  const [undo, setUndo] = useState<{ from: FindingDecision; label: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const [copied, setCopied] = useState<"ok" | "fail" | null>(null);
   const [reason, setReason] = useState("");
-  const decide = (to: FindingDecision, label: string, why?: string) => { haptic(to === "confirmed" ? [14, 40, 14] : 8); setUndo({ from: decision, label }); actions.setDecision(f.id, to, why); setAsking(false); setReason(""); };
+  const decide = (to: FindingDecision, why?: string) => { haptic(to === "confirmed" ? [14, 40, 14] : 8); actions.decideWithUndo(f.id, to, why); setAsking(false); setReason(""); };
   const savedReason = state.decisionReasons?.[f.id];
   const record = state.recovery.find((r) => r.findingId === f.id);
   const dismissed = !isOpen(state, f, audits);
@@ -431,7 +436,6 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
             )}
           </div>
           {D(f.amountAtRisk).gt(0) && <p className="num text-muted-foreground">Amount at stake (incl. tax): <strong className="text-ink">{formatMoney(f.amountAtRisk, inv.currency)}</strong></p>}
-          <p role="status" className="min-h-5 text-sm text-muted-foreground">{undo && <>{undo.label}. <button type="button" className="min-h-11 cursor-pointer font-semibold text-primary hover:underline" onClick={() => { actions.setDecision(f.id, undo.from); setUndo(null); }}>Undo</button></>}</p>
           {simulated ? <p className="border-t border-line pt-4 text-sm text-muted-foreground">Decisions, notes and tracking are switched off for simulated results, because they would describe a bill that does not exist.</p> : (
           <>
           {savedReason && decision !== "open" && <p className="text-sm text-muted-foreground"><span className="font-medium text-ink">Your reason:</span> {savedReason}</p>}
@@ -440,13 +444,13 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
               <label htmlFor={`why-${panel}`} className="text-sm font-medium">Why is this fine? <span className="font-normal text-muted-foreground">(kept with your decision; optional)</span></label>
               <div className="flex flex-wrap gap-2">{["Agreed with the vendor", "Already sorted out", "I misread the bill", "Normal for this vendor"].map((t) => <button key={t} type="button" onClick={() => setReason(t)} className="min-h-11 cursor-pointer rounded-full bg-muted px-3 text-sm sm:min-h-9">{t}</button>)}</div>
               <input id={`why-${panel}`} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} className="h-11 w-full rounded-xl border bg-canvas px-3 text-sm" placeholder="e.g. Price rise is in the renewal notice" />
-              <div className="flex gap-2"><Button size="sm" variant="primary" onClick={() => decide("dismissed", "Dismissed", reason)}>Dismiss finding</Button><Button size="sm" onClick={() => setAsking(false)}>Cancel</Button></div>
+              <div className="flex gap-2"><Button size="sm" variant="primary" onClick={() => decide("dismissed", reason)}>Dismiss finding</Button><Button size="sm" onClick={() => setAsking(false)}>Cancel</Button></div>
             </div>
           )}
           <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 sm:flex sm:flex-wrap sm:pt-4 [&>*]:max-sm:min-h-11 [&>*]:max-sm:text-xs">
-            {decision !== "confirmed" && <Button size="sm" className="max-sm:col-span-2" onClick={() => decide("confirmed", "Marked as confirmed")}>I agree: confirm this is an error</Button>}
+            {decision !== "confirmed" && <Button size="sm" className="max-sm:col-span-2" onClick={() => decide("confirmed")}>I agree: confirm this is an error</Button>}
             {(f.ruleId === "price_history" || f.ruleId === "unexpected_fee") && !state.settings.exceptions.some((e) => e.vendorId === inv.vendorId && e.ruleId === f.ruleId) && <Button size="sm" onClick={() => { actions.addVendorException(inv.vendorId, f.ruleId as "price_history" | "unexpected_fee", `Expected from invoice ${inv.number}`); }}>Expected: don’t flag this for {inv.vendorName}</Button>}
-            {decision !== "resolved" && decision !== "dismissed" && <Button size="sm" onClick={() => decide("resolved", "Marked as resolved with vendor")}>Resolved with vendor</Button>}
+            {decision !== "resolved" && decision !== "dismissed" && <Button size="sm" onClick={() => decide("resolved")}>Resolved with vendor</Button>}
             {(decision === "resolved" || suppressed) && <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
             {decision !== "dismissed" ? <Button size="sm" onClick={() => setAsking(true)} aria-expanded={asking}>Dismiss: this is expected</Button> : <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
             <Button size="sm" onClick={onNote}><MailPlus className="size-3.5" aria-hidden />Draft note</Button>

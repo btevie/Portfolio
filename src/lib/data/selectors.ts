@@ -3,6 +3,7 @@ import { deadlineState, deadlineWhen, emptyMedical, missingShort, needsChecks } 
 import { fmtDate } from "../format";
 import { baselinePolicy, creditedByInvoice, creditedForCopies } from "../credits";
 import { isSimulated } from "../evidence";
+import { isSnoozed } from "../polish";
 import { auditInvoice, configFromSettings, RULES } from "../audit/engine";
 import { D, Decimal, pct, sum } from "../audit/money";
 import { isDuplicateCopy, netOf } from "../audit/history";
@@ -457,7 +458,8 @@ export function nextActions(state: AppState, audits: Audits, now = Date.now()): 
     if (quiet < replyAfter) continue;
     out.push({ id: `case:${c.id}`, kind: "followup", urgency: "overdue", severity: "medium", vendorName: c.vendorName, reason: `Dispute with no contact for ${quiet} days: ${c.title}`, amount, days: quiet, dated: false, findings: 0, href, cta: "Follow up with the vendor" });
   }
-  return out.sort((a, b) =>
+  const awake = out.filter((a) => !isSnoozed(state.snoozes, a.id, today()));
+  return awake.sort((a, b) =>
     TIER[a.urgency] - TIER[b.urgency]
     || SEV[a.severity] - SEV[b.severity]
     // Amounts are only comparable inside one currency, so group by currency first: a consistent order, with no cross-currency comparison.

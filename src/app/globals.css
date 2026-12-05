@@ -353,3 +353,9 @@ html { scroll-padding-top: calc(5rem + env(safe-area-inset-top)); scroll-padding
 .seal { rotate: -2deg; animation: seal-in 220ms cubic-bezier(0.23, 1, 0.32, 1); }
 :root[data-calm] :is(.sweep-ok, .sweep-flag, .sweep-beam, .gain-pulse, .seal) { animation: none; }
 @media (prefers-reduced-motion: reduce) { .sweep-ok, .sweep-flag, .sweep-beam, .gain-pulse, .seal { animation: none; } }
+
+/* Receipt preview: torn, perforated top and bottom edges. */
+.receipt-edge { --tear: radial-gradient(circle at 6px 0, transparent 5px, #000 5.5px); -webkit-mask: var(--tear) top / 12px 51% repeat-x, radial-gradient(circle at 6px 100%, transparent 5px, #000 5.5px) bottom / 12px 51% repeat-x; mask: var(--tear) top / 12px 51% repeat-x, radial-gradient(circle at 6px 100%, transparent 5px, #000 5.5px) bottom / 12px 51% repeat-x; }
+
+/* "Print report" prints only the savings report. */
+@media print { body[data-print="wins"] * { visibility: hidden; } body[data-print="wins"] [data-wins], body[data-print="wins"] [data-wins] * { visibility: visible; } body[data-print="wins"] [data-wins] { position: fixed; inset: 0 0 auto 0; } }

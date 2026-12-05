@@ -18,6 +18,7 @@ import { useBackupAge } from "@/lib/backup";
 import { ChartCard } from "@/components/charts/kpi-charts";
 import { SpendBars } from "@/components/spend-bars";
 import { VendorMark } from "@/components/vendor-mark";
+import { SnoozedList } from "@/components/snooze";
 import { Greeting } from "@/components/greeting";
 import { ChartEmpty } from "@/components/charts";
 import { creditBalanceByCurrency, creditsToResolve, formatBalances } from "@/lib/credits";
@@ -114,6 +115,7 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
         <h2 id="attn-h" className="text-lg font-semibold">What to do next</h2>
         {actions.length > 0 && <Link href="/todo" className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-primary">See all {actions.length}</Link>}
       </div>
+      <SnoozedList compact />
       {shown.length === 0 ? (
         <p className="flex gap-3 rounded-xl bg-card p-4 text-sm"><CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden />Nothing flagged and no follow-ups waiting. Our checks are not a guarantee, so keep reading bills before you pay.</p>
       ) : (

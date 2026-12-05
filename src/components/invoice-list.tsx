@@ -5,7 +5,7 @@ import { setSearch, useSearch } from "@/lib/search-intent";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ArrowDownLeft, ArrowUpDown, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, Plus, Search, X, HeartPulse } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
@@ -19,7 +19,12 @@ import { VendorMark } from "@/components/vendor-mark";
 import { DigitForensics } from "@/components/quant/deep-analysis";
 import { CreditStatusPill } from "@/components/credit-tracker";
 import { allCreditPositions, creditBalanceByCurrency, creditsToResolve, formatBalances } from "@/lib/credits";
+import { PeriodBreakdown, QuickChips } from "@/components/bill-visuals";
+import { chipCounts, matchesChips, parseChips, type ChipFacts } from "@/lib/polish";
+import { vaultEnabled } from "@/lib/data/vault-session";
 import { ClassBadge, EmptyState, LinkButton, MotionItem, MotionRow, Pill } from "@/components/ui";
+
+const noSubscribe = () => () => {};
 
 const SORTS = {
   date_desc: "Newest",
@@ -130,6 +135,9 @@ export function InvoiceList() {
     if (key === "page") window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const setQ = (value: string) => setSearch("invoices", value);
+  const chips = parseChips(sp.get("quick"));
+  const quick = chips.join(",");
+  const encrypted = useSyncExternalStore(noSubscribe, vaultEnabled, () => false);
 
   const creditPos = useMemo(() => new Map(allCreditPositions(state).map((p) => [p.credit.id, p])), [state]);
   const creditsToDo = useMemo(() => creditsToResolve(state), [state]);
@@ -148,9 +156,9 @@ export function InvoiceList() {
     return result;
   }, [state, audits]);
 
-  const rows = useMemo(() => {
+  const { rows, chipTotals } = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return state.invoices
+    const matched = state.invoices
       .map((invoice) => {
         const open = (audits[invoice.id]?.findings ?? []).filter((finding) => isOpen(state, finding, audits))
           .sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
@@ -174,7 +182,13 @@ export function InvoiceList() {
             : sort === "vendor" ? a.invoice.vendorName.localeCompare(b.invoice.vendorName)
               : (parseISO(b.invoice.date) ?? 0) - (parseISO(a.invoice.date) ?? 0) || b.invoice.createdAt - a.invoice.createdAt,
       );
-  }, [state, audits, q, status, sort, vendorFilter, payFilter]);
+    const active = parseChips(quick);
+    const facts = (r: (typeof matched)[number]): ChipFacts => ({ invoice: r.invoice, atRisk: r.amountAtRisk, encrypted,
+      overdue: !isSimulated(r.invoice) && paymentStatusAt(r.invoice) === "overdue",
+      awaiting: state.recovery.some((c) => c.invoiceId === r.invoice.id && c.status === "disputed") });
+    const all = matched.map(facts);
+    return { rows: matched.filter((_, i) => matchesChips(all[i], active)), chipTotals: chipCounts(all, active) };
+  }, [state, audits, q, status, sort, vendorFilter, payFilter, quick, encrypted]);
 
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const page = Math.min(requestedPage, pageCount);
@@ -235,7 +249,7 @@ export function InvoiceList() {
           <div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
             <BillHealth clear={counts.clear} review={counts.attention - counts.overdue} overdue={counts.overdue} stake={stake.top ? formatMoney(stake.top[1], stake.top[0]) : null} split={split} others={stake.others} onReview={() => set("status", "attention")} />
             {/* Hidden while searching or filtering, so the results are the only vendor links on screen. */}
-            {!q && status === "all" && !vendorFilter && !payFilter && watch.length > 0 && (
+            {!q && status === "all" && !vendorFilter && !payFilter && !quick && watch.length > 0 && (
               <section aria-labelledby="watch-h" className={cn(card, "flex flex-col px-4 py-3 lg:py-5")}>
                 <h2 id="watch-h" className="font-sans text-sm font-normal text-muted-foreground">Vendors to look at</h2>
                 {/* One panel with equal rows, so one vendor or four, it never turns into odd-sized boxes. */}
@@ -280,6 +294,8 @@ export function InvoiceList() {
               })}
             </div>
 
+            <QuickChips active={chips} counts={chipTotals} onChange={(next) => set("quick", next.join(","))} />
+
             <div className="mt-2 grid grid-cols-2 gap-2 lg:flex lg:[&>label]:w-56">
               <label className="min-w-0"><span className="sr-only">Filter by vendor</span>
                 <SelectMenu compact label="Filter by vendor" value={vendorFilter} onChange={(v) => set("vendor", v)} options={[{ value: "", label: "All vendors" }, ...[...state.vendors].sort((a, b) => a.name.localeCompare(b.name)).map((v) => ({ value: v.id, label: v.name }))]} /></label>
@@ -294,8 +310,9 @@ export function InvoiceList() {
                   : <p><strong>{creditsToDo.length} credit note{creditsToDo.length === 1 ? " needs" : "s need"} you.</strong> {creditsToDo.filter((p) => p.status === "unmatched").length > 0 && <>{creditsToDo.filter((p) => p.status === "unmatched").length} not matched to a bill. </>}Open one to match it and confirm whether it was applied or refunded. Still unaccounted for: <span className="num font-semibold">{formatBalances(creditBalanceByCurrency(creditsToDo))}</span>. Credit notes are never counted in spending or amounts to pay.</p>}
               </div>
             )}
+            <PeriodBreakdown rows={rows} />
             {rows.length === 0 ? (
-              <EmptyState icon={Search} title="Nothing matches that" action={<button type="button" onClick={() => { setQ(""); set("status", "all"); set("vendor", ""); set("pay", ""); }} className="min-h-11 text-sm font-semibold text-primary hover:underline">Clear filters</button>}>Try a different search or filter to see more invoices.</EmptyState>
+              <EmptyState icon={Search} title="Nothing matches that" action={<button type="button" onClick={() => { setQ(""); set("status", "all"); set("vendor", ""); set("pay", ""); set("quick", ""); }} className="min-h-11 text-sm font-semibold text-primary hover:underline">Clear filters</button>}>Try a different search or filter to see more invoices.</EmptyState>
             ) : (
               <>
                 <div className="mt-5 space-y-2 md:hidden">
