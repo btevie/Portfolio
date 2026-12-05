@@ -17,7 +17,7 @@ export function upcomingDeadlines(state: AppState, audits: Audits, now = Date.no
   for (const i of state.invoices) {
     if (i.isCredit || isSimulated(i) || i.paymentStatus === "paid" || !notify(i.vendorId)) continue;
     const due = parseISO(i.dueDate);
-    if (due === null || !audits[i.id]?.findings.some((f) => isOpen(state, f))) continue;
+    if (due === null || !audits[i.id]?.findings.some((f) => isOpen(state, f, audits))) continue;
     out.push({ uid: `due-${i.id}`, date: ymd(due), title: `Check before paying: ${i.vendorName}${i.number.trim() ? ` ${i.number}` : ""}`, note: "Open findings on this invoice. Review them before you pay." });
   }
   for (const v of state.vendors) {

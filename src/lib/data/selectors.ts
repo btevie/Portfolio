@@ -117,7 +117,8 @@ export function isOpen(state: AppState, f: AuditFinding, audits?: Audits): boole
   if (state.decisions[f.id] === "dismissed" || state.decisions[f.id] === "resolved") return false;
   const rec = recoveryByFinding(state).get(f.id);
   if (rec && RESOLVED.has(rec.status)) return false;
-  if (audits) {
+  // An explicit "open" or "confirmed" from the person wins over suppression by a look-alike dismissal, so Reopen works.
+  if (audits && !state.decisions[f.id]) {
     const sig = feeSignature(state, f);
     if (sig && dismissedFeeSignatures(state, audits).has(sig)) return false;
   }
@@ -189,7 +190,7 @@ export function dashboardMetrics(state: AppState, audits: Audits, monthCount = 6
   const excluded = stake.totals.filter((t) => t.currency !== currency).reduce((n, t) => n + t.invoices, 0);
   const rec = recoveryStats(state.recovery, currency);
   const needsReview = state.invoices
-    .filter((i) => !i.isCredit && !isSimulated(i) && effectiveClassification(state, audits[i.id]) !== "CLEAR")
+    .filter((i) => !i.isCredit && !isSimulated(i) && effectiveClassification(state, audits[i.id], audits) !== "CLEAR")
     .sort(invoiceSort);
 
   // last N (default 6) calendar months ending at the latest invoice month
@@ -502,7 +503,9 @@ export interface FindingTotals { open: Decimal; resolved: Decimal; dismissed: De
 export function findingTotals(state: AppState, findings: AuditFinding[], invoiceTotal: string, audits?: Audits): FindingTotals {
   const real = findings.filter((f) => !f.informational);
   const open = real.filter((f) => isOpen(state, f, audits));
-  const dismissed = real.filter((f) => state.decisions[f.id] === "dismissed");
+  // Suppressed by an identical dismissed fee counts as dismissed, not as resolved with the vendor.
+  const sigs = dismissedFeeSignatures(state, audits);
+  const dismissed = real.filter((f) => state.decisions[f.id] === "dismissed" || (!open.includes(f) && !state.decisions[f.id] && sigs.has(feeSignature(state, f) ?? "")));
   const resolved = real.filter((f) => !open.includes(f) && !dismissed.includes(f));
   return { open: invoiceExposure(open, invoiceTotal), resolved: invoiceExposure(resolved, invoiceTotal), dismissed: invoiceExposure(dismissed, invoiceTotal), openCount: open.length, resolvedCount: resolved.length, dismissedCount: dismissed.length };
 }
@@ -522,7 +525,7 @@ export function atStakeByCurrency(state: AppState, audits: Audits): { totals: Cu
     if (!amount.gt(0)) continue;
     const t = map.get(inv.currency) ?? { currency: inv.currency, amount: D(0), invoices: 0 };
     map.set(inv.currency, { ...t, amount: t.amount.plus(amount), invoices: t.invoices + 1 });
-    if (effectiveClassification(state, a) === "LIKELY_ERROR") tone = "bad"; else tone ??= "warn";
+    if (effectiveClassification(state, a, audits) === "LIKELY_ERROR") tone = "bad"; else tone ??= "warn";
   }
   const pref = state.settings.currency;
   const totals = [...map.values()].sort((a, b) => (a.currency === pref ? -1 : b.currency === pref ? 1 : b.amount.comparedTo(a.amount)));
