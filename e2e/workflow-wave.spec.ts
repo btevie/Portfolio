@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 const ready = (page: import("@playwright/test").Page) => page.waitForSelector("html[data-hydrated]");
 
 test("saved view, batch mark paid with one confirmation, and print shows every row", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-05T12:00:00")); // the demo's unpaid bills turn overdue as real days pass
   await page.goto("/invoices?pay=unpaid");
   await ready(page);
   await page.getByRole("button", { name: "Save view" }).click();

@@ -990,6 +990,7 @@ test("a counter-offer is weighed against escalating, and the new invoice panels 
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/invoices/inv-northwind-7");
+  await page.getByText("More details").click(); // the tools sit under it
   for (const [section, open] of [["What-if sandbox", "Open the sandbox"], ["Escalation and chargeback letters", "Draft a letter"], ["Contract, bill and usage match", ""]]) {
     await page.getByRole("button", { name: new RegExp(section) }).click();
     if (open) await page.getByRole("button", { name: open }).click();
