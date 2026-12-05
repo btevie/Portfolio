@@ -12,7 +12,7 @@ const GENERIC = new Set(["energy", "energie", "services", "group", "cloud", "the
 export function mentions(text: string, number: string): boolean {
   const parts = number.match(/[A-Za-z]+|\d+/g);
   if (!parts || parts.join("").length < 4 || !/\d/.test(normalizeInvoiceNumber(number))) return false;
-  return new RegExp(`(?<![A-Za-z0-9]|\\d[.,])${parts.join("[-\\s/._#]?")}(?![A-Za-z0-9]|[.,]\\d)`, "i").test(text);
+  return new RegExp(`(?<![A-Za-z0-9]|\\d[.,])${parts.join("[-\\s/._#]{0,3}")}(?![A-Za-z0-9]|[.,]\\d)`, "i").test(text);
 }
 
 /**

@@ -53,8 +53,9 @@ export const tariffRules: Rule = (inv: Invoice, ctx) => {
     return null;
   };
 
+  const tariffFor = (x: InvoiceLineItem) => ctx.vendor?.contract?.tariffs?.find((t) => t.currency === inv.currency && normalizeDescription(x.description).includes(normalizeDescription(t.match)));
   for (const l of inv.lineItems) {
-    const tariff = ctx.vendor?.contract?.tariffs?.find((t) => t.currency === inv.currency && normalizeDescription(l.description).includes(normalizeDescription(t.match)));
+    const tariff = tariffFor(l);
     const part = PRORATE.exec(l.description);
     if (part) {
       const used = Number(part[1]), days = Number(part[2]);
@@ -69,7 +70,7 @@ export const tariffRules: Rule = (inv: Invoice, ctx) => {
       }
     }
     // Tiers and included units apply to the item as a whole: lines split over one tariff are added up and checked once, on the first of them.
-    const group = tariff ? inv.lineItems.filter((x) => normalizeDescription(x.description).includes(normalizeDescription(tariff.match))) : [];
+    const group = tariff ? inv.lineItems.filter((x) => tariffFor(x) === tariff) : [];
     if (tariff && group.length > 1) {
       // A part period or mixed tax rates among them would make the sum misleading, so then nothing is claimed.
       if (group[0] === l && group.every((x) => !PRORATE.test(x.description) && x.taxRate === l.taxRate)) {

@@ -74,11 +74,11 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     return invoice.lineItems.filter((l) => l.description.length >= 3 && f.evidence.some((e) => e.includes(`"${l.description}"`))).map((l) => l.id);
   };
   const coveredLines = new Set<string>();
-  let wholeInvoiceExplained = false, wholeInvoicePriced = false; // priced: the whole-invoice finding also puts money at stake
+  let wholeInvoiceExplained = false, wholeInvoiceAmount = D(0); // the largest money a whole-invoice price finding puts at stake
   for (const f of core) {
     if (f.ruleId !== "price_history" && f.ruleId !== "contract_rate") continue;
     const lines = f.ruleId === "contract_rate" ? lineIdsIn(f) : [];
-    if (lines.length) lines.forEach((id) => coveredLines.add(id)); else { wholeInvoiceExplained = true; wholeInvoicePriced ||= D(f.amountAtRisk).gt(0); }
+    if (lines.length) lines.forEach((id) => coveredLines.add(id)); else { wholeInvoiceExplained = true; if (D(f.amountAtRisk).gt(wholeInvoiceAmount)) wholeInvoiceAmount = D(f.amountAtRisk); }
   }
   const itemLines = invoice.lineItems.filter((l) => l.kind === "item");
   const alreadyCovered = (f: AuditFinding) => {
@@ -99,7 +99,7 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     if (!D(f.amountAtRisk).gt(0)) return f; // a notice with no money never hides a later amount on the same line
     // A price finding on the whole invoice already holds the money of a tariff or part-period finding. It says nothing about units never
     // delivered or amounts above what the insurer allows, so those keep their own figure (exposure is still capped at the bill total).
-    const lines = lineIdsIn(f), covered = lines.some((id) => counted.has(id)) || (wholeInvoicePriced && isPrice(f));
+    const lines = lineIdsIn(f), covered = lines.some((id) => counted.has(id)) || (isPrice(f) && wholeInvoiceAmount.gt(0) && D(f.amountAtRisk).lte(wholeInvoiceAmount));
     lines.forEach((id) => { counted.add(id); domainLines.add(id); });
     return covered ? { ...f, amountAtRisk: "0.00" } : f;
   });
