@@ -108,8 +108,9 @@ export function recurringSignals(invoices: Invoice[], asOf: ISODate): RecurringS
   for (const cluster of OVERLAP_CLUSTERS) {
     const matchedByVendor = new Map<string, Invoice>();
     for (const inv of recentBills) {
-      const norm = normalizeVendor(inv.vendorName);
-      if (cluster.keywords.some((kw) => norm.includes(kw)) && !matchedByVendor.has(inv.vendorId)) {
+      // Same normalisation on both sides (it drops dots, so "monday.com" must too) and whole words only ("zoom" is not "zoominfo").
+      const norm = ` ${normalizeVendor(inv.vendorName)} `;
+      if (cluster.keywords.some((kw) => norm.includes(` ${normalizeVendor(kw)} `)) && !matchedByVendor.has(inv.vendorId)) {
         matchedByVendor.set(inv.vendorId, inv);
       }
     }

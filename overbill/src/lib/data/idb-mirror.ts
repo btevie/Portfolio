@@ -52,6 +52,7 @@ export function mirrorSave(json: string): void {
   timer = setTimeout(() => {
     timer = null;
     writeNewest(json, mine).catch(() => { /* best effort */ });
+    void mirrorSnapshot(json, new Date().toISOString().slice(0, 10));
     void import("../file-backup").then((m) => m.writeBackupFile(json)).catch(() => { /* best effort */ });
     if (!askedPersist) { askedPersist = true; navigator.storage?.persist?.().catch(() => { /* best effort */ }); }
   }, 600);
@@ -79,7 +80,7 @@ export async function mirrorClear(): Promise<boolean> {
         get.onsuccess = () => {
           const current = get.result as string | undefined;
           if (current && current > deletedAt) return; // a newer snapshot was saved after this clear was requested: keep it
-          store.delete(KEY); store.put(deletedAt, REV_KEY);
+          store.delete(KEY); store.delete(DAY_KEY); store.put(deletedAt, REV_KEY);
         };
         t.oncomplete = () => resolve();
         t.onabort = () => reject(t.error ?? new Error("IndexedDB transaction aborted"));
@@ -107,3 +108,16 @@ async function writeNewest(json: string, mine: string): Promise<void> {
     });
   } finally { db.close(); }
 }
+
+const KEEP_DAYS = 7;
+const DAY_KEY = "days";
+
+/** One rolling copy per day (the last 7), so a bad edit or restore can be undone. Held as one record, so it is cleared in one write. */
+export async function mirrorSnapshot(json: string, day: string): Promise<void> {
+  if (!mirrorSupported()) return;
+  try {
+    const all = (await kvGet<{ day: string; json: string }[]>(DAY_KEY)) ?? [];
+    await kvSet(DAY_KEY, [{ day, json }, ...all.filter((d) => d.day !== day)].slice(0, KEEP_DAYS));
+  } catch { /* best effort */ }
+}
+export const mirrorSnapshots = async (): Promise<{ day: string; json: string }[]> => (mirrorSupported() ? (await kvGet<{ day: string; json: string }[]>(DAY_KEY)) ?? [] : []);

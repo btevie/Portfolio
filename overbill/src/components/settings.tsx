@@ -1,9 +1,11 @@
 "use client";
+import { BackupExtras } from "@/components/insights/backup-extras";
+import { MutedChecks } from "@/components/insights/muted-checks";
 import Link from "next/link";
 import { downloadBlob } from "@/lib/download";
 import { markBackedUp, useBackupAge } from "@/lib/backup";
 import { AnimatePresence, motion } from "framer-motion";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AlarmClock, ArrowLeft, Bell, BookOpen, CalendarClock, Download, FileText, KeyRound, LifeBuoy, MessageCircle, RotateCcw, ScrollText, ShieldCheck, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
 import { RULE_META } from "@/lib/audit/engine";
 import { actions, useAppState } from "@/lib/data/store";
@@ -103,6 +105,12 @@ export function SettingsView() {
   const tab: Tab = view === "menu" ? "account" : view;
   const current = TABS.find((t) => t.value === tab)!;
   const pushed = useRef(false);
+  useEffect(() => { // "/settings#backup" links land on the backup tools
+    if (window.location.hash !== "#backup") return;
+    setView("privacy");
+    const t = setTimeout(() => document.getElementById("backup")?.scrollIntoView(), 300);
+    return () => clearTimeout(t);
+  }, [setView]);
   // On a phone, opening a section is a step forward, so the browser's Back button returns to the list.
   const openSection = (v: Tab) => {
     if (view === "menu" && window.matchMedia("(max-width: 1023px)").matches) { window.history.pushState(window.history.state, "", window.location.href); pushed.current = true; }
@@ -240,6 +248,8 @@ export function SettingsView() {
                 <Group title="Backups">
                   <Row label="Export a copy" hint="Download everything as a JSON file."><Button onClick={exportData}><Download className="size-4" aria-hidden />Export JSON</Button></Row>
                   <EncryptedBackup state={s} />
+                  <div id="backup"><BackupExtras /></div>
+                  <div className="px-4"><MutedChecks /></div>
                 </Group>
 
                 <Group title="Screen sharing">

@@ -106,7 +106,11 @@ function requestSentence(request: DisputeRequest, invoice: Invoice, amount: stri
   }
 }
 
-export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: FindingDecision | undefined, senderName: string, request: DisputeRequest = defaultRequest(f)): DisputeKit {
+export type DisputeTone = "polite" | "firm" | "formal";
+export const TONE_LABEL: Record<DisputeTone, string> = { polite: "Polite and quick", firm: "Firm and contractual", formal: "Formal notice" };
+export interface ToneOptions { tone: DisputeTone; /** The person says this bill was collected by SEPA direct debit. */ sepa?: boolean }
+
+export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: FindingDecision | undefined, senderName: string, request: DisputeRequest = defaultRequest(f), opts: ToneOptions = { tone: "polite" }): DisputeKit {
   const confirmed = decision === "confirmed";
   const money = (v: string) => formatMoney(v, invoice.currency);
   const amountAtStake = D(f.amountAtRisk).gt(0) ? money(f.amountAtRisk) : null;
@@ -115,6 +119,12 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
   const lineRef = lines.length === 1 ? `, line "${lines[0].description}"` : "";
   const hasCompare = f.expected && f.actual && f.difference && f.difference !== "—";
   const legalNote = trapSpecificGuidance(f);
+
+  const table = opts.tone === "polite" ? [] : ["", "Item | Expected | Invoiced | Difference", `${lines.map((l) => l.description).join(", ") || f.title} | ${f.expected} | ${f.actual} | ${f.difference}`];
+  const closing = opts.tone === "firm" ? ["", "Please confirm which agreed term or price supports this charge, and reply in writing within 14 days."]
+    : opts.tone === "formal" ? ["", "Please treat this as a formal written notice that I dispute the amount above. I ask for an itemised statement and a written response within 14 days.",
+      ...(opts.sepa && invoice.paymentStatus === "paid" ? ["", "This was collected by SEPA direct debit. I note that for an authorised SEPA Core direct debit I may ask my bank for a refund within 8 weeks of the debit date."] : [])]
+    : [];
 
   const message = [
     `Subject: ${subject}`,
@@ -127,6 +137,8 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
     ...(amountAtStake ? [`The amount in question is up to ${amountAtStake} including tax.`] : []),
     "",
     requestSentence(request, invoice, amountAtStake, confirmed),
+    ...table,
+    ...closing,
     "",
     "I'm happy to share my records.",
     "Thank you,",

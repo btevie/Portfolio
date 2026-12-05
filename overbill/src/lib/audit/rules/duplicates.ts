@@ -24,6 +24,7 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
   return union === 0 ? 0 : intersection / union;
 }
 import { D, formatMoney, str2 } from "../money";
+import { cascadeOvercharge } from "../quant/cascade";
 import { DUPLICATE_COPY_WINDOW_DAYS, earlierSameVendor, isDuplicateCopy } from "../history";
 import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../normalize";
 import type { Rule } from "../types";
@@ -284,7 +285,7 @@ export const duplicateLineRule: Rule = (inv) => {
       confidenceReason: "Identical description, quantity and price is a common double-entry pattern, but invoices can legitimately repeat a line.",
       uncertainty: "The repeated line may cover separate periods or locations that the description doesn't distinguish.",
       recommendedAction: "Ask the vendor what each repeated line covers.",
-      amountAtRisk: str2(extra),
+      amountAtRisk: str2(lines.slice(1).reduce((a, l) => a.plus(cascadeOvercharge(inv, l.total, l.taxRate).total), D(0))), // with the tax and percentage fees it drags along
     }));
   }
   return [...out, ...nearDuplicateLines(inv)];

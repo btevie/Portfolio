@@ -1,4 +1,5 @@
 "use client";
+import { SourceCheck } from "@/components/source-check";
 import { ScanSweep } from "@/components/scan-sweep";
 import { isOpen } from "@/lib/data/selectors";
 import { D } from "@/lib/audit/money";
@@ -467,7 +468,7 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
             <ScanProgress job={job} />
           )}
           {job.state === "mapping" && job.csv && <MappingForm a={job.csv} onMap={onMap} />}
-          {job.state === "review" && job.extracted && <div className="max-sm:-ml-[3.25rem]"><ReviewForm e={job.extracted} onConfirm={onConfirm} /></div>}
+          {job.state === "review" && job.extracted && <div className="max-sm:-ml-[3.25rem]"><SourceCheck blob={job.blob} name={job.name} extracted={job.extracted} /><ReviewForm e={job.extracted} onConfirm={onConfirm} /></div>}
           {job.state === "done" && job.invoiceId && <div className="mt-1.5"><ResultChip id={job.invoiceId} /></div>}
           {job.state !== "invalid" && <Attachment job={job} />}
           {job.state === "done" && <p className="mt-1 text-xs text-muted-foreground">The file itself is not saved: only the extracted fields are kept (unencrypted, this browser). View or download it here before you close this page.</p>}

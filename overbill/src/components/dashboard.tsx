@@ -1,4 +1,5 @@
 "use client";
+import { DashboardInsights, RadarBanner } from "@/components/insights/dashboard-insights";
 import { setSearch } from "@/lib/search-intent";
 import { TrendsPanel } from "@/components/analytics-panels";
 import { TriageButton } from "@/components/triage-deck";
@@ -389,8 +390,10 @@ export function Dashboard() {
           <TrendsPanel part="forecast" />
         </section>
       </div>
+      <RadarBanner />
       {reminders}
       <AuditHealthCard />
+      <div className="grid min-w-0 grid-cols-3 items-start gap-3"><DashboardInsights /></div>
       <div className="grid min-w-0 auto-cols-fr grid-flow-col items-start gap-3 max-xl:[&_button[aria-expanded]]:min-h-20">
         {details}
       </div>
@@ -409,6 +412,8 @@ export function Dashboard() {
           <Shortcuts />
           <AuditHealthCard />
           {spending}
+          <RadarBanner />
+          <DashboardInsights />
           <Disclosure title="Direct-debit watch" subtitle="Check a bank CSV for debits that went up">
             <DebitWatch bare />
           </Disclosure>

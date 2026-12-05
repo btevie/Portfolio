@@ -1,4 +1,10 @@
 "use client";
+import { Scenarios } from "@/components/insights/scenarios";
+import { Waterfall } from "@/components/quant/waterfall";
+import { LineActions } from "@/components/quant/line-actions";
+import { CapCheck } from "@/components/quant/cap-check";
+import { XrayViewer } from "@/components/insights/xray-viewer";
+import { FindingExtras } from "@/components/insights/finding-extras";
 import { ScanSweep } from "@/components/scan-sweep";
 import { findingsForLine } from "@/lib/engagement";
 import { play } from "@/lib/sound";
@@ -58,7 +64,8 @@ export function InvoiceDetail({ id }: { id: string }) {
   const inv = state.invoices.find((i) => i.id === id);
   const audit = inv ? audits[inv.id] : undefined;
   const quant = useQuantMode();
-  const [noteFor, setNoteFor] = useState<AuditFinding[] | null>(null);
+  const [asked, setNoteFor] = useState<AuditFinding[] | null | undefined>(undefined);
+  const wantsNote = useSearchParams().get("dispute") === "1"; // "New dispute" links open the note straight away
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false); // opens by itself in forensic mode
   const [allLines, setAllLines] = useState(false); // long itemised bills render the first rows only, until asked
@@ -69,6 +76,7 @@ export function InvoiceDetail({ id }: { id: string }) {
   const simulated = isSimulated(inv);
   const lineCmp = simulated ? null : compareLines(inv, { today: today(), invoices: state.invoices.filter((i) => !i.isCredit && !isSimulated(i)), contractRates: [], config: configFromSettings(state.settings) });
   const open = audit.findings.filter((f) => isOpen(state, f, audits));
+  const noteFor = asked === undefined ? (wantsNote && !simulated && open.length > 0 ? open : null) : asked;
   const limitedCount = ruleCoverage(inv, audit, state).filter((r) => r.status !== "ran").length;
   const cls = effectiveClassification(state, audit, audits);
   const paymentStatus = paymentStatusAt(inv);
@@ -230,6 +238,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       </Disclosure>}
       {!simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /></>}
       <QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} />
+      {!simulated && !inv.isCredit && <><div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div><div className="mt-4"><LineActions inv={inv} findings={open} /></div><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /></>}
         </div>
       </details>
       </TabsContent>
@@ -242,6 +251,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       </TabsContent>
       <TabsContent value="notes" keepMounted className="space-y-4">
       {inv.medical && !isSimulated(inv) && <MedicalTracker inv={inv} />}
+      {inv.medical && !isSimulated(inv) && <CapCheck key={inv.id} inv={inv} />}
       {inv.medical && !isSimulated(inv) && <p className="text-xs text-muted-foreground">Not a medical bill? <button type="button" onClick={() => actions.setMedical(inv.id, false)} className="min-h-9 cursor-pointer font-medium text-foreground underline underline-offset-2">Remove the medical label</button>. Your notes are kept if you mark it again.</p>}
       {!inv.medical && !isSimulated(inv) && <p className="text-sm text-muted-foreground">Is this a medical bill? <button type="button" onClick={() => actions.setMedical(inv.id, true)} className="min-h-9 cursor-pointer font-medium text-foreground underline underline-offset-2">Mark it as medical</button> for extra checks.</p>}
       {isSimulated(inv) && <p className="text-sm text-muted-foreground">Not available for demo examples.</p>}
@@ -454,6 +464,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
               <div className="flex gap-2"><Button size="sm" variant="primary" onClick={() => decide("dismissed", reason)}>Yes, this is fine</Button><Button size="sm" onClick={() => setAsking(false)}>Cancel</Button></div>
             </div>
           )}
+          <FindingExtras f={f} inv={inv} />
           <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 sm:flex sm:flex-wrap sm:pt-4 [&>*]:max-sm:min-h-11 [&>*]:max-sm:text-xs">
             {decision !== "confirmed" && (f.informational || decision !== "open" || dismissed) && <Button size="sm" className="max-sm:col-span-2" onClick={() => decide("confirmed")}>Yes, this is wrong</Button>}
             {(f.ruleId === "price_history" || f.ruleId === "unexpected_fee") && !state.settings.exceptions.some((e) => e.vendorId === inv.vendorId && e.ruleId === f.ruleId) && <Button size="sm" onClick={() => { actions.addVendorException(inv.vendorId, f.ruleId as "price_history" | "unexpected_fee", `Expected from invoice ${inv.number}`); }}>Expected: don’t flag this for {inv.vendorName}</Button>}

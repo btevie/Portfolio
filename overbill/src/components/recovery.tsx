@@ -1,4 +1,5 @@
 "use client";
+import { DisputeOutcomes } from "@/components/insights-panels";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { SavingsCard } from "@/components/savings-card";
 import { WinsReport } from "@/components/wins-report";
@@ -242,6 +243,7 @@ export function Recovery() {
 
         <div className="empty:hidden [&>section]:mb-0"><SavingsCard /></div>
         <div className="empty:hidden"><WinsReport /></div>
+        <div className="empty:hidden"><DisputeOutcomes /></div>
       </div>
 
       <CaseSheet id={openId} onClose={() => setOpenId(null)} />
