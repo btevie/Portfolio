@@ -25,7 +25,7 @@ export function TriageButton({ className, secondary }: { className?: string; sec
   const [deck, setDeck] = useState<QueueItem[] | null>(null); // fixed while open, so progress never jumps
   return (
     <>
-      {waiting.length > 0 && <Button variant={secondary ? "secondary" : "primary"} className={cn("detent", className)} onClick={() => setDeck(waiting)}><ListChecks className="size-4" aria-hidden />{secondary ? `Go through ${waiting.length} finding${waiting.length === 1 ? "" : "s"} one by one` : `Review ${waiting.length} flagged finding${waiting.length === 1 ? "" : "s"}`}</Button>}
+      {waiting.length > 0 && <Button variant={secondary ? "secondary" : "primary"} className={cn("detent", className)} onClick={() => setDeck(waiting)}><ListChecks className="size-4" aria-hidden />{secondary ? `Triage ${waiting.length} finding${waiting.length === 1 ? "" : "s"}` : `Review ${waiting.length} flagged finding${waiting.length === 1 ? "" : "s"}`}</Button>}
       <Modal open={deck !== null} onClose={() => setDeck(null)} title="Triage flagged findings">
         {deck && <Deck items={deck} onClose={() => setDeck(null)} />}
       </Modal>

@@ -20,6 +20,25 @@ function binomialUpperTailP(n: number, k: number): number {
   return sum * Math.pow(0.5, n);
 }
 
+const residualCache = new WeakMap<Invoice, { up: number; down: number; net: ReturnType<typeof D> }>();
+/** One bill's sub-cent rounding events, counted once however many later bills include it. */
+function residualsOf(bill: Invoice) {
+  let hit = residualCache.get(bill);
+  if (hit) return hit;
+  hit = { up: 0, down: 0, net: D(0) };
+  for (const line of bill.lineItems) {
+    const qty = D(line.quantity), unit = D(line.unitPrice), billed = D(line.total);
+    if (qty.lte(0) || unit.lte(0) || billed.lte(0)) continue;
+    const diff = billed.minus(qty.times(unit));
+    // Only inspect micro-rounding residuals between 0.001 and 0.05 (larger errors are caught by mathRule)
+    if (diff.abs().lt("0.001") || diff.abs().gt("0.05")) continue;
+    if (diff.gt(0)) hit.up++; else hit.down++;
+    hit.net = hit.net.plus(diff);
+  }
+  residualCache.set(bill, hit);
+  return hit;
+}
+
 export function roundingBiasFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
   const allBills = [...priorInvoices(inv, ctx), inv];
   let upCount = 0;
@@ -27,25 +46,10 @@ export function roundingBiasFindings(inv: Invoice, ctx: AuditContext): AuditFind
   let netBias = D(0);
 
   for (const bill of allBills) {
-    for (const line of bill.lineItems) {
-      const qty = D(line.quantity);
-      const unit = D(line.unitPrice);
-      const billed = D(line.total);
-      if (qty.lte(0) || unit.lte(0) || billed.lte(0)) continue;
-
-      const exact = qty.times(unit);
-      const diff = billed.minus(exact);
-      // Only inspect micro-rounding residuals between 0.001 and 0.05 (larger errors are caught by mathRule)
-      if (diff.abs().gte("0.001") && diff.abs().lte("0.05")) {
-        if (diff.gt(0)) {
-          upCount++;
-          netBias = netBias.plus(diff);
-        } else {
-          downCount++;
-          netBias = netBias.plus(diff);
-        }
-      }
-    }
+    const r = residualsOf(bill);
+    upCount += r.up;
+    downCount += r.down;
+    netBias = netBias.plus(r.net);
   }
 
   const totalEvents = upCount + downCount;

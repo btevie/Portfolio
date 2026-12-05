@@ -16,6 +16,24 @@ function quartile(sorted: number[], q: number): number {
     : sorted[base];
 }
 
+interface Rate { qty: number; unit: number; total: number; invNum: string }
+const rateCache = new WeakMap<Invoice, Map<string, Rate[]>>();
+/** One bill's unit rates by description, worked out once however many later bills compare against it. */
+function ratesOf(p: Invoice): Map<string, Rate[]> {
+  let m = rateCache.get(p);
+  if (m) return m;
+  m = new Map();
+  for (const pl of p.lineItems) {
+    if (!D(pl.quantity).gt(0) || !D(pl.total).gt(0)) continue;
+    const key = normalizeDescription(pl.description);
+    const rate = { qty: Number(D(pl.quantity).toFixed(4)), unit: Number(D(pl.total).div(D(pl.quantity)).toFixed(4)), total: Number(D(pl.total).toFixed(2)), invNum: p.number };
+    const list = m.get(key);
+    if (list) list.push(rate); else m.set(key, [rate]);
+  }
+  rateCache.set(p, m);
+  return m;
+}
+
 export function unitDecompositionFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
   const out: AuditFinding[] = [];
   const prior = priorInvoices(inv, ctx);
@@ -33,15 +51,7 @@ export function unitDecompositionFindings(inv: Invoice, ctx: AuditContext): Audi
     if (normDesc.length < 3) continue;
 
     // Gather historical unit rates and quantities for the exact same line description
-    const history: { qty: number; unit: number; total: number; invNum: string }[] = [];
-    for (const p of prior) {
-      for (const pl of p.lineItems) {
-        if (normalizeDescription(pl.description) === normDesc && D(pl.quantity).gt(0) && D(pl.total).gt(0)) {
-          const u = Number(D(pl.total).div(D(pl.quantity)).toFixed(4));
-          history.push({ qty: Number(D(pl.quantity).toFixed(4)), unit: u, total: Number(D(pl.total).toFixed(2)), invNum: p.number });
-        }
-      }
-    }
+    const history = prior.flatMap((p) => ratesOf(p).get(normDesc) ?? []);
 
     if (history.length < 2) continue;
 

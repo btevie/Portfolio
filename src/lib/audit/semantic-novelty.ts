@@ -6,7 +6,17 @@ import { normalizeDescription } from "./normalize";
 import type { AuditContext } from "./types";
 import { makeFinding, taxFactor, withTax } from "./rules/util";
 
+const FEATURES = new Map<string, string[]>();
 function extractFeatures(raw: string): string[] {
+  let hit = FEATURES.get(raw);
+  if (!hit) {
+    if (FEATURES.size >= 20_000) FEATURES.clear();
+    FEATURES.set(raw, (hit = readFeatures(raw)));
+  }
+  return hit;
+}
+
+function readFeatures(raw: string): string[] {
   const clean = normalizeDescription(raw)
     .replace(/\b\d{1,4}[-/]\d{1,2}[-/]\d{1,4}\b/g, "") // strip dates
     .replace(/\b\d+\b/g, "") // strip standalone numbers
@@ -51,6 +61,11 @@ export function semanticNoveltyFindings(inv: Invoice, ctx: AuditContext): AuditF
   const prior = priorInvoices(inv, ctx);
   if (prior.length < 3 || ctx.vendor?.billing === "variable") return [];
 
+  // A label billed before word for word has similarity 1, so only other labels need the vector comparison below.
+  const seen = new Set(prior.flatMap((p) => p.lineItems.map((l) => l.description)));
+  const candidates = inv.lineItems.filter((l) => !seen.has(l.description) && D(l.total).gte(scaled(10, inv.currency)) && extractFeatures(l.description).length >= 4);
+  if (!candidates.length) return [];
+
   // Build corpus of historical line descriptions for this vendor
   const docs = prior.flatMap((p) => p.lineItems.map((l) => extractFeatures(l.description))).filter((f) => f.length > 0);
   if (docs.length < 4) return [];
@@ -70,11 +85,9 @@ export function semanticNoveltyFindings(inv: Invoice, ctx: AuditContext): AuditF
   const out: AuditFinding[] = [];
   const m = (v: string) => formatMoney(v, inv.currency);
 
-  for (const line of inv.lineItems) {
-    const amt = D(line.total);
-    if (amt.lt(scaled(10, inv.currency))) continue; // ignore trivial amounts under 10.00
+  for (const line of candidates) {
+    const amt = D(line.total); // trivial amounts under 10.00 and very short labels were left out above
     const feats = extractFeatures(line.description);
-    if (feats.length < 4) continue;
 
     const lineVec = buildTfVector(feats, idf);
     const lineNorm = normOf(lineVec);

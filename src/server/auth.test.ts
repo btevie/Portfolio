@@ -107,5 +107,5 @@ describe("login server", () => {
     expect(last).toBe(429);
     // Even the right password is turned away while locked.
     expect((await post("login", { email: "ada@example.com", password: PW }, {}, false)).res.status).toBe(429);
-  });
+  }, 30_000); // ten deliberately slow password hashes: well over the 5 s default on a busy machine
 });
