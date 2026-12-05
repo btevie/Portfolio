@@ -2,12 +2,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { LineChart as LineChartIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { ChartLegend, useHidden, type LegendItem } from "@/components/chart-legend";
 import { priceBand, robustBaseline } from "@/lib/quant/robust";
 
 /** Minimal dependency-free SVG charts. Always paired with an accessible text summary by the caller. */
 
-export function Sparkline({ values, tone = "neutral", className }: { values: number[]; tone?: "neutral" | "warn" | "bad" | "ok"; className?: string }) {
+export function Sparkline({ values: given, tone = "neutral", className }: { values: number[]; tone?: "neutral" | "warn" | "bad" | "ok"; className?: string }) {
   const gid = useId().replace(/:/g, "");
+  const values = given.filter((v) => Number.isFinite(v));
   if (values.length < 2) return <span className="text-xs text-subtle">—</span>;
   // Shaded normal range from the earlier points (median ± 2 robust deviations).
   const base = robustBaseline(values.slice(0, -1)), band = base ? priceBand(base) : null;
@@ -37,12 +39,14 @@ function normalRange(values: number[]): [number, number] | null {
 }
 
 /** Linear-style area chart: emerald gradient fill, dashed normal-range band, and a crosshair tooltip with the exact invoice date and total. */
-export function LineChart({ points, average, currency, ariaLabel }: { points: Point[]; average?: number | null; currency: string; ariaLabel: string }) {
+export function LineChart({ points: given, average, currency, ariaLabel }: { points: Point[]; average?: number | null; currency: string; ariaLabel: string }) {
   // Measure the container so the viewBox matches the rendered width: labels stay 12px on every screen.
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(480);
   const [hover, setHover] = useState<number | null>(null);
   const gid = useId().replace(/:/g, "");
+  const points = given.filter((p) => Number.isFinite(p.value));
+  const { hidden, toggle } = useHidden();
   const hasPoints = points.length > 0; // the wrapper only exists once there are points, so observing has to start then
   useEffect(() => {
     const el = box.current; if (!el) return;
@@ -53,6 +57,10 @@ export function LineChart({ points, average, currency, ariaLabel }: { points: Po
   const W = Math.max(260, width), H = width < 420 ? 190 : 220, L = width < 420 ? 48 : 56, R = 14, T = 16, B = 30;
   if (points.length === 0) return null;
   const range = normalRange(points.map((p) => p.value));
+  if (average != null && !Number.isFinite(average)) average = null;
+  // The scale always covers every series, so hiding one never moves the others.
+  const legend: LegendItem[] = [{ key: "total", label: "Invoice total", swatch: "bg-primary" }, ...(average ? [{ key: "average", label: "Average", swatch: "bg-foreground/40" }] : []), ...(range ? [{ key: "range", label: "Normal range", swatch: "bg-primary/20" }] : []), ...(points.some((p) => p.flagged) ? [{ key: "flagged", label: "Has findings", swatch: "bg-chart-3" }] : [])];
+  const shown = (k: string) => !hidden.has(k);
   const vals = points.map((p) => p.value).concat(average ? [average] : []).concat(range ?? []);
   const lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo || hi || 1) * 0.15;
@@ -82,23 +90,24 @@ export function LineChart({ points, average, currency, ariaLabel }: { points: Po
             <text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="12" fill="var(--muted-foreground)" style={{ fontVariantNumeric: "tabular-nums" }}>{fmt(t)}</text>
           </g>
         ))}
-        {band && <g><rect x={L} width={W - L - R} y={y(band[1])} height={Math.max(2, y(band[0]) - y(band[1]))} fill="var(--chart-1)" fillOpacity="0.07" /><line x1={L} x2={W - R} y1={y(band[1])} y2={y(band[1])} stroke="var(--chart-1)" strokeOpacity="0.45" strokeDasharray="4 4" /><line x1={L} x2={W - R} y1={y(band[0])} y2={y(band[0])} stroke="var(--chart-1)" strokeOpacity="0.45" strokeDasharray="4 4" /><text x={L + 6} y={y(band[1]) + 13} textAnchor="start" fontSize="12" fill="var(--muted-foreground)">Normal vendor range</text></g>}
-        {average ? <line x1={L} x2={W - R} y1={y(average)} y2={y(average)} stroke="var(--foreground)" strokeDasharray="5 4" strokeOpacity="0.4" /> : null}
-        <polygon fill={`url(#${gid})`} points={`${x(0)},${H - B} ${line} ${x(points.length - 1)},${H - B}`} />
-        <polyline fill="none" stroke="var(--chart-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" points={line} />
+        {band && shown("range") && <g><rect x={L} width={W - L - R} y={y(band[1])} height={Math.max(2, y(band[0]) - y(band[1]))} fill="var(--chart-1)" fillOpacity="0.07" /><line x1={L} x2={W - R} y1={y(band[1])} y2={y(band[1])} stroke="var(--chart-1)" strokeOpacity="0.45" strokeDasharray="4 4" /><line x1={L} x2={W - R} y1={y(band[0])} y2={y(band[0])} stroke="var(--chart-1)" strokeOpacity="0.45" strokeDasharray="4 4" /><text x={L + 6} y={y(band[1]) + 13} textAnchor="start" fontSize="12" fill="var(--muted-foreground)">Normal vendor range</text></g>}
+        {average && shown("average") ? <line x1={L} x2={W - R} y1={y(average)} y2={y(average)} stroke="var(--foreground)" strokeDasharray="5 4" strokeOpacity="0.4" /> : null}
+        {shown("total") && <><polygon fill={`url(#${gid})`} points={`${x(0)},${H - B} ${line} ${x(points.length - 1)},${H - B}`} />
+        <polyline fill="none" stroke="var(--chart-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" points={line} /></>}
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke="var(--muted-foreground)" strokeOpacity="0.6" strokeDasharray="3 3" />}
         {points.map((p, i) => (
           <g key={i}>
-            {p.flagged ? <rect x={x(i) - 5} y={y(p.value) - 5} width="10" height="10" transform={`rotate(45 ${x(i)} ${y(p.value)})`} fill="var(--chart-3)" stroke="var(--card)" strokeWidth="1.5"><title>{`${p.date ?? p.label}: ${fmtExact(p.value)} (has findings)`}</title></rect>
+            {!shown(p.flagged ? "flagged" : "total") ? null : p.flagged ? <rect x={x(i) - 5} y={y(p.value) - 5} width="10" height="10" transform={`rotate(45 ${x(i)} ${y(p.value)})`} fill="var(--chart-3)" stroke="var(--card)" strokeWidth="1.5"><title>{`${p.date ?? p.label}: ${fmtExact(p.value)} (has findings)`}</title></rect>
               : <circle cx={x(i)} cy={y(p.value)} r={hover === i ? 5 : 3} fill="var(--chart-1)" stroke="var(--card)" strokeWidth="1.5"><title>{`${p.date ?? p.label}: ${fmtExact(p.value)}`}</title></circle>}
             {(points.length <= 8 || i % Math.ceil(points.length / 8) === 0) && <text x={x(i)} y={H - 8} textAnchor="middle" fontSize="12" fill="var(--muted-foreground)">{p.label}</text>}
           </g>
         ))}
       </svg>
+      <ChartLegend items={legend} hidden={hidden} onToggle={toggle} />
       {hp && hover !== null && (
         <div role="presentation" className="pointer-events-none absolute top-1 z-10 -translate-x-1/2 rounded-lg border border-border/50 bg-popover px-2.5 py-1.5 text-xs shadow-md" style={{ left: `${Math.min(Math.max((x(hover) / W) * 100, 14), 86)}%` }}>
           <p className="text-muted-foreground">{hp.date ?? hp.label}</p>
-          <p className="num font-semibold text-foreground">{fmtExact(hp.value)}{hp.flagged && <span className="ml-1.5 font-normal text-warn">flagged</span>}</p>
+          <p className="num font-semibold text-foreground">{fmtExact(hp.value)}{hp.flagged && shown("flagged") && <span className="ml-1.5 font-normal text-warn">flagged</span>}</p>
         </div>
       )}
     </div>

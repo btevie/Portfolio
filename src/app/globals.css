@@ -307,7 +307,14 @@ input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:foc
 /* Printing an invoice or report: paper colours, no app chrome, no shadows, links shown as plain text, rows never split across pages. */
 @media print {
   html, body { background: #fff !important; color: #000 !important; color-scheme: light; }
-  nav, aside, header[role="banner"], [role="search"], [role="dialog"], [data-no-print], .fixed, button, [aria-label="Main"] { display: none !important; }
+  nav, aside, header[role="banner"], [role="search"], [role="dialog"], [data-no-print], .fixed, button:not([data-print-keep]), input, [aria-label="Main"] { display: none !important; }
+  /* Paper: wrapped text instead of cut-off, table headings repeated on each page, status fills kept. */
+  .truncate { overflow: visible !important; white-space: normal !important; text-overflow: clip !important; }
+  .overflow-x-auto { overflow: visible !important; }
+  table { width: 100% !important; min-width: 0 !important; border-collapse: collapse; }
+  thead { display: table-header-group; }
+  th, td { padding: 4px 6px !important; border-bottom: 1px solid #ccc; vertical-align: top; }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; font-size: 11pt; }
   * { box-shadow: none !important; text-shadow: none !important; animation: none !important; transition: none !important; }
   main, article { max-width: none !important; padding: 0 !important; margin: 0 !important; }
   tr, li, .soft, section { break-inside: avoid; }

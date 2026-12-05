@@ -11,6 +11,8 @@ import { AlertCircle, ArrowDownLeft, ArrowUpDown, ArrowUpRight, Check, ChevronDo
 import { D, formatMoney } from "@/lib/audit/money";
 import { parseISO } from "@/lib/audit/normalize";
 import { useAudited } from "@/lib/data/hooks";
+import type { Audits } from "@/lib/data/selectors";
+import type { AppState, Invoice } from "@/lib/types";
 import { isSimulated } from "@/lib/evidence";
 import { atStakeByCurrency, effectiveClassification, invoiceExposure, isOpen, paymentStatusAt, stakeSplit } from "@/lib/data/selectors";
 import { fmtDate } from "@/lib/format";
@@ -22,6 +24,14 @@ import { allCreditPositions, creditBalanceByCurrency, creditsToResolve, formatBa
 import { PeriodBreakdown, QuickChips } from "@/components/bill-visuals";
 import { chipCounts, matchesChips, parseChips, type ChipFacts } from "@/lib/polish";
 import { vaultEnabled } from "@/lib/data/vault-session";
+import { SavedViews } from "@/components/saved-views";
+import { BulkBar, RowCheck, useSelection } from "@/components/bulk-bar";
+import { invoicesCsv, openFindingIds, payableChanges } from "@/lib/bulk";
+import { actions } from "@/lib/data/store";
+import { downloadBlob } from "@/lib/download";
+import { inPeriod, overMinimum, PERIODS } from "@/lib/list-filters";
+import { localISODate, normalizeAmountInput } from "@/lib/parse-guards";
+import { usePrinting } from "@/lib/print";
 import { ClassBadge, EmptyState, LinkButton, MotionItem, MotionRow, Pill } from "@/components/ui";
 
 const noSubscribe = () => () => {};
@@ -111,6 +121,24 @@ function SortMenu({ value, onChange }: { value: keyof typeof SORTS; onChange: (v
   );
 }
 
+/** The batch bar for ticked bills. Separate from the list so its working-out stays out of the list's memoised rows. */
+function InvoiceBulkBar({ state, audits, listed, sel }: { state: AppState; audits: Audits; listed: Invoice[]; sel: ReturnType<typeof useSelection> }) {
+  const flaggedToPay = (ids: string[]) => ids.filter((id) => (audits[id]?.findings ?? []).some((f) => isOpen(state, f, audits) && Number(f.amountAtRisk) > 0)).length;
+  const toPaid = payableChanges(state.invoices, sel.ids, "paid"), toUnpaid = payableChanges(state.invoices, sel.ids, "unpaid");
+  const findingIds = openFindingIds(state, audits, sel.ids);
+  const bills = (n: number) => `${n} bill${n === 1 ? "" : "s"}`;
+  const found = `${findingIds.length} open finding${findingIds.length === 1 ? "" : "s"} on ${bills(sel.ids.size)}`;
+  const done = (run: () => void) => () => { run(); sel.clear(); };
+  const bulkActions = [
+    { id: "paid", label: "Mark paid", count: toPaid.length, confirm: `${bills(toPaid.length)} will be marked paid.${flaggedToPay(toPaid) ? ` ${flaggedToPay(toPaid)} of them still ${flaggedToPay(toPaid) === 1 ? "has" : "have"} an unresolved possible overcharge.` : ""} This only records what you did.`, run: done(() => actions.bulkSetPayment(toPaid, "paid")) },
+    { id: "unpaid", label: "Mark unpaid", count: toUnpaid.length, confirm: `${bills(toUnpaid.length)} will be marked unpaid.`, run: done(() => actions.bulkSetPayment(toUnpaid, "unpaid")) },
+    { id: "dismiss", label: "Dismiss findings", count: findingIds.length, confirm: `${found} will be dismissed.`, run: done(() => actions.bulkDecide(findingIds, "dismissed")) },
+    { id: "resolve", label: "Resolve findings", count: findingIds.length, confirm: `${found} will be marked resolved.`, run: done(() => actions.bulkDecide(findingIds, "resolved")) },
+    { id: "export", label: "Export CSV", count: sel.ids.size, run: () => downloadBlob(invoicesCsv(listed.filter((i) => sel.ids.has(i.id))), "overbill-invoices.csv", "text/csv") },
+  ];
+  return <BulkBar selected={sel.ids.size} total={listed.length} onAll={sel.all} onClear={sel.clear} actions={bulkActions} />;
+}
+
 export function InvoiceList() {
   const { state, audits } = useAudited();
   const sp = useSearchParams();
@@ -122,6 +150,12 @@ export function InvoiceList() {
   const vendorFilter = state.vendors.some((v) => v.id === requestedVendor) ? requestedVendor : ""; // one value for the control and the filter, so a stale link cannot filter invisibly
   const requestedSort = sp.get("sort") ?? "date_desc";
   const sort = Object.prototype.hasOwnProperty.call(SORTS, requestedSort) ? (requestedSort as keyof typeof SORTS) : "date_desc";
+  const requestedPeriod = sp.get("period") ?? "";
+  const period = PERIODS.some((p) => p.value === requestedPeriod) ? requestedPeriod : "";
+  const minText = sp.get("min") ?? "";
+  const min = normalizeAmountInput(minText);
+  const minCur = `${sp.get("cur") || state.settings.currency}`;
+  const printing = usePrinting();
   const pageSize = 8;
   const requestedPage = Math.max(1, Math.floor(Number(sp.get("page") ?? 1)) || 1); // a fractional page would slice from the middle of a page
 
@@ -138,6 +172,13 @@ export function InvoiceList() {
   const chips = parseChips(sp.get("quick"));
   const quick = chips.join(",");
   const encrypted = useSyncExternalStore(noSubscribe, vaultEnabled, () => false);
+  const setMany = (patch: Record<string, string>) => {
+    const next = new URLSearchParams(window.location.search);
+    next.delete("page");
+    for (const [k, v] of Object.entries(patch)) if (v && !(k === "status" && v === "all") && !(k === "sort" && v === "date_desc")) next.set(k, v); else next.delete(k);
+    window.history.replaceState(null, "", `/invoices${next.toString() ? `?${next}` : ""}`);
+  };
+  const clearFilters = () => { setQ(""); setMany({ status: "", vendor: "", pay: "", period: "", min: "", cur: "", quick: "" }); };
 
   const creditPos = useMemo(() => new Map(allCreditPositions(state).map((p) => [p.credit.id, p])), [state]);
   const creditsToDo = useMemo(() => creditsToResolve(state), [state]);
@@ -157,6 +198,8 @@ export function InvoiceList() {
   }, [state, audits]);
 
   const { rows, chipTotals } = useMemo(() => {
+    const asOf = localISODate();
+    const extraMatch = (i: Invoice) => inPeriod(i.date, period, asOf) && overMinimum(i, normalizeAmountInput(minText), minCur);
     const needle = q.trim().toLowerCase();
     const matched = state.invoices
       .map((invoice) => {
@@ -172,6 +215,7 @@ export function InvoiceList() {
       })
       .filter(({ classification, searchText, invoice }) =>
         (!vendorFilter || invoice.vendorId === vendorFilter) &&
+        extraMatch(invoice) &&
         (!needle || searchText.includes(needle)) &&
         (!payFilter || status === "credits" || (!invoice.isCredit && !isSimulated(invoice) && paymentStatusAt(invoice) === payFilter)) &&
         (status === "all" || (status === "credits" ? Boolean(invoice.isCredit) : !invoice.isCredit && !isSimulated(invoice) && (status === "attention" ? classification !== "CLEAR" : status === "clear" ? classification === "CLEAR" : classification === status.toUpperCase()))),
@@ -188,12 +232,13 @@ export function InvoiceList() {
       awaiting: state.recovery.some((c) => c.invoiceId === r.invoice.id && c.status === "disputed") });
     const all = matched.map(facts);
     return { rows: matched.filter((_, i) => matchesChips(all[i], active)), chipTotals: chipCounts(all, active) };
-  }, [state, audits, q, status, sort, vendorFilter, payFilter, quick, encrypted]);
+  }, [state, audits, q, status, sort, vendorFilter, payFilter, quick, encrypted, period, minText, minCur]);
 
-  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const pageCount = printing ? 1 : Math.max(1, Math.ceil(rows.length / pageSize));
   const page = Math.min(requestedPage, pageCount);
-  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+  const pageRows = rows.slice((page - 1) * pageSize, printing ? rows.length : page * pageSize);
 
+  const sel = useSelection(rows.map((r) => r.invoice.id));
   // The vendors with the most pressing flagged bills.
   const watch = useMemo(() => {
     const m = new Map<string, { id: string; name: string; flagged: number; overdue: boolean }>();
@@ -249,7 +294,7 @@ export function InvoiceList() {
           <div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
             <BillHealth clear={counts.clear} review={counts.attention - counts.overdue} overdue={counts.overdue} stake={stake.top ? formatMoney(stake.top[1], stake.top[0]) : null} split={split} others={stake.others} onReview={() => set("status", "attention")} />
             {/* Hidden while searching or filtering, so the results are the only vendor links on screen. */}
-            {!q && status === "all" && !vendorFilter && !payFilter && !quick && watch.length > 0 && (
+            {!q && status === "all" && !vendorFilter && !payFilter && !quick && !period && !minText && watch.length > 0 && (
               <section aria-labelledby="watch-h" className={cn(card, "flex flex-col px-4 py-3")}>
                 <h2 id="watch-h" className="font-sans text-sm font-normal text-muted-foreground">Vendors to look at</h2>
                 {/* One panel with equal rows, so one vendor or four, it never turns into odd-sized boxes. */}
@@ -301,7 +346,18 @@ export function InvoiceList() {
                 <SelectMenu compact label="Filter by vendor" value={vendorFilter} onChange={(v) => set("vendor", v)} options={[{ value: "", label: "All vendors" }, ...[...state.vendors].sort((a, b) => a.name.localeCompare(b.name)).map((v) => ({ value: v.id, label: v.name }))]} /></label>
               <label className="min-w-0"><span className="sr-only">Filter by payment status{status === "credits" ? " (not available for credit notes, which are not payable)" : ""}</span>
                 <SelectMenu compact label="Filter by payment status" disabled={status === "credits"} title={status === "credits" ? "Credit notes are not payable, so payment status does not apply" : undefined} value={payFilter} onChange={(v) => set("pay", v)} options={[{ value: "", label: "Any payment" }, { value: "unpaid", label: "Unpaid" }, { value: "overdue", label: "Past due" }, { value: "paid", label: "Paid (set by you)" }]} /></label>
+              <label className="min-w-0"><span className="sr-only">Filter by date</span>
+                <SelectMenu compact label="Filter by date" value={period} onChange={(v) => set("period", v)} options={PERIODS.map((p) => ({ ...p }))} /></label>
+              <input aria-label={`Total over (${minCur})`} inputMode="decimal" placeholder={`Over (${minCur})`} value={minText} onChange={(e) => setMany({ min: e.target.value, cur: e.target.value ? minCur : "" })} aria-invalid={Boolean(minText.trim()) && min === null}
+                className="h-9 w-full min-w-0 rounded-full bg-muted px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:ring-2 aria-invalid:ring-bad lg:w-36" />
             </div>
+            {minText.trim() && min === null && <p role="status" className="mt-1 text-xs text-bad">Enter an amount such as 100 or 99,50. The amount filter is off.</p>}
+
+            <div data-no-print className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <SavedViews scope="invoices" current={{ status: status === "all" ? "" : status, vendor: vendorFilter, pay: payFilter, period, min: minText, cur: minText ? minCur : "", sort: sort === "date_desc" ? "" : sort, quick }} onApply={(f) => { setQ(""); setMany({ status: "", vendor: "", pay: "", period: "", min: "", cur: "", sort: "", quick: "", ...f }); }} />
+              <button type="button" aria-pressed={sel.on} onClick={sel.toggleMode} className="ml-auto min-h-11 cursor-pointer rounded-full px-3 text-sm font-semibold text-primary">{sel.on ? "Done selecting" : "Select"}</button>
+            </div>
+            {sel.on && <InvoiceBulkBar state={state} audits={audits} listed={rows.map((r) => r.invoice)} sel={sel} />}
 
             {status === "credits" && (
               <div role="status" className="mt-4 rounded-xl bg-muted px-4 py-3 text-sm">
@@ -312,16 +368,19 @@ export function InvoiceList() {
             )}
             <PeriodBreakdown rows={rows} />
             {rows.length === 0 ? (
-              <EmptyState icon={Search} title="Nothing matches that" action={<button type="button" onClick={() => { setQ(""); set("status", "all"); set("vendor", ""); set("pay", ""); set("quick", ""); }} className="min-h-11 text-sm font-semibold text-primary hover:underline">Clear filters</button>}>Try a different search or filter to see more invoices.</EmptyState>
+              <EmptyState icon={Search} title="Nothing matches that" action={<button type="button" onClick={clearFilters} className="min-h-11 text-sm font-semibold text-primary hover:underline">Clear filters</button>}>Try a different search or filter to see more invoices.</EmptyState>
             ) : (
               <>
-                <div className="mt-5 space-y-2 md:hidden">
+                <div className="mt-5 space-y-2 md:hidden print:hidden">
                   {groups.map((g) => (
                     <div key={g.label || "all"}>
                       {g.label && <div className="mb-2 flex items-center justify-between rounded-lg bg-muted px-3.5 py-2.5 text-xs text-muted-foreground"><span>{g.label}</span><span className="num">{monthCounts.get(g.label) ?? g.items.length} {(monthCounts.get(g.label) ?? g.items.length) === 1 ? "invoice" : "invoices"}</span></div>}
                       <ul aria-label={g.label ? `Invoices, ${g.label}` : "Invoices"}>
                         {g.items.map(({ invoice, classification, finding, amountAtRisk, i }) => (
                           <MotionItem key={invoice.id} i={i}>
+                            <div className="flex items-center gap-1">
+                            {sel.on && <RowCheck checked={sel.ids.has(invoice.id)} onChange={() => sel.toggle(invoice.id)} label={`Select ${invoice.vendorName} ${invoice.number}`} />}
+                            <div className="min-w-0 flex-1">
                             {(() => {
                               const credit = creditPos.get(invoice.id)?.status;
                               const overdue = !invoice.isCredit && !isSimulated(invoice) && paymentStatusAt(invoice) === "overdue";
@@ -343,6 +402,8 @@ export function InvoiceList() {
                                 </Link>
                               );
                             })()}
+                            </div>
+                            </div>
                           </MotionItem>
                         ))}
                       </ul>
@@ -350,13 +411,14 @@ export function InvoiceList() {
                   ))}
                 </div>
 
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full min-w-[720px] text-sm">
+              <div className="hidden overflow-x-auto md:block print:block print:overflow-visible">
+                <table className="w-full min-w-[720px] text-sm print:min-w-0">
                   <caption className="sr-only">Invoices and audit results</caption>
-                  <thead className="text-left text-xs text-muted-foreground"><tr><th scope="col" className="px-5 pt-4 pb-2 font-medium">Invoice</th><th scope="col" className="px-3 pt-4 pb-2 font-medium">Finding</th><th scope="col" className="px-3 pt-4 pb-2 text-right font-medium">Total</th><th scope="col" className="px-5 pt-4 pb-2 font-medium">Result</th></tr></thead>
+                  <thead className="text-left text-xs text-muted-foreground"><tr>{sel.on && <th scope="col" data-no-print className="w-11"><span className="sr-only">Select</span></th>}<th scope="col" className="px-5 pt-4 pb-2 font-medium">Invoice</th><th scope="col" className="px-3 pt-4 pb-2 font-medium">Finding</th><th scope="col" className="px-3 pt-4 pb-2 text-right font-medium">Total</th><th scope="col" className="px-5 pt-4 pb-2 font-medium">Result</th></tr></thead>
                   <tbody className="divide-y divide-line">
                     {pageRows.map(({ invoice, classification, finding, amountAtRisk }, i) => (
                       <MotionRow key={invoice.id} i={i} href={`/invoices/${invoice.id}`} className="group cursor-pointer transition-colors hover:bg-primary-soft/35">
+                        {sel.on && <td data-no-print className="pl-2" onClick={(e) => e.stopPropagation()}><RowCheck checked={sel.ids.has(invoice.id)} onChange={() => sel.toggle(invoice.id)} label={`Select ${invoice.vendorName} ${invoice.number}`} /></td>}
                         <td className="px-5 py-4"><Link href={`/invoices/${invoice.id}`} className="font-semibold text-ink hover:text-primary hover:underline">{invoice.vendorName}</Link>{invoice.medical && <span className="ml-2"><span className="inline-flex items-center gap-1 rounded-md bg-sky-600/10 px-1.5 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Medical</span></span>}<div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground"><span>{invoice.number}, {fmtDate(invoice.date)}</span>{invoice.extraction === "mock" ? <Pill tone="warn" title="Figures are a scripted demo example, not read from your file">Simulated</Pill> : invoice.source === "upload" && <Pill tone="primary">Uploaded</Pill>}</div></td>
                         <td className="max-w-[320px] px-3 py-4"><p className="truncate text-sm text-ink">{invoice.isCredit ? "Credit note, not payable, not counted as spend" : finding?.title ?? "Nothing flagged"}</p>{!invoice.isCredit && paymentStatusAt(invoice) === "overdue" && <p className="mt-0.5 text-xs font-medium text-bad">Past due</p>}</td>
                         <td className="num px-3 py-4 text-right"><span className="font-semibold">{formatMoney(invoice.total, invoice.currency)}</span>{amountAtRisk.gt(0) && <p className="mt-0.5 text-xs font-medium text-warn">{formatMoney(amountAtRisk, invoice.currency)} possible overcharge</p>}</td>
@@ -366,7 +428,7 @@ export function InvoiceList() {
                   </tbody>
                 </table>
               </div>
-              {rows.length > pageSize && <div className="mt-3 flex items-center justify-between px-1 py-1"><p className="text-xs text-muted-foreground">{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, rows.length)} of {rows.length}</p><div className="flex gap-2"><button type="button" onClick={() => set("page", String(page - 1))} disabled={page === 1} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-medium transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft className="size-4" aria-hidden />Previous</button><button type="button" onClick={() => set("page", String(page + 1))} disabled={page === pageCount} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-medium transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40">Next<ChevronRight className="size-4" aria-hidden /></button></div></div>}
+              {rows.length > pageSize && !printing && <div data-no-print className="mt-3 flex items-center justify-between px-1 py-1"><p className="text-xs text-muted-foreground">{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, rows.length)} of {rows.length}</p><div className="flex gap-2"><button type="button" onClick={() => set("page", String(page - 1))} disabled={page === 1} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-medium transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft className="size-4" aria-hidden />Previous</button><button type="button" onClick={() => set("page", String(page + 1))} disabled={page === pageCount} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-medium transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40">Next<ChevronRight className="size-4" aria-hidden /></button></div></div>}
               </>
             )}
           </section>

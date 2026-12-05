@@ -141,7 +141,7 @@ export function applyEvent(r: RecoveryRecord, e: EventInput, asOf: ISODate): Rec
     const amount = D(e.amount).toFixed(2);
     events.push(ev("credit_issued", e.text?.trim() || "Vendor promised a refund or credit", { amount, reference: e.reference?.trim() || undefined, date: e.date || undefined }));
     next.confirmedAmount = amount;
-    next.followUpDate = e.date || r.followUpDate;
+    next.followUpDate = e.date || (r.followUpDate && r.followUpDate > asOf ? r.followUpDate : undefined); // a date already passed was about the wait this promise ends
     next.nextStep = "Check that it arrives";
     const after = caseFigures({ ...next, status: "credit_issued" });
     if (after.outstanding.lte(0) && after.resolved.gte(after.claimed)) { move("recovered"); next.followUpDate = undefined; next.nextStep = undefined; }
@@ -158,6 +158,7 @@ export function applyEvent(r: RecoveryRecord, e: EventInput, asOf: ISODate): Rec
     events.push(ev(e.kind, e.text?.trim() || (e.kind === "applied" ? "Credit applied to my account" : "Money received"), { amount: amount.toFixed(2), reference: e.reference?.trim() || undefined, date: e.date }));
     const prior = e.kind === "applied" ? base.applied : base.received;
     next = { ...next, [field]: prior.plus(amount).toFixed(2) };
+    if (next.followUpDate && next.followUpDate <= e.date) next.followUpDate = undefined; // the money answered that follow-up
     const after = caseFigures({ ...next, status: "credit_issued" });
     if (after.outstanding.lte(0) && after.resolved.gte(after.claimed)) { move("recovered"); next.followUpDate = undefined; next.nextStep = undefined; }
     else if (after.outstanding.lte(0)) {
@@ -182,7 +183,7 @@ export function nextAction(r: RecoveryRecord, asOf: ISODate): NextAction | null 
   const late = due ? Math.max(0, daysBetween(parseISO(due) ?? 0, parseISO(asOf) ?? 0)) : 0;
   const withDue = (label: string, lateLabel: string): NextAction => ({ label: late > 0 ? lateLabel : label, due, overdueDays: late, tone: late > 0 ? "bad" : "info" });
   switch (r.status) {
-    case "flagged": return { label: "Contact the vendor and record it here", overdueDays: 0, tone: "warn" };
+    case "flagged": return { label: "Contact the vendor and record it here", due, overdueDays: late, tone: late > 0 ? "bad" : "warn" };
     case "disputed": return due ? withDue(`Follow up if no reply by ${due}`, `Follow up now: no reply recorded, due ${due}`) : { label: "Record the vendor's reply when it arrives", overdueDays: 0, tone: "info" };
     case "vendor_responded":
       if (f.promised && f.resolved.gte(f.promised) && f.resolved.lt(f.claimed)) {
@@ -226,7 +227,10 @@ export function caseAging(r: RecoveryRecord, asOf: ISODate): { milestone: Milest
   const events = r.events ?? [];
   const age = (from: ISODate, to: ISODate) => Math.max(0, daysBetween(parseISO(from) ?? 0, parseISO(to) ?? 0));
   const closed = r.status === "recovered" || r.status === "dismissed";
-  const end = closed ? r.updatedAt.slice(0, 10) : asOf;
+  // A closed case stops ageing on the day it closed; a note added later must not stretch it.
+  const closing = closed ? [...events].reverse().find((e) => e.kind === "status" && e.to === r.status) : undefined;
+  const paidOn = r.status === "recovered" ? events.filter((e) => e.kind === "applied" || e.kind === "received").map(eventDay).sort().pop() : undefined;
+  const end = closed ? paidOn ?? (closing ? localDay(closing.at) : r.updatedAt.slice(0, 10)) : asOf;
   // A dispute can be older than its record here: a backdated contact, or a follow-up date already passed, moves the start back,
   // so "open" is never shorter than "since the last contact" or "overdue".
   const since = [r.createdAt.slice(0, 10), ...events.filter(isTalk).map(eventDay), r.updatedAt.slice(0, 10), ...(r.followUpDate ? [r.followUpDate] : [])]

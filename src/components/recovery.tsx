@@ -18,11 +18,18 @@ import { cn } from "@/lib/cn";
 import { loopStage, pendingWithVendor } from "@/lib/loop";
 import { LoopSteps } from "@/components/loop-steps";
 import { AnimatePresence, motion } from "framer-motion";
+import { fmtDate } from "@/lib/format";
 import { VendorMark } from "@/components/vendor-mark";
 import { CycleAnalytics } from "@/components/quant/deep-analysis";
 import type { RecoveryRecord, RecoveryStatus } from "@/lib/types";
 import { savingsReportHtml } from "@/lib/report";
 import { auditAll, stakeSplit } from "@/lib/data/selectors";
+import { SavedViews } from "@/components/saved-views";
+import { BulkBar, RowCheck, useSelection } from "@/components/bulk-bar";
+import { canDismissCase, canMarkDisputed, casesCsv } from "@/lib/bulk";
+import { followUpState } from "@/lib/follow-up";
+import { amountOrRaw } from "@/lib/parse-guards";
+import { usePrinting } from "@/lib/print";
 import { Button, Card, Disclosure, EmptyState, Field, fieldClass, LinkButton, Modal } from "@/components/ui";
 
 /** One click to the next stage. */
@@ -71,16 +78,28 @@ export function Recovery() {
   const open = state.recovery.filter((r) => r.status !== "dismissed").sort((a, b) => Number(a.status === "recovered") - Number(b.status === "recovered") || b.updatedAt.localeCompare(a.updatedAt)); // closed cases sink below the ones still needing you
   const dismissed = state.recovery.filter((r) => r.status === "dismissed");
   const groups: Record<Filter, RecoveryRecord[]> = { all: open, pending: open.filter((r) => r.status !== "recovered"), resolved: open.filter((r) => r.status === "recovered") };
-  const matched = groups[filter];
+  const [lateOnly, setLateOnly] = useState(false);
+  const late = open.filter((r) => followUpState(r, today())?.tone === "overdue");
+  const matched = lateOnly ? groups[filter].filter((r) => followUpState(r, today())?.tone === "overdue") : groups[filter];
+  const printing = usePrinting();
+  const sel = useSelection(matched.map((r) => r.id));
+  const picked = matched.filter((r) => sel.ids.has(r.id));
+  const toDisputed = picked.filter(canMarkDisputed).map((r) => r.id), toDismiss = picked.filter(canDismissCase).map((r) => r.id);
+  const cases = (n: number) => `${n} case${n === 1 ? "" : "s"}`;
+  const bulkActions = [
+    { id: "disputed", label: "Mark disputed", count: toDisputed.length, confirm: `${cases(toDisputed.length)} not yet raised will be marked as disputed.`, run: () => { actions.bulkMoveCases(toDisputed, "disputed"); sel.clear(); } },
+    { id: "dismiss", label: "Dismiss cases", count: toDismiss.length, confirm: `${cases(toDismiss.length)} will be dismissed. Cases with promised or received money are left alone.`, run: () => { actions.bulkMoveCases(toDismiss, "dismissed"); sel.clear(); } },
+    { id: "export", label: "Export CSV", count: picked.length, run: () => downloadBlob(casesCsv(picked), "overbill-disputes.csv", "text/csv") },
+  ];
   // On a laptop the history is paged, so it stays level with the figures beside it. A phone just scrolls.
   const wide = useSyncExternalStore(watchWide, () => window.matchMedia(WIDE).matches, () => false);
   const [perPage, setPerPage] = useState("5");
   const [page, setPage] = useState(1);
-  const size = !wide || perPage === "all" ? Math.max(matched.length, 1) : Number(perPage);
+  const size = printing || !wide || perPage === "all" ? Math.max(matched.length, 1) : Number(perPage);
   const pages = Math.max(1, Math.ceil(matched.length / size));
   const at = Math.min(page, pages);
   const list = matched.slice((at - 1) * size, at * size);
-  const show = (f: Filter) => { setFilter(f); setPage(1); };
+  const show = (f: Filter) => { setFilter(f); setLateOnly(false); setPage(1); };
   const otherCur = open.filter((r) => r.currency !== cur);
   const money = (v: { toFixed: (n: number) => string }) => formatMoney(v.toFixed(2), cur);
   const held = pendingWithVendor(state.recovery, state.invoices, cur);
@@ -161,14 +180,23 @@ export function Recovery() {
             ))}
           </div>
 
+          {state.recovery.length > 0 && (
+            <div data-no-print className="mt-2 flex flex-wrap items-center gap-2">
+              {(late.length > 0 || lateOnly) && <button type="button" aria-pressed={lateOnly} onClick={() => { setLateOnly(!lateOnly); setPage(1); }} className={cn("min-h-11 cursor-pointer rounded-full px-4 text-sm font-semibold ring-1 ring-bad-line", lateOnly ? "bg-bad text-background" : "bg-bad-bg text-bad")}>Overdue follow-ups ({late.length})</button>}
+              <SavedViews scope="disputes" current={{ filter: filter === "all" ? "" : filter, late: lateOnly ? "1" : "" }} onApply={(f) => { setFilter(FILTERS.find((x) => x.value === f.filter)?.value ?? "all"); setLateOnly(f.late === "1"); setPage(1); }} />
+              <button type="button" aria-pressed={sel.on} onClick={sel.toggleMode} className="ml-auto min-h-11 cursor-pointer rounded-full px-3 text-sm font-semibold text-primary">{sel.on ? "Done selecting" : "Select"}</button>
+            </div>
+          )}
+          {sel.on && <BulkBar selected={picked.length} total={matched.length} onAll={sel.all} onClear={sel.clear} actions={bulkActions} />}
+
           {state.recovery.length === 0 ? (
             <Card className="mt-3"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
           ) : list.length === 0 ? (
-            <p className="mt-3 rounded-xl bg-card px-4 py-8 text-center text-sm text-muted-foreground">No {filter === "resolved" ? "resolved" : "pending"} disputes.</p>
+            <p className="mt-3 rounded-xl bg-card px-4 py-8 text-center text-sm text-muted-foreground">{lateOnly ? "No overdue follow-ups here." : `No ${filter === "resolved" ? "resolved" : "pending"} disputes.`}</p>
           ) : (
             <div className="mt-3 rounded-xl bg-card px-4">
               <ul aria-label="Cases" className="divide-y divide-border">
-                <AnimatePresence initial={false} mode="popLayout">{list.map((r) => <CaseRow key={r.id} r={r} onOpen={() => setOpenId(r.id)} />)}</AnimatePresence>
+                <AnimatePresence initial={false} mode="popLayout">{list.map((r) => <CaseRow key={r.id} r={r} onOpen={() => setOpenId(r.id)} select={sel.on ? <RowCheck checked={sel.ids.has(r.id)} onChange={() => sel.toggle(r.id)} label={`Select case ${r.title}`} /> : null} />)}</AnimatePresence>
               </ul>
               {pages > 1 && (
                 <nav aria-label="History pages" className="flex items-center justify-between gap-3 border-t border-border py-2">
@@ -216,7 +244,8 @@ function MakeButton({ onClick }: { onClick: () => void }) {
 }
 
 /** One dispute: vendor mark with a status badge, who and what, amount and when. The next step sits right under it. */
-function CaseRow({ r, onOpen }: { r: RecoveryRecord; onOpen: () => void }) {
+function CaseRow({ r, onOpen, select }: { r: RecoveryRecord; onOpen: () => void; select?: React.ReactNode }) {
+  const follow = followUpState(r, today());
   const status = r.status as Exclude<RecoveryStatus, "dismissed">;
   const { label, Icon, badge } = STATE[status];
   const next = NEXT[r.status];
@@ -227,7 +256,8 @@ function CaseRow({ r, onOpen }: { r: RecoveryRecord; onOpen: () => void }) {
   const hint = r.status !== "recovered" ? act : null;
   return (
     <motion.li layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, x: 16 }} transition={{ duration: 0.25 }} className="py-2.5 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4">
-      <button type="button" aria-label={r.title} aria-describedby={`case-${r.id}`} onClick={onOpen} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted lg:w-auto lg:min-w-0 lg:flex-1">
+      {select}
+      <button type="button" data-print-keep aria-label={r.title} aria-describedby={`case-${r.id}`} onClick={onOpen} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted lg:w-auto lg:min-w-0 lg:flex-1">
         <span className="relative shrink-0">
           <VendorMark name={r.vendorName} />
           <span aria-hidden className={cn("absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full ring-2 ring-card", badge)}><Icon className="size-3" /></span>
@@ -237,6 +267,7 @@ function CaseRow({ r, onOpen }: { r: RecoveryRecord; onOpen: () => void }) {
             <span className="block truncate text-[0.9375rem] leading-snug font-semibold">{r.vendorName}</span>
             <span className="block truncate text-xs text-muted-foreground">{r.title}</span>
             <span className="block truncate text-xs font-medium">{label}{r.status !== "recovered" && <span className={cn("font-normal", hint?.tone === "bad" ? "text-bad" : "text-muted-foreground")}>, open {age.daysOpen} day{age.daysOpen === 1 ? "" : "s"}{age.milestone === "counter" ? ", counter-offer waiting" : ""}</span>}</span>
+            {follow && <span data-testid="follow-up-badge" className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-xs font-semibold", follow.tone === "overdue" ? "bg-bad-bg text-bad" : follow.tone === "today" ? "bg-warn-bg text-warn" : "bg-muted text-muted-foreground")}>{follow.tone === "overdue" ? `Reply overdue ${follow.days} day${follow.days === 1 ? "" : "s"}` : follow.tone === "today" ? "Follow up today" : `Follow up ${fmtDate(follow.date)}`}</span>}
           </span>
           <span className="shrink-0 text-right">
             <span className="num block font-heading text-base leading-snug font-semibold">{formatMoney(r.amount, r.currency)}</span>
@@ -273,7 +304,7 @@ function AddForm({ onDone }: { onDone: () => void }) {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const vendor = state.vendors.find((x) => x.id === v.vendorId);
-    const amount = v.amount.trim().replace(",", ".");
+    const amount = amountOrRaw(v.amount);
     if (!vendor || !v.title.trim() || !isValidDecimal(amount) || D(amount).toDecimalPlaces(2).lte(0)) { setErr("Choose a vendor, add a short title and enter a positive amount."); return; }
     actions.addRecovery({ vendorId: vendor.id, vendorName: vendor.name, title: v.title.trim(), amount: D(amount).toFixed(2), currency: state.settings.currency, notes: v.notes });
     onDone();
