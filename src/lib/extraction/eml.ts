@@ -64,7 +64,8 @@ function stripHtml(h: string): string {
 const cellText = (h: string) => stripHtml(h).replace(/[|\n]+/g, " ").replace(/&euro;/g, "€").replace(/&pound;/g, "£").trim();
 const HEAD = { d: /^(description|item|service|product|omschrijving|dienst)\b/i, q: /^(qty|quantity|aantal|units|seats)\b/i, p: /^(unit price|price|rate|prijs|tarief|stukprijs)\b/i, t: /^(amount|total|line total|bedrag|totaal)\b/i };
 /** Whole total labels only, with an optional rate or currency note: "VAT (21%)" is a total, "Tax advisory" is a charge. */
-const TOTALS = /^(subtotal|subtotaal|tax|vat|btw|total|totaal|amount due|te betalen)(?:\s+(?:amount|due|incl\.?\s*(?:vat|btw|tax)|excl\.?\s*(?:vat|btw|tax)))?(?:\s*(?:\([^)]{0,30}\)|@?\s*\d{1,2}(?:[.,]\d+)?\s*%|[A-Z]{3}|[€$£]))*\s*$/i;
+// Applied to a label whose spaces are already collapsed, so every space here is at most one and matching stays linear.
+const TOTALS = /^(subtotal|subtotaal|tax|vat|btw|total|totaal|amount due|te betalen)(?: (?:amount|due|(?:incl|excl)\.? ?(?:vat|btw|tax)))?(?: ?(?:\([^)]{0,30}\)|(?:@ ?)?\d{1,2}(?:[.,]\d{1,3})? ?%|(?:EUR|USD|GBP|CHF|SEK|NOK|DKK|PLN|CAD|AUD|JPY)\b|[€$£]))*$/i;
 const LABEL: Record<string, string> = { subtotaal: "Subtotal", btw: "Tax", vat: "Tax", totaal: "Total", "te betalen": "Total", "amount due": "Total" };
 
 /** Reads the first HTML table whose header names a description and an amount. Linear scanning on a bounded string; nothing is rendered. */
@@ -78,7 +79,7 @@ export function billTable(html: string): string[] {
     const d = col(HEAD.d), q = col(HEAD.q), p = col(HEAD.p), t = col(HEAD.t);
     const lines: string[] = [], totals: string[] = [];
     for (const r of rows.slice(at + 1)) {
-      const label = r.find((c) => c)?.replace(/:$/, "") ?? "", last = [...r].reverse().find((c) => /\d/.test(c));
+      const label = r.find((c) => c)?.replace(/\s+/g, " ").trim().replace(/ ?:$/, "") ?? "", last = [...r].reverse().find((c) => /\d/.test(c));
       if (TOTALS.test(label) && last && last !== label) { const k = TOTALS.exec(label)![1].toLowerCase(); totals.push(`${LABEL[k] ?? k[0].toUpperCase() + k.slice(1)}: ${last}`); continue; }
       const desc = r[d], price = p >= 0 ? r[p] : r[t], total = t >= 0 ? r[t] : "";
       const qty = q >= 0 ? r[q] : "1";
