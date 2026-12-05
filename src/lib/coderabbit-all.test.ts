@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { balanceBilling } from "./domain/medical-rules";
 import { billTable } from "./extraction/eml";
 import { mentions } from "./ingest/reply-link";
+import { createSeedState } from "./data/seed";
+import { maskText, matcher, privateTerms } from "./redact";
 import { findCycle } from "./quant/extreme/spectral";
 import { applyEvent } from "./recovery";
 import type { MedicalBill, RecoveryRecord } from "./types";
@@ -41,5 +43,10 @@ describe("review fixes", () => {
     expect(mentions("We refunded 10.01 today", "10-01")).toBe(false);
     expect(mentions("About invoice 10-01", "10-01")).toBe(true);
     expect(mentions("About invoice AC - 1001", "AC-1001")).toBe(true);
+  });
+  it("masks the first name when it appears on its own", () => {
+    const seed = createSeedState();
+    const state = { ...seed, user: { ...seed.user, name: "Marijke de Vries" } };
+    expect(maskText("Thanks, Marijke", matcher(privateTerms(state)))).not.toContain("Marijke");
   });
 });
