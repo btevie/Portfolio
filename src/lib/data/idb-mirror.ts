@@ -62,9 +62,10 @@ export async function mirrorLoad(): Promise<string | null> {
   try { return ((await tx("readonly", (s) => s.get(KEY))) as string | undefined) ?? null; } catch { return null; }
 }
 
-export async function mirrorClear(): Promise<void> {
+/** Resolves false if the copy may still be there. */
+export async function mirrorClear(): Promise<boolean> {
   if (timer) { clearTimeout(timer); timer = null; } // a pending write must not bring back what was just deleted
-  if (!mirrorSupported()) return;
+  if (!mirrorSupported()) return true;
   // Delete the snapshot and advance the revision in one transaction. A save that another tab queued before this moment carries an
   // older stamp, so writeNewest rejects it; a genuinely newer save still wins.
   const deletedAt = stamp();
@@ -84,7 +85,8 @@ export async function mirrorClear(): Promise<void> {
         t.onabort = () => reject(t.error ?? new Error("IndexedDB transaction aborted"));
       });
     } finally { db.close(); }
-  } catch { /* nothing to clear */ }
+    return true;
+  } catch { return false; }
 }
 
 /** Writes only if this snapshot is newer than the stored one, decided inside the write transaction. An older tab waking late cannot replace newer data. */

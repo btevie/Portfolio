@@ -95,10 +95,10 @@ async function clearBigPlaintext(): Promise<boolean> {
 async function removePlaintext() {
   window.localStorage.removeItem(PLAIN_KEY);
   const snapshotGone = await clearSnapshot();
-  await mirrorClear();
+  const mirrorGone = await mirrorClear();
   const recordsGone = await clearBigPlaintext();
   emit();
-  if (!snapshotGone || !recordsGone) throw new Error("The lock is on, but an older unencrypted copy could not be removed. Download a backup, then clear this site's data in your browser.");
+  if (!snapshotGone || !mirrorGone || !recordsGone) throw new Error("The lock is on, but an older unencrypted copy could not be removed. Download a backup, then clear this site's data in your browser.");
 }
 
 /** Turns the lock on. The plaintext copy is removed only after the sealed copy has been read back and matches. */
@@ -193,8 +193,8 @@ export async function disableVault(currentJson: string): Promise<void> {
 /** Erases the locked data (the "forgot my passphrase" path). */
 export async function eraseVault(): Promise<boolean> {
   try { window.localStorage.removeItem(SEALED_KEY); window.localStorage.removeItem(PLAIN_KEY); } catch { /* ignore */ }
-  const rest = Promise.all([clearSnapshot(), clearBigPlaintext(), typeof indexedDB !== "undefined" ? kvDelete(SEALED_IDB).then(() => true, () => false) : true]);
-  dropKey(); pending = null; emit(); void mirrorClear();
+  const rest = Promise.all([clearSnapshot(), clearBigPlaintext(), mirrorClear(), typeof indexedDB !== "undefined" ? kvDelete(SEALED_IDB).then(() => true, () => false) : true]);
+  dropKey(); pending = null; emit();
   return (await rest).every(Boolean);
 }
 

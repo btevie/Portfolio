@@ -4,7 +4,7 @@ import { ollamaFetch } from "@/lib/extraction/ollama-fetch";
 import { looksHealthRelated } from "@/lib/extraction/ai/health-screen";
 import { safeJsonParse } from "@/lib/safe-json";
 import { timingSafeEqualStrings } from "@/lib/crypto/constant-time";
-import { CLOUD_REFUSAL, DEFAULT_MODEL, isCloudModel, modelName, runsRemotely, type OllamaTag } from "@/lib/extraction/model-name";
+import { CLOUD_REFUSAL, DEFAULT_MODEL, NOT_INSTALLED, isCloudModel, isInstalled, modelName, readTags, runsRemotely, type OllamaTag } from "@/lib/extraction/model-name";
 import { MAX_TEXT_CHARS } from "@/lib/extraction/types";
 
 /**
@@ -83,8 +83,9 @@ export async function POST(req: NextRequest) {
     const chosen = typeof model === "string" && isCloudModel(model) ? model : (modelName(model) ?? (process.env.OVERBILL_LOCAL_MODEL || DEFAULT_MODEL));
     if (isCloudModel(chosen)) return NextResponse.json({ error: CLOUD_REFUSAL }, { status: 422 });
     // Checked before any bill text is sent. If the list cannot be read, nothing is sent.
-    const tags = (await (await ollamaFetch("http://localhost:11434/api/tags", {}, { timeoutMs: 2000 })).json()) as { models?: OllamaTag[] };
-    if (runsRemotely(chosen, tags.models)) return NextResponse.json({ error: CLOUD_REFUSAL }, { status: 422 });
+    const tags = await readTags(await ollamaFetch("http://localhost:11434/api/tags", {}, { timeoutMs: 2000 }));
+    if (runsRemotely(chosen, tags)) return NextResponse.json({ error: CLOUD_REFUSAL }, { status: 422 });
+    if (!isInstalled(chosen, tags)) return NextResponse.json({ error: NOT_INSTALLED }, { status: 422 });
     const extracted = await aiExtractInvoice(content, "text", { model: chosen });
     if (!extracted) return NextResponse.json({ error: "The AI reader couldn't make sense of that bill." }, { status: 502 });
     if (extracted.medical) return NextResponse.json({ error: "That looks like a medical document, so the AI result was discarded." }, { status: 422 });

@@ -71,6 +71,9 @@ export function earlierRead(inv: Invoice, all: Invoice[]): Invoice | undefined {
     && normalizeInvoiceNumber(o.number) === n && normalizeVendor(o.vendorName) === normalizeVendor(inv.vendorName)).sort((a, b) => b.createdAt - a.createdAt)[0];
 }
 
+/** A line as it was first read, before any correction: what tells repeated descriptions apart. */
+const asRead = (i: Invoice, l: Invoice["lineItems"][number]) => [l.description.trim().toLowerCase(), l.quantity, i.edits?.[`line:${l.id}:unitPrice`]?.from ?? l.unitPrice, i.edits?.[`line:${l.id}:total`]?.from ?? l.total].join("|");
+
 /** Carries the person's corrections from an earlier read onto a newer one. Lines are matched by description. */
 export function carryEdits(older: Invoice, newer: Invoice): Invoice {
   let out = newer;
@@ -80,14 +83,25 @@ export function carryEdits(older: Invoice, newer: Invoice): Invoice {
     if (m) {
       const was = older.lineItems.find((l) => l.id === m[1]);
       if (!was) continue;
-      const same = (l: Invoice["lineItems"][number]) => l.description.trim().toLowerCase() === was.description.trim().toLowerCase();
-      const then = older.lineItems.filter(same), now = newer.lineItems.filter(same);
-      if (then.length !== now.length) continue; // repeated lines pair by position, and only when both reads have as many
+      const described = (l: Invoice["lineItems"][number]) => l.description.trim().toLowerCase() === was.description.trim().toLowerCase();
+      let then = older.lineItems.filter(described), now = newer.lineItems.filter(described);
+      if (then.length > 1 || now.length > 1) {
+        // Repeated descriptions: only lines that read the same in both copies are paired, so a re-ordered read cannot move a correction to another charge.
+        const key = asRead(older, was);
+        then = then.filter((l) => asRead(older, l) === key); now = now.filter((l) => asRead(newer, l) === key);
+      }
+      if (!now.length || then.length !== now.length) continue;
       target = `line:${now[then.indexOf(was)].id}:${m[2]}`;
     }
     out = applyEdit(out, target, e.to, e.at);
+    // The newer read may already show the corrected value: keep the marker, so the next re-read inherits it too.
+    if (readField(out, target) === e.to && !out.edits?.[target]) out = { ...out, edits: { ...out.edits, [target]: e } };
   }
-  const paid = older.paidAmount && D(older.paidAmount).lt(D(out.total)) ? older.paidAmount : undefined;
   if (older.edits?.vendorName && out.vendorName === older.vendorName) out = { ...out, vendorId: older.vendorId };
-  return { ...out, ...(older.fx ? { fx: older.fx } : {}), ...(paid ? { paidAmount: paid } : older.paidAmount ? { paymentStatus: "paid" as const } : {}) };
+  if (older.fx) out = { ...out, fx: older.fx };
+  const settled = older.paymentStatus === "paid" ? older.total : older.paidAmount; // what the person says they already paid
+  if (!settled || !D(settled).gt(0)) return out;
+  if (D(settled).lt(D(out.total))) return { ...out, paidAmount: settled };
+  const { paidAmount: _p, ...rest } = out; void _p;
+  return { ...rest, paymentStatus: "paid" };
 }

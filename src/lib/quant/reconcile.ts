@@ -13,11 +13,14 @@ const quotes = (memo: string, number: string) => {
   return t.some((_, s) => [1, 2, 3, 4, 5].some((n) => s + n <= t.length && normalizeInvoiceNumber(t.slice(s, s + n).join("-")) === target));
 };
 /** Words that many companies share, so one of them alone does not identify a vendor. */
-const GENERIC = new Set("bank business clinic cloud company consulting digital energy global group holding holdings insurance international logistics media medical mobile office online power service services software solutions supplies supply systems telecom water".split(" "));
+const GENERIC = new Set("bank business clinic cloud company consulting digital energy global group holding holdings insurance international logistics media labs hosting medical mobile office online power service services software solutions supplies supply systems telecom water".split(" "));
 const names = (memo: string, vendor: string) => {
   const m = normalizeVendor(memo), words = normalizeVendor(vendor).split(/\s+/).filter((w) => w.length >= 4);
   const own = words.filter((w) => !GENERIC.has(w));
-  return own.length ? own.some((w) => m.includes(w)) : words.length > 0 && words.every((w) => m.includes(w));
+  const tokens = m.split(/\s+/), all = normalizeVendor(vendor);
+  // "ACME LOGISTICS" is not "Acme Labs": the matched word must not run straight into a business word the vendor's name lacks.
+  const hit = (w: string) => tokens.some((t, n) => t.includes(w) && !(GENERIC.has(tokens[n + 1] ?? "") && !all.includes(tokens[n + 1])));
+  return own.length ? own.some(hit) : words.length > 0 && words.every((w) => m.includes(w));
 };
 
 /** Bank debits against bills. Only matches a payment that names both the vendor and exactly one invoice number; never guesses. */

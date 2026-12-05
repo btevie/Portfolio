@@ -1,7 +1,7 @@
 import { D } from "./audit/money";
 import { parseISO } from "./audit/normalize";
 import type { ISODate } from "./types";
-import { parseStatement } from "./payments/match";
+import { parseStatement, type SignConvention } from "./payments/match";
 import { payeeKey } from "./payments/subscriptions";
 
 export interface DebitRow { date: ISODate; counterparty: string; amount: string; description?: string }
@@ -61,8 +61,8 @@ function parseAfBij(text: string): DebitRow[] {
 }
 
 /** Any bank layout via the app's statement reader; falls back to the Af/Bij layout. When the sign convention is ambiguous the reader's own best guess is used. */
-export function parseBankCsv(text: string): DebitRow[] {
-  let p = parseStatement(text);
+export function parseBankCsv(text: string, convention?: SignConvention): DebitRow[] {
+  let p = parseStatement(text, { convention });
   if (p.ambiguous) p = parseStatement(text, { convention: p.suggested ?? "negative-out" });
   const rows = p.txs.map((t) => ({ date: t.date as ISODate, counterparty: payeeKey(t.description) || t.description, amount: String(Math.abs(Number(t.amount))), description: t.description }));
   return rows.length ? rows : parseAfBij(text);
