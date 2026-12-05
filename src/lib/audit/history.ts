@@ -1,6 +1,7 @@
 import type { Invoice } from "../types";
 import { daysBetween, normalizeInvoiceNumber, normalizeVendor, parseISO, subtractMonths } from "./normalize";
 import { D, Decimal, pct, round2, str2, sum } from "./money";
+import { modifiedZ, robustBaseline } from "../quant/robust";
 import type { AuditContext, HistoricalComparison } from "./types";
 
 export const DUPLICATE_COPY_WINDOW_DAYS = 5;
@@ -109,6 +110,14 @@ function computePrior(inv: Invoice, ctx: AuditContext): Invoice[] {
 
 const avg = (vals: Decimal[]): Decimal | null => (vals.length ? sum(vals).div(vals.length) : null);
 
+/** Drops values far from the median (modified z above 3.5), so one spike or misread bill cannot move a usage baseline. Needs 4 values. */
+export function withoutOutliers(values: Decimal[]): Decimal[] {
+  if (values.length < 4) return values;
+  const base = robustBaseline(values.map(Number))!;
+  // Usage bills swing by nature: never call anything within 50% of the median an outlier.
+  return values.filter((v) => Math.abs(modifiedZ(Number(v), base)) <= 3.5 || Math.abs(Number(v) - base.median) <= Math.abs(base.median) * 0.5);
+}
+
 export function compareToHistory(inv: Invoice, ctx: AuditContext): HistoricalComparison {
   const prior = priorInvoices(inv, ctx);
   const current = netOf(inv);
@@ -120,8 +129,11 @@ export function compareToHistory(inv: Invoice, ctx: AuditContext): HistoricalCom
   const avg3m = avg(within(3).map(netOf));
   const avg6m = avg(within(6).map(netOf));
   const variable = ctx.vendor?.billing === "variable";
-  const baseline = variable ? (avg6m ?? average) : previous;
-  const baselineLabel = variable ? "rolling 6-month average" : "previous invoice";
+  const window6 = within(6).length ? within(6) : prior;
+  const kept = variable ? withoutOutliers(window6.map(netOf)) : [];
+  const ignored = variable ? window6.length - kept.length : 0;
+  const baseline = variable ? avg(kept) : previous;
+  const baselineLabel = variable ? `rolling 6-month average${ignored ? ` (${ignored} outlier${ignored === 1 ? "" : "s"} ignored)` : ""}` : "previous invoice";
   const reliable = prior.length >= ctx.config.minHistory;
   const absDiff = baseline ? current.minus(baseline) : null;
   return {

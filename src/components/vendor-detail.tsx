@@ -6,6 +6,7 @@ import { StarButton } from "@/components/pins";
 import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
 import { VendorScorecard } from "@/components/vendor-extras";
+import { OverTime, PriceHistoryBills } from "@/components/over-time";
 import { VendorInsights } from "@/components/analytics-panels";
 import { SpendDecomposition } from "@/components/quant/deep-analysis";
 import { buildNegotiationPlaybook } from "@/lib/negotiation-intel";
@@ -75,6 +76,8 @@ export function VendorDetail({ id }: { id: string }) {
       <TabsContent value="overview" keepMounted>
       <VendorScorecard vendor={vendor} />
       <VendorInsights vendor={vendor} />
+      <OverTime vendorId={vendor.id} />
+      <PriceHistoryBills vendorId={vendor.id} />
       <SpendDecomposition vendorId={vendor.id} />
       <Disclosure className="mb-4" title="More diagnostics" subtitle="Quality score, price drift and peers">
         <VendorDiagnostics vendorId={vendor.id} vendorName={vendor.name} currency={cur} />

@@ -12,6 +12,8 @@ import type { AuditFinding, Invoice } from "@/lib/types";
 import { Card } from "@/components/ui";
 import { ExtraChecks } from "./extra-checks";
 import { FrontierPanel } from "./frontier-panel";
+import { Frontier2Panel } from "./frontier2-panel";
+import { Frontier3Panel } from "./frontier3-panel";
 import { Fingerprint, MathTelemetry, OutlierTelemetry, RuleTelemetry } from "./telemetry";
 import { ForensicTelemetry } from "./forensic-telemetry";
 
@@ -65,6 +67,8 @@ export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; in
           <ForensicTelemetry key={inv.id} inv={inv} open={open} />
           <ExtraChecks inv={inv} />
           <FrontierPanel inv={inv} open={open} />
+          <Frontier2Panel inv={inv} />
+          <Frontier3Panel inv={inv} open={open} />
           <Fingerprint inv={inv} />
           <section><h3 className="mb-1 text-sm font-semibold">Audit trace</h3>
             <p className="text-xs text-muted-foreground">Read from: {inv.extraction ?? "manual entry"}.{inv.uncertainFields?.length ? ` Uncertain fields: ${uncertainFieldLabels(inv).join(", ")}.` : ""}</p>

@@ -1,4 +1,5 @@
 import { clipLines } from "./limits";
+import { denoiseLine, joinWrappedLines } from "./line-repair";
 import { D } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import { isCurrency } from "../currencies";
@@ -116,7 +117,10 @@ function balances(r: LooseRead): boolean {
 
 function looseReadPass(text: string, preferred: string | undefined, spaced: boolean): LooseRead {
   const notes: string[] = [];
-  const rawLines = text.split(/\r?\n/).map((l) => l.replace(/ /g, " ").trim()).filter(Boolean).slice(0, 600);
+  const cleaned = text.split(/\r?\n/).map((l) => l.replace(/ /g, " ").trim()).map((l) => denoiseLine(l).trim()).filter(Boolean).slice(0, 600);
+  const wrapped = joinWrappedLines(cleaned);
+  const rawLines = wrapped.lines;
+  if (wrapped.joined) notes.push(`${wrapped.joined} wrapped line${wrapped.joined === 1 ? " was" : "s were"} joined with the figures below. Check the descriptions.`);
 
   // ---- locale: Dutch/European evidence makes 1.250,00 and 04-05-2026 unambiguous (day-first); otherwise stay cautious ----
   const locale = detectLocale(text, /\b(EUR|USD|GBP)\b/.exec(text.toUpperCase())?.[1] ?? (/€/.test(text) ? "EUR" : undefined));

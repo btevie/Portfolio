@@ -286,12 +286,22 @@ export function contaminatedInvoiceIds(state: Pick<AppState, "invoices" | "decis
   return out;
 }
 
+/** Remembered per bill (bills are replaced, never edited): this runs on every state change. */
+const unusableCache = new WeakMap<Invoice, boolean>();
+function unusable(i: Invoice): boolean {
+  let hit = unusableCache.get(i);
+  if (hit === undefined) unusableCache.set(i, (hit = !i.isCredit && (parseISO(i.date) === null || !(Number(i.total) > 0))));
+  return hit;
+}
+
 /**
  * What the price baselines should see: bills the user confirmed as overcharges (or dismissed as one-off spikes) are left out, and a bill
  * reversed by a credit note counts only for what was kept. A €200 bill followed by a −€200 credit leaves no trace in the averages.
  */
 export function baselinePolicy(state: Pick<AppState, "invoices" | "credits" | "decisions">): BaselinePolicy {
   const exclude = contaminatedInvoiceIds(state);
+  // Left out by hand, or malformed (no readable date, nothing charged): neither may set what "normal" costs.
+  for (const i of state.invoices) if (i.excludeFromHistory || unusable(i)) exclude.add(i.id);
   const adjusted = new Map<string, Invoice>();
   for (const [id, credited] of creditedByInvoice(state)) {
     const bill = state.invoices.find((i) => i.id === id);

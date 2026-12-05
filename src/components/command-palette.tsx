@@ -58,7 +58,11 @@ export function CommandPalette() {
     const cases: Item[] = state.recovery.filter((r) => r.status !== "dismissed").map((r) => ({ id: `c-${r.id}`, label: `Dispute: ${r.vendorName} ${r.title}`, hint: "Dispute", icon: PiggyBank, run: go(`/disputes?case=${encodeURIComponent(r.id)}`) }));
     // Frontier diagnostics live on a bill: turn forensic mode on, then open the first one worth a look.
     const target = bills.find((i) => i.paymentStatus !== "paid") ?? bills[0];
-    if (target) pages.push({ id: "p-quant", label: "Forensic audit mode: frontier diagnostics", hint: "Quant", icon: Sigma, run: () => { setQuantMode(true); if (!/^\/invoices\/(?!new)[^/]+$/.test(window.location.pathname)) router.push(`/invoices/${target.id}`); } });
+    const forensic = () => { setQuantMode(true); if (!/^\/invoices\/(?!new)[^/]+$/.test(window.location.pathname)) router.push(`/invoices/${target!.id}`); };
+    if (target) pages.push(
+      { id: "p-quant", label: "Forensic audit mode: frontier diagnostics", hint: "Quant", icon: Sigma, run: forensic },
+      { id: "p-quant3", label: "Forensic audit mode: Level-3 frontier (robust PCA, fee cascades, tails)", hint: "Quant", icon: Sigma, run: forensic },
+    );
     return [...pages, ...vendors, ...pay, ...cases, ...invoices];
   }, [state.vendors, state.invoices, state.recovery, router]);
 

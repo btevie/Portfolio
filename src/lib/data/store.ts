@@ -383,6 +383,9 @@ export const actions = {
   updateInvoice(id: string, patch: Partial<Pick<Invoice, "number" | "date" | "dueDate" | "total" | "lineItems" | "subtotal" | "taxAmount">>) {
     withUndo("Bill corrected", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? { ...i, ...patch } : i)) })));
   },
+  setExcludedFromHistory(id: string, excluded: boolean) {
+    withUndo(excluded ? "Left out of price history" : "Back in price history", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? { ...i, excludeFromHistory: excluded || undefined } : i)) })));
+  },
   setLineAction(invoiceId: string, lineId: string, action: InvoiceLineItem["action"]) {
     withUndo(action ? `Line marked ${action}` : "Line mark removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, lineItems: i.lineItems.map((l) => (l.id === lineId ? { ...l, action } : l)) } : i)) })));
   },

@@ -8,6 +8,9 @@ import { balanceDue, converted, earlierRead, readField } from "@/lib/bill-ops";
 import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
 import { downloadBlob } from "@/lib/download";
 import { evidenceBundleHtml } from "@/lib/evidence-bundle";
+import { liveFindings, longitudinalSignals } from "@/lib/longitudinal";
+import { localISODate } from "@/lib/parse-guards";
+import { auditAll } from "@/lib/data/selectors";
 import { CURRENCIES } from "@/lib/currencies";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Button, Disclosure, fieldClass } from "@/components/ui";
@@ -41,7 +44,7 @@ export function EvidenceDownload({ inv, findings }: { inv: Invoice; findings: Au
   return (
     <Button className="mb-4" onClick={() => {
       const ids = new Set(findings.map((f) => f.id));
-      const html = evidenceBundleHtml({ invoice: inv, findings, history: state.invoices, reasons: state.decisionReasons, cases: state.recovery.filter((r) => r.invoiceId === inv.id || (r.findingId && ids.has(r.findingId))) });
+      const html = evidenceBundleHtml({ invoice: inv, findings, history: state.invoices, reasons: state.decisionReasons, decisions: state.decisions, signals: longitudinalSignals(state, localISODate(), liveFindings(state, auditAll(state))).filter((s) => s.invoiceIds.includes(inv.id)), cases: state.recovery.filter((r) => r.invoiceId === inv.id || (r.findingId && ids.has(r.findingId))) });
       downloadBlob(new Blob([html], { type: "text/html" }), `overbill-evidence-${inv.number.replace(/[^\p{L}\p{N}-]+/gu, "_") || "invoice"}.html`);
     }}><FileText className="size-4" aria-hidden />Download evidence summary</Button>
   );
