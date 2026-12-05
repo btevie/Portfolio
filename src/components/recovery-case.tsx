@@ -15,6 +15,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { readReply } from "@/lib/reply-coach";
 import { escalationFor } from "@/lib/escalation";
 import { Button, Field, fieldClass, Pill } from "@/components/ui";
+import { LoopSteps } from "@/components/loop-steps";
+import { loopStage } from "@/lib/loop";
 
 type Kind = "contacted" | "reply" | "counter" | "promise" | "applied" | "received";
 const KINDS: { id: Kind; label: string; icon: typeof Send }[] = [
@@ -80,6 +82,9 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
       </SheetHeader>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        {r.status === "recovered" && f.outstanding.lte(0) && (
+          <motion.p role="status" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl bg-ok-bg px-4 py-3 text-sm font-semibold text-ok ring-1 ring-ok-line">Case Closed · Protected<span className="block text-xs font-normal">Recorded by you as returned. Listed under Resolved.</span></motion.p>
+        )}
         {(() => {
           const esc = escalationFor(r, today(), userName);
           if (!esc || esc.stage === "closed") return null;
@@ -92,6 +97,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
             </section>
           );
         })()}
+        <LoopSteps stage={loopStage(r)} />
         {r.status !== "recovered" && r.status !== "dismissed" && <ReplyCoach r={r} sender={userName} />}
         {(() => {
           const a = caseAging(r, today());

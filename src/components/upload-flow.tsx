@@ -1,4 +1,6 @@
 "use client";
+import { ScanSweep } from "@/components/scan-sweep";
+import { isOpen } from "@/lib/data/selectors";
 import { D } from "@/lib/audit/money";
 import { downloadBlob, openFileInTab } from "@/lib/download";
 import { useUrlParam } from "@/lib/url-state";
@@ -335,6 +337,7 @@ function ResultChip({ id }: { id: string }) {
       {invoice?.isCredit ? <Pill tone="info">Credit note</Pill> : invoice && isSimulated(invoice) ? <Pill tone="bad">Simulated: not your bill</Pill> : <ClassBadge value={c} size="sm" />}
       <span className="text-sm text-muted-foreground">{invoice?.isCredit ? "Tracked separately, not audited or payable" : invoice && isSimulated(invoice) ? "Your file was not read. This is a demo example, not an audit." : a.findings.some((f) => !f.informational) ? `${a.findings.filter((f) => !f.informational).length} finding${a.findings.filter((f) => !f.informational).length === 1 ? "" : "s"}` : a.findings.length ? "Nothing flagged. One check could not run (see the notice)" : "Nothing flagged by our checks (not a guarantee)"}</span>
       <Link href={`/invoices/${id}`} className="inline-flex min-h-11 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">{a.findings.length ? "See what we found" : "Open invoice"}</Link>
+      {invoice && !invoice.isCredit && !isSimulated(invoice) && <ScanSweep inv={invoice} findings={a.findings.filter((f) => isOpen(state, f))} />}
     </div>
   );
 }

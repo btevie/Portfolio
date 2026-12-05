@@ -1,4 +1,5 @@
 "use client";
+import { TriageButton } from "@/components/triage-deck";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { setSearch, useSearch } from "@/lib/search-intent";
 
@@ -231,6 +232,7 @@ export function InvoiceList() {
       ) : (
         <>
           <div className="mb-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <TriageButton className="mb-3 w-full sm:w-fit" />
             <BillHealth clear={counts.clear} review={counts.attention - counts.overdue} overdue={counts.overdue} stake={stake.top ? formatMoney(stake.top[1], stake.top[0]) : null} split={split} others={stake.others} onReview={() => set("status", "attention")} />
             {/* Hidden while searching or filtering, so the results are the only vendor links on screen. */}
             {!q && status === "all" && !vendorFilter && !payFilter && watch.length > 0 && (

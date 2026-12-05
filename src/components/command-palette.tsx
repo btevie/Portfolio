@@ -2,9 +2,11 @@
 import { isTypingTarget } from "@/lib/keys";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
+import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, Sigma, type LucideIcon } from "lucide-react";
+import { setQuantMode } from "@/components/quant/quant-panel";
 import { actions, useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
+import { requestPaid } from "@/components/pay-guard";
 
 type Item = { id: string; label: string; hint?: string; icon: LucideIcon; run: () => void };
 
@@ -51,8 +53,11 @@ export function CommandPalette() {
     const vendors: Item[] = state.vendors.map((v) => ({ id: `v-${v.id}`, label: `Go to ${v.name}`, hint: "Vendor", icon: Store, run: go(`/vendors/${v.id}`) }));
     const bills = state.invoices.filter((i) => !i.isCredit);
     const invoices: Item[] = bills.map((i) => ({ id: `i-${i.id}`, label: `${i.vendorName} ${i.number}`.trim(), hint: "Invoice", icon: FileText, run: go(`/invoices/${i.id}`) }));
-    const pay: Item[] = bills.filter((i) => i.paymentStatus !== "paid").map((i) => ({ id: `m-${i.id}`, label: `Mark paid: ${i.vendorName} ${i.number}`.trim(), hint: "Action", icon: CheckCheck, run: () => actions.setInvoicePaymentStatus(i.id, "paid") }));
+    const pay: Item[] = bills.filter((i) => i.paymentStatus !== "paid").map((i) => ({ id: `m-${i.id}`, label: `Mark paid: ${i.vendorName} ${i.number}`.trim(), hint: "Action", icon: CheckCheck, run: () => requestPaid(i.id) }));
     const cases: Item[] = state.recovery.filter((r) => r.status !== "dismissed").map((r) => ({ id: `c-${r.id}`, label: `Dispute: ${r.vendorName} ${r.title}`, hint: "Dispute", icon: PiggyBank, run: go(`/disputes?case=${encodeURIComponent(r.id)}`) }));
+    // Frontier diagnostics live on a bill: turn forensic mode on, then open the first one worth a look.
+    const target = bills.find((i) => i.paymentStatus !== "paid") ?? bills[0];
+    if (target) pages.push({ id: "p-quant", label: "Forensic audit mode: frontier diagnostics", hint: "Quant", icon: Sigma, run: () => { setQuantMode(true); if (!/^\/invoices\/(?!new)[^/]+$/.test(window.location.pathname)) router.push(`/invoices/${target.id}`); } });
     return [...pages, ...vendors, ...pay, ...cases, ...invoices];
   }, [state.vendors, state.invoices, state.recovery, router]);
 

@@ -1,4 +1,5 @@
 "use client";
+import { requestPaid } from "@/components/pay-guard";
 import { isTypingTarget } from "@/lib/keys";
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
@@ -133,7 +134,7 @@ export function FindingKeys({ inv }: { inv: Invoice }) {
         e.preventDefault();
         actions.decideWithUndo(cards[at].dataset.finding!, k === "c" ? "confirmed" : k === "x" ? "dismissed" : "open");
       } else if (k === "p" && !inv.isCredit && getSnapshotState().invoices.find((i) => i.id === inv.id)?.paymentStatus !== "paid") {
-        e.preventDefault(); actions.setInvoicePaymentStatus(inv.id, "paid");
+        e.preventDefault(); requestPaid(inv.id);
       }
     };
     window.addEventListener("keydown", on);

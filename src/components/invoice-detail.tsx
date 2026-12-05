@@ -1,4 +1,10 @@
 "use client";
+import { ScanSweep } from "@/components/scan-sweep";
+import { findingsForLine } from "@/lib/engagement";
+import { play } from "@/lib/sound";
+import { requestPaid } from "@/components/pay-guard";
+import { LoopSteps } from "@/components/loop-steps";
+import { annualImpact, loopStage } from "@/lib/loop";
 import { StarButton } from "@/components/pins";
 import { ForensicPill, MathTrailBar } from "@/components/forensic-trail";
 import { haptic } from "@/lib/celebrate";
@@ -79,7 +85,7 @@ export function InvoiceDetail({ id }: { id: string }) {
           <Fact label="Currency">{inv.currency}</Fact>
           <Fact label={inv.isCredit ? "Credit amount" : "Total amount"}>{m(inv.total)}</Fact>
           <Fact label="Tax amount">{m(inv.taxAmount)}{inv.taxRate ? ` (${inv.taxRate}%${inv.taxRateByUser ? ", entered by you" : ""})` : ""}{!inv.isCredit && !isSimulated(inv) && (inv.taxRateByUser || (!inv.taxRate && !inv.lineItems.some((l) => l.taxRate))) && <TaxRateInput inv={inv} />}</Fact>
-          <Fact label="Payment status">{inv.isCredit ? <Pill tone="info">Not payable</Pill> : <span className="flex flex-wrap items-center gap-2"><Pill tone={paymentStatus === "paid" ? "ok" : paymentStatus === "overdue" ? "bad" : "neutral"}>{paymentStatus[0].toUpperCase() + paymentStatus.slice(1)}</Pill><Button size="sm" onClick={() => actions.setInvoicePaymentStatus(inv.id, paymentStatus === "paid" ? "unpaid" : "paid")}>{paymentStatus === "paid" ? "Mark unpaid" : "Mark paid"}</Button></span>}</Fact>
+          <Fact label="Payment status">{inv.isCredit ? <Pill tone="info">Not payable</Pill> : <span className="flex flex-wrap items-center gap-2"><Pill tone={paymentStatus === "paid" ? "ok" : paymentStatus === "overdue" ? "bad" : "neutral"}>{paymentStatus[0].toUpperCase() + paymentStatus.slice(1)}</Pill><Button size="sm" onClick={() => paymentStatus === "paid" ? actions.setInvoicePaymentStatus(inv.id, "unpaid") : requestPaid(inv.id)}>{paymentStatus === "paid" ? "Mark unpaid" : "Mark paid"}</Button></span>}</Fact>
         </dl>
         {inv.source === "demo" && <p className="mt-4 border-t border-line pt-3 text-xs text-muted-foreground">Demo invoice with a fictional vendor and amounts.</p>}
       </Card>
@@ -93,7 +99,7 @@ export function InvoiceDetail({ id }: { id: string }) {
               <thead className="border-b border-line-strong bg-canvas/60 text-left text-xs tracking-wider text-muted-foreground "><tr><th scope="col" className="px-5 py-2.5 font-medium">Description</th><th scope="col" className="px-3 py-2.5 text-right font-medium">Qty</th><th scope="col" className="px-3 py-2.5 text-right font-medium">Unit price</th><th scope="col" className="px-5 py-2.5 text-right font-medium">Total</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {(allLines ? inv.lineItems : inv.lineItems.slice(0, LINE_WINDOW)).map((l) => {
-                  const flagged = audit.findings.some((f) => new RegExp(`${l.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`).test(f.id) || (f.ruleId === "unexpected_fee" && f.evidence[0]?.includes(l.description)));
+                  const flagged = findingsForLine(l, audit.findings).length > 0;
                   return (
                     <tr key={l.id} className={cn(flagged && "bg-warn-bg/60 shadow-[inset_3px_0_0_var(--color-warn)]")}>
                       <td className="px-5 py-2.5">{l.description}{l.kind === "fee" && <Pill className="ml-2">Fee</Pill>}{flagged && <span className="sr-only"> (flagged)</span>}</td>
@@ -190,9 +196,10 @@ export function InvoiceDetail({ id }: { id: string }) {
           <p className="mt-2 text-sm text-muted-foreground">Overbill did not read your file, so there is no real result. The findings below only show what a check looks like on made-up figures. They are not counted in your totals, and you cannot dispute or track them.</p>
         </motion.section>
       ) : (
-        <VerdictHero cls={cls} ok={ok} open={open} exposure={exposure.toFixed(2)} money={m} verdict={verdict} paid={paymentStatus === "paid"} onDispute={() => { for (const f of open) if (D(f.amountAtRisk).gt(0)) actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" }); setNoteFor(open); }} onPaid={() => actions.setPaymentStatus(inv.id, "paid")} />
+        <VerdictHero cls={cls} ok={ok} open={open} exposure={exposure.toFixed(2)} money={m} verdict={verdict} sealed={ok && audit.findings.length === 0 && !inv.medical} paid={paymentStatus === "paid"} onDispute={() => { for (const f of open) if (D(f.amountAtRisk).gt(0)) actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" }); setNoteFor(open); }} onPaid={() => requestPaid(inv.id)} />
       )}
       {!simulated && !inv.isCredit && <PartialPayment key={inv.paidAmount ?? "none"} inv={inv} exposure={exposure.toFixed(2)} />}
+      {!simulated && <ScanSweep inv={inv} findings={open} />}
       {!simulated && <Totals findings={audit.findings} inv={inv} />}
       {!simulated && <EvidenceDownload inv={inv} findings={open.filter((f) => !f.informational)} />}
       {!simulated && audit.findings.length > 0 && <FindingKeys inv={inv} />}
@@ -245,7 +252,7 @@ const TONE = {
 } as const;
 
 /** The verdict first: one status banner, the euro impact in plain English, and the single next step. */
-function VerdictHero({ cls, ok, open, exposure, money, verdict, paid, onDispute, onPaid }: { cls: "CLEAR" | "REVIEW_NEEDED" | "LIKELY_ERROR"; ok: boolean; open: AuditFinding[]; exposure: string; money: (v: string) => string; verdict: string; paid: boolean; onDispute: () => void; onPaid: () => void }) {
+function VerdictHero({ sealed, cls, ok, open, exposure, money, verdict, paid, onDispute, onPaid }: { cls: "CLEAR" | "REVIEW_NEEDED" | "LIKELY_ERROR"; ok: boolean; open: AuditFinding[]; exposure: string; money: (v: string) => string; verdict: string; paid: boolean; sealed: boolean; onDispute: () => void; onPaid: () => void }) {
   const t = TONE[ok ? "CLEAR" : cls === "CLEAR" ? "REVIEW_NEEDED" : cls];
   const stake = D(exposure).gt(0);
   // Same plain card as "what to do next" on the dashboard: a small status pill, the vendor, why it matters, the amount, one button.
@@ -258,11 +265,12 @@ function VerdictHero({ cls, ok, open, exposure, money, verdict, paid, onDispute,
         {!ok && <span className="text-xs text-muted-foreground">{cls === "LIKELY_ERROR" ? "Hold payment until this is sorted" : "Check before you pay"}{stake ? ". Possible overcharge, not confirmed" : ""}</span>}
       </div>
       {ok && <div><h2 className="text-base leading-snug font-semibold tracking-tight sm:text-lg">Clear to pay</h2><p className="mt-0.5 text-sm text-muted-foreground">{why}</p></div>}
+      {sealed && <p data-testid="clean-seal" className="seal w-fit rounded-md border-2 border-ok px-3 py-1 text-ok"><span className="block text-sm font-bold tracking-widest">VERIFIED CLEAN</span><span className="block text-[0.6875rem]">Passed every check that ran. Not a guarantee.</span></p>}
       {!paid && open.length > 0 && <Button variant="secondary" className="order-last w-full sm:w-fit" onClick={onPaid}>Mark paid anyway</Button>}
       {open.length > 0 ? (
         <Button variant="primary" className="w-full sm:w-fit" onClick={onDispute}><MailPlus className="size-4" aria-hidden />{stake ? `Dispute ${money(exposure)} overcharge` : "Draft a question to the vendor"}</Button>
       ) : ok && !paid ? (
-        <LinkButton href="/pay-run" variant="primary" className="w-full sm:w-fit"><CheckCircle2 className="size-4" aria-hidden />Confirm &amp; clear for Pay Run</LinkButton>
+        <LinkButton href="/pay-run" onClick={() => play("stamp")} variant="primary" className="detent w-full sm:w-fit"><CheckCircle2 className="size-4" aria-hidden />Confirm &amp; clear for Pay Run</LinkButton>
       ) : (
         <p className="text-sm text-muted-foreground">{ok ? "Already paid. Nothing more to do." : "All findings are resolved or dismissed."} Not a guarantee. Open a finding’s proof to see what was checked.</p>
       )}
@@ -358,6 +366,8 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
   const record = state.recovery.find((r) => r.findingId === f.id);
   const dismissed = !isOpen(state, f, audits);
   const panel = `finding-${f.id.replace(/[^a-z0-9]/gi, "-")}`;
+  const stage = loopStage(record, decision);
+  const yearly = annualImpact(f, inv, state.invoices);
 
   return (
     <Card interactive className={cn("overflow-hidden rounded-xl", dismissed && !f.informational && "opacity-70")}>
@@ -368,9 +378,12 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
         </div>
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0"><h3 className="font-heading text-sm font-semibold tracking-tight text-balance sm:text-base">{f.title}</h3><p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">Difference: <span className="num font-semibold text-foreground">{f.difference}</span></p></div>
-          {D(f.amountAtRisk).gt(0) ? <div className="shrink-0 text-right"><p className={cn("num font-heading text-base font-semibold tracking-tight sm:text-lg", f.classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{formatMoney(f.amountAtRisk, inv.currency)}</p><p className="text-xs text-muted-foreground">at stake</p></div> : <span className="num shrink-0 text-sm text-muted-foreground">No amount at stake</span>}
+          {D(f.amountAtRisk).gt(0) ? <div className="shrink-0 text-right"><p className={cn("num font-heading text-base font-semibold tracking-tight sm:text-lg", f.classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{formatMoney(f.amountAtRisk, inv.currency)}</p><p className="text-xs text-muted-foreground">at stake</p>{yearly && <p className="num mt-0.5 text-xs text-muted-foreground" data-testid="annual-impact">= {formatMoney(yearly, inv.currency)}/yr if uncorrected</p>}</div> : <span className="num shrink-0 text-sm text-muted-foreground">No amount at stake</span>}
         </div>
         <ComparisonBar f={f} tone={f.classification === "LIKELY_ERROR" ? "bad" : "warn"} />
+        {!simulated && !f.informational && D(f.amountAtRisk).gt(0) && <LoopSteps stage={stage} className="mt-3" />}
+        {!simulated && !f.informational && decision === "open" && !dismissed && <Button size="sm" variant="primary" className="mt-3 mr-2 min-h-11" onClick={() => { haptic([14, 40, 14]); actions.decideWithUndo(f.id, "confirmed"); }}><Check className="size-4" aria-hidden />Confirm error</Button>}
+        {!simulated && decision === "confirmed" && (stage === 0) && <ReadyMessage f={f} inv={inv} />}
         <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-border/50 bg-muted/50 px-3 text-sm font-medium text-foreground transition-colors hover:border-emerald-500/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
           <Microscope className="size-4 text-primary" aria-hidden />{expanded ? "Hide the evidence" : "Show the evidence"}<ChevronDown className={cn("size-4 transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
         </button>
@@ -441,6 +454,31 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
   );
 }
 
+
+/** Step two of confirming: the message is already written, with what it is based on, one tap from the clipboard. */
+function ReadyMessage({ f, inv }: { f: AuditFinding; inv: Invoice }) {
+  const { state } = useAudited();
+  const [status, setStatus] = useState("");
+  const kit = buildDisputeKit(inv, f, "confirmed", state.user.name);
+  const text = `${kit.message}\n\nWhat this is based on:\n${kit.evidence.map((e) => `- ${e}`).join("\n")}`;
+  const sent = () => {
+    const rec = actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" });
+    setStatus(actions.recordRecoveryEvent(rec.id, { kind: "contacted", date: today(), text: "Dispute message sent (drafted in Overbill)" }) ?? "");
+  };
+  return (
+    <MotionBlock i={0}>
+      <div className="mt-3 rounded-lg border border-border/50 bg-muted/40 p-3" data-testid="ready-message">
+        <label htmlFor={`msg-${f.id}`} className="text-sm font-semibold">Your dispute message is ready</label>
+        <textarea id={`msg-${f.id}`} readOnly rows={6} value={text} className="mt-2 w-full resize-y rounded-lg border bg-card p-2.5 text-xs leading-relaxed" />
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" variant="primary" className="min-h-11" onClick={async () => { try { await copySensitive(text); setStatus("Copied. Nothing was sent."); } catch { setStatus("Could not copy. Select the text and copy it yourself."); } }}><MailPlus className="size-4" aria-hidden />Copy dispute message</Button>
+          {D(f.amountAtRisk).gt(0) && <Button size="sm" className="min-h-11" onClick={sent}>I sent it</Button>}
+        </div>
+        <p role="status" className="mt-1.5 min-h-4 text-xs text-muted-foreground">{status}</p>
+      </div>
+    </MotionBlock>
+  );
+}
 
 /** Where the invoice's figures came from, shown above the verdict. Simulated extraction gets an unmissable alert. */
 function SourceNotice({ inv }: { inv: Invoice }) {

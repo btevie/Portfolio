@@ -1,11 +1,13 @@
 "use client";
 import { setSearch } from "@/lib/search-intent";
 import { TrendsPanel } from "@/components/analytics-panels";
+import { AuditHealthCard } from "@/components/audit-health";
 import { CountUpMoney } from "@/components/count-up";
 import { DebitWatch } from "@/components/debit-watch";
 import { ContractCountdown } from "@/components/contract-countdown";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
+import { pendingWithVendor } from "@/lib/loop";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { GET_STARTED_EVENT, getStartedVisible, hideGetStarted } from "@/lib/get-started";
 import { AlertCircle, ArrowRight, Check, CheckCircle2, ChevronRight, Circle, Clock3, Database, Download, HeartPulse, Inbox, Landmark, ListChecks, Store, Upload, X } from "lucide-react";
@@ -246,6 +248,7 @@ export function Dashboard() {
     : [];
   const recoveredNote = pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Disputes page.` : "Only what you marked as received");
   const pastDue = pastDueCount(state);
+  const held = pendingWithVendor(state.recovery, state.invoices, cur);
 
   const figures = (
         <div className="grid min-w-0 grid-cols-1 content-start gap-4 lg:gap-6">
@@ -270,6 +273,7 @@ export function Dashboard() {
                 <span className="block text-xs text-muted-foreground">Received or credited</span>
                 <span className="num mt-1 block font-heading text-2xl font-semibold text-ok"><CountUpMoney value={m.recovered.toFixed(2)} currency={cur} /></span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">{recoveredNote}</span>
+                {held.gt(0) && <span className="num mt-1 block text-xs font-semibold">{formatMoney(held.toFixed(2), cur)} of your money pending recovery</span>}
               </Link>
               <Link href="/invoices" className="block rounded-r-xl px-4 py-3 active:bg-muted sm:hover:bg-muted/60">
                 <span className="block text-xs text-muted-foreground">Past due</span>
@@ -365,6 +369,7 @@ export function Dashboard() {
     <div className="grid w-full min-w-0 grid-cols-1 gap-6">
       <h1 className="sr-only">Home</h1>
       <Greeting className="text-3xl" />
+      <AuditHealthCard />
       <div className="grid min-w-0 grid-cols-2 gap-x-8 gap-y-6">
         {figures}
         <div className="flex min-w-0 flex-col gap-4">
@@ -390,6 +395,7 @@ export function Dashboard() {
       <h1 className="sr-only">Home</h1>
       {figures}
       <NextActions actions={actions} compact />
+      <AuditHealthCard />
       {spending}
       {reminders}
       <div className="grid min-w-0 grid-cols-1 gap-3">

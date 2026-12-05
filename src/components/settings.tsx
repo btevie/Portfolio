@@ -22,6 +22,8 @@ import { DataView } from "@/components/data-view";
 import { LocalAiHelp } from "@/components/local-ai-help";
 import { Avatar } from "@/components/avatar";
 import { localAiStatus, setLocalAi, useLocalAi } from "@/lib/extraction/local-ai";
+import { setSound, useSound } from "@/lib/sound";
+import { setCalm, useCalm } from "@/lib/prefs";
 import { forgetLocalFlags } from "@/lib/get-started";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Disclosure, Field, fieldClass, Modal, Toggle } from "@/components/ui";
@@ -113,6 +115,8 @@ export function SettingsView() {
   const saved = (message: string) => notify({ message });
   const density = useDensity();
   const redact = useRedact();
+  const sound = useSound();
+  const calm = useCalm();
   const toggleRule = (id: RuleId, on: boolean) => { actions.updateSettings({ disabledRules: on ? st.disabledRules.filter((r) => r !== id) : [...st.disabledRules, id] }); saved(`Saved: ${RULE_META.find((r) => r.id === id)?.name} ${on ? "on" : "off"}.`); };
   const setReminder = (patch: Partial<typeof st.reminders>) => { actions.updateSettings({ reminders: { ...st.reminders, ...patch } }); saved("Saved."); };
 
@@ -179,6 +183,13 @@ export function SettingsView() {
               {tab === "account" && (
                 <Group title="Display" description="How much room rows and cards take.">
                   <div className="p-4"><Segmented name="density" label="Table density" value={density} options={DENSITY_OPTIONS} onChange={(d) => { setDensity(d); saved(`Spacing set to ${d}.`); }} /></div>
+                </Group>
+              )}
+
+              {tab === "account" && (
+                <Group title="Feel">
+                  <div className="px-4"><Toggle id="sounds" label="Sounds" description="Quiet cues when you triage, record money back or clear a bill. Off by default." checked={sound} onChange={setSound} /></div>
+                  <div className="px-4"><Toggle id="calm" label="Reduce motion" description="Skips the line sweep, card slides and counting numbers." checked={calm} onChange={setCalm} /></div>
                 </Group>
               )}
 
