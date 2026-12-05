@@ -12,6 +12,7 @@ import type { AuditFinding, Invoice } from "@/lib/types";
 import { Card } from "@/components/ui";
 import { ExtraChecks } from "./extra-checks";
 import { Fingerprint, MathTelemetry, OutlierTelemetry, RuleTelemetry } from "./telemetry";
+import { ForensicTelemetry } from "./forensic-telemetry";
 
 const KEY = "overbill.quant-mode", EVENT = "overbill-quant";
 const read = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
@@ -58,6 +59,7 @@ export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; in
           {ranked.length > 0 && <section><h3 className="mb-1 text-sm font-semibold">Recovery priority</h3>
             <p className="mb-2 text-xs text-muted-foreground">Rough estimates from fixed assumptions, not measured odds.</p>
             <ol className="list-decimal space-y-1 pl-5 text-sm">{ranked.map((r) => <li key={r.finding.id}>{r.finding.title}: about {m(r.expected)} for ~{r.minutes} min</li>)}</ol></section>}
+          <ForensicTelemetry key={inv.id} inv={inv} open={open} />
           <ExtraChecks inv={inv} />
           <Fingerprint inv={inv} />
           <section><h3 className="mb-1 text-sm font-semibold">Audit trace</h3>

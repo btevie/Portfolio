@@ -88,7 +88,10 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     return lines.length ? lines.every((id) => coveredLines.has(id)) : itemLines.length === 1 && coveredLines.has(itemLines[0].id);
   };
   const drift = cusumChangePointFindings(invoice, ctx).filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
-  const extra = [...forensic, ...drift].filter((f) => !alreadyCovered(f));
+  // The threshold-hugging note on a fee the core fee rule already counts would put the same money at stake twice; keep the note, drop its amount.
+  const feeCounted = new Set(core.filter((f) => f.ruleId === "unexpected_fee" && D(f.amountAtRisk).gt(0)).flatMap(lineIdsIn));
+  const extra = [...forensic, ...drift].filter((f) => !alreadyCovered(f))
+    .map((f) => (f.id.includes(":quant-barrier-") && lineIdsIn(f).some((id) => feeCounted.has(id)) ? { ...f, amountAtRisk: "0.00" } : f));
   const findings = [...core, ...extra]
     .sort((a, b) => (a.classification === b.classification ? 0 : a.classification === "LIKELY_ERROR" ? -1 : 1) || SEV[a.severity] - SEV[b.severity]);
   return {
