@@ -19,6 +19,6 @@ export function getStartedVisible(): boolean {
 /** Forget the small interface flags (not the theme) when someone erases everything. */
 export function forgetLocalFlags() {
   forgetEngagement();
-  try { localStorage.removeItem("overbill:last-backup"); localStorage.removeItem(SIGNED_IN); localStorage.removeItem(HIDDEN); } catch { /* ignore */ }
+  try { localStorage.removeItem("overbill:last-backup"); localStorage.removeItem("overbill:jurisdiction"); localStorage.removeItem(SIGNED_IN); localStorage.removeItem(HIDDEN); } catch { /* ignore */ }
   window.dispatchEvent(new Event(GET_STARTED_EVENT));
 }

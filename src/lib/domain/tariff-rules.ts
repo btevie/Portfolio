@@ -1,7 +1,7 @@
 import { D, Decimal, formatMoney, round2, str2 } from "../audit/money";
 import { normalizeDescription } from "../audit/normalize";
 import { earlierSameVendor } from "../audit/history";
-import { makeFinding, roundingAllowance, taxFactor, withTax } from "../audit/rules/util";
+import { makeFinding, roundingAllowance, lineTaxFactor, withTax } from "../audit/rules/util";
 import type { Rule } from "../audit/types";
 import { expectedCharge } from "../quant/tariff";
 import type { Invoice, InvoiceLineItem, Tariff } from "../types";
@@ -12,7 +12,7 @@ const IS_PROMO = new RegExp(PROMO.source, "i");
 /** The service a line is about, with proration, promo wording, dates and bracketed notes removed. */
 export const baseService = (d: string) => normalizeDescription(d.replace(PRORATE, " ").replace(PROMO, " ").replace(/\([^)]*\)/g, " ").replace(/\b(pro[- ]?rata(ted)?|naar rato)\b/gi, " ").replace(/\b\d{4}-\d{2}(-\d{2})?\b/g, " "));
 
-const AUTHORITY_SOUNDING = /(regulat\w*|compliance|cost[- ]recovery|tax[- ]recovery|recovery|universal (service|connectivity)|government|heffing|toeslag overheid|infrastructure).{0,30}(fee|charge|surcharge|levy|kosten|heffing|bijdrage)|\b(regulatory|compliance) (levy|surcharge)\b/i;
+const AUTHORITY_SOUNDING = /\b(regulatory|compliance|government|universal (service|connectivity)|(cost|tax|regulatory)[- ]recovery)( (cost )?recovery)? ?(fee|charge|surcharge|levy|kosten|heffing|bijdrage|toeslag)\b|\b(overheids|regulerings)(heffing|toeslag)\b/i;
 const REAL_TAX = /\b(vat|btw|mwst|tva|sales tax|energy tax|energiebelasting|opslag duurzame)\b/i;
 
 export const looksLikeDisguisedSurcharge = (description: string) => AUTHORITY_SOUNDING.test(description) && !REAL_TAX.test(description);
@@ -39,7 +39,7 @@ export const tariffRules: Rule = (inv: Invoice, ctx) => {
   const add = (l: InvoiceLineItem, kind: string, ruleId: "contract_rate" | "unexpected_fee", amount: Decimal, f: { title: string; explanation: string; expected: string; evidence: string[]; action: string; uncertainty: string; confidence: "high" | "medium" | "low" }) => {
     if (flagged.has(l.id) || amount.lte(tol)) return;
     flagged.add(l.id);
-    const risk = withTax(amount, taxFactor(inv, l.taxRate));
+    const risk = withTax(amount, lineTaxFactor(inv, l.taxRate));
     out.push(makeFinding(inv, {
       ruleId, key: `dom-${kind}-line-${l.id}`, classification: "REVIEW_NEEDED", severity: f.confidence === "high" ? "high" : "medium", title: f.title, explanation: f.explanation,
       expected: f.expected, actual: m(l.total), difference: m(risk), evidence: f.evidence, confidence: f.confidence,
@@ -68,7 +68,9 @@ export const tariffRules: Rule = (inv: Invoice, ctx) => {
         }
       }
     }
-    if (tariff && !part) {
+    // Tiers and included units apply to the item as a whole: split over several lines, a line-by-line reading would invent an overcharge.
+    const shared = tariff && inv.lineItems.filter((x) => normalizeDescription(x.description).includes(normalizeDescription(tariff.match))).length > 1;
+    if (tariff && !part && !shared) {
       const { marginal, flat } = tierReadings(tariff, l.quantity, inv.date);
       const expected = round2(marginal), diff = D(l.total).minus(expected);
       const asFlat = flat.gt(marginal) && D(l.total).minus(round2(flat)).abs().lte(tol);
