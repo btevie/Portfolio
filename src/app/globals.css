@@ -338,3 +338,9 @@ p { text-wrap: pretty; }
 /* Anything scrolled into view (focus, anchors, "Turn on the lock") stops below the sticky header and above the phone's bottom nav. */
 html { scroll-padding-top: calc(5rem + env(safe-area-inset-top)); scroll-padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
 @media (min-width: 64rem) { html { scroll-padding-block: 4.5rem 1rem; } }
+
+/* Receipt preview: torn, perforated top and bottom edges. */
+.receipt-edge { --tear: radial-gradient(circle at 6px 0, transparent 5px, #000 5.5px); -webkit-mask: var(--tear) top / 12px 51% repeat-x, radial-gradient(circle at 6px 100%, transparent 5px, #000 5.5px) bottom / 12px 51% repeat-x; mask: var(--tear) top / 12px 51% repeat-x, radial-gradient(circle at 6px 100%, transparent 5px, #000 5.5px) bottom / 12px 51% repeat-x; }
+
+/* "Print report" prints only the savings report. */
+@media print { body[data-print="wins"] * { visibility: hidden; } body[data-print="wins"] [data-wins], body[data-print="wins"] [data-wins] * { visibility: visible; } body[data-print="wins"] [data-wins] { position: fixed; inset: 0 0 auto 0; } }

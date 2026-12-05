@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
 import { nextActions, type NextAction } from "@/lib/data/selectors";
 import { URGENCY, whenText } from "@/components/dashboard";
+import { SnoozeControl, SnoozedList } from "@/components/snooze";
 import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 
 const GROUPS: { key: NextAction["urgency"]; title: string }[] = [
@@ -25,6 +26,7 @@ export function Todo() {
         One list for bills to check, medical dates and disputes waiting on a reply. Amounts are possible, not confirmed, and each currency stays separate.{" "}
         <Link href="/pay-run" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Pay run</Link>, <Link href="/disputes" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Recovery</Link>
       </p>
+      <SnoozedList />
       {actions.length === 0 ? (
         <Card><EmptyState icon={CheckCircle2} title="Nothing needs you right now" action={<LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton>}>Our checks are not a guarantee.</EmptyState></Card>
       ) : GROUPS.map((g) => {
@@ -35,7 +37,8 @@ export function Todo() {
             <h2 className="mb-2 text-sm font-semibold">{g.title} <span className="font-normal text-muted-foreground">({rows.length})</span></h2>
             <Card className="divide-y divide-line p-0">
               {rows.map((a) => (
-                <Link key={a.id} href={a.href} className="grid min-h-14 grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 hover:bg-muted/60">
+                <div key={a.id}>
+                <Link href={a.href} className="grid min-h-14 grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 hover:bg-muted/60">
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{a.vendorName}</span>
                     <span className="block truncate text-xs text-muted-foreground">{a.reason}</span>
@@ -43,6 +46,8 @@ export function Todo() {
                   </span>
                   <span className="num text-right text-sm font-semibold">{a.amount ? formatMoney(a.amount.value, a.amount.currency) : "—"}</span>
                 </Link>
+                {/^(inv|case):/.test(a.id) && <SnoozeControl className="px-4 pb-2" itemKey={a.id} dueDate={a.kind === "invoice" ? state.invoices.find((i) => `inv:${i.id}` === a.id)?.dueDate : undefined} what={a.vendorName} />}
+                </div>
               ))}
             </Card>
           </section>

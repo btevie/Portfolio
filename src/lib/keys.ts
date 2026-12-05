@@ -4,3 +4,13 @@ export function isTypingTarget(t: EventTarget | null): boolean {
   if (t.isContentEditable || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return true;
   return t.tagName === "INPUT" && !/^(checkbox|radio|button|submit|reset|range|color)$/.test((t as HTMLInputElement).type);
 }
+
+/** "g" then one of these opens a section. */
+export const GO_KEYS: Record<string, { href: string; label: string }> = {
+  h: { href: "/dashboard", label: "Home" },
+  b: { href: "/invoices", label: "Bills" },
+  v: { href: "/vendors", label: "Vendors" },
+  t: { href: "/todo", label: "To-do" },
+  d: { href: "/disputes", label: "Disputes" },
+  s: { href: "/settings", label: "Settings" },
+};
