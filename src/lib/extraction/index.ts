@@ -18,9 +18,9 @@ import { MAX_TEXT_CHARS, type ExtractedInvoice, type ExtractionInput } from "./t
 
 /** Credit notes are read like invoices with positive amounts, then flagged so they are tracked instead of audited. */
 let lastText = "";
-function withCredit(text: string, parse: (t: string) => ExtractedInvoice): ExtractedInvoice {
+function withCredit(text: string, parse: (t: string) => ExtractedInvoice, about = text): ExtractedInvoice {
   lastText = text;
-  if (!isCreditDocument(text)) return parse(text);
+  if (!isCreditDocument(about)) return parse(text);
   return { ...parse(absoluteAmounts(text)), isCredit: true };
 }
 
@@ -93,6 +93,9 @@ async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Curren
   }
 }
 
+/** Without the lines quoted from an earlier message: they say nothing about whether this one is a credit note. */
+const unquoted = (t: string) => t.split("\n").filter((l) => !l.trimStart().startsWith(">")).join("\n");
+
 async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
   if (input.kind === "text") {
     if (input.text.length > MAX_TEXT_CHARS) throw new Error(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`);
@@ -111,21 +114,19 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
       const sender = /^\s*"?([^"<@]{2,80}?)"?\s*</.exec(mail.from)?.[1];
       const text = canonicalizeText([...(sender && !labelled.some((l) => /^\s*(vendor|from|supplier):/i.test(l)) ? [`Vendor: ${sender}`] : []), ...labelled, ...mail.billLines].join("\n")).slice(0, MAX_TEXT_CHARS);
       // The table keeps only labelled lines, so a "Credit invoice" heading is read from the whole message.
-      const own = mail.text.split("\n").filter((l) => !l.trimStart().startsWith(">")).join("\n"); // a quoted earlier message says nothing about this one
-      lastText = text;
-      try { const read = isCreditDocument(own) ? { ...parseText(absoluteAmounts(text), ctx.defaultCurrency, "text"), isCredit: true } : withCredit(text, (t) => parseText(t, ctx.defaultCurrency, "text")); return { ...read, lowConfidence: [...new Set([...read.lowConfidence, "vendorName" as const, "total" as const])] }; } catch { /* fall back to the message text */ }
+      try { const read = withCredit(text, (t) => parseText(t, ctx.defaultCurrency, "text"), `${unquoted(mail.text)}\n${text}`); return { ...read, lowConfidence: [...new Set([...read.lowConfidence, "vendorName" as const, "total" as const])] }; } catch { /* fall back to the message text */ }
     }
     if (!mail.text) throw new Error("This email has no readable text or PDF attachment. Save the invoice itself, or paste its text.");
     const body = canonicalizeText(mail.text).slice(0, MAX_TEXT_CHARS);
     try {
-      return withCredit(body, (t) => parseText(t, ctx.defaultCurrency, "text"));
+      return withCredit(body, (t) => parseText(t, ctx.defaultCurrency, "text"), unquoted(body));
     } catch (e) {
       // Email tables arrive as whitespace-separated rows, not "a | b | c": reshape them the way PDF text is, then try again.
       if (!(e instanceof Error) || !/No line items/.test(e.message)) throw e;
       // The reshaping drops a "Credit invoice" heading, so decide from the original body and keep the credit classification.
       const reshaped = pdfLinesToText(body.split("\n"));
-      if (isCreditDocument(body)) return { ...parseText(absoluteAmounts(reshaped), ctx.defaultCurrency, "text"), isCredit: true };
-      return withCredit(reshaped, (t) => parseText(t, ctx.defaultCurrency, "text"));
+      if (isCreditDocument(unquoted(body))) return { ...parseText(absoluteAmounts(reshaped), ctx.defaultCurrency, "text"), isCredit: true };
+      return withCredit(reshaped, (t) => parseText(t, ctx.defaultCurrency, "text"), unquoted(reshaped));
     }
   }
   if (input.name.toLowerCase().endsWith(".pdf") && input.data) {

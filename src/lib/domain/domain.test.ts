@@ -78,6 +78,12 @@ describe("false positives found on review", () => {
     const t = { match: "energy", currency: "EUR", included: "100", tiers: [{ price: "0.30" }] };
     expect(dom(bill([line("l1", "Energy day", "100", "0.30", "15.00"), line("l2", "Energy night", "100", "0.30", "15.00")]), ctx({ vendor: { ...vendor, contract: { tariffs: [t] } } }))).toEqual([]);
   });
+  it("checks split lines against the tariff as one amount", () => {
+    const t = { match: "energy", currency: "EUR", included: "100", tiers: [{ price: "0.30" }] };
+    const found = dom(bill([line("l1", "Energy day", "100", "0.30", "30.00"), line("l2", "Energy night", "100", "0.30", "30.00")]), ctx({ vendor: { ...vendor, contract: { tariffs: [t] } } }));
+    expect(found).toHaveLength(1);
+    expect(found[0].title).toContain("across 2 lines");
+  });
   it("leaves ordinary services and undated consultations alone", () => {
     for (const d of ["Data recovery service fee", "Compliance training course fee", "Disaster recovery kosten", "Infrastructure management fee"]) expect(looksLikeDisguisedSurcharge(d)).toBe(false);
     for (const d of ["Regulatory cost recovery fee", "Compliance surcharge", "Universal service charge"]) expect(looksLikeDisguisedSurcharge(d)).toBe(true);

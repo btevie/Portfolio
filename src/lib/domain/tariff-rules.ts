@@ -1,4 +1,4 @@
-import { D, Decimal, formatMoney, round2, str2 } from "../audit/money";
+import { D, Decimal, formatMoney, round2, str2, sum } from "../audit/money";
 import { normalizeDescription } from "../audit/normalize";
 import { earlierSameVendor } from "../audit/history";
 import { makeFinding, roundingAllowance, lineTaxFactor, withTax } from "../audit/rules/util";
@@ -36,13 +36,13 @@ export const tariffRules: Rule = (inv: Invoice, ctx) => {
   let hadPromo: boolean | undefined;
   let cache: Invoice[] | null = null;
   const history = () => (cache ??= earlierSameVendor(inv, ctx)); // only needed for part-period and promo lines
-  const add = (l: InvoiceLineItem, kind: string, ruleId: "contract_rate" | "unexpected_fee", amount: Decimal, f: { title: string; explanation: string; expected: string; evidence: string[]; action: string; uncertainty: string; confidence: "high" | "medium" | "low" }) => {
+  const add = (l: InvoiceLineItem, kind: string, ruleId: "contract_rate" | "unexpected_fee", amount: Decimal, f: { title: string; explanation: string; expected: string; evidence: string[]; action: string; uncertainty: string; confidence: "high" | "medium" | "low" }, actual: Decimal.Value = l.total) => {
     if (ctx.config.disabledRules.includes(ruleId) || flagged.has(l.id) || amount.lte(tol)) return;
     flagged.add(l.id);
     const risk = withTax(amount, lineTaxFactor(inv, l.taxRate));
     out.push(makeFinding(inv, {
       ruleId, key: `dom-${kind}-line-${l.id}`, classification: "REVIEW_NEEDED", severity: f.confidence === "high" ? "high" : "medium", title: f.title, explanation: f.explanation,
-      expected: f.expected, actual: m(l.total), difference: m(risk), evidence: f.evidence, confidence: f.confidence,
+      expected: f.expected, actual: m(actual), difference: m(risk), evidence: f.evidence, confidence: f.confidence,
       confidenceReason: f.confidence === "high" ? "Recalculated from a tariff you entered and the figures on the bill." : "Based on wording and earlier bills.",
       uncertainty: f.uncertainty, recommendedAction: f.action, amountAtRisk: risk,
     }));
@@ -64,13 +64,21 @@ export const tariffRules: Rule = (inv: Invoice, ctx) => {
         const full = rate ? D(l.quantity).times(D(rate.unitPrice)) : prior ? D(prior.l.total) : null;
         if (full) {
           const expected = round2(full.times(used).div(days));
-          add(l, "prorate", "contract_rate", D(l.total).minus(expected), { title: `Part-period charge too high: "${l.description}"`, explanation: `${used} of ${days} days of ${m(full)} is ${m(expected)}, but ${m(l.total)} is billed.`, expected: m(expected), evidence: [`Line "${l.description}": ${l.total}`, rate ? `Agreed rate ${rate.unitPrice} × ${l.quantity}` : `Full period on bill ${prior!.inv.number}: ${prior!.l.total}`, `${str2(full)} × ${used}/${days} = ${str2(expected)}`], action: "Ask the vendor to recalculate the part period and credit the difference.", uncertainty: "A price change or set-up charge inside the period would explain part of it.", confidence: rate ? "high" : "medium" });
+          add(l, rate ? "prorate-rate" : "prorate", "contract_rate", D(l.total).minus(expected), { title: `Part-period charge too high: "${l.description}"`, explanation: `${used} of ${days} days of ${m(full)} is ${m(expected)}, but ${m(l.total)} is billed.`, expected: m(expected), evidence: [`Line "${l.description}": ${l.total}`, rate ? `Agreed rate ${rate.unitPrice} × ${l.quantity}` : `Full period on bill ${prior!.inv.number}: ${prior!.l.total}`, `${str2(full)} × ${used}/${days} = ${str2(expected)}`], action: "Ask the vendor to recalculate the part period and credit the difference.", uncertainty: "A price change or set-up charge inside the period would explain part of it.", confidence: rate ? "high" : "medium" });
         }
       }
     }
-    // Tiers and included units apply to the item as a whole: split over several lines, a line-by-line reading would invent an overcharge.
-    const shared = tariff && inv.lineItems.filter((x) => normalizeDescription(x.description).includes(normalizeDescription(tariff.match))).length > 1;
-    if (tariff && !part && !shared) {
+    // Tiers and included units apply to the item as a whole: lines split over one tariff are added up and checked once, on the first of them.
+    const group = tariff ? inv.lineItems.filter((x) => normalizeDescription(x.description).includes(normalizeDescription(tariff.match))) : [];
+    if (tariff && group.length > 1) {
+      // A part period or mixed tax rates among them would make the sum misleading, so then nothing is claimed.
+      if (group[0] === l && group.every((x) => !PRORATE.test(x.description) && x.taxRate === l.taxRate)) {
+        const quantity = sum(group.map((x) => D(x.quantity))).toString(), billed = sum(group.map((x) => D(x.total)));
+        const { marginal, flat } = tierReadings(tariff, quantity, inv.date);
+        const expected = round2(marginal);
+        add(l, "tariff", "contract_rate", billed.minus(expected), { title: `Above your tariff across ${group.length} lines: "${tariff.match}"`, explanation: `Together these lines bill ${m(billed)} for ${quantity} units; your tariff gives ${m(expected)}.`, expected: m(expected), evidence: [...group.map((x) => `Line "${x.description}": quantity ${x.quantity}, billed ${x.total}`), `Tariff "${tariff.match}": marginal ${str2(expected)}, flat bracket ${str2(round2(flat))}`], action: "Send the tier calculation and ask for a corrected bill.", uncertainty: "Check that all these lines fall under this one tariff.", confidence: "medium" }, billed);
+      }
+    } else if (tariff && !part) {
       const { marginal, flat } = tierReadings(tariff, l.quantity, inv.date);
       const expected = round2(marginal), diff = D(l.total).minus(expected);
       const asFlat = flat.gt(marginal) && D(l.total).minus(round2(flat)).abs().lte(tol);

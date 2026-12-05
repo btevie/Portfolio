@@ -1,6 +1,6 @@
 /** Combinatorial Hodge decomposition of money flows on a graph: y = gradient + curl + harmonic, mutually orthogonal. */
 export interface Flow { from: string; to: string; amount: number }
-export interface Complex { nodes: string[]; edges: [number, number][]; triangles: [number, number, number][]; y: number[]; B1: number[][]; B2: number[][] }
+export interface Complex { nodes: string[]; edges: [number, number][]; triangles: [number, number, number][]; sides: [number, number, number][]; y: number[]; readonly B1: number[][]; readonly B2: number[][] }
 
 export function buildComplex(flows: Flow[]): Complex {
   const nodes = [...new Set(flows.flatMap((f) => [f.from, f.to]))].sort();
@@ -16,10 +16,14 @@ export function buildComplex(flows: Flow[]): Complex {
   const index = new Map(edges.map(([a, b], i) => [`${a}:${b}`, i]));
   const triangles: [number, number, number][] = [];
   for (const [a, b] of edges) for (let c = b + 1; c < nodes.length; c++) if (index.has(`${a}:${c}`) && index.has(`${b}:${c}`)) triangles.push([a, b, c]);
-  const B1 = nodes.map((_, n) => edges.map(([a, b]) => (n === b ? 1 : n === a ? -1 : 0)));
-  const B2 = edges.map(() => triangles.map(() => 0));
-  triangles.forEach(([a, b, c], t) => { B2[index.get(`${b}:${c}`)!][t] = 1; B2[index.get(`${a}:${c}`)!][t] = -1; B2[index.get(`${a}:${b}`)!][t] = 1; });
-  return { nodes, edges, triangles, y, B1, B2 };
+  // Each triangle touches exactly three edges (signs +1, -1, +1), so only those are stored.
+  const sides = triangles.map(([a, b, c]) => [index.get(`${b}:${c}`)!, index.get(`${a}:${c}`)!, index.get(`${a}:${b}`)!] as [number, number, number]);
+  return {
+    nodes, edges, triangles, y, sides,
+    // The full matrices are built only if something asks for them (checks and tests).
+    get B1() { return nodes.map((_, n) => edges.map(([a, b]) => (n === b ? 1 : n === a ? -1 : 0))); },
+    get B2() { const m = edges.map(() => triangles.map(() => 0)); sides.forEach(([p, q, r], t) => { m[p][t] = 1; m[q][t] = -1; m[r][t] = 1; }); return m; },
+  };
 }
 
 export const dot = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * b[i], 0);
@@ -48,10 +52,14 @@ export interface Hodge { gradient: number[]; curl: number[]; harmonic: number[];
 
 export function decompose(c: Complex): Hodge {
   const E = c.edges.length, T = c.triangles.length;
-  const phi = conjugateGradient((x) => mul(c.B1, mulT(c.B1, x, E)), mul(c.B1, c.y));
-  const gradient = mulT(c.B1, phi, E);
-  const psi = T ? conjugateGradient((x) => mulT(c.B2, mul(c.B2, x), T), mulT(c.B2, c.y, T)) : [];
-  const curl = T ? mul(c.B2, psi) : c.y.map(() => 0);
+  const div = (e: number[]) => { const out = c.nodes.map(() => 0); c.edges.forEach(([a, b], i) => { out[a] -= e[i]; out[b] += e[i]; }); return out; };
+  const grad = (v: number[]) => c.edges.map(([a, b]) => v[b] - v[a]);
+  const spin = (t: number[]) => { const out = new Array<number>(E).fill(0); c.sides.forEach(([p, q, r], i) => { out[p] += t[i]; out[q] -= t[i]; out[r] += t[i]; }); return out; };
+  const around = (e: number[]) => c.sides.map(([p, q, r]) => e[p] - e[q] + e[r]);
+  const phi = conjugateGradient((x) => div(grad(x)), div(c.y));
+  const gradient = grad(phi);
+  const psi = T ? conjugateGradient((x) => around(spin(x)), around(c.y)) : [];
+  const curl = T ? spin(psi) : c.y.map(() => 0);
   const harmonic = c.y.map((v, i) => v - gradient[i] - curl[i]);
   const energy = { gradient: dot(gradient, gradient), curl: dot(curl, curl), harmonic: dot(harmonic, harmonic) };
   const total = dot(c.y, c.y);

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { balanceBilling } from "./domain/medical-rules";
 import { billTable } from "./extraction/eml";
-import type { MedicalBill } from "./types";
+import { findCycle } from "./quant/extreme/spectral";
+import { applyEvent } from "./recovery";
+import type { MedicalBill, RecoveryRecord } from "./types";
 
 describe("review fixes", () => {
   it("keeps a charge that merely starts with a total word", () => {
@@ -23,5 +25,15 @@ describe("review fixes", () => {
     const start = Date.now();
     billTable(row(`Total${" $".repeat(38)} X`));
     expect(Date.now() - start).toBeLessThan(500);
+  });
+  it("keeps the reminder while part of a promised refund is still coming", () => {
+    const r = { id: "c", vendorId: "v", vendorName: "A", title: "t", amount: "30.00", currency: "EUR", status: "credit_issued", confirmedAmount: "30.00", followUpDate: "2026-11-10", notes: "", createdAt: "2026-11-01", updatedAt: "2026-11-01" } as RecoveryRecord;
+    expect(applyEvent(r, { kind: "received", date: "2026-12-01", amount: "10.00" }, "2026-12-05").followUpDate).toBe("2026-11-10");
+    expect(applyEvent(r, { kind: "received", date: "2026-12-01", amount: "30.00" }, "2026-12-05").followUpDate).toBeUndefined();
+  });
+  it("finds a repeating charge quickly in a long history", () => {
+    const start = Date.now();
+    expect(findCycle(Array.from({ length: 120 }, (_, i) => [10000, 10000, 20000][i % 3]))).toMatchObject({ period: 3, phase: 2, extra: 10000 });
+    expect(Date.now() - start).toBeLessThan(900);
   });
 });
