@@ -33,7 +33,8 @@ export const MAX_RECORDS = { invoices: 5000, vendors: 1000, contractRates: 2000,
 
 function line(x: unknown): x is InvoiceLineItem {
   return isObj(x) && recordId(x.id) && str(x.description, 300) && dec(x.quantity) && dec(x.unitPrice) && dec(x.total)
-    && oneOf(x.kind, ["item", "fee"] as const) && optDec(x.taxRate);
+    && oneOf(x.kind, ["item", "fee"] as const) && optDec(x.taxRate)
+    && (x.action === undefined || oneOf(x.action, ["pay", "hold", "dispute"] as const));
 }
 
 function lines(x: unknown): x is InvoiceLineItem[] {

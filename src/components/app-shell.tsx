@@ -157,7 +157,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span><strong className="text-foreground">Demo data.</strong> <span className="max-sm:sr-only">All vendors and amounts are fictional.</span></span>
               {!hasOwnData(appState) && <label className="inline-flex items-center gap-1.5">Sample set
                 <select className="min-h-10 rounded-full border bg-card px-2 text-foreground pointer-coarse:min-h-11 pointer-coarse:text-base" value="" onChange={(e) => { const v = e.target.value; if (v === "blank") actions.removeSample(); else if (v) actions.resetDemo(v as SampleKind); }}>
-                  <option value="">Switch…</option><option value="demo">Full demo</option><option value="history">Price history</option><option value="clean">Nothing wrong</option><option value="duplicate">Duplicate line</option><option value="taxerror">Tax error</option><option value="dispute">Disputed and refunded</option><option value="blank">Blank</option>
+                  <option value="">Switch…</option><option value="demo">Full demo</option><option value="creep">Rate creep</option><option value="empty">Empty state</option><option value="history">Price history</option><option value="clean">Nothing wrong</option><option value="duplicate">Duplicate line</option><option value="taxerror">Tax error</option><option value="dispute">Disputed and refunded</option><option value="blank">Blank</option>
                 </select>
               </label>}
               <button type="button" onClick={() => actions.removeSample()} className="inline-flex min-h-10 cursor-pointer items-center rounded-full border px-4 text-xs pointer-coarse:min-h-11 font-semibold text-foreground hover:bg-muted">Remove sample data</button>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { UserMenu } from "@/components/user-menu";
 import { BackupNudge } from "@/components/backup-nudge";
+import { toggleQuantMode, useQuantMode } from "@/components/quant/quant-panel";
 import { NotificationBell } from "@/components/notification-bell";
 
 const noop = () => () => {};
@@ -14,6 +15,7 @@ export function TopBar() {
   const router = useRouter();
   const box = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
+  const quant = useQuantMode();
   const mac = useSyncExternalStore(noop, () => /Mac|iPhone|iPad/.test(navigator.platform), () => true);
 
 
@@ -28,6 +30,7 @@ export function TopBar() {
           <button type="button" aria-label="Open command palette" onClick={() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))} className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded px-1 py-1 text-xs text-muted-foreground hover:bg-muted"><kbd className="rounded border px-1.5 py-0.5">{mac ? "⌘ K" : "Ctrl K"}</kbd></button>
         </div>
       </form>
+      <button type="button" aria-pressed={quant} onClick={toggleQuantMode} className={`h-9 cursor-pointer rounded-lg border px-3 text-xs font-medium ${quant ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>Quant</button>
       <BackupNudge />
       <NotificationBell />
       <UserMenu size={44} />

@@ -24,6 +24,9 @@ import type { AuditFinding, FindingDecision, Invoice } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DisputeKitEditor } from "@/components/dispute-kit";
 import { QuantPanel } from "@/components/quant/quant-panel";
+import { Waterfall } from "@/components/quant/waterfall";
+import { LineActions } from "@/components/quant/line-actions";
+import { CapCheck } from "@/components/quant/cap-check";
 import { SplitBill } from "@/components/split-bill";
 import { CorrectFigures, EarlierReadNotice, EvidenceDownload, FindingKeys, PartialPayment, PinnedRate } from "@/components/bill-tools";
 import { MedicalTracker } from "@/components/medical-tracker";
@@ -186,6 +189,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       ) : (
         <VerdictHero cls={cls} ok={ok} open={open} exposure={exposure.toFixed(2)} money={m} verdict={verdict} paid={paymentStatus === "paid"} onDispute={() => { for (const f of open) if (D(f.amountAtRisk).gt(0)) actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" }); setNoteFor(open); }} onPaid={() => actions.setPaymentStatus(inv.id, "paid")} />
       )}
+      {!simulated && <Waterfall inv={inv} atRisk={exposure.toFixed(2)} />}
       {!simulated && !inv.isCredit && <PartialPayment key={inv.paidAmount ?? "none"} inv={inv} exposure={exposure.toFixed(2)} />}
       {!simulated && <Totals findings={audit.findings} inv={inv} />}
       {!simulated && <EvidenceDownload inv={inv} findings={open.filter((f) => !f.informational)} />}
@@ -208,10 +212,12 @@ export function InvoiceDetail({ id }: { id: string }) {
       <TabsContent value="lines" keepMounted>
       {!simulated && <CorrectFigures key={inv.id} inv={inv} />}
       {!simulated && <PinnedRate key={`fx-${inv.id}-${inv.fx?.rate ?? ""}`} inv={inv} />}
+      {!simulated && <LineActions inv={inv} findings={open} />}
       {details}
       </TabsContent>
       <TabsContent value="notes" keepMounted className="space-y-4">
       {inv.medical && !isSimulated(inv) && <MedicalTracker inv={inv} />}
+      {inv.medical && !isSimulated(inv) && <CapCheck key={inv.id} inv={inv} />}
       {inv.medical && !isSimulated(inv) && <p className="text-xs text-muted-foreground">Not a medical bill? <button type="button" onClick={() => actions.setMedical(inv.id, false)} className="min-h-9 cursor-pointer font-medium text-foreground underline underline-offset-2">Remove the medical label</button>. Your notes are kept if you mark it again.</p>}
       {!inv.medical && !isSimulated(inv) && <p className="text-sm text-muted-foreground">Is this a medical bill? <button type="button" onClick={() => actions.setMedical(inv.id, true)} className="min-h-9 cursor-pointer font-medium text-foreground underline underline-offset-2">Mark it as medical</button> for extra checks.</p>}
       {isSimulated(inv) && <p className="text-sm text-muted-foreground">Not available for demo examples.</p>}

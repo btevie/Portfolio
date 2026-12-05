@@ -24,6 +24,8 @@ export interface InvoiceLineItem {
   kind: LineKind;
   /** Tax rate in percent, e.g. "21". Undefined = not stated. */
   taxRate?: string;
+  /** Your own call on this line. */
+  action?: "pay" | "hold" | "dispute";
 }
 
 export type PaymentStatus = "unpaid" | "paid" | "overdue";

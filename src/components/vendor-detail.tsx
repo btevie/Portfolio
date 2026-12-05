@@ -1,4 +1,6 @@
 "use client";
+import { VendorQuant } from "@/components/quant/vendor-quant";
+import { isSimulated } from "@/lib/evidence";
 import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
 import { VendorScorecard } from "@/components/vendor-extras";
@@ -66,6 +68,7 @@ export function VendorDetail({ id }: { id: string }) {
       <Tabs defaultValue="overview" className="gap-5">
       <TabsList variant="line" className="group-data-horizontal/tabs:h-11"><TabsTrigger value="overview">Overview &amp; bills</TabsTrigger><TabsTrigger value="rules">Rules &amp; settings</TabsTrigger></TabsList>
       <TabsContent value="overview" keepMounted>
+      <VendorQuant invoices={s.unique.filter((i) => !isSimulated(i))} findings={Object.fromEntries(s.unique.map((i) => [i.id, audits[i.id]?.findings ?? []]))} currency={cur} />
       <VendorScorecard vendor={vendor} />
       <VendorInsights vendor={vendor} />
 

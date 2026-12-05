@@ -11,6 +11,7 @@ import { fmtDate, STATUS_LABEL } from "@/lib/format";
 import { caseAging, caseFigures, MILESTONES, nextAction, type EventInput } from "@/lib/recovery";
 import type { RecoveryEvent, RecoveryRecord } from "@/lib/types";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { ToneExport } from "@/components/quant/tone-export";
 import { Textarea } from "@/components/ui/textarea";
 import { readReply } from "@/lib/reply-coach";
 import { escalationFor } from "@/lib/escalation";
@@ -102,6 +103,8 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
             </section>
           );
         })()}
+        {!done && <ToneExport r={r} sender={userName} />}
+
         <section aria-label="Amounts">
           <dl className="grid grid-cols-2 gap-2 text-sm">
             <Figure label="Claimed" hint="What you say is owed" value={fmt(f.claimed)} />

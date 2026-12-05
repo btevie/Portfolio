@@ -2,7 +2,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
-import { actions, useAppState } from "@/lib/data/store";
+import { toggleQuantMode } from "@/components/quant/quant-panel";
+import { hasOwnData, actions, useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
 
 type Item = { id: string; label: string; hint?: string; icon: LucideIcon; run: () => void };
@@ -50,12 +51,15 @@ export function CommandPalette() {
     const invoices: Item[] = bills.map((i) => ({ id: `i-${i.id}`, label: `${i.vendorName} ${i.number}`.trim(), hint: "Invoice", icon: FileText, run: go(`/invoices/${i.id}`) }));
     const pay: Item[] = bills.filter((i) => i.paymentStatus !== "paid").map((i) => ({ id: `m-${i.id}`, label: `Mark paid: ${i.vendorName} ${i.number}`.trim(), hint: "Action", icon: CheckCheck, run: () => actions.setInvoicePaymentStatus(i.id, "paid") }));
     const cases: Item[] = state.recovery.filter((r) => r.status !== "dismissed").map((r) => ({ id: `c-${r.id}`, label: `Dispute: ${r.vendorName} ${r.title}`, hint: "Dispute", icon: PiggyBank, run: go(`/disputes?case=${encodeURIComponent(r.id)}`) }));
-    return [...pages, ...vendors, ...pay, ...cases, ...invoices];
-  }, [state.vendors, state.invoices, state.recovery, router]);
+    // Sample sets replace the data, so they are offered only when none of it is yours.
+    const quick: Item[] = [{ id: "q-quant", label: "Toggle Quant Mode", hint: "Command", icon: Settings, run: toggleQuantMode },
+      ...(hasOwnData(state) ? [] : ([["demo", "multi-vendor portfolio"], ["duplicate", "duplicate line"], ["creep", "rate creep"], ["empty", "empty state"]] as const).map(([k, l]) => ({ id: `s-${k}`, label: `Load test preset: ${l}`, hint: "Preset", icon: FileText, run: () => actions.resetDemo(k) })))];
+    return [...pages, ...quick, ...vendors, ...pay, ...cases, ...invoices];
+  }, [state, router]);
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return (t ? items.filter((i) => t.split(/\s+/).every((w) => i.label.toLowerCase().includes(w))) : items.slice(0, 7)).slice(0, 8);
+    return (t ? items.filter((i) => t.split(/\s+/).every((w) => i.label.toLowerCase().includes(w))) : items.filter((i, n) => n < 7 || i.id === "q-quant")).slice(0, 8);
   }, [items, q]);
 
   if (!open) return null;

@@ -152,12 +152,21 @@ export function createSeedState(): AppState {
   };
 }
 
-export type SampleKind = "demo" | "history" | "clean" | "duplicate" | "taxerror" | "dispute";
+export type SampleKind = "demo" | "history" | "clean" | "duplicate" | "taxerror" | "dispute" | "creep" | "empty";
 
 /** Smaller sample sets: one vendor's price history (ending in a rise), or the same history with nothing wrong. */
 export function createSampleState(kind: SampleKind): AppState {
   const seed = createSeedState();
   if (kind === "demo") return seed;
+  if (kind === "empty") return { ...seed, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {} };
+  if (kind === "creep") {
+    const base = seed.invoices.find((i) => i.vendorId === "v-northwind")!;
+    const invoices = ["40.00", "40.00", "40.00", "49.00", "49.00", "49.00"].map((net, n) => {
+      const id = `inv-creep-${n + 1}`, tax = (Number(net) * 0.21).toFixed(2), date = `2026-0${n + 4}-01`;
+      return { ...base, id, number: `CR-${n + 1}`, date, dueDate: `2026-0${n + 4}-15`, lineItems: [{ id: `${id}-l1`, description: "Monthly plan", quantity: "1", unitPrice: net, total: net, kind: "item" as const, taxRate: "21" }], subtotal: net, discounts: "0.00", fees: "0.00", taxAmount: tax, taxRate: "21", total: (Number(net) + Number(tax)).toFixed(2), paymentStatus: n < 5 ? ("paid" as const) : ("unpaid" as const) };
+    });
+    return { ...seed, vendors: seed.vendors.filter((v) => v.id === "v-northwind").map((v) => ({ ...v, billing: "fixed" as const, expectedAmount: undefined })), invoices, contractRates: [], recovery: [], credits: [], decisions: {} };
+  }
   const own = seed.invoices.filter((i) => i.vendorId === "v-northwind");
   if (kind === "duplicate" || kind === "taxerror" || kind === "dispute") {
     const base = own[0];

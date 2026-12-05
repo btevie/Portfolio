@@ -1,7 +1,7 @@
 "use client";
 import { saveChain } from "../state-ledger";
 import { useSyncExternalStore } from "react";
-import type {
+import type { InvoiceLineItem,
   AppState, ContractRate, ExceptionRuleId, FindingDecision, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
 } from "../types";
 import { newId } from "../ids";
@@ -189,6 +189,9 @@ export const actions = {
   /** The person's own call on whether a bill is medical. Medical bills get extra checks and are never marked clear to pay automatically. */
   setMedical(id: string, medical: boolean) {
     update((s) => ({ ...s, invoices: s.invoices.map((i) => { if (i.id !== id) return i; const { medical: _m, ...rest } = i; void _m; return medical ? { ...rest, medical: true } : rest; }) }));
+  },
+  setLineAction(invoiceId: string, lineId: string, action: InvoiceLineItem["action"]) {
+    update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, lineItems: i.lineItems.map((l) => (l.id === lineId ? { ...l, action } : l)) } : i)) }));
   },
   /** The user's own record of whether they paid. "overdue" is derived from the due date, never stored by hand. */
   setPaymentStatus(id: string, paymentStatus: "paid" | "unpaid") {
