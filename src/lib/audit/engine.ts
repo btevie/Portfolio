@@ -15,6 +15,8 @@ import { forecastAnomalyFindings } from "./forecasting";
 import { inflationIndexFindings } from "./inflation-index";
 import { forensicAuditFindings } from "./forensics";
 import type { AuditFinding, AuditRule, Classification, Invoice, RuleId, UserSettings } from "../types";
+import { driftFindings } from "./quant/drift";
+import { shrinkflationFindings } from "./quant/units";
 import { compareToHistory } from "./history";
 import { D, Decimal } from "./money";
 import { arithmeticRule } from "./rules/arithmetic";
@@ -60,7 +62,7 @@ export function classify(findings: AuditFinding[]): Classification {
 /** Pure, deterministic audit. No I/O, no LLM, no floating point money. */
 export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
   const active = RULES.filter((r) => !ctx.config.disabledRules.includes(r.id as RuleId));
-  const forensic = [...forensicAuditFindings(invoice, ctx), ...inflationIndexFindings(invoice, ctx), ...forecastAnomalyFindings(invoice, ctx), ...vendorGraphFindings(invoice, ctx), ...reconcileMathFindings(invoice), ...quantOutlierFindings(invoice, ctx), ...unitDecompositionFindings(invoice, ctx), ...holtSeasonalFindings(invoice, ctx), ...paymentGuardFindings(invoice, ctx), ...semanticNoveltyFindings(invoice, ctx), ...wkiStaircaseFindings(invoice, ctx), ...roundingBiasFindings(invoice, ctx), ...paymentArbitrageFindings(invoice)].filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
+  const forensic = [...forensicAuditFindings(invoice, ctx), ...inflationIndexFindings(invoice, ctx), ...forecastAnomalyFindings(invoice, ctx), ...vendorGraphFindings(invoice, ctx), ...reconcileMathFindings(invoice), ...quantOutlierFindings(invoice, ctx), ...unitDecompositionFindings(invoice, ctx), ...holtSeasonalFindings(invoice, ctx), ...paymentGuardFindings(invoice, ctx), ...semanticNoveltyFindings(invoice, ctx), ...wkiStaircaseFindings(invoice, ctx), ...roundingBiasFindings(invoice, ctx), ...paymentArbitrageFindings(invoice), ...shrinkflationFindings(invoice, ctx)].filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
   const core = active.flatMap((r) => r.run(invoice, ctx));
   // The statistical price detectors (CUSUM, forecasting, inflation index, ...) are for increases the core rules miss. When a core
   // price or contract-rate finding already explains this invoice they would report, and add to the amount at stake, the same money again.
@@ -106,7 +108,9 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     lines.forEach((id) => { counted.add(id); domainLines.add(id); });
     return covered ? { ...f, amountAtRisk: "0.00" } : f;
   });
-  const extra = [...forensic, ...drift].filter((f) => !alreadyCovered(f))
+  // A slow creep over many bills, reported only when nothing else already speaks about the price.
+  const trend = drift.length || [...core, ...forensic].some((f) => f.ruleId === "price_history") ? [] : driftFindings(invoice, ctx).filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
+  const extra = [...forensic, ...drift, ...trend].filter((f) => !alreadyCovered(f))
     .map((f) => {
       const lines = lineIdsIn(f);
       const repeat = (f.id.includes(":quant-barrier-") && lines.some((id) => feeCounted.has(id))) || (lines.length > 0 && lines.every((id) => domainLines.has(id)))

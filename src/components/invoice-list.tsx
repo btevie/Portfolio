@@ -1,4 +1,5 @@
 "use client";
+import { BillPatterns } from "@/components/insights-panels";
 import { TriageButton } from "@/components/triage-deck";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { setSearch, useSearch } from "@/lib/search-intent";
@@ -345,6 +346,7 @@ export function InvoiceList() {
               </div>
             )}
             {filtersOpen && <PeriodBreakdown rows={rows} />}
+            <BillPatterns />
             {rows.length === 0 ? (
               <EmptyState icon={Search} title="Nothing matches that" action={<button type="button" onClick={clearFilters} className="min-h-11 text-sm font-semibold text-primary hover:underline">Clear filters</button>}>Try a different search or filter to see more invoices.</EmptyState>
             ) : (

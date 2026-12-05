@@ -1,3 +1,5 @@
+import { parseISO } from "./normalize";
+
 export interface ParsedContractTerms {
   renewalDate?: string;
   /** Notice in days. For month-based notice this is exact calendar-month arithmetic from `renewalDate` when it is known, else an approximation (see `noticeMonths`). */
@@ -57,24 +59,26 @@ export function parseContractText(raw: string): ParsedContractTerms {
     sources.upliftCapPct = sentenceAround(text, capMatch.index ?? 0);
   }
 
-  // Renewal date first: month-based notice is converted to days against it.
-  const isoDateMatch = text.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
-  const slashMatch = text.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/);
-  if (isoDateMatch) {
-    const iso = realDate(+isoDateMatch[1], +isoDateMatch[2], +isoDateMatch[3]);
-    if (iso) { out.renewalDate = iso; sources.renewalDate = sentenceAround(text, isoDateMatch.index ?? 0); }
-  } else if (slashMatch) {
-    const a = +slashMatch[1], b = +slashMatch[2], y = +slashMatch[3];
-    const dayFirst = realDate(y, b, a); // Dutch: dd-mm-yyyy
-    const monthFirst = realDate(y, a, b);
-    const iso = dayFirst ?? monthFirst; // month-first only when day-first is impossible (e.g. 03-25-2027)
-    if (iso) {
-      out.renewalDate = iso;
-      sources.renewalDate = sentenceAround(text, slashMatch.index ?? 0);
-      if (dayFirst && monthFirst && dayFirst !== monthFirst) out.renewalDateAmbiguous = true;
-      if (!dayFirst && monthFirst) out.renewalDateAmbiguous = true;
-    }
+  // Renewal date first: month-based notice is converted to days against it. A start date is not a renewal, a labelled end date wins,
+  // and with several unlabelled dates there is nothing to go on, so it is left for the person to type.
+  const RENEWAL_CUE = /(renew\w*|verleng\w*|expir\w*|einddatum|end\s+date|ends?|until|t\/m|looptijd\s+tot|tot)\s*(?:on|op|date|datum)?\s*[:-]?\s*$/i;
+  const START_CUE = /(start\w*|ingang\w*|effective|commenc\w*|begin\w*|signed|getekend)\s*(?:on|op|date|datum)?\s*[:-]?\s*$/i;
+  const found: { iso: string; index: number; ambiguous: boolean }[] = [];
+  for (const m of text.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b|\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/g)) {
+    if (m[1]) { const iso = realDate(+m[1], +m[2], +m[3]); if (iso) found.push({ iso, index: m.index ?? 0, ambiguous: false }); continue; }
+    const a = +m[4], b = +m[5], y = +m[6];
+    const dayFirst = realDate(y, b, a), monthFirst = realDate(y, a, b); // Dutch: dd-mm-yyyy; month-first only when day-first is impossible
+    const iso = dayFirst ?? monthFirst;
+    if (iso) found.push({ iso, index: m.index ?? 0, ambiguous: Boolean(monthFirst && dayFirst !== monthFirst) });
   }
+  const before = (d: { index: number }) => text.slice(Math.max(0, d.index - 40), d.index);
+  const candidates = found.filter((d) => !START_CUE.test(before(d)));
+  const chosen = found.find((d) => RENEWAL_CUE.test(before(d))) ?? (candidates.length === 1 ? candidates[0] : undefined);
+  if (chosen) {
+    out.renewalDate = chosen.iso;
+    sources.renewalDate = sentenceAround(text, chosen.index);
+    if (chosen.ambiguous) out.renewalDateAmbiguous = true;
+  } else if (found.length > 1) out.matchedNotes.push("Several dates found and none is labelled as the renewal date: enter it yourself.");
   if (out.renewalDate) out.matchedNotes.push(`Renewal date: ${out.renewalDate}${out.renewalDateAmbiguous ? " (check day/month order)" : ""}`);
 
   const noticeMatch =

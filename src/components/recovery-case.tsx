@@ -1,4 +1,6 @@
 "use client";
+import { CaseProgress } from "@/components/insights/case-progress";
+import { ToneExport } from "@/components/quant/tone-export";
 import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useState } from "react";
@@ -84,6 +86,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
       </SheetHeader>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <CaseProgress r={r} replyAfterDays={app.settings.reminders.replyAfterDays} />
         {r.status === "recovered" && f.outstanding.lte(0) && (
           <motion.p role="status" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl bg-ok-bg px-4 py-3 text-sm font-semibold text-ok ring-1 ring-ok-line">Case Closed · Protected<span className="block text-xs font-normal">Recorded by you as returned. Listed under Resolved.</span></motion.p>
         )}
@@ -123,6 +126,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
 
         {r.status !== "dismissed" && (f.applied.gt(0) || f.received.gt(0)) && <CorrectionForm key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
 
+        {!done && <ToneExport r={r} sender={userName} />}
         {act && (
           <section aria-label="Next action" className={`rounded-xl border p-3.5 ${act.tone === "bad" ? "border-bad/40 bg-bad-bg" : "bg-muted/40"}`}>
             <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><CalendarClock className="size-3.5" aria-hidden />Next action{act.overdueDays > 0 && <span className="text-bad">({act.overdueDays} day{act.overdueDays === 1 ? "" : "s"} overdue)</span>}</p>

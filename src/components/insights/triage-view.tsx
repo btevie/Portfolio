@@ -1,0 +1,83 @@
+"use client";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { Inbox } from "lucide-react";
+import { D, formatMoney, isValidDecimal, str2, sum } from "@/lib/audit/money";
+import { DAY, parseISO } from "@/lib/audit/normalize";
+import { useAudited } from "@/lib/data/hooks";
+import { invoiceExposure, isOpen, today } from "@/lib/data/selectors";
+import { actions } from "@/lib/data/store";
+import { fmtDate } from "@/lib/format";
+import { triageQueue } from "@/lib/insights/triage";
+import type { Invoice } from "@/lib/types";
+import { DisputeKitEditor } from "@/components/dispute-kit";
+import { Button, Card, EmptyState, Field, fieldClass, LinkButton, Modal, PageHeader } from "@/components/ui";
+
+export function TriageView() {
+  const { state, audits } = useAudited();
+  const queue = triageQueue(state, today());
+  const inv = queue[0];
+  const findings = inv ? (audits[inv.id]?.findings ?? []).filter((f) => isOpen(state, f, audits)) : [];
+  const [modal, setModal] = useState<"dispute" | "edit" | null>(null);
+  const [target, setTarget] = useState<Invoice | null>(null);
+  const [last, setLast] = useState<{ id: string; text: string } | null>(null);
+
+  const act = useCallback((key: string) => {
+    if (!inv) return;
+    if (key === "a" || key === "s") {
+      actions.setTriage(inv.id, key === "a" ? { status: "approved" } : { status: "snoozed", until: new Date(parseISO(today())! + 7 * DAY).toISOString().slice(0, 10) });
+      setLast({ id: inv.id, text: `${inv.vendorName} ${inv.number} ${key === "a" ? "approved" : "snoozed for 7 days"}` });
+    }
+    if (key === "d" && findings.length) { setTarget(inv); setModal("dispute"); }
+    if (key === "e") { setTarget(inv); setModal("edit"); }
+  }, [inv, findings.length]);
+
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (modal || e.repeat || e.metaKey || e.ctrlKey || e.altKey || el.closest("input, textarea, select, [role=dialog]")) return;
+      const k = e.key.toLowerCase();
+      if ("adse".includes(k) && k.length === 1) { e.preventDefault(); act(k); }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [act, modal]);
+
+  return (
+    <>
+      <PageHeader title="Triage" description="A approve · D dispute · S snooze 7 days · E edit. Approving records your decision; it pays nothing." />
+      <p role="status" className="mb-3 min-h-11 text-sm">{last && <>{last.text}. <button type="button" className="min-h-11 font-semibold text-primary hover:underline" onClick={() => { actions.setTriage(last.id, null); setLast(null); }}>Undo</button></>}</p>
+      {!inv ? <Card><EmptyState icon={Inbox} title="Inbox zero" action={<LinkButton href="/pay-run">Go to Pay run</LinkButton>}>Nothing is waiting for a decision.</EmptyState></Card> : (
+        <Card className="p-5" data-testid="triage-card">
+          <p className="num text-xs text-muted-foreground">{queue.length} waiting</p>
+          <h2 className="text-xl font-semibold"><Link href={`/invoices/${inv.id}`} className="hover:underline">{inv.vendorName} · {inv.number}</Link></h2>
+          <p className="num mt-1 text-sm">{formatMoney(inv.total, inv.currency)} · due {fmtDate(inv.dueDate)}</p>
+          {findings.length ? <><p className="num mt-3 text-sm font-semibold text-warn">Possible overcharge: {formatMoney(invoiceExposure(findings, inv.total), inv.currency)}</p><ul className="mt-1 list-disc pl-5 text-sm">{findings.map((f) => <li key={f.id}>{f.title}</li>)}</ul></> : <p className="mt-3 text-sm text-muted-foreground">Nothing flagged. That is not a guarantee.</p>}
+          <div className="mt-4 flex flex-wrap gap-2"><Button variant="primary" onClick={() => act("a")}>Approve (A)</Button><Button disabled={!findings.length} onClick={() => act("d")}>Dispute (D)</Button><Button onClick={() => act("s")}>Snooze (S)</Button><Button onClick={() => act("e")}>Edit (E)</Button></div>
+        </Card>
+      )}
+      <Modal open={modal === "dispute" && !!target} onClose={() => setModal(null)} title="Dispute note" wide>
+        {target && <DisputeKitEditor key={target.id} inv={target} findings={(audits[target.id]?.findings ?? []).filter((f) => isOpen(state, f, audits))} onDone={() => setModal(null)} />}
+      </Modal>
+      <Modal open={modal === "edit" && !!target} onClose={() => setModal(null)} title="Correct the figures" wide>
+        {target && <EditForm key={target.id} inv={target} onDone={() => setModal(null)} />}
+      </Modal>
+    </>
+  );
+}
+
+function EditForm({ inv, onDone }: { inv: Invoice; onDone: () => void }) {
+  const [v, setV] = useState({ number: inv.number, date: inv.date, dueDate: inv.dueDate, subtotal: inv.subtotal, taxAmount: inv.taxAmount, total: inv.total });
+  const [lines, setLines] = useState(inv.lineItems);
+  const num = (s: string) => isValidDecimal(s) && !s.trim().startsWith("-");
+  const valid = !!v.number.trim() && parseISO(v.date) !== null && parseISO(v.dueDate) !== null && [v.subtotal, v.taxAmount, v.total, ...lines.flatMap((l) => [l.quantity, l.unitPrice, l.total])].every(num);
+  const LABEL = { number: "Invoice number", date: "Invoice date", dueDate: "Due date", subtotal: "Subtotal", taxAmount: "Tax", total: "Total" } as const;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (!valid) return; actions.updateInvoice(inv.id, { ...v, lineItems: lines }); onDone(); }} className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{(Object.keys(LABEL) as (keyof typeof LABEL)[]).map((k) => <Field key={k} label={LABEL[k]} htmlFor={`ed-${k}`}><input id={`ed-${k}`} type={k === "date" || k === "dueDate" ? "date" : "text"} maxLength={100} className={fieldClass} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></Field>)}</div>
+      {lines.map((l, i) => <fieldset key={l.id} className="grid grid-cols-3 gap-2"><legend className="mb-1 text-sm font-medium">{l.description}</legend>{(["quantity", "unitPrice", "total"] as const).map((k) => <input key={k} aria-label={`${l.description} ${k}`} inputMode="decimal" className={fieldClass} value={l[k]} onChange={(e) => setLines(lines.map((x, n) => (n === i ? { ...x, [k]: e.target.value } : x)))} />)}</fieldset>)}
+      <p className="num text-xs text-muted-foreground">Item lines add up to {str2(sum(lines.filter((l) => l.kind === "item" && num(l.total)).map((l) => D(l.total))))}.</p>
+      <div className="flex justify-end gap-2"><Button type="button" onClick={onDone}>Cancel</Button><Button type="submit" variant="primary" disabled={!valid}>Save and re-check</Button></div>
+    </form>
+  );
+}

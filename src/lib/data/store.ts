@@ -2,7 +2,7 @@
 import { saveChain } from "../state-ledger";
 import { useSyncExternalStore } from "react";
 import type {
-  AppState, ContractRate, ExceptionRuleId, FindingDecision, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
+  InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
 } from "../types";
 import { newId } from "../ids";
 import { logEvent } from "../diagnostics";
@@ -365,6 +365,26 @@ export const actions = {
       return Object.keys(next).length ? { ...base, snoozes: next } : base;
     }));
     return null;
+  },
+  setTriage(id: string, entry: TriageEntry | null) {
+    withUndo(entry?.status === "approved" ? "Approved to pay" : entry ? "Put off" : "Back in the queue", () => update((s) => {
+      const { [id]: _old, ...rest } = s.triage ?? {}; void _old;
+      return { ...s, triage: entry ? { ...rest, [id]: entry } : rest };
+    }));
+  },
+  setPlan(plan: OutOfPocketPlan | undefined) {
+    withUndo(plan ? "Cap saved" : "Cap removed", () => update((s) => { const { plan: _old, ...rest } = s; void _old; return plan ? { ...rest, plan } : rest; }));
+  },
+  muteRule(vendorId: string, ruleId: RuleId) {
+    withUndo("Check muted for this vendor", () => update((s) => ({ ...s, settings: { ...s.settings, exceptions: [...s.settings.exceptions.filter((e) => !(e.vendorId === vendorId && e.ruleId === ruleId)), { id: uid("ex"), vendorId, ruleId, reason: "Muted from a finding", createdAt: today() }] } })));
+  },
+  unmuteRule(id: string) { actions.removeVendorException(id); },
+  /** Several fields corrected at once, for example from the document viewer. The audit re-runs on the new figures. */
+  updateInvoice(id: string, patch: Partial<Pick<Invoice, "number" | "date" | "dueDate" | "total" | "lineItems" | "subtotal" | "taxAmount">>) {
+    withUndo("Bill corrected", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? { ...i, ...patch } : i)) })));
+  },
+  setLineAction(invoiceId: string, lineId: string, action: InvoiceLineItem["action"]) {
+    withUndo(action ? `Line marked ${action}` : "Line mark removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, lineItems: i.lineItems.map((l) => (l.id === lineId ? { ...l, action } : l)) } : i)) })));
   },
   setDecision(findingId: string, decision: FindingDecision, reason?: string) {
     return tracked("Finding decision changed", () => {

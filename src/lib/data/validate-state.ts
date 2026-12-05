@@ -34,7 +34,8 @@ export const MAX_RECORDS = { invoices: 5000, vendors: 1000, contractRates: 2000,
 
 function line(x: unknown): x is InvoiceLineItem {
   return isObj(x) && recordId(x.id) && str(x.description, 300) && dec(x.quantity) && dec(x.unitPrice) && dec(x.total)
-    && oneOf(x.kind, ["item", "fee"] as const) && optDec(x.taxRate);
+    && oneOf(x.kind, ["item", "fee"] as const) && optDec(x.taxRate)
+    && (x.action === undefined || oneOf(x.action, ["pay", "hold", "dispute"] as const));
 }
 
 function lines(x: unknown): x is InvoiceLineItem[] {
@@ -154,7 +155,7 @@ function settings(x: unknown): x is UserSettings {
     || !dec(x.tolerance) || !isObj(x.privacy) || typeof x.privacy.analytics !== "boolean"
     || !Array.isArray(x.disabledRules) || x.disabledRules.length > RULES.length || !x.disabledRules.every((r) => oneOf(r, RULES))
     || !Array.isArray(x.exceptions) || x.exceptions.length > 1000
-    || !x.exceptions.every((e) => isObj(e) && str(e.id) && str(e.vendorId) && oneOf(e.ruleId, ["price_history", "unexpected_fee"] as const)
+    || !x.exceptions.every((e) => isObj(e) && str(e.id) && str(e.vendorId) && oneOf(e.ruleId, RULES)
       && str(e.reason, 1000) && (e.expiresOn === undefined || (str(e.expiresOn, 40) && parseISO(e.expiresOn) !== null))
       && str(e.createdAt, 40) && parseISO(e.createdAt) !== null)
     || !isObj(x.defaults) || !oneOf(x.defaults.dateFormat, DATE_FORMATS) || !str(x.defaults.timezone, 100) || !x.defaults.timezone.trim()
@@ -198,6 +199,14 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
   const vendorItems = ven.items.map((v) => v.expectedAmount && !v.expectedCurrency
     ? { ...v, expectedCurrency: latestCurrency.get(v.id)?.currency ?? fallbackCurrency }
     : v);
+  // An invoice whose vendor record is missing (dropped as invalid, or lost from a hand-edited backup) would still count in
+  // totals but vanish from every vendor screen. Rebuild a plain vendor from the invoice so nothing is silently hidden.
+  const knownVendors = new Set(vendorItems.map((v) => v.id));
+  for (const i of inv.items) {
+    if (knownVendors.has(i.vendorId) || vendorItems.length >= MAX_RECORDS.vendors) continue;
+    knownVendors.add(i.vendorId);
+    vendorItems.push({ id: i.vendorId, name: i.vendorName, category: "Other", billing: "fixed", monitoring: { enabled: true, notify: true } });
+  }
   const decisions: Record<string, FindingDecision> = {};
   let dropped = inv.dropped + ven.dropped + rt.dropped + rec.dropped;
   const recoveryByFinding = new Map<string, RecoveryRecord>();
@@ -271,7 +280,20 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     for (const [k, v] of Object.entries(x.snoozes)) { if (SNOOZE_KEY.test(k) && live.has(k) && isoDate(v) && v.length === 10) snoozes[k] = v; else if (!SNOOZE_KEY.test(k) || !isoDate(v)) dropped++; }
   }
 
-  return { state: { version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
+  // The review queue and the insurance cap are optional; entries for deleted bills are forgotten.
+  const triage: NonNullable<AppState["triage"]> = {};
+  if (isObj(x.triage)) {
+    for (const [k, t] of Object.entries(x.triage)) {
+      if (!recordId(k) || !isObj(t) || !oneOf(t.status, ["approved", "snoozed"] as const) || !(t.until === undefined || (isoDate(t.until)))) dropped++;
+      else if (inv.items.some((i) => i.id === k)) triage[k] = { status: t.status, ...(t.until ? { until: t.until as string } : {}) };
+    }
+  }
+  const cap = x.plan;
+  const outOfPocket = isObj(cap) && isCurrency(cap.currency) && dec(cap.cap) && isoDate(cap.yearStart) && Array.isArray(cap.vendorIds) && cap.vendorIds.length <= 100 && cap.vendorIds.every(recordId)
+    ? (cap as unknown as NonNullable<AppState["plan"]>) : undefined;
+  if (cap !== undefined && !outOfPocket) dropped++;
+
+  return { state: { ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
 }
 
 export const LIMITS = { MAX_LINES, MAX_INT_DIGITS };

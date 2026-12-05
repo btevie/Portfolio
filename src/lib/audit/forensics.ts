@@ -93,7 +93,7 @@ export function analyzeVendorForensics(invoices: Invoice[]): VendorForensicProfi
   }
 
   const highForensic = volatilityPct > 35 || roundNumberRatio >= 0.6 || (benfordChiSquare !== null && benfordChiSquare > 15.51);
-  const modForensic = volatilityPct > 18 || roundNumberRatio >= 0.35 || (benfordChiSquare !== null && benfordChiSquare > 11.07);
+  const modForensic = volatilityPct > 18 || roundNumberRatio >= 0.35 || (benfordChiSquare !== null && benfordChiSquare > 13.36);
 
   return {
     invoiceCount: count,

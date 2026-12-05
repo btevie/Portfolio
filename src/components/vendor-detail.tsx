@@ -1,4 +1,7 @@
 "use client";
+import { isSimulated } from "@/lib/evidence";
+import { VendorDiagnostics } from "@/components/vendor-diagnostics";
+import { VendorQuant } from "@/components/quant/vendor-quant";
 import { StarButton } from "@/components/pins";
 import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
@@ -73,6 +76,10 @@ export function VendorDetail({ id }: { id: string }) {
       <VendorScorecard vendor={vendor} />
       <VendorInsights vendor={vendor} />
       <SpendDecomposition vendorId={vendor.id} />
+      <Disclosure className="mb-4" title="More diagnostics" subtitle="Quality score, price drift and peers">
+        <VendorDiagnostics vendorId={vendor.id} vendorName={vendor.name} currency={cur} />
+        <div className="mt-4"><VendorQuant invoices={s.unique.filter((i) => !isSimulated(i))} findings={Object.fromEntries(s.unique.map((i) => [i.id, audits[i.id]?.findings ?? []]))} currency={cur} /></div>
+      </Disclosure>
 
       <section aria-label="Vendor figures" className="mb-5 grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl bg-card ring-1 ring-line lg:grid-cols-4">
         {[["Invoices", String(s.invoiceCount)], ["Average charge", s.average ? m(s.average.toFixed(2)) : "—"], ["Latest charge", s.latest ? m(s.latest.total) : "—"], ["Change", s.changePct === null ? "—" : `${s.changePct > 0 ? "+" : ""}${s.changePct}%`]].map(([k, v]) => (

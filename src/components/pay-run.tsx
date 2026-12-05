@@ -1,5 +1,6 @@
 "use client";
 
+import { PriorityList } from "@/components/priority-list";
 import { payTiming } from "@/lib/quant/pay-timing";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import Link from "next/link";
@@ -178,6 +179,7 @@ export function PayRun() {
       {ready.length > 0 && readySection}
 
       <CashFlowView />
+      <PriorityList />
 
       {ready.length === 0 && readySection}
 

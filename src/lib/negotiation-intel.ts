@@ -1,6 +1,7 @@
 import { forecastVendorSpend } from "./audit/forecasting";
 import { analyzeVendorForensics } from "./audit/forensics";
 import { D, formatMoney, str2 } from "./audit/money";
+import { isDuplicateCopy } from "./audit/history";
 import { daysBetween, parseISO } from "./audit/normalize";
 import { normalizeDescription } from "./audit/normalize";
 import type { Invoice, RecoveryRecord, Vendor } from "./types";
@@ -49,7 +50,7 @@ export function buildNegotiationPlaybook(vendor: Vendor, invoices: Invoice[], to
 
   // Overbill never converts currencies, so every figure here uses only the invoices in the vendor's latest currency.
   const currency = all[all.length - 1].currency;
-  const valid = all.filter((i) => i.currency === currency);
+  const valid = all.filter((i) => i.currency === currency).reduce<Invoice[]>((out, i) => (out.some((o) => isDuplicateCopy(o, i)) ? out : [...out, i]), []); // a re-sent copy counts once
   const totalSpend = valid.reduce((acc, i) => acc.plus(D(i.total)), D(0));
   const firstMs = parseISO(valid[0].date);
   const lastMs = parseISO(valid[valid.length - 1].date);
@@ -76,8 +77,9 @@ export function buildNegotiationPlaybook(vendor: Vendor, invoices: Invoice[], to
   let daysToNoticeDeadline: number | null = null;
   const todayMs = parseISO(todayIso);
   const renewalMs = vendor.contract?.renewalDate ? parseISO(vendor.contract.renewalDate) : null;
-  if (todayMs !== null && renewalMs !== null) {
-    const noticeDays = vendor.contract?.noticeDays ?? 30;
+  const noticeDays = vendor.contract?.noticeDays;
+  // Without a notice period the user entered there is no deadline to report: assuming 30 days would invent one.
+  if (todayMs !== null && renewalMs !== null && noticeDays !== undefined) {
     const deadlineMs = renewalMs - noticeDays * 86_400_000;
     daysToNoticeDeadline = daysBetween(todayMs, deadlineMs);
   }
