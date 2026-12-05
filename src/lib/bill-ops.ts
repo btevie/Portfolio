@@ -23,16 +23,16 @@ export function validateFx(i: Invoice, pin: FxPin): string | null {
 }
 export const converted = (amount: string, pin: FxPin) => D(amount).times(D(pin.rate)).toFixed(2);
 
-export type EditableField = "vendorName" | "number" | "date" | "dueDate" | "taxAmount" | "total" | `line:${string}:unitPrice` | `line:${string}:total`;
+export type EditableField = "vendorName" | "number" | "date" | "dueDate" | "taxAmount" | "total" | "subtotal" | "discounts" | "fees" | "taxRate" | `line:${string}:${"unitPrice" | "total" | "quantity" | "taxRate"}`;
 
 export function readField(i: Invoice, field: string): string | null {
-  const m = /^line:(.+):(unitPrice|total)$/.exec(field);
-  if (m) return i.lineItems.find((l) => l.id === m[1])?.[m[2] as "unitPrice" | "total"] ?? null;
-  return ["vendorName", "number", "date", "dueDate", "taxAmount", "total"].includes(field) ? String(i[field as "total"]) : null;
+  const m = /^line:(.+):(unitPrice|total|quantity|taxRate)$/.exec(field);
+  if (m) return i.lineItems.find((l) => l.id === m[1])?.[m[2] as "unitPrice" | "total" | "quantity" | "taxRate"] ?? null;
+  return ["vendorName", "number", "date", "dueDate", "taxAmount", "total", "subtotal", "discounts", "fees", "taxRate"].includes(field) ? String(i[field as "total"] ?? "") : null;
 }
 
 function writeField(i: Invoice, field: string, value: string): Invoice {
-  const m = /^line:(.+):(unitPrice|total)$/.exec(field);
+  const m = /^line:(.+):(unitPrice|total|quantity|taxRate)$/.exec(field);
   if (m) return { ...i, lineItems: i.lineItems.map((l) => (l.id === m[1] ? { ...l, [m[2]]: value } : l)) };
   return { ...i, [field]: value };
 }
@@ -78,7 +78,7 @@ const asRead = (i: Invoice, l: Invoice["lineItems"][number]) => [l.description.t
 export function carryEdits(older: Invoice, newer: Invoice): Invoice {
   let out = newer;
   for (const [field, e] of Object.entries(older.edits ?? {})) {
-    const m = /^line:(.+):(unitPrice|total)$/.exec(field);
+    const m = /^line:(.+):(unitPrice|total|quantity|taxRate)$/.exec(field);
     let target = field;
     if (m) {
       const was = older.lineItems.find((l) => l.id === m[1]);

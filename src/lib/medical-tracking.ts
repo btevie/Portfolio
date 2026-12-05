@@ -174,7 +174,8 @@ export function compareStatementLines(inv: Pick<Invoice, "lineItems" | "currency
   };
 }
 
-export function validateEobLine(l: { label: string; code?: string; patientOwes: string }): string | null {
+export function validateEobLine(l: { label: string; code?: string; patientOwes: string; allowed?: string }): string | null {
+  if (l.allowed?.trim() && (!isValidDecimal(l.allowed) || l.allowed.trim().startsWith("-"))) return "Enter the allowed amount like 80.00, or leave it empty.";
   if (!l.label.trim()) return "Describe the line, for example \"Blood test\".";
   if (l.label.length > 120) return "Keep the description under 120 characters.";
   if (l.code && !/^[A-Za-z0-9]{3,8}$/.test(l.code.trim())) return "A billing code is 3 to 8 letters or digits, like 80053.";
@@ -188,7 +189,7 @@ export const CODE_CHECKS_ASOF = "2026-11-28";
 export const CODE_CHECKS_SOURCE = "CMS NCCI Policy Manual (2026): the National Correct Coding Initiative pairs each lab panel code with the individual tests the panel already includes. Check the quarterly NCCI table for your payer.";
 
 /** The standard lab panels and the individual tests they include. Short on purpose: only widely known definitions. */
-const PANELS: Record<string, { name: string; includes: string[] }> = {
+export const PANELS: Record<string, { name: string; includes: string[] }> = {
   "80048": { name: "basic metabolic panel", includes: ["82947", "84520", "82565", "84295", "84132", "82435", "82374", "82310"] },
   "80053": { name: "comprehensive metabolic panel", includes: ["82947", "84520", "82565", "84295", "84132", "82435", "82374", "82310", "82040", "82247", "84075", "84460", "84450", "84155"] },
   "80061": { name: "lipid panel", includes: ["82465", "84478", "83718"] },

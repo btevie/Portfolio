@@ -36,7 +36,7 @@ export async function parseEmlSandboxed(data: ArrayBuffer, timeoutMs = SANDBOX_T
       if (!m || typeof m !== "object") return;
       if (m.ready) { frame.contentWindow?.postMessage({ id, kind: "eml", data }, "*", [data.slice(0)]); return; } // "*": the frame's origin is opaque; the window object is ours
       if (m.id !== id) return;
-      if (m.ok && m.value && typeof m.value.text === "string" && Array.isArray(m.value.pdfs)) finish(() => resolve({ subject: String(m.value!.subject ?? ""), from: String(m.value!.from ?? ""), text: m.value!.text, pdfs: m.value!.pdfs }));
+      if (m.ok && m.value && typeof m.value.text === "string" && Array.isArray(m.value.pdfs)) finish(() => resolve({ subject: String(m.value!.subject ?? ""), from: String(m.value!.from ?? ""), text: m.value!.text, pdfs: m.value!.pdfs, ...(typeof m.value!.date === "string" ? { date: m.value!.date } : {}), ...(Array.isArray(m.value!.files) ? { files: m.value!.files } : {}), ...(Array.isArray(m.value!.billLines) ? { billLines: m.value!.billLines.filter((l) => typeof l === "string") } : {}) }));
       else finish(() => reject(new Error(typeof m.error === "string" ? m.error : "This email could not be read.")));
     };
     window.addEventListener("message", onMessage);

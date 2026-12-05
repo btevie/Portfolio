@@ -108,8 +108,12 @@ export interface Tariff {
   promoEnds?: ISODate;
 }
 
+/** One row of a usage or delivery log the person keeps: what was actually used or received in a month. */
+export interface UsageRecord { month: string; match: string; quantity: string }
+
 export interface VendorContract {
   tariffs?: Tariff[];
+  usage?: UsageRecord[];
   /** When the agreement renews (YYYY-MM-DD). */
   renewalDate?: ISODate;
   /** Days of notice needed to cancel or renegotiate before the renewal date. */
@@ -314,7 +318,7 @@ export interface MedicalBill {
 export interface SentRequest { id: string; kind: "itemised" | "hold"; sentOn: ISODate; replyBy: ISODate; repliedOn?: ISODate }
 
 /** One line of the insurer's statement, as the user typed it. */
-export interface EobLine { id: string; label: string; code?: string; patientOwes: string }
+export interface EobLine { id: string; label: string; code?: string; patientOwes: string; /** The price the insurer allows for this line, when the statement shows one. */ allowed?: string }
 
 /** Plan-year figures the user reads from their insurer's statement or plan summary. Used to ask questions, never to decide. */
 export interface MedicalPlan {

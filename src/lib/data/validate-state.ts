@@ -70,8 +70,9 @@ function vendor(x: unknown): x is Vendor {
     && isObj(x.monitoring) && typeof x.monitoring.enabled === "boolean" && typeof x.monitoring.notify === "boolean"
     && (x.contract === undefined || (isObj(x.contract)
       && (x.contract.renewalDate === undefined || (typeof x.contract.renewalDate === "string" && parseISO(x.contract.renewalDate) !== null))
-      && (x.contract.noticeDays === undefined || (typeof x.contract.noticeDays === "number" && Number.isInteger(x.contract.noticeDays) && x.contract.noticeDays >= 0 && x.contract.noticeDays <= 730))
+      && (x.contract.noticeDays === undefined || (typeof x.contract.noticeDays === "number" && Number.isInteger(x.contract.noticeDays) && x.contract.noticeDays >= 0 && x.contract.noticeDays <= 999))
       && (x.contract.tariffs === undefined || (Array.isArray(x.contract.tariffs) && x.contract.tariffs.length <= 20 && x.contract.tariffs.every(tariff)))
+      && (x.contract.usage === undefined || (Array.isArray(x.contract.usage) && x.contract.usage.length <= 500 && x.contract.usage.every((u) => isObj(u) && typeof u.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(u.month) && str(u.match, 120) && amount(u.quantity))))
       && (x.contract.upliftCapPct === undefined || (typeof x.contract.upliftCapPct === "string" && /^\d{1,3}(\.\d{1,2})?$/.test(x.contract.upliftCapPct)))));
 }
 
@@ -237,7 +238,7 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
         && [v.statementCheckedOn, v.itemisedReceivedOn, v.statementDate, v.payAnywayOn].every((d) => d === undefined || (str(d, 12) && parseISO(d) !== null))
         && (v.patientResponsibility === undefined || (str(v.patientResponsibility, 24) && isValidDecimal(v.patientResponsibility) && !v.patientResponsibility.startsWith("-")))
         && (v.forPerson === undefined || str(v.forPerson, 60)) && (v.visit === undefined || str(v.visit, 80))
-        && (v.eobLines === undefined || (Array.isArray(v.eobLines) && v.eobLines.length <= 60 && v.eobLines.every((l: unknown) => isObj(l) && recordId(l.id) && str(l.label, 120) && (l.code === undefined || (str(l.code, 8) && /^[A-Za-z0-9]{3,8}$/.test(l.code))) && str(l.patientOwes, 24) && isValidDecimal(l.patientOwes) && !l.patientOwes.startsWith("-"))))
+        && (v.eobLines === undefined || (Array.isArray(v.eobLines) && v.eobLines.length <= 60 && v.eobLines.every((l: unknown) => isObj(l) && recordId(l.id) && str(l.label, 120) && (l.code === undefined || (str(l.code, 8) && /^[A-Za-z0-9]{3,8}$/.test(l.code))) && str(l.patientOwes, 24) && isValidDecimal(l.patientOwes) && !l.patientOwes.startsWith("-") && (l.allowed === undefined || (str(l.allowed, 24) && isValidDecimal(l.allowed) && !l.allowed.startsWith("-"))))))
         && (v.requests === undefined || (Array.isArray(v.requests) && v.requests.length <= 50 && v.requests.every((r: unknown) => isObj(r) && recordId(r.id) && oneOf(r.kind, ["itemised", "hold"] as const) && [r.sentOn, r.replyBy].every((d) => str(d, 12) && parseISO(d) !== null) && (r.repliedOn === undefined || (str(r.repliedOn, 12) && parseISO(r.repliedOn) !== null)))))
         && Array.isArray(v.deadlines) && v.deadlines.length <= 50
         && v.deadlines.every((d: unknown) => isObj(d) && recordId(d.id) && str(d.date, 12) && parseISO(d.date) !== null && str(d.label, 120) && str(d.source, 200) && str(d.addedOn, 12) && parseISO(d.addedOn) !== null);

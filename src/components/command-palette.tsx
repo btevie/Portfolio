@@ -76,6 +76,7 @@ export function CommandPalette() {
           <input ref={input} value={q} aria-label="Type a command" aria-controls="cmd-list" aria-activedescendant={shown[at] ? `cmd-${at}` : undefined} placeholder="Go to a page, vendor or invoice, or mark a bill paid"
             onChange={(e) => { setQ(e.target.value); setAt(0); }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return; // Enter that confirms Chinese/Japanese/Korean input must not run a command
               if (e.key === "Tab") { e.preventDefault(); return; } // arrows move through results; focus stays in the box
               if (e.key === "ArrowDown") { e.preventDefault(); setAt((v) => Math.min(shown.length - 1, v + 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setAt((v) => Math.max(0, v - 1)); }

@@ -166,9 +166,9 @@ export function SettingsView() {
                     <Button type="button" onClick={() => setPicDialog(true)}>Change picture</Button>
                   </div>
                   <div className="grid gap-4 px-4 py-4 sm:grid-cols-2">
-                    <Field label="Name" htmlFor="p-name"><input id="p-name" className={fieldClass} value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} /></Field>
-                    <Field label="Company" htmlFor="p-company"><input id="p-company" className={fieldClass} value={profile.company} onChange={(e) => setProfile({ ...profile, company: e.target.value })} /></Field>
-                    <div className="sm:col-span-2"><Field label="Email" htmlFor="p-email"><input id="p-email" type="email" className={fieldClass} value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} /></Field></div>
+                    <Field label="Name" htmlFor="p-name"><input id="p-name" maxLength={200} className={fieldClass} value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} /></Field>
+                    <Field label="Company" htmlFor="p-company"><input id="p-company" maxLength={200} className={fieldClass} value={profile.company} onChange={(e) => setProfile({ ...profile, company: e.target.value })} /></Field>
+                    <div className="sm:col-span-2"><Field label="Email" htmlFor="p-email"><input id="p-email" maxLength={320} type="email" className={fieldClass} value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} /></Field></div>
                   </div>
                   <div className="flex justify-end px-4 py-3"><Button type="submit">Save profile</Button></div>
                 </Group>

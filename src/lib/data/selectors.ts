@@ -25,7 +25,7 @@ export function paymentStatusAt(invoice: Invoice, asOf = today()): Invoice["paym
 
 export type Audits = Record<string, AuditResult>;
 
-let lastAudit: { baseline: string; invoices: AppState["invoices"]; rates: AppState["contractRates"]; vendors: AppState["vendors"]; settings: string; day: string; result: Audits } | null = null;
+let lastAudit: { baseline: string; invoices: AppState["invoices"]; rates: AppState["contractRates"]; vendors: AppState["vendors"]; medical: AppState["medicalBills"]; settings: string; day: string; result: Audits } | null = null;
 
 /**
  * Audits every invoice. Decisions, recovery cases, medical checks and the like never change what the checks see (except through
@@ -38,28 +38,31 @@ export function auditAll(state: AppState): Audits {
   // Only the baseline a decision or credit produces can change what the checks see, not the decision itself.
   const policy = baselinePolicy(state);
   const baseline = [[...policy.exclude].sort().join(","), [...policy.adjusted].map(([id, i]) => `${id}=${i.discounts}`).sort().join(",")].join("|");
-  if (lastAudit && lastAudit.baseline === baseline && lastAudit.invoices === state.invoices && lastAudit.rates === state.contractRates && lastAudit.vendors === state.vendors && lastAudit.settings === settings && lastAudit.day === day) return lastAudit.result;
+  if (lastAudit && lastAudit.baseline === baseline && lastAudit.invoices === state.invoices && lastAudit.rates === state.contractRates && lastAudit.vendors === state.vendors && lastAudit.medical === state.medicalBills && lastAudit.settings === settings && lastAudit.day === day) return lastAudit.result;
   const result = auditAllUncached(state, policy);
-  lastAudit = { baseline, invoices: state.invoices, rates: state.contractRates, vendors: state.vendors, settings, day, result };
+  lastAudit = { baseline, invoices: state.invoices, rates: state.contractRates, vendors: state.vendors, medical: state.medicalBills, settings, day, result };
   return result;
 }
 
-function auditAllUncached(state: AppState, baseline: BaselinePolicy): Audits {
+function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf = today(), only?: string): Audits {
   const config = configFromSettings(state.settings);
-  const asOf = today();
   const out: Audits = {};
   const vendorById = new Map(state.vendors.map((v) => [v.id, v]));
   // "Expected, remember this": a vendor-level exception switches that one check off for that vendor until it expires or is removed.
   const excepted = state.settings.exceptions.filter((e) => !e.expiresOn || e.expiresOn >= asOf);
   const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i)); // credit notes are tracked, not audited, and are not price history; simulated invoices are invented, so they are never evidence about real ones
   for (const inv of state.invoices) {
+    if (only !== undefined && inv.id !== only) continue;
     out[inv.id] = auditInvoice(inv, {
       today: asOf, invoices: bills, baseline, contractRates: state.contractRates,
-      vendor: vendorById.get(inv.vendorId), config: inv.isCredit ? { ...config, disabledRules: RULES.map((r) => r.id) } : excepted.length ? { ...config, disabledRules: [...new Set([...config.disabledRules, ...excepted.filter((e) => e.vendorId === inv.vendorId).map((e) => e.ruleId)])] } : config,
+      vendor: vendorById.get(inv.vendorId), medical: state.medicalBills?.[inv.id], config: inv.isCredit ? { ...config, disabledRules: RULES.map((r) => r.id) } : excepted.length ? { ...config, disabledRules: [...new Set([...config.disabledRules, ...excepted.filter((e) => e.vendorId === inv.vendorId).map((e) => e.ruleId)])] } : config,
     });
   }
   return out;
 }
+
+/** The audit of one invoice as of a given day, from the same inputs as the full audit. Used to replay audit receipts. */
+export const auditOne = (state: AppState, invoiceId: string, asOf: string): AuditResult | null => auditAllUncached(state, baselinePolicy(state), asOf, invoiceId)[invoiceId] ?? null;
 
 const RESOLVED = new Set(["recovered", "credit_issued", "dismissed"]);
 
@@ -117,7 +120,8 @@ export function isOpen(state: AppState, f: AuditFinding, audits?: Audits): boole
   if (state.decisions[f.id] === "dismissed" || state.decisions[f.id] === "resolved") return false;
   const rec = recoveryByFinding(state).get(f.id);
   if (rec && RESOLVED.has(rec.status)) return false;
-  if (audits) {
+  // An explicit "open" or "confirmed" from the person wins over suppression by a look-alike dismissal, so Reopen works.
+  if (audits && !state.decisions[f.id]) {
     const sig = feeSignature(state, f);
     if (sig && dismissedFeeSignatures(state, audits).has(sig)) return false;
   }
@@ -189,7 +193,7 @@ export function dashboardMetrics(state: AppState, audits: Audits, monthCount = 6
   const excluded = stake.totals.filter((t) => t.currency !== currency).reduce((n, t) => n + t.invoices, 0);
   const rec = recoveryStats(state.recovery, currency);
   const needsReview = state.invoices
-    .filter((i) => !i.isCredit && !isSimulated(i) && effectiveClassification(state, audits[i.id]) !== "CLEAR")
+    .filter((i) => !i.isCredit && !isSimulated(i) && effectiveClassification(state, audits[i.id], audits) !== "CLEAR")
     .sort(invoiceSort);
 
   // last N (default 6) calendar months ending at the latest invoice month
@@ -505,7 +509,9 @@ export interface FindingTotals { open: Decimal; resolved: Decimal; dismissed: De
 export function findingTotals(state: AppState, findings: AuditFinding[], invoiceTotal: string, audits?: Audits): FindingTotals {
   const real = findings.filter((f) => !f.informational);
   const open = real.filter((f) => isOpen(state, f, audits));
-  const dismissed = real.filter((f) => state.decisions[f.id] === "dismissed");
+  // Suppressed by an identical dismissed fee counts as dismissed, not as resolved with the vendor.
+  const sigs = dismissedFeeSignatures(state, audits);
+  const dismissed = real.filter((f) => state.decisions[f.id] === "dismissed" || (!open.includes(f) && !state.decisions[f.id] && sigs.has(feeSignature(state, f) ?? "")));
   const resolved = real.filter((f) => !open.includes(f) && !dismissed.includes(f));
   return { open: invoiceExposure(open, invoiceTotal), resolved: invoiceExposure(resolved, invoiceTotal), dismissed: invoiceExposure(dismissed, invoiceTotal), openCount: open.length, resolvedCount: resolved.length, dismissedCount: dismissed.length };
 }

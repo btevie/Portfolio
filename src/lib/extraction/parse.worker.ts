@@ -12,7 +12,7 @@ self.onmessage = (e: MessageEvent<Req>) => {
   const m = e.data;
   try {
     const out = parseEml(m.data);
-    (self as unknown as Worker).postMessage({ id: m.id, ok: true, value: out }, out.pdfs.map((p) => p.data));
+    (self as unknown as Worker).postMessage({ id: m.id, ok: true, value: out }, [...out.pdfs, ...(out.files ?? [])].map((p) => p.data));
   } catch (err) {
     (self as unknown as Worker).postMessage({ id: m.id, ok: false, error: err instanceof Error ? err.message : "Could not read the file." });
   }

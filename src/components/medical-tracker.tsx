@@ -218,14 +218,14 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
 
 /** Lines from the insurer's statement, typed in, set against the bill's own lines. */
 function StatementLines({ inv, m }: { inv: Invoice; m: MedicalBill }) {
-  const [f, setF] = useState({ label: "", code: "", patientOwes: "" });
+  const [f, setF] = useState({ label: "", code: "", patientOwes: "", allowed: "" });
   const [error, setError] = useState("");
   const cmp = compareStatementLines(inv, m);
   const money = (v: string) => formatMoney(v, inv.currency);
   function add(e: React.FormEvent) {
     e.preventDefault();
     const err = actions.addEobLine(inv.id, f);
-    if (err) setError(err); else { setF({ label: "", code: "", patientOwes: "" }); setError(""); }
+    if (err) setError(err); else { setF({ label: "", code: "", patientOwes: "", allowed: "" }); setError(""); }
   }
   return (
     <Disclosure title="Compare line by line" subtitle={cmp ? `${cmp.rows.length} line${cmp.rows.length === 1 ? "" : "s"}, ${cmp.unpaired} not paired` : "Type in the lines from your insurer's statement"}>
@@ -244,13 +244,14 @@ function StatementLines({ inv, m }: { inv: Invoice; m: MedicalBill }) {
         )}
         {(m.eobLines ?? []).length > 0 && (
           <ul className="space-y-1">{(m.eobLines ?? []).map((l) => (
-            <li key={l.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span className="min-w-0 truncate">{l.label}{l.code ? ` (${l.code})` : ""}: {money(l.patientOwes)}</span>
+            <li key={l.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span className="min-w-0 truncate">{l.label}{l.code ? ` (${l.code})` : ""}: {money(l.patientOwes)}{l.allowed ? `, allowed ${money(l.allowed)}` : ""}</span>
               <button type="button" aria-label={`Remove statement line ${l.label}`} onClick={() => actions.removeEobLine(inv.id, l.id)} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-muted hover:text-bad"><Trash2 className="size-4" aria-hidden /></button></li>))}</ul>
         )}
         <form onSubmit={add} className="grid gap-3 sm:grid-cols-[1fr_7rem_8rem]">
           <Field label="Statement line" htmlFor={`eob-l-${inv.id}`}><input id={`eob-l-${inv.id}`} className={fieldClass} maxLength={120} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder="e.g. Blood test" /></Field>
           <Field label="Code (optional)" htmlFor={`eob-c-${inv.id}`}><input id={`eob-c-${inv.id}`} className={fieldClass} maxLength={8} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="80053" /></Field>
           <Field label={`You owe (${inv.currency})`} htmlFor={`eob-a-${inv.id}`}><input id={`eob-a-${inv.id}`} inputMode="decimal" className={fieldClass} value={f.patientOwes} onChange={(e) => setF({ ...f, patientOwes: e.target.value })} placeholder="0.00" /></Field>
+          <Field label="Allowed (optional)" htmlFor={`eob-w-${inv.id}`}><input id={`eob-w-${inv.id}`} inputMode="decimal" className={fieldClass} value={f.allowed} onChange={(e) => setF({ ...f, allowed: e.target.value })} placeholder="80.00" /></Field>
           <div className="flex items-center gap-3 sm:col-span-3"><Button size="sm" type="button" onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>Add line</Button>{error && <p role="alert" className="text-sm text-bad">{error}</p>}</div>
         </form>
       </div>

@@ -271,16 +271,17 @@ function AddForm({ onDone }: { onDone: () => void }) {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const vendor = state.vendors.find((x) => x.id === v.vendorId);
-    if (!vendor || !v.title.trim() || !isValidDecimal(v.amount) || D(v.amount).lte(0)) { setErr("Choose a vendor, add a short title and enter a positive amount."); return; }
-    actions.addRecovery({ vendorId: vendor.id, vendorName: vendor.name, title: v.title.trim(), amount: D(v.amount).toFixed(2), currency: state.settings.currency, notes: v.notes });
+    const amount = v.amount.trim().replace(",", ".");
+    if (!vendor || !v.title.trim() || !isValidDecimal(amount) || D(amount).toDecimalPlaces(2).lte(0)) { setErr("Choose a vendor, add a short title and enter a positive amount."); return; }
+    actions.addRecovery({ vendorId: vendor.id, vendorName: vendor.name, title: v.title.trim(), amount: D(amount).toFixed(2), currency: state.settings.currency, notes: v.notes });
     onDone();
   }
   return (
     <form onSubmit={submit} className="space-y-3">
       <Field label="Vendor" htmlFor="add-vendor"><SelectMenu id="add-vendor" label="Vendor" value={v.vendorId} onChange={(id) => setV({ ...v, vendorId: id })} searchable={state.vendors.length > 8} options={state.vendors.map((x) => ({ value: x.id, label: x.name }))} /></Field>
-      <Field label="What happened" htmlFor="add-title"><input id="add-title" className={fieldClass} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="e.g. Charged after cancellation" /></Field>
+      <Field label="What happened" htmlFor="add-title"><input id="add-title" maxLength={300} className={fieldClass} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="e.g. Charged after cancellation" /></Field>
       <Field label={`Amount (${state.settings.currency})`} htmlFor="add-amount"><input id="add-amount" inputMode="decimal" className={fieldClass} value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} /></Field>
-      <Field label="Notes" htmlFor="add-notes"><Textarea id="add-notes" rows={3} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></Field>
+      <Field label="Notes" htmlFor="add-notes"><Textarea id="add-notes" maxLength={5000} rows={3} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></Field>
       {err && <p role="alert" className="text-sm text-bad">{err}</p>}
       <div className="flex justify-end gap-2"><Button onClick={onDone}>Cancel</Button><Button variant="primary" onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>Add record</Button></div>
     </form>

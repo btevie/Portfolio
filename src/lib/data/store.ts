@@ -20,6 +20,7 @@ import { vaultEnabled } from "./vault-session";
 import { notify } from "../toast";
 import { forgetPins } from "../prefs";
 import { applyEdit, carryEdits, validateEdit, validateFx, validatePartial } from "../bill-ops";
+import { recordEdits, simulate, type SandboxEdits } from "../sim/what-if";
 import { normalizeVendor } from "../audit/normalize";
 import { createSeedState, recovery as seedRecovery, createSampleState, type SampleKind } from "./seed";
 import { addCreditNote, linkCredit, pruneCredits, recordSettlement, reverseSettlement, type CreditResult, type SettlementInput } from "../credits";
@@ -259,13 +260,13 @@ export const actions = {
     return null;
     });
   },
-  addEobLine(invoiceId: string, line: { label: string; code?: string; patientOwes: string }): string | null {
+  addEobLine(invoiceId: string, line: { label: string; code?: string; patientOwes: string; allowed?: string }): string | null {
     return tracked("Statement line added", () => {
     const error = validateEobLine(line);
     if (error) return error;
     const before = current().medicalBills?.[invoiceId] ?? emptyMedical();
     if ((before.eobLines ?? []).length >= 60) return "That is a lot of lines. Remove one you no longer need first.";
-    const l = { id: `eob-${newId().slice(0, 10)}`, label: line.label.trim(), ...(line.code?.trim() ? { code: line.code.trim().toUpperCase() } : {}), patientOwes: D(line.patientOwes).toFixed(2) };
+    const l = { id: `eob-${newId().slice(0, 10)}`, label: line.label.trim(), ...(line.code?.trim() ? { code: line.code.trim().toUpperCase() } : {}), patientOwes: D(line.patientOwes).toFixed(2), ...(line.allowed?.trim() ? { allowed: D(line.allowed.trim()).toFixed(2) } : {}) };
     update((s) => ({ ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, eobLines: [...(before.eobLines ?? []), l] } } }));
     return null;
     });
@@ -437,7 +438,7 @@ export const actions = {
       const existing = current().recovery.find((x) => x.findingId === r.findingId);
       if (existing) return existing;
     }
-    const rec: RecoveryRecord = { ...r, status: r.status ?? "flagged", id: uid("rec"), createdAt: today(), updatedAt: today() };
+    const rec: RecoveryRecord = { ...r, title: r.title.slice(0, 300), notes: r.notes.slice(0, 5000), status: r.status ?? "flagged", id: uid("rec"), createdAt: today(), updatedAt: today() };
     tracked("Dispute created", () => update((s) => ({ ...s, recovery: [rec, ...s.recovery] })));
     const after = undoable = current();
     notify({ message: "Dispute created", href: `/disputes?case=${encodeURIComponent(rec.id)}`, hrefLabel: "View", actionLabel: "Undo", restore: () => { if (current() === after) undoLast(true); } });
@@ -450,6 +451,7 @@ export const actions = {
     if (patch.status === "credit_issued" || patch.status === "recovered") return;
     if (patch.status === "dismissed" && before && (before.status === "credit_issued" || caseFigures(before).promised || caseFigures(before).resolved.gt(0))) return;
     if (before && patch.status && patch.status !== before.status) celebrate({ kind: "step", message: `Moved to ${patch.status.replace("_", " ")}` });
+    if (patch.notes !== undefined) patch = { ...patch, notes: patch.notes.slice(0, 5000) };
     const run = () => update((s) => ({
       ...s,
       recovery: s.recovery.map((r) => {
@@ -489,6 +491,19 @@ export const actions = {
   recordCreditSettlement(creditId: string, input: SettlementInput) { return tracked("Credit settlement recorded", () => creditAction((s) => recordSettlement(s, creditId, input, { ...creditCtx(), today: today() }))); },
   reverseCreditSettlement(creditId: string, eventId: string, reason: string) { return tracked("Credit settlement reversed", () => creditAction((s) => reverseSettlement(s, creditId, eventId, reason, creditCtx()))); },
   addCreditNote(creditId: string, text: string) { return tracked("Credit note comment added", () => creditAction((s) => addCreditNote(s, creditId, text, creditCtx()))); },
+  /** Writes the figures tried out in the what-if sandbox onto the bill. Each changed figure keeps its original, and the change can be undone. */
+  applySandbox(id: string, edits: SandboxEdits): string | null {
+    const inv = current().invoices.find((i) => i.id === id);
+    if (!inv) return "That bill no longer exists.";
+    const result = simulate(inv, edits);
+    if (result.error) return result.error;
+    if (!result.changes.length) return "Nothing changed.";
+    if (inv.paidAmount && D(result.invoice.total).lte(D(inv.paidAmount))) return `You recorded a part payment of ${inv.paidAmount}. Remove it before lowering the total that far.`;
+    keepCopy("Before applying sandbox figures");
+    const next = recordEdits(inv, result, today());
+    withUndo("Sandbox figures applied", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? next : i)) })));
+    return null;
+  },
   updateVendor(id: string, patch: Partial<Vendor>) {
     return tracked("Vendor updated", () => {
     update((s) => ({ ...s, vendors: s.vendors.map((v) => (v.id === id ? { ...v, ...patch } : v)) }));
@@ -496,7 +511,7 @@ export const actions = {
   },
   addContractRate(rate: Omit<ContractRate, "id">) {
     return tracked("Agreed rate added", () => {
-    update((s) => ({ ...s, contractRates: [...s.contractRates, { ...rate, id: uid("cr") }] }));
+    update((s) => ({ ...s, contractRates: [...s.contractRates, { ...rate, match: rate.match.slice(0, 200), unit: rate.unit.slice(0, 50), id: uid("cr") }] }));
     });
   },
   removeContractRate(id: string) {
@@ -518,7 +533,10 @@ export const actions = {
     update((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
   },
   updateUser(patch: Partial<AppState["user"]>) {
-    update((s) => ({ ...s, user: { ...s.user, ...patch } }));
+    update((s) => {
+      const u = { ...s.user, ...patch };
+      return { ...s, user: { ...u, name: u.name.slice(0, 200), company: u.company.slice(0, 200), email: u.email.slice(0, 320) } };
+    });
   },
   /** Restore the labelled demo dataset (settings are kept). */
   resetDemo(kind: SampleKind = "demo") {
@@ -577,7 +595,7 @@ export const actions = {
   /** Clear the sample set but keep the profile and settings. */
   startEmpty() {
     keepCopy("Before clearing data");
-    withUndo("Data cleared", () => update((s) => ({ ...s, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} })));
+    withUndo("Data cleared", () => update((s) => ({ ...s, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} })));
   },
   /** Remove every invoice, vendor and record, and blank the profile. Preferences (currency, sensitivity, toggles) are kept. */
   /** Resolves false if an older copy could not be removed. */
@@ -586,7 +604,7 @@ export const actions = {
     clearHistory(); // erased data must not come back through undo
     forgetPins();
     const gone = clearSnapshot(); // "erase everything" must not leave an old copy behind
-    update((s) => ({ ...s, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
+    update((s) => ({ ...s, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
     return gone;
   },
 };
