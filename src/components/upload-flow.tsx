@@ -326,7 +326,7 @@ export function UploadFlow() {
 function ResultChip({ id }: { id: string }) {
   const { state, audits } = useAudited();
   const a = audits[id];
-  const c = a ? effectiveClassification(state, a) : null;
+  const c = a ? effectiveClassification(state, a, audits) : null;
   const invoice = state.invoices.find((i) => i.id === id);
   useEffect(() => { if (c === "CLEAR" && !invoice?.isCredit && !invoice?.medical && !(invoice && isSimulated(invoice))) celebrate({ kind: "clear", message: "Done. Nothing flagged (not a guarantee)" }); }, [c, invoice]);
   if (!a || !c) return null;

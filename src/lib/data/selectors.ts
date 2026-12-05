@@ -25,6 +25,14 @@ export function paymentStatusAt(invoice: Invoice, asOf = today()): Invoice["paym
 
 export type Audits = Record<string, AuditResult>;
 
+/** Whole calendar days since the last contact (or the last change), the same count the dispute screen shows. */
+export function quietDays(r: RecoveryRecord, now = Date.now()): number | null {
+  const d = new Date(now);
+  const asOf = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const from = parseISO(lastContact(r, asOf) ?? r.updatedAt.slice(0, 10)), to = parseISO(asOf);
+  return from === null || to === null ? null : daysBetween(from, to);
+}
+
 let lastAudit: { baseline: string; invoices: AppState["invoices"]; rates: AppState["contractRates"]; vendors: AppState["vendors"]; settings: string; day: string; result: Audits } | null = null;
 
 /**
@@ -189,7 +197,7 @@ export function dashboardMetrics(state: AppState, audits: Audits, monthCount = 6
   const excluded = stake.totals.filter((t) => t.currency !== currency).reduce((n, t) => n + t.invoices, 0);
   const rec = recoveryStats(state.recovery, currency);
   const needsReview = state.invoices
-    .filter((i) => !i.isCredit && !isSimulated(i) && effectiveClassification(state, audits[i.id]) !== "CLEAR")
+    .filter((i) => !i.isCredit && !isSimulated(i) && effectiveClassification(state, audits[i.id], audits) !== "CLEAR")
     .sort(invoiceSort);
 
   // last N (default 6) calendar months ending at the latest invoice month
@@ -447,9 +455,8 @@ export function nextActions(state: AppState, audits: Audits, now = Date.now()): 
       continue;
     }
     if (c.status !== "disputed" || c.followUpDate) continue; // a dated follow-up that is not due yet is not a nudge
-    const t = Date.parse(lastContact(c, today()) ?? c.updatedAt);
-    if (!Number.isFinite(t)) continue;
-    const quiet = Math.floor((now - t) / DAY);
+    const quiet = quietDays(c, now);
+    if (quiet === null) continue;
     if (quiet < replyAfter) continue;
     out.push({ id: `case:${c.id}`, kind: "followup", urgency: "overdue", severity: "medium", vendorName: c.vendorName, reason: `Dispute with no update for ${quiet} days: ${c.title}`, amount, days: quiet, dated: false, findings: 0, href, cta: "Follow up with the vendor" });
   }
@@ -548,7 +555,7 @@ export function atStakeByCurrency(state: AppState, audits: Audits): { totals: Cu
     if (!amount.gt(0)) continue;
     const t = map.get(inv.currency) ?? { currency: inv.currency, amount: D(0), invoices: 0 };
     map.set(inv.currency, { ...t, amount: t.amount.plus(amount), invoices: t.invoices + 1 });
-    if (effectiveClassification(state, a) === "LIKELY_ERROR") tone = "bad"; else tone ??= "warn";
+    if (effectiveClassification(state, a, audits) === "LIKELY_ERROR") tone = "bad"; else tone ??= "warn";
   }
   const pref = state.settings.currency;
   const totals = [...map.values()].sort((a, b) => (a.currency === pref ? -1 : b.currency === pref ? 1 : b.amount.comparedTo(a.amount)));
@@ -608,8 +615,8 @@ export function activeReminders(state: AppState, audits: Audits, now = Date.now(
       }
     }
     for (const c of state.recovery.filter((x) => x.status === "disputed" && canNotify(x.vendorId))) {
-      const t = Date.parse(lastContact(c, today()) ?? c.updatedAt);
-      if (Number.isFinite(t) && (now - t) / day >= r.replyAfterDays) out.push({ id: `reply:${c.id}:${c.updatedAt}`, kind: "reply", text: `No update from ${c.vendorName} for ${Math.floor((now - t) / day)} days on "${c.title}"`, href: "/disputes" });
+      const quiet = quietDays(c, now);
+      if (quiet !== null && quiet >= r.replyAfterDays) out.push({ id: `reply:${c.id}:${c.updatedAt}`, kind: "reply", text: `No update from ${c.vendorName} for ${quiet} days on "${c.title}"`, href: "/disputes" });
     }
   }
   return out;

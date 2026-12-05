@@ -15,6 +15,7 @@ import { Button, Modal } from "@/components/ui";
 import { decryptBackup, encryptBackup, isEncryptedBackup, MIN_PASSPHRASE } from "@/lib/crypto-backup";
 import { auditAll } from "@/lib/data/selectors";
 import { buildManifest, findingsCsv } from "@/lib/export-pack";
+import { withBom } from "@/lib/csv-safe";
 
 /** Plain words for why a file could not be used: cut off or edited, as opposed to some other file. */
 function notBackup(raw: string) {
@@ -76,7 +77,8 @@ export function DataView({ embedded }: { embedded?: boolean }) {
   }
 
   async function accountantPack() {
-    const { csv, rows, medicalLeftOut } = findingsCsv(s, auditAll(s), { includeMedical });
+    const { csv: plain, rows, medicalLeftOut } = findingsCsv(s, auditAll(s), { includeMedical });
+    const csv = withBom(plain); // the manifest hashes the exact bytes saved
     download("overbill-findings.csv", csv, "text/csv");
     download("overbill-manifest.json", await buildManifest(csv, rows), "application/json");
     setMsg({ ok: true, text: rows ? `Exported ${rows} finding${rows === 1 ? "" : "s"} and a manifest with a file hash.${medicalLeftOut ? ` ${medicalLeftOut} on medical bills were left out. Tick "Include medical bills" to add them.` : ""}` : "No findings to export yet. The files hold only the header and manifest." });

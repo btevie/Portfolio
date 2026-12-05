@@ -4,7 +4,7 @@ import type { Audits } from "./data/selectors";
 import { isOpen } from "./data/selectors";
 import { extractionInfo, isSimulated } from "./evidence";
 import { RULE_META } from "./audit/engine";
-import { safeCsvRow } from "./csv-safe";
+import { safeCsvRow, withBom } from "./csv-safe";
 import type { AppState } from "./types";
 
 /** Bump when a rule's behaviour changes, so an export says which rules produced it. */
@@ -21,7 +21,7 @@ export function findingsCsv(state: AppState, audits: Audits, opts: { includeMedi
     // Medical bills are health information: they only go into an export when the person opts in.
     if (inv.medical && !opts.includeMedical) { medicalLeftOut += (audits[inv.id]?.findings ?? []).length; continue; }
     for (const f of audits[inv.id]?.findings ?? []) {
-      const decision = state.decisions[f.id] ?? (isOpen(state, f) ? "open" : "resolved in recovery");
+      const decision = state.decisions[f.id] ?? (!isOpen(state, f) ? "resolved in recovery" : isOpen(state, f, audits) ? "open" : "dismissed as an expected fee");
       lines.push(safeCsvRow([
         inv.vendorName, inv.number, inv.date, inv.currency, inv.total,
         RULE_META.find((r) => r.id === f.ruleId)?.name ?? f.ruleId, f.title, f.expected, f.actual, f.difference, f.amountAtRisk,
@@ -42,7 +42,9 @@ export async function verifyManifest(csv: string, manifestJson: string): Promise
   try {
     const m = JSON.parse(manifestJson) as { sha256?: unknown };
     if (typeof m.sha256 !== "string") return false;
-    return timingSafeEqualStrings(await sha256Hex(csv), m.sha256.toLowerCase());
+    // Reading a file as text drops its byte-order mark, so a downloaded CSV is checked with and without it.
+    const want = m.sha256.toLowerCase();
+    return timingSafeEqualStrings(await sha256Hex(csv), want) || timingSafeEqualStrings(await sha256Hex(withBom(csv)), want);
   } catch { return false; }
 }
 

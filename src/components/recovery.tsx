@@ -14,6 +14,7 @@ import { nextAction, caseAging, caseFigures } from "@/lib/recovery";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { actions, useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
+import { DisputeOutcomes } from "@/components/insights-panels";
 import { VendorMark } from "@/components/vendor-mark";
 import type { RecoveryRecord, RecoveryStatus } from "@/lib/types";
 import { savingsReportHtml } from "@/lib/report";
@@ -175,6 +176,8 @@ export function Recovery() {
             </div>
           )}
 
+          <DisputeOutcomes />
+
           {dismissed.length > 0 && (
             <Disclosure className="mt-3" title="Dismissed" subtitle="Cases that turned out to be fine" aside={<span className="num text-sm text-muted-foreground">{dismissed.length}</span>}>
               <ul className="divide-y divide-line">
@@ -226,6 +229,7 @@ function CaseRow({ r, onOpen }: { r: RecoveryRecord; onOpen: () => void }) {
           <span className="min-w-0">
             <span className="block truncate text-[0.9375rem] leading-snug font-semibold">{r.vendorName}</span>
             <span className="block truncate text-xs text-muted-foreground">{r.title}</span>
+            {r.status !== "recovered" && (act?.overdueDays ?? 0) > 0 && <span data-testid="overdue-badge" className="my-0.5 inline-block rounded-full bg-bad-bg px-2 py-0.5 text-xs font-semibold text-bad">Follow-up {act!.overdueDays} day{act!.overdueDays === 1 ? "" : "s"} overdue</span>}
             <span className="block truncate text-xs font-medium">{label}{r.status !== "recovered" && <span className={cn("font-normal", hint?.tone === "bad" ? "text-bad" : "text-muted-foreground")}>, open {age.daysOpen} day{age.daysOpen === 1 ? "" : "s"}{age.milestone === "counter" ? ", counter-offer waiting" : ""}</span>}</span>
           </span>
           <span className="shrink-0 text-right">

@@ -1,4 +1,5 @@
 "use client";
+import { isTyping } from "@/lib/keys";
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
@@ -121,7 +122,7 @@ export function FindingKeys({ inv }: { inv: Invoice }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || t.closest('[role="dialog"],[role="menu"],[role="listbox"]')))) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.isComposing || isTyping(t) || t?.closest?.('[role="dialog"],[role="menu"],[role="listbox"]')) return;
       const k = e.key.toLowerCase();
       const cards = [...document.querySelectorAll<HTMLElement>("[data-finding]")].filter((c) => c.offsetParent !== null);
       const at = cards.findIndex((c) => c.contains(document.activeElement));

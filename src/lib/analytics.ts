@@ -3,7 +3,8 @@ import { daysBetween, normalizeDescription, normalizeVendor, parseISO } from "./
 import { isSimulated } from "./evidence";
 import { caseFigures } from "./recovery";
 import { creditedByInvoice, creditedForCopies } from "./credits";
-import { dedupeCopies } from "./data/selectors";
+import { dedupeCopies, today } from "./data/selectors";
+import { cycleDays } from "./dispute-analytics";
 import type { AppState, AuditFinding, Currency, Invoice, RecoveryRecord, Vendor } from "./types";
 
 const cents = (d: Decimal) => d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
@@ -200,6 +201,20 @@ export function monthlySpend(invoices: Invoice[], findingsByInvoice: Record<stri
     .sort((a, b) => b.months.length - a.months.length);
 }
 
+/** Every calendar month from the first to the last, so gaps are visible. */
+export function fillMonths(months: MonthPoint[]): MonthPoint[] {
+  if (!months.length) return [];
+  const have = new Map(months.map((m) => [m.month, m]));
+  const out: MonthPoint[] = [];
+  const last = months[months.length - 1].month;
+  for (let [y, m] = months[0].month.split("-").map(Number); out.length < 1200; m === 12 ? (y++, m = 1) : m++) {
+    const key = `${y}-${String(m).padStart(2, "0")}`;
+    out.push(have.get(key) ?? { month: key, total: 0, invoiceIds: [], flaggedIds: [], flagged: false });
+    if (key >= last) break;
+  }
+  return out;
+}
+
 export interface FunnelStats {
   currency: Currency; flagged: number; disputed: number; recovered: number;
   disputeRate: number; winRate: number;
@@ -220,8 +235,8 @@ export function recoveryFunnel(records: RecoveryRecord[], invoices: Invoice[]): 
     const spend = invoices.filter((i) => i.currency === currency && !i.isCredit && !isSimulated(i)).reduce((t, i) => t.plus(D(i.total)), D(0));
     const per = new Map<string, number[]>();
     for (const r of won) {
-      const a = parseISO(r.createdAt), b = parseISO(r.updatedAt);
-      if (a && b) per.set(r.vendorName, [...(per.get(r.vendorName) ?? []), Math.max(0, daysBetween(a, b))]);
+      const days = cycleDays(r, today()); // from the recorded dates, so a later note does not lengthen it
+      if (days !== null) per.set(r.vendorName, [...(per.get(r.vendorName) ?? []), days]);
     }
     return {
       currency, flagged, disputed, recovered: won.length,

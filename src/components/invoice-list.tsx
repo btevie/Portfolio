@@ -14,6 +14,7 @@ import { isSimulated } from "@/lib/evidence";
 import { atStakeByCurrency, effectiveClassification, invoiceExposure, isOpen, paymentStatusAt, stakeSplit } from "@/lib/data/selectors";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { BillPatterns } from "@/components/insights-panels";
 import { VendorMark } from "@/components/vendor-mark";
 import { CreditStatusPill } from "@/components/credit-tracker";
 import { allCreditPositions, creditBalanceByCurrency, creditsToResolve, formatBalances } from "@/lib/credits";
@@ -46,7 +47,7 @@ function BillHealth({ clear, review, overdue, stake, split, others, onReview }: 
       {split && <p className="num text-sm text-muted-foreground" data-testid="stake-split">{split}</p>}
       {others.length > 0 && <p className="num text-sm text-muted-foreground">Also {others.join(", ")}</p>}
       <ul className="mt-4 grid w-full grid-cols-3 divide-x divide-border rounded-xl bg-muted/60 py-2.5">
-        {([[overdue, "Past due", "text-bad"], [review, "To review", "text-warn"], [clear, "Nothing flagged", "text-ok"]] as const).map(([n, label, tone]) => (
+        {([[overdue, "Flagged, past due", "text-bad"], [review, "To review", "text-warn"], [clear, "Nothing flagged", "text-ok"]] as const).map(([n, label, tone]) => (
           <li key={label} className="px-1"><span className={cn("num block font-heading text-xl leading-tight font-semibold", n > 0 ? tone : "text-muted-foreground")}>{n}</span><span className="block text-xs text-muted-foreground">{label}</span></li>
         ))}
       </ul>
@@ -135,7 +136,7 @@ export function InvoiceList() {
     for (const invoice of state.invoices) {
       if (invoice.isCredit) { result.credits += 1; continue; }
       if (isSimulated(invoice)) continue; // kept in All for inspection, but not a real bill to review or pay
-      const classification = effectiveClassification(state, audits[invoice.id]);
+      const classification = effectiveClassification(state, audits[invoice.id], audits);
       if (classification === "CLEAR") result.clear += 1;
       else {
         result.attention += 1;
@@ -149,11 +150,11 @@ export function InvoiceList() {
     const needle = q.trim().toLowerCase();
     return state.invoices
       .map((invoice) => {
-        const open = (audits[invoice.id]?.findings ?? []).filter((finding) => isOpen(state, finding))
+        const open = (audits[invoice.id]?.findings ?? []).filter((finding) => isOpen(state, finding, audits))
           .sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
         return {
           invoice,
-          classification: effectiveClassification(state, audits[invoice.id]),
+          classification: effectiveClassification(state, audits[invoice.id], audits),
           finding: open[0],
           amountAtRisk: isSimulated(invoice) ? D(0) : invoiceExposure(open, invoice.total), // an invented bill has no real money at stake
           searchText: `${invoice.vendorName} ${invoice.number} ${invoice.isCredit ? "credit note" : ""} ${invoice.medical ? "medical" : ""} ${open.map((finding) => finding.title).join(" ")}`.toLowerCase(),
@@ -181,7 +182,7 @@ export function InvoiceList() {
   const watch = useMemo(() => {
     const m = new Map<string, { id: string; name: string; flagged: number; overdue: boolean }>();
     for (const i of state.invoices) {
-      if (i.isCredit || isSimulated(i) || effectiveClassification(state, audits[i.id]) === "CLEAR") continue;
+      if (i.isCredit || isSimulated(i) || effectiveClassification(state, audits[i.id], audits) === "CLEAR") continue;
       const v = m.get(i.vendorId) ?? { id: i.vendorId, name: i.vendorName, flagged: 0, overdue: false };
       v.flagged += 1; v.overdue ||= paymentStatusAt(i) === "overdue";
       m.set(i.vendorId, v);
@@ -350,6 +351,7 @@ export function InvoiceList() {
               </>
             )}
           </section>
+          <BillPatterns />
         </>
       )}
     </div>

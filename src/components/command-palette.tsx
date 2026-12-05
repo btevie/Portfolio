@@ -1,4 +1,5 @@
 "use client";
+import { isTyping } from "@/lib/keys";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
@@ -18,6 +19,8 @@ export function CommandPalette() {
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
+      // Typing elsewhere is left alone. The palette's own box still closes it.
+      if (isTyping(e.target) && !(e.target as HTMLElement).closest('[aria-label="Command palette"]')) return;
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.repeat && !e.isComposing && e.key.toLowerCase() === "k") { e.preventDefault(); setOpen((v) => !v); setQ(""); setAt(0); }
       else if (e.key === "Escape") setOpen(false);
     };

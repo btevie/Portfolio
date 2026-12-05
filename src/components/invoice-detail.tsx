@@ -56,9 +56,9 @@ export function InvoiceDetail({ id }: { id: string }) {
   }
   const simulated = isSimulated(inv);
   const lineCmp = simulated ? null : compareLines(inv, { today: today(), invoices: state.invoices.filter((i) => !i.isCredit && !isSimulated(i)), contractRates: [], config: configFromSettings(state.settings) });
-  const open = audit.findings.filter((f) => isOpen(state, f));
+  const open = audit.findings.filter((f) => isOpen(state, f, audits));
   const limitedCount = ruleCoverage(inv, audit, state).filter((r) => r.status !== "ran").length;
-  const cls = effectiveClassification(state, audit);
+  const cls = effectiveClassification(state, audit, audits);
   const paymentStatus = paymentStatusAt(inv);
   const m = (v: string) => formatMoney(v, inv.currency);
   const ok = !simulated && open.length === 0 && cls === "CLEAR";

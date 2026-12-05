@@ -11,7 +11,7 @@ import { useMemo, useState } from "react";
 import { Plus, Store, Trash2 } from "lucide-react";
 import { D, formatMoney, isValidDecimal } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
-import { detectRecurring } from "@/lib/data/selectors";
+import { detectRecurring, isOpen } from "@/lib/data/selectors";
 import { actions } from "@/lib/data/store";
 import { fmtDate } from "@/lib/format";
 import { parseISO } from "@/lib/audit/normalize";
@@ -42,7 +42,7 @@ export function VendorDetail({ id }: { id: string }) {
   const m = (v: string | number) => formatMoney(v, cur);
   const rates = state.contractRates.filter((r) => r.vendorId === vendor.id);
   const expectedValue = expected ?? vendor.expectedAmount ?? "";
-  const points = s.unique.map((i) => ({ label: new Date(i.date + "T00:00:00Z").toLocaleString("en", { month: "short", timeZone: "UTC" }), value: Number(i.total), date: fmtDate(i.date), flagged: (audits[i.id]?.findings.length ?? 0) > 0 }));
+  const points = s.unique.map((i) => ({ label: new Date(i.date + "T00:00:00Z").toLocaleString("en", { month: "short", timeZone: "UTC" }), value: Number(i.total), date: fmtDate(i.date), flagged: !!audits[i.id]?.findings.some((f) => isOpen(state, f, audits)) }));
   const avg = s.unique.length ? s.unique.reduce((a, i) => a + Number(i.total), 0) / s.unique.length : null;
 
   function saveExpected() {
