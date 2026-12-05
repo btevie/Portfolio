@@ -63,7 +63,8 @@ function stripHtml(h: string): string {
 
 const cellText = (h: string) => stripHtml(h).replace(/[|\n]+/g, " ").replace(/&euro;/g, "€").replace(/&pound;/g, "£").trim();
 const HEAD = { d: /^(description|item|service|product|omschrijving|dienst)\b/i, q: /^(qty|quantity|aantal|units|seats)\b/i, p: /^(unit price|price|rate|prijs|tarief|stukprijs)\b/i, t: /^(amount|total|line total|bedrag|totaal)\b/i };
-const TOTALS = /^(subtotal|subtotaal|tax|vat|btw|total|totaal|amount due|te betalen)\b/i;
+/** Whole total labels only, with an optional rate or currency note: "VAT (21%)" is a total, "Tax advisory" is a charge. */
+const TOTALS = /^(subtotal|subtotaal|tax|vat|btw|total|totaal|amount due|te betalen)(?:\s+(?:amount|due|incl\.?\s*(?:vat|btw|tax)|excl\.?\s*(?:vat|btw|tax)))?(?:\s*(?:\([^)]{0,30}\)|@?\s*\d{1,2}(?:[.,]\d+)?\s*%|[A-Z]{3}|[€$£]))*\s*$/i;
 const LABEL: Record<string, string> = { subtotaal: "Subtotal", btw: "Tax", vat: "Tax", totaal: "Total", "te betalen": "Total", "amount due": "Total" };
 
 /** Reads the first HTML table whose header names a description and an amount. Linear scanning on a bounded string; nothing is rendered. */

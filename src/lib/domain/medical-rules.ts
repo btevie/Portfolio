@@ -1,5 +1,5 @@
 import { D, Decimal, formatMoney, str2 } from "../audit/money";
-import { normalizeDescription, normalizeInvoiceNumber } from "../audit/normalize";
+import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../audit/normalize";
 import { makeFinding, taxFactor, withTax } from "../audit/rules/util";
 import type { AuditContext, Rule } from "../audit/types";
 import { lineCode, PANELS } from "../medical-tracking";
@@ -15,6 +15,7 @@ const visitKeyOf = (l: InvoiceLineItem) => {
   return { what: code ?? kind!, date: SERVICE_DATE.exec(l.description)?.[1] ?? "" };
 };
 const norm = (s: string) => normalizeDescription(s);
+const daysApart = (a: string, b: string) => { const x = parseISO(a), y = parseISO(b); return x === null || y === null ? 0 : Math.abs(daysBetween(x, y)); };
 
 export interface BalanceRow { lineId: string; label: string; billedCents: number; allowedCents: number; excessCents: number }
 
@@ -23,7 +24,10 @@ export function balanceBilling(inv: Pick<Invoice, "lineItems">, m: MedicalBill |
   const used = new Set<string>(), out: BalanceRow[] = [];
   for (const l of inv.lineItems) {
     const code = lineCode(l.description);
-    const e = (m?.eobLines ?? []).find((x) => !used.has(x.id) && ((code && x.code?.toUpperCase() === code) || norm(x.label) === norm(l.description)));
+    const free = (m?.eobLines ?? []).filter((x) => !used.has(x.id));
+    const byCode = code ? free.filter((x) => x.code?.toUpperCase() === code) : [];
+    // Identical wording first; a code only when it points at one line. Order never decides.
+    const e = free.find((x) => norm(x.label) === norm(l.description)) ?? (byCode.length === 1 ? byCode[0] : undefined);
     if (!e) continue;
     used.add(e.id);
     if (e.allowed === undefined) continue;
@@ -39,7 +43,7 @@ export const medicalRules: Rule = (inv: Invoice, ctx: AuditContext) => {
   const out: ReturnType<Rule> = [];
   const flagged = new Set<string>();
   const add = (l: InvoiceLineItem, kind: string, ruleId: "duplicate_line" | "contract_rate", amount: Decimal, f: { title: string; explanation: string; expected: string; evidence: string[]; action: string; tax?: boolean }) => {
-    if (flagged.has(l.id) || amount.lte(0)) return;
+    if (ctx.config.disabledRules.includes(ruleId) || flagged.has(l.id) || amount.lte(0)) return;
     flagged.add(l.id);
     const risk = f.tax === false ? str2(amount) : withTax(amount, taxFactor(inv, l.taxRate));
     out.push(makeFinding(inv, {
@@ -75,7 +79,8 @@ export const medicalRules: Rule = (inv: Invoice, ctx: AuditContext) => {
   for (const l of inv.lineItems) {
     const k = visitKeyOf(l);
     if (!k?.date) continue;
-    const other = ctx.invoices.find((o) => o.id !== inv.id && o.vendorId === inv.vendorId && o.currency === inv.currency && o.createdAt < inv.createdAt && normalizeInvoiceNumber(o.number) !== number && o.total !== inv.total
+    const other = ctx.invoices.find((o) => o.id !== inv.id && o.vendorId === inv.vendorId && o.currency === inv.currency && o.createdAt < inv.createdAt && normalizeInvoiceNumber(o.number) !== number && (o.total !== inv.total || daysApart(o.date, inv.date) > 31) // closer equal totals are the duplicate-invoice rule's job
+     
       && o.lineItems.some((x) => { const ok = visitKeyOf(x); return ok && ok.what === k.what && ok.date === k.date && x.total === l.total; }));
     if (other) add(l, "visit-again", "duplicate_line", D(l.total), { title: `Visit charge for ${k.date} also on bill ${other.number}`, explanation: `Bill ${other.number} already charges ${m(l.total)} for the same ${k.what} on ${k.date}.`, expected: "Charged once", evidence: [`Line "${l.description}": ${l.total}`, `Also on bill ${other.number} dated ${other.date}`], action: "Ask the provider to remove one of the two charges." });
   }

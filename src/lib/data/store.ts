@@ -12,7 +12,7 @@ import { D, formatMoney } from "../audit/money";
 import { applyEvent, caseFigures, MAX_EVENTS, validateEvent, type EventInput } from "../recovery";
 import { hydrateBig, isKnownRaw, localRepository, needsHydration, onBigDataChanged, type Repository } from "./repository";
 import { parseStoredState } from "./validate-state";
-import { clearSnapshot, readSnapshot } from "./snapshot";
+import { clearSnapshot, migrate, readSnapshot } from "./snapshot";
 import { onSaveStatus, saveBroken } from "./save-status";
 import { clearHistory, record, step } from "./history";
 import { listRolling, takeRolling } from "./rolling-snapshots";
@@ -441,7 +441,7 @@ export const actions = {
     const started = erases;
     const snap = await readSnapshot();
     if (started !== erases) return null;
-    const parsed = snap ? parseStoredState(snap.raw) : null;
+    const parsed = snap ? parseStoredState(migrate(snap.raw, snap.fromSchema)) : null;
     if (!parsed) return null;
     keepCopy("Before restoring an earlier copy");
     withUndo("Earlier copy restored", () => commit(parsed.state));

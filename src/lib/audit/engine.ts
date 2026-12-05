@@ -93,17 +93,18 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
   const feeCounted = new Set(core.filter((f) => f.ruleId === "unexpected_fee" && D(f.amountAtRisk).gt(0)).flatMap(lineIdsIn));
   // Sector rules (medical, tariff, usage log) sit between the core rules and the statistical detectors: the same money is only put at stake once.
   const counted = new Set(core.filter((f) => D(f.amountAtRisk).gt(0)).flatMap(lineIdsIn));
+  const domainLines = new Set<string>();
   const domain = domainFindings(invoice, ctx).map((f) => {
+    if (!D(f.amountAtRisk).gt(0)) return f; // a notice with no money never hides a later amount on the same line
     const lines = lineIdsIn(f), covered = lines.some((id) => counted.has(id)) || (f.ruleId === "contract_rate" && wholeInvoiceExplained);
-    lines.forEach((id) => counted.add(id));
+    lines.forEach((id) => { counted.add(id); domainLines.add(id); });
     return covered ? { ...f, amountAtRisk: "0.00" } : f;
   });
-  const domainLines = new Set(domain.flatMap(lineIdsIn));
   const extra = [...forensic, ...drift].filter((f) => !alreadyCovered(f))
     .map((f) => {
       const lines = lineIdsIn(f);
       const repeat = (f.id.includes(":quant-barrier-") && lines.some((id) => feeCounted.has(id))) || (lines.length > 0 && lines.every((id) => domainLines.has(id)))
-        || (f.ruleId === "price_history" && !lines.length && domain.some((d) => d.ruleId === "contract_rate" && D(d.amountAtRisk).gt(0)));
+        || (f.ruleId === "price_history" && !lines.length && itemLines.length === 1 && domain.some((d) => d.ruleId === "contract_rate" && D(d.amountAtRisk).gt(0)));
       return repeat ? { ...f, amountAtRisk: "0.00" } : f;
     });
   const findings = [...core, ...domain, ...extra]

@@ -58,7 +58,10 @@ export function StorageGate({ children }: { children: ReactNode }) {
   async function restoreFile(f: File | undefined) {
     if (!f) return;
     try {
-      if (f.size > 50_000_000 || !actions.restore(await f.text())) { setMsg("That file is not a readable Overbill backup."); return; }
+      const text = f.size > 50_000_000 ? "" : await f.text();
+      if (!parseStoredState(text)) { setMsg("That file is not a readable Overbill backup."); return; }
+      safeReset(); // the unread large copy would otherwise block saving, and the restore would be lost on reload
+      actions.restore(text);
       setFailed(false); setDone(true);
     } catch { setMsg("That file could not be read."); }
   }

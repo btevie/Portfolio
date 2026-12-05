@@ -84,6 +84,6 @@ export function recordEdits(original: Invoice, r: SandboxResult, at: string): In
   const edits = { ...original.edits };
   for (const c of r.changes) edits[c.field] = { from: edits[c.field]?.from ?? c.from, to: c.to, at };
   const next: Invoice = { ...r.invoice, edits };
-  if (next.paidAmount && D(next.paidAmount).gte(D(next.total))) delete next.paidAmount;
+  if (next.paidAmount && D(next.paidAmount).gte(D(next.total))) { delete next.paidAmount; next.paymentStatus = "paid"; }
   return next;
 }

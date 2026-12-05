@@ -37,7 +37,7 @@ export const tariffRules: Rule = (inv: Invoice, ctx) => {
   let cache: Invoice[] | null = null;
   const history = () => (cache ??= earlierSameVendor(inv, ctx)); // only needed for part-period and promo lines
   const add = (l: InvoiceLineItem, kind: string, ruleId: "contract_rate" | "unexpected_fee", amount: Decimal, f: { title: string; explanation: string; expected: string; evidence: string[]; action: string; uncertainty: string; confidence: "high" | "medium" | "low" }) => {
-    if (flagged.has(l.id) || amount.lte(tol)) return;
+    if (ctx.config.disabledRules.includes(ruleId) || flagged.has(l.id) || amount.lte(tol)) return;
     flagged.add(l.id);
     const risk = withTax(amount, taxFactor(inv, l.taxRate));
     out.push(makeFinding(inv, {
