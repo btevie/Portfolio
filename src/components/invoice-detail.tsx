@@ -56,9 +56,9 @@ export function InvoiceDetail({ id }: { id: string }) {
   }
   const simulated = isSimulated(inv);
   const lineCmp = simulated ? null : compareLines(inv, { today: today(), invoices: state.invoices.filter((i) => !i.isCredit && !isSimulated(i)), contractRates: [], config: configFromSettings(state.settings) });
-  const open = audit.findings.filter((f) => isOpen(state, f));
+  const open = audit.findings.filter((f) => isOpen(state, f, audits));
   const limitedCount = ruleCoverage(inv, audit, state).filter((r) => r.status !== "ran").length;
-  const cls = effectiveClassification(state, audit);
+  const cls = effectiveClassification(state, audit, audits);
   const paymentStatus = paymentStatusAt(inv);
   const m = (v: string) => formatMoney(v, inv.currency);
   const ok = !simulated && open.length === 0 && cls === "CLEAR";
@@ -343,7 +343,7 @@ function ComparisonBar({ f, tone }: { f: AuditFinding; tone: "warn" | "bad" }) {
 function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invoice; onNote: () => void; simulated?: boolean }) {
   const guide = findingGuide(f, inv);
   const quant = useQuantMode();
-  const { state } = useAudited();
+  const { state, audits } = useAudited();
   const sp = useSearchParams();
   const [toggled, setExpanded] = useState<boolean | null>(null);
   const requested = sp.get("finding");
@@ -356,7 +356,8 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
   const decide = (to: FindingDecision, label: string, why?: string) => { haptic(to === "confirmed" ? [14, 40, 14] : 8); setUndo({ from: decision, label }); actions.setDecision(f.id, to, why); setAsking(false); setReason(""); };
   const savedReason = state.decisionReasons?.[f.id];
   const record = state.recovery.find((r) => r.findingId === f.id);
-  const dismissed = !isOpen(state, f);
+  const dismissed = !isOpen(state, f, audits);
+  const suppressed = dismissed && !state.decisions[f.id] && isOpen(state, f); // hidden only because an identical fee was dismissed
   const panel = `finding-${f.id.replace(/[^a-z0-9]/gi, "-")}`;
 
   return (
@@ -364,7 +365,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
       <div className="p-3 sm:p-4">
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
           {simulated && <Pill tone="bad">Simulated, not your bill</Pill>}<ClassBadge value={f.classification} size="sm" /><SeverityPill value={f.severity} /><ForensicPill f={f} />{(() => { const b = findingBasis(f); return <span title={b.detail}><Pill tone={b.kind === "estimate" ? "warn" : "info"}>{b.label}</Pill></span>; })()}
-          {f.informational ? <Pill tone="info">Notice, not an error</Pill> : decision === "resolved" ? <Pill tone="ok">Resolved with vendor</Pill> : decision === "confirmed" ? <Pill tone="bad">Confirmed error</Pill> : decision === "dismissed" ? <Pill>Dismissed</Pill> : null}
+          {f.informational ? <Pill tone="info">Notice, not an error</Pill> : decision === "resolved" ? <Pill tone="ok">Resolved with vendor</Pill> : decision === "confirmed" ? <Pill tone="bad">Confirmed error</Pill> : decision === "dismissed" ? <Pill>Dismissed</Pill> : suppressed ? <Pill>Same fee dismissed earlier</Pill> : null}
         </div>
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0"><h3 className="font-heading text-sm font-semibold tracking-tight text-balance sm:text-base">{f.title}</h3><p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">Difference: <span className="num font-semibold text-foreground">{f.difference}</span></p></div>
@@ -429,7 +430,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
             {decision !== "confirmed" && <Button size="sm" className="max-sm:col-span-2" onClick={() => decide("confirmed", "Marked as confirmed")}>I agree: confirm this is an error</Button>}
             {(f.ruleId === "price_history" || f.ruleId === "unexpected_fee") && !state.settings.exceptions.some((e) => e.vendorId === inv.vendorId && e.ruleId === f.ruleId) && <Button size="sm" onClick={() => { actions.addVendorException(inv.vendorId, f.ruleId as "price_history" | "unexpected_fee", `Expected from invoice ${inv.number}`); }}>Expected: don’t flag this for {inv.vendorName}</Button>}
             {decision !== "resolved" && decision !== "dismissed" && <Button size="sm" onClick={() => decide("resolved", "Marked as resolved with vendor")}>Resolved with vendor</Button>}
-            {decision === "resolved" && <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
+            {(decision === "resolved" || suppressed) && <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
             {decision !== "dismissed" ? <Button size="sm" onClick={() => setAsking(true)} aria-expanded={asking}>Dismiss: this is expected</Button> : <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
             <Button size="sm" onClick={onNote}><MailPlus className="size-3.5" aria-hidden />Draft note</Button>
             {record ? <LinkButton href={`/disputes?case=${encodeURIComponent(record.id)}`} size="sm">Open case: {STATUS_LABEL[record.status]}{(() => { const a = nextAction(record, today()); return a && a.overdueDays > 0 ? ", follow-up overdue" : ""; })()}</LinkButton>
