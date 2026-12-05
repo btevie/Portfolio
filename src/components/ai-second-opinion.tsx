@@ -1,5 +1,6 @@
 "use client";
 
+import { CLOUD_REFUSED, isCloudModel } from "@/lib/extraction/model-name";
 import { useEffect, useState } from "react";
 import { ChevronDown, FileSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
     try { assertAiAllowed({ medical: invoice.medical }); } catch (e) { setError(e instanceof AiBlocked ? e.message : "Blocked."); return; } // enforced here as well as in the UI
     if (!target) { setError(endpointError ?? "Enter the address of Ollama on this computer."); return; }
     setPreview(false);
+    if (isCloudModel(model)) { setError(CLOUD_REFUSED); return; }
     setLoading(true);
     setError(null);
     setFindings(null);

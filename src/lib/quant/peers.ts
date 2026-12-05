@@ -15,11 +15,17 @@ function profile(bills: Invoice[]): Profile {
   const latest = [...bills].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   const total = bills.reduce((a, i) => a + Number(i.total), 0), fees = bills.reduce((a, i) => a + Number(i.fees), 0), tax = bills.reduce((a, i) => a + Number(i.taxAmount), 0);
   const rates: Profile["rates"] = new Map();
-  for (const i of latest) for (const l of i.lineItems) {
-    if (l.kind !== "item") continue;
-    const p = packSize(l.description), units = Number(l.quantity) * p.size;
-    const k = `${normalizeDescription(p.name)}|${p.unit}`;
-    if (units > 0 && Number(l.total) > 0 && !rates.has(k)) rates.set(k, { label: l.description, rate: Number(l.total) / units });
+  for (const i of latest) {
+    // A line repeated on one bill counts as one: its units and totals are added before the rate is worked out.
+    const onBill = new Map<string, { label: string; units: number; total: number }>();
+    for (const l of i.lineItems) {
+      if (l.kind !== "item") continue;
+      const p = packSize(l.description), units = Number(l.quantity) * p.size, total = Number(l.total);
+      if (!(units > 0) || !(total > 0)) continue;
+      const k = `${normalizeDescription(p.name)}|${p.unit}`, old = onBill.get(k);
+      onBill.set(k, { label: old?.label ?? l.description, units: (old?.units ?? 0) + units, total: (old?.total ?? 0) + total });
+    }
+    for (const [k, v] of onBill) if (!rates.has(k)) rates.set(k, { label: v.label, rate: v.total / v.units });
   }
   return { feeShare: total > 0 ? (fees / total) * 100 : null, taxRate: total - tax > 0 ? (tax / (total - tax)) * 100 : null, rates };
 }

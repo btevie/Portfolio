@@ -1,4 +1,5 @@
 import type { AppState } from "../types";
+import { SCHEMA_VERSION } from "./migrations";
 
 /**
  * Large-data storage. When the saved data outgrows what localStorage can hold (about 5 MB), it moves to IndexedDB as one
@@ -61,8 +62,9 @@ const open = () => new Promise<IDBDatabase>((resolve, reject) => {
 let last: AppState | null = null; // what is on disk after the latest finished write
 let queue: Promise<void> = Promise.resolve();
 
-/** Writes run one after another, each planned against what the one before it wrote. */
-export function entitySave(next: AppState): Promise<void> {
+/** Writes run one after another, each planned against what the one before it wrote. Resolves false when nothing was written. */
+export function entitySave(next: AppState): Promise<boolean> {
+  let written = false;
   queue = queue.then(async () => {
     const plan = planSave(last, next);
     const db = await open();
@@ -70,15 +72,21 @@ export function entitySave(next: AppState): Promise<void> {
       await new Promise<void>((resolve, reject) => {
         const t = db.transaction(STORE, "readwrite");
         const s = t.objectStore(STORE);
-        plan.deletes.forEach((k) => s.delete(k));
-        plan.puts.forEach(([k, v]) => s.put(v, k));
+        // Checked inside the same transaction: records written by a newer version (for example in another tab) are never overwritten.
+        const meta = s.get("meta");
+        meta.onsuccess = () => {
+          if (((meta.result as { version?: number } | undefined)?.version ?? 0) > SCHEMA_VERSION) { t.abort(); return; }
+          plan.deletes.forEach((k) => s.delete(k));
+          plan.puts.forEach(([k, v]) => s.put(v, k));
+        };
         t.oncomplete = () => resolve();
         t.onabort = () => reject(t.error ?? new Error("IndexedDB transaction aborted"));
       });
       last = next;
+      written = true;
     } finally { db.close(); }
   }).catch(() => { /* the next save plans again from `last`, so nothing is lost for good */ });
-  return queue;
+  return queue.then(() => written);
 }
 
 /** Everything stored, reassembled (still unvalidated), or null if nothing is there. */

@@ -4,6 +4,7 @@ import { z } from "zod";
 import Papa from "papaparse";
 import type { ExtractedInvoice } from "../types";
 import { looseAmount } from "../loose";
+import { CLOUD_REFUSED, isCloudModel } from "../model-name";
 import { ollamaFetch } from "../ollama-fetch";
 import { AiInvoiceSchema, GUARD_SYSTEM_RULES, assertAiAllowed, cleanAiText, loopbackOllamaUrl, wrapBillText } from "../ai-guard";
 
@@ -76,8 +77,11 @@ export async function aiExtractInvoice(
   assertAiAllowed({ text: cleanText });
   const today = new Date().toISOString().slice(0, 10);
 
+  const model = meta.model ?? MODEL;
+  if (isCloudModel(model)) throw new Error(CLOUD_REFUSED);
+
   const completion = await openai.chat.completions.parse({
-    model: meta.model ?? MODEL,
+    model,
     temperature: 0.1,
     messages: [
       {

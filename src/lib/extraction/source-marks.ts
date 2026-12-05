@@ -9,12 +9,13 @@ function amountPattern(v: string): string | null {
   const m = /^(\d+)(?:\.(\d+))?$/.exec(v);
   if (!m || Number(v) === 0) return null;
   const int = m[1].replace(/\B(?=(\d{3})+(?!\d))/g, "[.,' ]?"), frac = (m[2] ?? "").padEnd(2, "0");
-  return `(?<![\\d.,])${int}${/^0+$/.test(frac) ? `(?:[.,]${frac})?` : `[.,]${frac}`}(?![\\d]|[.,]\\d)`;
+  return `(?<![\\d.,])(?<![-−](?:[€$£]|[A-Z]{3} ?)?)${int}${/^0+$/.test(frac) ? `(?:[.,]${frac})?` : `[.,]${frac}`}(?![\\d]|[.,]\\d)`;
 }
 function datePattern(iso: string): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return null;
   const [, y, mo, d] = m, dn = Number(d), mn = Number(mo), name = MONTHS[mn - 1];
+  if (!name) return esc(iso); // not a real month: only the text as written can match
   const D = `0?${dn}`, M = `0?${mn}`, N = `(?:${name}|${name.slice(0, 3)})\\.?`;
   return [`${y}-${mo}-${d}`, `${D}[-/.]${M}[-/.]${y}`, `${M}/${D}/${y}`, `${D}\\s+${N}\\s+${y}`, `${N}\\s+${D},?\\s+${y}`].map((p) => `(?<!\\d)(?:${p})(?!\\d)`).join("|");
 }

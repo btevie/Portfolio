@@ -28,6 +28,24 @@ let hydrated = false;
 const RESCUE_KEY = "overbill:rescue";
 /** Set when the stored data comes from a newer version: nothing may be written over it. */
 let newerData = false;
+/** Unreadable saved data that could not be copied aside yet: nothing may be written over it until it has been. */
+let unrescued: string | null = null;
+function rescue(raw: string): boolean {
+  try { window.localStorage.setItem(RESCUE_KEY, raw); unrescued = null; return true; } catch { unrescued = raw; return false; }
+}
+/** Looks at what is stored right now, because another tab running a newer version may have written since this one loaded. */
+function newerOnDisk(): boolean {
+  try { const raw = window.localStorage.getItem(KEY); return raw !== null && raw !== lastRaw && isNewerSchema(raw); } catch { return false; }
+}
+/** Moves data that outgrew localStorage to IndexedDB. The local copy is dropped only once everything has been written there. */
+function moveToBig(state: AppState) {
+  void entitySave(state).then((ok) => {
+    if (!ok) return;
+    try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep the old copy */ }
+    void mirrorClear();
+    afterBigSave(state);
+  });
+}
 const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("overbill-big") : null;
 let backupTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -48,7 +66,9 @@ export async function hydrateBig(): Promise<{ state: AppState; dropped: number }
   const raw = await entityLoad();
   hydrated = true;
   if (!raw) return null;
-  const parsed = parseStoredState(JSON.stringify(raw));
+  const json = JSON.stringify(raw);
+  newerData = isNewerSchema(json); // the stored records stay as they are
+  const parsed = parseStoredState(json);
   if (parsed) entityKnows(parsed.state);
   return parsed;
 }
@@ -66,22 +86,22 @@ export const localRepository: Repository = {
       lastRaw = raw;
       newerData = isNewerSchema(raw);
       const parsed = parseStoredState(raw);
-      if (!parsed) try { window.localStorage.setItem(RESCUE_KEY, raw); } catch { /* the original stays until the next save */ }
+      if (parsed) unrescued = null; else rescue(raw);
       return parsed;
     } catch {
       return null;
     }
   },
   save(state) {
-    if (newerData) return false; // the store tells the person the save failed
+    if (newerData || newerOnDisk()) return false; // the store tells the person the save failed
+    if (unrescued !== null && !rescue(unrescued)) return false;
     // With the lock on, data is only ever written sealed, and never while locked (a locked app must not overwrite what it cannot read).
     if (vaultEnabled()) { if (!isLocked()) sealSoon(JSON.stringify(state)); return true; }
     if (needsHydration()) return true; // never overwrite big data that has not been read yet
-    if (isBig()) { void entitySave(state).then(() => afterBigSave(state)); return true; }
+    if (isBig()) { void entitySave(state).then((ok) => { if (ok) afterBigSave(state); }); return true; }
     const json = JSON.stringify(state);
     if (json.length > limit() && typeof indexedDB !== "undefined") {
-      // Outgrew localStorage: move to IndexedDB. The marker is set only after everything has been written there.
-      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep the old copy */ } void mirrorClear(); afterBigSave(state); });
+      moveToBig(state); // outgrew localStorage
       return true;
     }
     mirrorSave(json); // second copy in IndexedDB, written even when localStorage is full
@@ -92,12 +112,13 @@ export const localRepository: Repository = {
     } catch {
       // localStorage is full: IndexedDB has far more room, so move there instead of losing the save.
       if (typeof indexedDB === "undefined") return false; // the store surfaces this to the user
-      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep going */ } void mirrorClear(); });
+      moveToBig(state);
       return true;
     }
   },
   clear() {
     newerData = false;
+    unrescued = null;
     try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(BIG_KEY); window.localStorage.removeItem(RESCUE_KEY); } catch { /* ignore */ }
     void mirrorClear();
     void entityClear();

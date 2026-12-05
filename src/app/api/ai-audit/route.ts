@@ -4,7 +4,7 @@ import { ollamaFetch } from "@/lib/extraction/ollama-fetch";
 import { looksHealthRelated } from "@/lib/extraction/ai/health-screen";
 import { safeJsonParse } from "@/lib/safe-json";
 import { timingSafeEqualStrings } from "@/lib/crypto/constant-time";
-import { DEFAULT_MODEL, modelName } from "@/lib/extraction/model-name";
+import { CLOUD_REFUSED, DEFAULT_MODEL, isCloudModel, modelName } from "@/lib/extraction/model-name";
 import { MAX_TEXT_CHARS } from "@/lib/extraction/types";
 
 /**
@@ -53,6 +53,7 @@ async function readCapped(req: NextRequest, max: number): Promise<string | null>
 export async function GET(req: NextRequest) {
   if (!isLocal(req) || !tokenOk(req)) return refuse();
   const model = modelName(req.nextUrl.searchParams.get("model")) ?? process.env.OVERBILL_LOCAL_MODEL ?? DEFAULT_MODEL;
+  if (isCloudModel(model)) return NextResponse.json({ ok: false, message: CLOUD_REFUSED });
   try {
     const r = await ollamaFetch("http://localhost:11434/api/tags", {}, { timeoutMs: 2000 });
     const j = (await r.json()) as { models?: { name: string }[] };
@@ -78,6 +79,7 @@ export async function POST(req: NextRequest) {
     if (content.length > MAX_TEXT_CHARS) return NextResponse.json({ error: "That text is too long for the AI reader." }, { status: 413 });
     // Health documents are excluded until a GDPR/HIPAA review is done: checked again here so no caller can bypass the page.
     if (looksHealthRelated(content)) return NextResponse.json({ error: "Medical documents are not read by the AI reader." }, { status: 422 });
+    if (isCloudModel(modelName(model) ?? process.env.OVERBILL_LOCAL_MODEL ?? DEFAULT_MODEL)) return NextResponse.json({ error: CLOUD_REFUSED }, { status: 422 });
     const extracted = await aiExtractInvoice(content, "text", { model: modelName(model) });
     if (!extracted) return NextResponse.json({ error: "The AI reader couldn't make sense of that bill." }, { status: 502 });
     if (extracted.medical) return NextResponse.json({ error: "That looks like a medical document, so the AI result was discarded." }, { status: 422 });

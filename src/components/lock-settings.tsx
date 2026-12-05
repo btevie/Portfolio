@@ -22,7 +22,7 @@ export function LockSettings() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const weak = pass ? passphraseProblem(pass) : null;
-  const ready = !weak && pass === again;
+  const ready = pass !== "" && !weak && pass === again;
 
   async function backup() {
     setBusy(true); setMsg(null);

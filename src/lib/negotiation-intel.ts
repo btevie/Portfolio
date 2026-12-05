@@ -33,9 +33,12 @@ export function buildNegotiationPlaybook(vendor: Vendor, invoices: Invoice[], to
   const firstMs = parseISO(valid[0].date);
   const lastMs = parseISO(valid[valid.length - 1].date);
   const gapDays = firstMs !== null && lastMs !== null ? daysBetween(firstMs, lastMs) : 0;
-  const canProject = valid.length >= 2 && gapDays >= 28;
-  // The span includes one more billing month, so two monthly bills count as about two months.
-  const spanDays = gapDays + 30;
+  // The last bill covers one more billing interval, taken from the gap before it. Monthly gaps count as 30 days.
+  const earlier = valid.map((i) => parseISO(i.date)).filter((t): t is number => t !== null && lastMs !== null && t < lastMs);
+  const lastGap = lastMs !== null && earlier.length ? daysBetween(earlier[earlier.length - 1], lastMs) : 0;
+  const interval = lastGap >= 25 && lastGap <= 35 ? 30 : lastGap;
+  const canProject = valid.length >= 2 && gapDays >= 28 && interval > 0;
+  const spanDays = gapDays + interval;
   const annualized = canProject ? totalSpend.times(365).div(spanDays) : D(0);
   const basis = canProject ? `${formatMoney(str2(totalSpend), currency)} over ${spanDays} days × 365, from ${valid.length} invoices. ${valid.length < 6 ? "Low" : "Moderate"} confidence.` : null;
 

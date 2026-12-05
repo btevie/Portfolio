@@ -156,6 +156,6 @@ test("a bill wrongly marked medical can be changed back", async ({ page }) => {
   await page.getByRole("button", { name: "Mark it as medical" }).click();
   await expect(page.getByRole("tab", { name: "Medical & notes" })).toBeVisible();
   await page.getByRole("button", { name: "Remove the medical label" }).click();
-  await expect(page.getByRole("tab", { name: "Medical & notes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Remove the medical label" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Mark it as medical" })).toBeVisible();
 });

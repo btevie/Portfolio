@@ -44,10 +44,10 @@ const CASES: Case[] = [
   { name: "same invoice number uploaded twice", inv: invoice({ number: "DUP-1", date: "2026-10-01" }), history: [dupOriginal], expect: ["duplicate_invoice"], allow: ["duplicate_line"] },
 ];
 
-interface Tally { tp: number; fp: number; fn: number }
+interface Tally { seen: number; tp: number; fp: number; fn: number }
 
 describe("audit golden eval", () => {
-  const tally = new Map<string, Tally>(ALL_DETECTORS.map((d) => [d, { tp: 0, fp: 0, fn: 0 }]));
+  const tally = new Map<string, Tally>(ALL_DETECTORS.map((d) => [d, { seen: 0, tp: 0, fp: 0, fn: 0 }]));
   const problems: string[] = [];
 
   for (const c of CASES) {
@@ -55,14 +55,14 @@ describe("audit golden eval", () => {
       const r = auditInvoice(c.inv, ctx([...c.history, c.inv], c.vendor ?? vendor));
       const fired = new Set(r.findings.filter((f) => !f.informational).map((f) => detectorOf(f.id, f.ruleId)));
       const allowed = new Set([...c.expect, ...(c.allow ?? [])]);
-      for (const d of fired) { const t = tally.get(d) ?? { tp: 0, fp: 0, fn: 0 }; tally.set(d, t); if (c.expect.includes(d)) t.tp++; else if (!allowed.has(d)) { t.fp++; problems.push(`${c.name}: unexpected ${d}`); } }
+      for (const d of fired) { const t = tally.get(d) ?? { seen: 0, tp: 0, fp: 0, fn: 0 }; tally.set(d, t); t.seen++; if (c.expect.includes(d)) t.tp++; else if (!allowed.has(d)) { t.fp++; problems.push(`${c.name}: unexpected ${d}`); } }
       for (const d of c.expect) if (!fired.has(d)) { tally.get(d)!.fn++; problems.push(`${c.name}: missed ${d}`); }
       expect(problems.filter((p) => p.startsWith(c.name))).toEqual([]);
     });
   }
 
   it("reports per-detector precision / recall and the detectors that never fire", () => {
-    const rows = [...tally.entries()].map(([d, t]) => ({ detector: d, fires: t.tp + t.fp, tp: t.tp, fp: t.fp, fn: t.fn,
+    const rows = [...tally.entries()].map(([d, t]) => ({ detector: d, fires: t.seen, tp: t.tp, fp: t.fp, fn: t.fn,
       precision: t.tp + t.fp ? (t.tp / (t.tp + t.fp)).toFixed(2) : "-", recall: t.tp + t.fn ? (t.tp / (t.tp + t.fn)).toFixed(2) : "-" }));
     console.table(rows);
     const never = rows.filter((r) => r.fires === 0).map((r) => r.detector);
