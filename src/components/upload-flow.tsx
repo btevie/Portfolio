@@ -25,6 +25,7 @@ import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification } from "@/lib/data/selectors";
 import { isSimulated } from "@/lib/evidence";
 import { isValidDecimal } from "@/lib/audit/money";
+import { amountOrRaw, localISODate } from "@/lib/parse-guards";
 import { parseISO } from "@/lib/audit/normalize";
 import { CURRENCIES, currencyName, isCurrency } from "@/lib/currencies";
 import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
@@ -213,7 +214,7 @@ export function UploadFlow() {
       const { invoice, newVendor } = buildInvoice(extracted, getSnapshotState());
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
       // A contract end date printed on the bill becomes the vendor's renewal date, unless the person already set one.
-      if (extracted.contractEnd && extracted.contractEnd >= new Date().toISOString().slice(0, 10)) { const v = getSnapshotState().vendors.find((x) => x.id === invoice.vendorId); if (v && !v.contract?.renewalDate) actions.updateVendor(v.id, { contract: { ...v.contract, renewalDate: extracted.contractEnd } }); }
+      if (extracted.contractEnd && extracted.contractEnd >= localISODate()) { const v = getSnapshotState().vendors.find((x) => x.id === invoice.vendorId); if (v && !v.contract?.renewalDate) actions.updateVendor(v.id, { contract: { ...v.contract, renewalDate: extracted.contractEnd } }); }
       patch(job.id, { state: "done", progress: 100, stage: "Done", invoiceId: invoice.id, file: undefined, extracted: undefined });
     } catch (e) {
       haptic([40, 60, 40]); // a short double buzz: this one did not work
@@ -495,14 +496,14 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const sumOf = (kind: "item" | "fee") => cleanRows.filter((l) => l.kind === kind).reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2);
   const figures = recalc && rowsOk ? { subtotal: sumOf("item"), fees: sumOf("fee") } : {};
   const editRow = (i: number, k: "description" | "quantity" | "unitPrice" | "total", value: string) => { setEdited(true); setRows(rows.map((l, n) => (n === i ? { ...l, [k]: value } : l))); };
-  const rec = reconcile({ ...e, ...figures, lines: rowsOk ? cleanRows : e.lines }, v.total.trim().replace(",", "."));
+  const rec = reconcile({ ...e, ...figures, lines: rowsOk ? cleanRows : e.lines }, amountOrRaw(v.total));
   // Credit notes are kept as positive amounts, but people write them as "-100", so the sign is accepted and dropped there.
-  const totalClean = e.isCredit ? v.total.trim().replace(/^[-\u2212]\s*/, "") : v.total.trim();
+  const totalClean = amountOrRaw(e.isCredit ? v.total.trim().replace(/^[-\u2212]\s*/, "") : v.total);
   // Messy bills often have no number or due date. Those may be left blank: today's date and 30-day terms are used and labelled as assumptions.
   const dateOk = v.date.trim() === "" || parseISO(v.date) !== null, dueOk = v.dueDate.trim() === "" || parseISO(v.dueDate) !== null;
   const valid = Boolean(v.vendorName.trim() && dateOk && dueOk && isCurrency(v.currency) && isValidDecimal(totalClean) && !totalClean.startsWith("-") && checked && rowsOk);
   const finish = (): ExtractedInvoice => {
-    const date = v.date.trim() || new Date().toISOString().slice(0, 10);
+    const date = v.date.trim() || localISODate();
     const due = v.dueDate.trim() || new Date(Date.parse(`${date}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
     const assumed = [...(e.notes ?? []), ...(!v.date.trim() ? ["No invoice date: today's date was used."] : []), ...(!v.dueDate.trim() ? ["No due date: 30 days after the invoice date was assumed."] : []), ...(!v.number.trim() ? ["No invoice number: duplicate checks by number are limited."] : [])];
     return { ...e, ...v, ...figures, lines: cleanRows, date, dueDate: due, total: totalClean, medical, lowConfidence: [], confirmedFields: e.lowConfidence, notes: [...assumed, ...(edited ? ["You edited the line items before the check."] : [])] };

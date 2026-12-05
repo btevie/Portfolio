@@ -11,8 +11,9 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Plus, Store, Trash2 } from "lucide-react";
 import { D, formatMoney, isValidDecimal } from "@/lib/audit/money";
+import { amountOrRaw, localISODate } from "@/lib/parse-guards";
 import { useVendorStats } from "@/lib/data/hooks";
-import { detectRecurring } from "@/lib/data/selectors";
+import { detectRecurring, isOpen } from "@/lib/data/selectors";
 import { actions } from "@/lib/data/store";
 import { fmtDate } from "@/lib/format";
 import { parseISO } from "@/lib/audit/normalize";
@@ -43,11 +44,11 @@ export function VendorDetail({ id }: { id: string }) {
   const m = (v: string | number) => formatMoney(v, cur);
   const rates = state.contractRates.filter((r) => r.vendorId === vendor.id);
   const expectedValue = expected ?? vendor.expectedAmount ?? "";
-  const points = s.unique.map((i) => ({ label: new Date(i.date + "T00:00:00Z").toLocaleString("en", { month: "short", timeZone: "UTC" }), value: Number(i.total), date: fmtDate(i.date), flagged: (audits[i.id]?.findings.length ?? 0) > 0 }));
+  const points = s.unique.map((i) => ({ label: new Date(i.date + "T00:00:00Z").toLocaleString("en", { month: "short", timeZone: "UTC" }), value: Number(i.total), date: fmtDate(i.date), flagged: !!audits[i.id]?.findings.some((f) => isOpen(state, f, audits)) }));
   const avg = s.unique.length ? s.unique.reduce((a, i) => a + Number(i.total), 0) / s.unique.length : null;
 
   function saveExpected() {
-    const v = expectedValue.trim();
+    const v = amountOrRaw(expectedValue);
     if (v && (!isValidDecimal(v) || D(v).lte(0))) { setSaved("Enter a positive amount, e.g. 120.00"); return; }
     actions.updateVendor(vendor.id, { expectedAmount: v ? D(v).toFixed(2) : undefined, expectedCurrency: v ? expectedCur : undefined });
     setExpected(null); setSaved(v ? "Expected amount saved." : "Expected amount cleared.");
@@ -55,8 +56,9 @@ export function VendorDetail({ id }: { id: string }) {
 
   function addRate(e: React.FormEvent) {
     e.preventDefault();
-    if (!rate.match.trim() || !isValidDecimal(rate.unitPrice) || D(rate.unitPrice).lte(0)) { setRateErr("Enter a keyword from the line description and a positive unit price."); return; }
-    actions.addContractRate({ vendorId: vendor.id, match: rate.match.trim(), unitPrice: D(rate.unitPrice).toFixed(2), unit: rate.unit.trim() || "unit", currency: cur });
+    const unitPrice = amountOrRaw(rate.unitPrice);
+    if (!rate.match.trim() || !isValidDecimal(unitPrice) || D(unitPrice).lte(0)) { setRateErr("Enter a keyword from the line description and a positive unit price."); return; }
+    actions.addContractRate({ vendorId: vendor.id, match: rate.match.trim(), unitPrice: D(unitPrice).toFixed(2), unit: rate.unit.trim() || "unit", currency: cur });
     setRate({ match: "", unitPrice: "", unit: "hour" }); setRateErr("");
   }
 
@@ -126,7 +128,7 @@ export function VendorDetail({ id }: { id: string }) {
           </Card>
 
           {(() => {
-            const pb = buildNegotiationPlaybook(vendor, s.invoices, new Date().toISOString().slice(0, 10), state.recovery);
+            const pb = buildNegotiationPlaybook(vendor, s.invoices, localISODate(), state.recovery);
             if (!pb) return null;
             return (
               <Card>

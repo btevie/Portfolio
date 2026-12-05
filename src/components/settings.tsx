@@ -31,6 +31,7 @@ import { DarkModeRow } from "@/components/theme-toggle";
 import { cn } from "@/lib/cn";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Group, menuRow, MenuRowBody, Row, Segmented, SettingsNav } from "@/components/settings-parts";
+import { DiagnosticsPanel } from "@/components/diagnostics-panel";
 import { PlanGroup } from "@/components/plan-group";
 import { subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
 
@@ -255,6 +256,10 @@ export function SettingsView() {
                 </Group>
 
                 <Disclosure title="Restore from a backup or export a CSV"><DataView embedded /></Disclosure>
+
+                <Disclosure title="Diagnostics">
+                  <Row label="Storage and error report" hint="For working out why something misbehaves on this device."><DiagnosticsPanel /></Row>
+                </Disclosure>
 
                 <Disclosure title="Danger zone">
                   <div className="divide-y divide-border">

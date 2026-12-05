@@ -12,6 +12,7 @@ import { caseAging, caseFigures, MILESTONES, nextAction, type EventInput } from 
 import type { RecoveryEvent, RecoveryRecord } from "@/lib/types";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { amountOrRaw, localISODate } from "@/lib/parse-guards";
 import { readReply } from "@/lib/reply-coach";
 import { SettlementPanel } from "@/components/domain/settlement-panel";
 import { escalationFor } from "@/lib/escalation";
@@ -153,13 +154,14 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
 
         <section aria-label="Timeline">
           <h3 className="mb-2 text-sm font-semibold">Timeline</h3>
+          {r.status !== "dismissed" && <NoteForm id={r.id} />}
           {events.length === 0 && !r.notes ? <p className="text-sm text-muted-foreground">Nothing recorded yet. Record when you contact the vendor and what they say.</p> : (
             <ol className="relative space-y-4 border-l border-line pl-4">
               {events.map((e) => (
                 <li key={e.id} className="relative">
                   <span aria-hidden className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-card bg-primary" />
                   <p className="text-sm font-medium">{EVENT_LABEL[e.kind]}{e.amount && <span className="num ml-2 font-semibold text-ok">{formatMoney(e.amount, r.currency)}</span>}</p>
-                  <p className="text-xs text-muted-foreground">{fmtDate(e.date ?? e.at.slice(0, 10))}{e.kind === "credit_issued" && e.date ? " (expected)" : ""}{e.reference ? `, Ref ${e.reference}` : ""}</p>
+                  <p className="text-xs text-muted-foreground">{fmtDate(e.date ?? localISODate(new Date(e.at)))}{!e.date && !Number.isNaN(Date.parse(e.at)) ? `, ${new Date(e.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}{e.kind === "credit_issued" && e.date ? " (expected)" : ""}{e.reference ? `, Ref ${e.reference}` : ""}</p>
                   {e.text && e.kind !== "status" && <p className="mt-1 text-sm break-words whitespace-pre-wrap">{e.text}</p>}
                   {e.kind === "status" && <p className="mt-0.5 text-xs text-muted-foreground">{e.text}</p>}
                 </li>
@@ -189,6 +191,19 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
   );
 }
 
+function NoteForm({ id }: { id: string }) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  return (
+    <form className="mb-3" onSubmit={(e) => { e.preventDefault(); const err = actions.recordRecoveryEvent(id, { kind: "note", text }); setError(err ?? ""); if (!err) setText(""); }}>
+      <label htmlFor={`tl-note-${id}`} className="sr-only">Add a timeline note</label>
+      <Textarea id={`tl-note-${id}`} rows={2} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a timestamped note" />
+      {error && <p role="alert" className="mt-1 text-sm text-bad">{error}</p>}
+      <div className="mt-1.5 flex justify-end"><Button size="sm" type="submit" disabled={!text.trim()}>Add note</Button></div>
+    </form>
+  );
+}
+
 function Figure({ label, hint, value, tone }: { label: string; hint: string; value: string; tone?: "ok" }) {
   return (
     <div className="rounded-xl border bg-card p-3">
@@ -215,9 +230,9 @@ function EventForm({ r, kind, outstanding, onSaved }: { r: RecoveryRecord; kind:
     const input: EventInput =
       kind === "contacted" ? { kind, date, text, followUpDate: follow || undefined }
       : kind === "reply" ? { kind, date, text, followUpDate: follow || undefined }
-      : kind === "counter" ? { kind, date, amount, text, followUpDate: follow || undefined }
-      : kind === "promise" ? { kind, amount, date: date || undefined, text, reference }
-      : { kind, date, amount, text, reference };
+      : kind === "counter" ? { kind, date, amount: amountOrRaw(amount), text, followUpDate: follow || undefined }
+      : kind === "promise" ? { kind, amount: amountOrRaw(amount), date: date || undefined, text, reference }
+      : { kind, date, amount: amountOrRaw(amount), text, reference };
     const err = actions.recordRecoveryEvent(r.id, input);
     if (err) setError(err); else onSaved();
   }
@@ -247,7 +262,7 @@ function CorrectionForm({ r }: { r: RecoveryRecord }) {
   if (!current) return null;
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const err = actions.recordRecoveryEvent(r.id, { kind: "correct", field, amount: amount.trim(), text: reason });
+    const err = actions.recordRecoveryEvent(r.id, { kind: "correct", field, amount: amountOrRaw(amount), text: reason });
     if (err) setError(err); else { setAmount(""); setReason(""); setError(""); }
   }
   return (

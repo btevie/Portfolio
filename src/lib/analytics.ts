@@ -200,6 +200,20 @@ export function monthlySpend(invoices: Invoice[], findingsByInvoice: Record<stri
     .sort((a, b) => b.months.length - a.months.length);
 }
 
+/** Every calendar month from the first to the last, so gaps are visible. */
+export function fillMonths(months: MonthPoint[]): MonthPoint[] {
+  if (!months.length) return [];
+  const have = new Map(months.map((m) => [m.month, m]));
+  const out: MonthPoint[] = [];
+  const last = months[months.length - 1].month;
+  for (let [y, m] = months[0].month.split("-").map(Number); out.length < 1200; m === 12 ? (y++, m = 1) : m++) {
+    const key = `${y}-${String(m).padStart(2, "0")}`;
+    out.push(have.get(key) ?? { month: key, total: 0, invoiceIds: [], flaggedIds: [], flagged: false });
+    if (key >= last) break;
+  }
+  return out;
+}
+
 export interface FunnelStats {
   currency: Currency; flagged: number; disputed: number; recovered: number;
   disputeRate: number; winRate: number;

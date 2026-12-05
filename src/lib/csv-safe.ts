@@ -7,7 +7,8 @@
 const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
 
 export function safeCsvCell(value: string | number | null | undefined): string {
-  let s = value === null || value === undefined ? "" : String(value);
+  // NUL and other control characters corrupt spreadsheets; half of a surrogate pair is not valid Unicode.
+  let s = (value === null || value === undefined ? "" : String(value)).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/\p{Surrogate}/gu, "\ufffd");
   // Leading spaces/control characters and full-width look-alikes (＝ ＋ － ＠) are also read as formulas by some spreadsheets.
   if (!PLAIN_NUMBER.test(s) && /^[\s\u0000-\u001f\u200b-\u200f\ufeff]*[=+\-@|\uff1d\uff0b\uff0d\uff20\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

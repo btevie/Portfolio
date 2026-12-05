@@ -1,3 +1,4 @@
+import { DevSupport } from "@/components/dev-support";
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Fira_Code, Onest } from "next/font/google";
 import "./globals.css";
@@ -37,6 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-full">
         <LockGate>
           <StorageGate>
+            <DevSupport />
             <SecurityBootstrap />
             <PrivacyGuard />
             <AppShell>{children}</AppShell>

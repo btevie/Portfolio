@@ -5,6 +5,9 @@ import type {
   AppState, ContractRate, ExceptionRuleId, FindingDecision, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
 } from "../types";
 import { newId } from "../ids";
+import { logEvent } from "../diagnostics";
+import { writeViews } from "../saved-views";
+import { canDismissCase, canMarkDisputed } from "../bulk";
 import { emptyMedical, validateDeadline, validateEobLine, validateMedicalPatch, validatePlan, visitKey, type DeadlineInput } from "../medical-tracking";
 import { celebrate } from "../celebrate";
 import { play } from "../sound";
@@ -66,8 +69,10 @@ export function flushSave() {
   dirty = false;
   const failed = !repo.save(state);
   if (!failed) saveChain(state); // tamper-evident ledger, refreshed with every successful save
+  else logEvent("save", "The browser refused to save (storage full or blocked)");
   setStatus({ ...status, saveFailed: failed || saveBroken() });
 }
+onSaveStatus(() => { if (saveBroken()) logEvent("save", "A background save failed"); });
 onSaveStatus(() => setStatus({ ...status, saveFailed: saveBroken() }));
 
 if (typeof window !== "undefined") {
@@ -494,8 +499,36 @@ export const actions = {
     return null;
     });
   },
+  /** One change and one Undo for many bills. Ids come from `payableChanges`. */
+  bulkSetPayment(ids: string[], paymentStatus: "paid" | "unpaid") {
+    const set = new Set(ids);
+    if (!set.size) return;
+    withUndo(`${set.size} marked ${paymentStatus}`, () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (set.has(i.id) && !i.isCredit ? withStatus(i, paymentStatus) : i)) })));
+  },
+  /** Dismiss or resolve many findings at once. An old note about an earlier decision is dropped. */
+  bulkDecide(findingIds: string[], decision: "dismissed" | "resolved") {
+    if (!findingIds.length) return;
+    withUndo(`${findingIds.length} finding${findingIds.length === 1 ? "" : "s"} ${decision}`, () => update((s) => {
+      const set = new Set(findingIds);
+      const decisions = { ...s.decisions };
+      for (const id of set) decisions[id] = decision;
+      const decisionReasons = Object.fromEntries(Object.entries(s.decisionReasons ?? {}).filter(([id]) => !set.has(id)));
+      return { ...s, decisions, decisionReasons };
+    }));
+  },
+  /** Move many cases at once, under the same rules as moving one. */
+  bulkMoveCases(ids: string[], to: "disputed" | "dismissed") {
+    const allowed = to === "disputed" ? canMarkDisputed : canDismissCase;
+    const set = new Set(current().recovery.filter((r) => ids.includes(r.id) && allowed(r)).map((r) => r.id));
+    if (!set.size) return;
+    withUndo(`${set.size} case${set.size === 1 ? "" : "s"} ${to === "disputed" ? "marked disputed" : "dismissed"}`, () => update((s) => ({
+      ...s,
+      recovery: s.recovery.map((r) => (set.has(r.id) ? { ...r, status: to, updatedAt: today(), events: [...(r.events ?? []), { id: newId().slice(0, 12), at: new Date().toISOString(), kind: "status" as const, text: `Status set to ${to} by you`, from: r.status, to }].slice(-MAX_EVENTS) } : r)),
+    })));
+  },
   /** Set or clear the follow-up date and the next-step note the user wants to be reminded of. */
   setRecoveryFollowUp(id: string, followUpDate: string | undefined, nextStep?: string) {
+    if (followUpDate && !/^\d{4}-\d{2}-\d{2}$/.test(followUpDate)) return; // shape only: a date box emits years like 0002 while one is being typed
     return tracked("Follow-up changed", () => {
     withUndo("Follow-up changed", () => update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? { ...r, followUpDate: followUpDate || undefined, nextStep: nextStep?.trim() || r.nextStep, updatedAt: today() } : r)) })));
     });
@@ -618,6 +651,7 @@ export const actions = {
     clearHistory(); // erased data must not come back through undo
     forgetPins();
     const gone = clearSnapshot(); // "erase everything" must not leave an old copy behind
+    if (typeof window !== "undefined") writeViews([]); // saved views name vendors and amounts
     update((s) => ({ ...s, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
     return gone;
   },

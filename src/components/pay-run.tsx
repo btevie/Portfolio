@@ -10,7 +10,7 @@ import { CheckCircle2, Download, PauseCircle, Wallet } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { balanceDue } from "@/lib/bill-ops";
 import { useAudited } from "@/lib/data/hooks";
-import { effectiveClassification, invoiceExposure, isOpen, today } from "@/lib/data/selectors";
+import { effectiveClassification, invoiceExposure, isOpen, today, dedupeCopies } from "@/lib/data/selectors";
 import { addCleanRun } from "@/lib/prefs";
 import { annualImpact } from "@/lib/loop";
 import { play } from "@/lib/sound";
@@ -25,6 +25,12 @@ import { cn } from "@/lib/cn";
 import type { Currency, Invoice } from "@/lib/types";
 import { Button, EmptyState, LinkButton } from "@/components/ui";
 
+
+/** The earlier copies among unpaid bills that were sent again: listed so each can be checked, but only one is owed. */
+function resentCopies(list: Invoice[]): Invoice[] {
+  const keep = new Set(dedupeCopies(list).map((g) => g.invoice.id));
+  return list.filter((i) => !keep.has(i.id));
+}
 
 /** Per-currency totals as text. Currencies are never added together. */
 function totals(list: Invoice[]): string {
@@ -64,6 +70,7 @@ export function PayRun() {
   }, [state, audits]);
 
   const credits = state.invoices.filter((i) => i.isCredit);
+  const copies = resentCopies([...ready, ...hold].map((r) => r.invoice));
   const watch = useMemo(() => recurringSignals(state.invoices, today()), [state.invoices]);
 
   function exportCalendar() {
@@ -137,6 +144,8 @@ export function PayRun() {
         {ready.length > 0 && <div className="rounded-xl bg-ok-bg px-3.5 py-3.5 text-ok ring-1 ring-ok-line"><p className="text-xs">Safe to Pay</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(ready.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{ready.length} invoice{ready.length === 1 ? "" : "s"}</p></div>}
         <div className="rounded-xl bg-warn-bg px-3.5 py-3.5 text-warn ring-1 ring-warn-line"><p className="text-xs">Hold and review</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(hold.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{hold.length} invoice{hold.length === 1 ? "" : "s"}</p></div>
       </section>
+
+      {copies.length > 0 && <p role="note" data-testid="resent-note" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">These totals include {copies.length} re-sent cop{copies.length === 1 ? "y" : "ies"} of a bill ({totals(copies)}). Pay each bill once.</p>}
 
       {credits.length > 0 && (
         <p className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">You also hold {credits.length} credit note{credits.length === 1 ? "" : "s"} worth {totals(credits)}. Amounts to pay above are less any part payment; credits are not subtracted. <Link href="/invoices?status=credits" className="font-medium text-primary hover:underline">Check whether each was applied or refunded</Link>.</p>
