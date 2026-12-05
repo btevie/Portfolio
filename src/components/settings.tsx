@@ -214,7 +214,7 @@ export function SettingsView() {
       <Modal open={confirm === "clear"} onClose={() => { setConfirm(null); setTyped(""); }} title="Delete all data?">
         <p className="text-sm text-muted-foreground">This permanently removes all invoices, vendors and recovery cases, and blanks your profile. Export first if you want a copy.</p>
         <label htmlFor="delete-word" className="mt-4 block text-sm font-medium">Type DELETE to confirm<input id="delete-word" autoComplete="off" className={`${fieldClass} mt-1.5`} value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
-        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => { setConfirm(null); setTyped(""); }}>Cancel</Button><Button variant="danger" disabled={typed.trim() !== "DELETE"} onClick={() => { actions.clearAll(); forgetLocalFlags(); setTyped(""); setConfirm(null); saved("All data deleted."); }}>Delete everything</Button></div>
+        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => { setConfirm(null); setTyped(""); }}>Cancel</Button><Button variant="danger" disabled={typed.trim() !== "DELETE"} onClick={() => { void actions.clearAll().then((ok) => saved(ok ? "All data deleted." : "Data erased, but a copy from before an update could not be removed. Clear this site’s data in your browser settings.")); forgetLocalFlags(); setTyped(""); setConfirm(null); }}>Delete everything</Button></div>
       </Modal>
     </>
   );

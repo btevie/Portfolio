@@ -115,7 +115,8 @@ export function DataView({ embedded }: { embedded?: boolean }) {
   }
 
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  useEffect(() => { void readSnapshot().then(setSnapshot); }, [s]);
+  useEffect(() => { let live = true; void readSnapshot().then((v) => { if (live) setSnapshot(v); }); return () => { live = false; }; }, [s]);
+  const [confirmSnapshot, setConfirmSnapshot] = useState(false);
 
   const rows = [
     { icon: Download, title: "Download a backup", text: "One file with your invoices, vendors, recovery cases and settings.", action: <Button variant="primary" onClick={backup}>Download backup</Button> },
@@ -125,7 +126,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
     ...(canFileBackup ? [{ icon: Download, title: "Keep a backup file up to date", text: autoFile ? `Saving to ${autoFile.name} after every change${autoFile.ready ? "." : ", but your browser needs your permission again."}` : "Pick a file once and Overbill rewrites it after every change, so clearing browser data cannot erase your invoices. The file is not encrypted: keep it somewhere private. Not available while the app lock is on.", action: autoFile ? <div className="flex flex-wrap gap-2">{!autoFile.ready && <Button variant="primary" onClick={autoBackupReconnect}>Allow again</Button>}<Button onClick={autoBackupOff}>Turn off</Button></div> : <Button variant="primary" onClick={autoBackupOn}>Choose backup file</Button> }] : []),
     { icon: Upload, title: "Restore from a backup", text: "Replaces what is here with the file you choose.", action: <Button onClick={() => file.current?.click()}>Choose backup file</Button> },
     { icon: RotateCcw, title: "Load sample data", text: "Fictional vendors and invoices, so you can look around. This replaces what is here now, so you will be asked first if you have your own data.", action: <Button onClick={() => { if (hasOwnData(s)) setConfirmSample(true); else { actions.resetDemo(); setMsg({ ok: true, text: "Sample data loaded." }); } }}>Load sample data</Button> },
-    ...(snapshot ? [{ icon: RotateCcw, title: "Copy from before an update", text: `Saved ${snapshot.at.slice(0, 10)}${snapshot.dropped ? `, when ${snapshot.dropped} unreadable record(s) were skipped` : ", before this version first saved your data"}. Restoring replaces what is here.`, action: <Button onClick={() => { void actions.restoreSnapshot().then((r) => setMsg(r ? { ok: true, text: "Earlier copy restored." } : { ok: false, text: "That copy could not be read. Nothing was changed." })); }}>Restore earlier copy</Button> }] : []),
+    ...(snapshot ? [{ icon: RotateCcw, title: "Copy from before an update", text: `Saved ${snapshot.at.slice(0, 10)}${snapshot.dropped ? `, when ${snapshot.dropped} unreadable record(s) were skipped` : ", before this version first saved your data"}. Restoring replaces what is here.`, action: <Button onClick={() => setConfirmSnapshot(true)}>Restore earlier copy</Button> }] : []),
     { icon: Trash2, title: "Erase everything", text: "Removes every invoice, vendor and case, and blanks your profile.", action: <Button variant="danger" onClick={() => setConfirm(true)}>Erase all data</Button> },
   ];
 
@@ -157,6 +158,14 @@ export function DataView({ embedded }: { embedded?: boolean }) {
           <Button variant="primary" onClick={() => { if (!pending) return; const res = actions.restore(pending.raw); setMsg(res ? { ok: true, text: res.dropped ? `Backup restored. ${res.dropped} invalid or repeated record${res.dropped === 1 ? " was" : "s were"} skipped.` : "Backup restored." } : { ok: false, text: "That file is not an Overbill backup. Nothing was changed." }); setPending(null); }}>Replace my data</Button>
         </div>
       </Modal>
+      <Modal open={confirmSnapshot} onClose={() => setConfirmSnapshot(false)} title="Replace your data with the earlier copy?">
+        <p className="text-sm text-muted-foreground">This replaces what is here now. Download a backup of your current data first if you want to keep it.</p>
+        <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
+          <Button onClick={() => setConfirmSnapshot(false)}>Cancel</Button>
+          <Button onClick={backup}>Download current data first</Button>
+          <Button variant="primary" onClick={() => { setConfirmSnapshot(false); void actions.restoreSnapshot().then((r) => setMsg(r ? { ok: true, text: "Earlier copy restored." } : { ok: false, text: "That copy could not be read. Nothing was changed." })); }}>Replace my data</Button>
+        </div>
+      </Modal>
       <Modal open={locked !== null} onClose={cancelUnlock} title="This backup is encrypted">
         <label htmlFor="bk-unlock" className="text-sm text-muted-foreground">Enter the passphrase you chose when you made it.</label>
         <input id="bk-unlock" type="password" autoComplete="current-password" value={unlockWith} onChange={(e) => setUnlockWith(e.target.value)} className="mt-2 h-11 w-full rounded-xl border bg-card px-3 text-sm" />
@@ -169,7 +178,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
       <Modal open={confirm} onClose={() => { setConfirm(false); setTyped(""); }} title="Erase all data?">
         <p className="text-sm text-muted-foreground">This permanently removes all invoices, vendors and recovery cases, and blanks your profile. Download a backup first if you want a copy.</p>
         <label htmlFor="erase-word" className="mt-4 block text-sm font-medium">Type DELETE to confirm<input id="erase-word" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border bg-card px-3 text-sm" /></label>
-        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => { setConfirm(false); setTyped(""); }}>Cancel</Button><Button variant="danger" disabled={typed.trim() !== "DELETE"} onClick={() => { actions.clearAll(); forgetLocalFlags(); setTyped(""); setConfirm(false); setMsg({ ok: true, text: "All data erased." }); }}>Erase everything</Button></div>
+        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => { setConfirm(false); setTyped(""); }}>Cancel</Button><Button variant="danger" disabled={typed.trim() !== "DELETE"} onClick={() => { void actions.clearAll().then((ok) => setMsg(ok ? { ok: true, text: "All data erased." } : { ok: false, text: "Data erased, but a copy from before an update could not be removed. Clear this site’s data in your browser settings." })); forgetLocalFlags(); setTyped(""); setConfirm(false); }}>Erase everything</Button></div>
       </Modal>
     </div>
   );

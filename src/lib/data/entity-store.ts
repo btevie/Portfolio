@@ -98,12 +98,15 @@ export async function entityLoad(): Promise<unknown | null> {
 /** Tell the writer what is already on disk (after a load) so the next save sends only changes. */
 export const entityKnows = (s: AppState) => { last = s; };
 
-export async function entityClear(): Promise<void> {
+/** Rejects if the records could not be removed, so a caller that promises "no unencrypted copy" can say otherwise. */
+export function entityClear(): Promise<void> {
   last = null;
-  queue = queue.then(async () => {
+  if (typeof indexedDB === "undefined") return Promise.resolve();
+  const run = queue.then(async () => {
     const db = await open();
     try { await new Promise<void>((res, rej) => { const t = db.transaction(STORE, "readwrite"); t.objectStore(STORE).clear(); t.oncomplete = () => res(); t.onabort = () => rej(t.error); }); }
     finally { db.close(); }
-  }).catch(() => { /* nothing to clear */ });
-  return queue;
+  });
+  queue = run.catch(() => { /* later writes still run */ });
+  return run;
 }

@@ -9,10 +9,10 @@ import { ChevronLeft, CircleCheck, Landmark, TriangleAlert } from "lucide-react"
 import { formatMoney } from "@/lib/audit/money";
 import { actions, useAppState } from "@/lib/data/store";
 import {
-  applyCorrections, CONVENTION_LABEL, findDuplicatePayments, parseStatement, STRENGTH_LABEL, statementSignature,
+  applyCorrections, CONVENTION_LABEL, findDuplicatePayments, parseStatement, STRENGTH_LABEL,
   type DuplicatePayment, type ParsedStatement, type SignConvention,
 } from "@/lib/payments/match";
-import { headerNames, presetFor, savePreset, type StatementColumns, type StatementPreset } from "@/lib/payments/presets";
+import { headerNames, presetFor, rememberConvention, rememberedConvention, savePreset, type StatementColumns, type StatementPreset } from "@/lib/payments/presets";
 import { findSubscriptions } from "@/lib/payments/subscriptions";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -44,15 +44,6 @@ function ColumnPreset({ text, preset, onSaved }: { text: string; preset?: Statem
 }
 
 /** Finds money possibly paid twice by comparing a bank or card statement CSV with the invoices you have checked. Runs on this device. */
-// Which sign convention you chose is remembered per statement format (its column names only), so a bank file asks once.
-const CONV_KEY = "overbill:statement-conventions";
-function rememberedConvention(text: string): SignConvention | undefined {
-  try { const v = (JSON.parse(localStorage.getItem(CONV_KEY) ?? "{}") as Record<string, string>)[statementSignature(text)]; return v === "negative-out" || v === "positive-out" ? v : undefined; } catch { return undefined; }
-}
-function rememberConvention(text: string, c: SignConvention) {
-  try { const all = JSON.parse(localStorage.getItem(CONV_KEY) ?? "{}") as Record<string, string>; all[statementSignature(text)] = c; localStorage.setItem(CONV_KEY, JSON.stringify(Object.fromEntries(Object.entries(all).slice(-50)))); } catch { /* storage unavailable: asked again next time */ }
-}
-
 // Dismissals are remembered in this browser (only the suggestion ids, which are dates, amounts and line numbers), so the same suggestion does not come back after a reload or a re-upload.
 const DISMISS_KEY = "overbill:dismissed-duplicates";
 function loadDismissed(): Set<string> { try { const v = JSON.parse(localStorage.getItem(DISMISS_KEY) ?? "[]"); return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(-500) : []); } catch { return new Set(); } }
@@ -150,7 +141,7 @@ export function PaymentsCheck() {
       {error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}
       {parsed?.error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{parsed.error}</p>}
 
-      {file && <ColumnPreset key={`${file.name}-${presetRev}`} text={file.text} preset={preset} onSaved={() => { setConvention(rememberedConvention(file.text)); setPresetRev((n) => n + 1); }} />}
+      {file && <ColumnPreset key={`${file.name}-${presetRev}`} text={file.text} preset={preset} onSaved={() => { setConvention(rememberedConvention(file.text)); setRemoved(new Set()); setRelinked(new Map()); setPresetRev((n) => n + 1); }} />}
 
       {parsed?.ambiguous && (
         <section aria-label="Choose how amounts are signed" className="mt-4 rounded-xl bg-warn-bg p-4 text-warn ring-1 ring-warn-line">
@@ -171,7 +162,7 @@ export function PaymentsCheck() {
               {parsed.incoming.length > 0 && <> <strong className="text-foreground">{parsed.incoming.length}</strong> incoming (money received, ignored).</>}
               {parsed.unreadable.length > 0 && <> <strong className="text-foreground">{parsed.unreadable.length}</strong> row{parsed.unreadable.length === 1 ? "" : "s"} couldn’t be read.</>}</p>
             {parsed.convention && <p className="mt-1 text-xs">Reading amounts as: {CONVENTION_LABEL[parsed.convention]}.{" "}
-              {parsed.convention !== "split-columns" && <button type="button" className="min-h-11 cursor-pointer font-semibold text-primary hover:underline" onClick={() => { const next = parsed.convention === "negative-out" ? "positive-out" : "negative-out"; if (file) rememberConvention(file.text, next); setConvention(next); }}>That’s wrong, switch</button>}</p>}
+              {parsed.convention !== "split-columns" && <button type="button" className="min-h-11 cursor-pointer font-semibold text-primary hover:underline" onClick={() => { const next = parsed.convention === "negative-out" ? "positive-out" : "negative-out"; if (file) rememberConvention(file.text, next); setConvention(next); setRemoved(new Set()); setRelinked(new Map()); }}>That’s wrong, switch</button>}</p>}
             <p className="mt-1 text-xs">Statement currency isn’t read: amounts are compared with invoice totals as written, so check the currency matches.</p>
           </div>
 

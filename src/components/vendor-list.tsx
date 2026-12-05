@@ -126,7 +126,7 @@ function VendorCard({ s, i, fallback, category }: { s: VendorStats; i: number; f
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-sm font-semibold text-accent-foreground">{initials(s.vendor.name)}</span>
-            <div className="min-w-0"><p className="line-clamp-2 text-sm leading-tight font-semibold">{s.vendor.name}</p><p className="truncate text-xs text-muted-foreground">{s.vendor.category}</p></div>
+            <div className="min-w-0"><p className="line-clamp-2 text-sm leading-tight font-semibold">{s.vendor.name}</p><p className="truncate text-xs text-muted-foreground">{category}</p></div>
           </div>
           <Pill tone={statusTone(s.status)}>{s.status}</Pill>
         </div>

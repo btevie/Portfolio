@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { Invoice } from "@/lib/types";
 import { AiBlocked, assertAiAllowed, cleanAiText, loopbackOllamaUrl } from "@/lib/extraction/ai-guard";
 import { safeJsonParse } from "@/lib/safe-json";
+import { CLOUD_REFUSAL, runsRemotely, type OllamaTag } from "@/lib/extraction/model-name";
 import { setMedicalEgressLock } from "@/lib/security-firewall";
 
 interface AiFinding {
@@ -56,6 +57,11 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
     setError(null);
     setFindings(null);
     try {
+      const chosen = model.trim() || "qwen2.5:7b";
+      // Checked before any bill text is sent. If the list cannot be read, nothing is sent.
+      const installed = await fetch(`${target.origin}/api/tags`, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!installed.ok) throw new Error("Could not read the list of installed models, so nothing was sent");
+      if (runsRemotely(chosen, ((await installed.json()) as { models?: OllamaTag[] }).models)) { setError(CLOUD_REFUSAL); return; }
 
       const res = await fetch(target.href, {
         method: "POST",
@@ -67,7 +73,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
           ...(apiKey.trim() ? { Authorization: `Bearer ${apiKey.trim()}` } : {}),
         },
         body: JSON.stringify({
-          model: model.trim() || "qwen2.5:7b",
+          model: chosen,
           temperature: 0.1,
           response_format: { type: "json_object" },
           messages: [

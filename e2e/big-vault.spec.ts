@@ -43,3 +43,38 @@ test("a locked vault too big for localStorage is kept in IndexedDB and opens aga
   await page.getByRole("link", { name: /^Bills/ }).first().click();
   await expect(page.locator('a[href="/invoices/inv-lumen-7"]').first()).toBeAttached();
 });
+
+test("turning the lock on removes the unencrypted large-data copy", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("overbill:big-limit", "1000")); // stands in for data too big for localStorage
+  const plainRecords = () => page.evaluate(() => new Promise<number>((resolve, reject) => {
+    const open = indexedDB.open("overbill-entities", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("rec");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const count = open.result.transaction("rec").objectStore("rec").count();
+      count.onsuccess = () => { resolve(count.result); open.result.close(); };
+    };
+  }));
+  await page.goto("/demo");
+  await page.goto("/settings");
+  await expect.poll(() => ls(page, "overbill:big")).toBe("1");
+  expect(await plainRecords()).toBeGreaterThan(0);
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: /Privacy/ }).click();
+  const lock = page.getByTestId("lock-settings");
+  await lock.getByLabel(/^Passphrase/).fill(PASS);
+  await lock.getByLabel("Type it again").fill(PASS);
+  await Promise.all([page.waitForEvent("download"), lock.getByRole("button", { name: /1\. Download a backup/ }).click()]);
+  await lock.getByRole("checkbox").check();
+  await lock.getByRole("button", { name: /2\. Turn the lock on/ }).click();
+  await expect(lock).toContainText("The lock is on");
+  expect(await ls(page, "overbill:big")).toBeNull();
+  expect(await plainRecords()).toBe(0);
+
+  await page.reload();
+  await expect(page.getByTestId("unlock-screen")).toBeVisible();
+  await page.getByLabel("Passphrase").fill(PASS);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.getByTestId("unlock-screen")).toHaveCount(0);
+  await page.getByRole("link", { name: /^Bills/ }).first().click();
+  await expect(page.locator('a[href="/invoices/inv-lumen-7"]').first()).toBeAttached();
+});

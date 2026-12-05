@@ -1,5 +1,6 @@
 "use client";
 import { clearSnapshot } from "./snapshot";
+import { entityClear, entitySave } from "./entity-store";
 import { randomBytes } from "../crypto-guard";
 import { cryptoClient } from "../crypto/client";
 import { createPasskey, passkeyPrf } from "./passkey";
@@ -84,6 +85,22 @@ async function open(envelope: string, handle: number): Promise<string> {
   return cryptoClient.decrypt(handle, unb64(x.iv), unb64(x.data), x.version === VERSION ? aad(VERSION, x.iterations, method) : null);
 }
 
+/** Removes the unencrypted large-data copy in IndexedDB. Only call once a sealed copy has been stored or opened. */
+async function clearBigPlaintext(): Promise<boolean> {
+  try { await entityClear(); window.localStorage.removeItem("overbill:big"); return true; }
+  catch { return false; } // the marker stays, so the next unlock tries again
+}
+
+/** Removes every unsealed copy once the sealed one is stored. Success is only reported if the recovery copy is really gone. */
+async function removePlaintext() {
+  window.localStorage.removeItem(PLAIN_KEY);
+  const snapshotGone = await clearSnapshot();
+  await mirrorClear();
+  const recordsGone = await clearBigPlaintext();
+  emit();
+  if (!snapshotGone || !recordsGone) throw new Error("The lock is on, but an older unencrypted copy could not be removed. Download a backup, then clear this site's data in your browser.");
+}
+
 /** Turns the lock on. The plaintext copy is removed only after the sealed copy has been read back and matches. */
 /** `currentJson` may be a function: it is called after the key exists, so edits made in another tab while the key was being derived are included. */
 export type Snapshot = string | (() => string);
@@ -100,9 +117,7 @@ export async function enableVault(passphrase: string, snapshot: Snapshot): Promi
   const sealed = await seal(currentJson);
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
   await store(sealed);
-  window.localStorage.removeItem(PLAIN_KEY); clearSnapshot();
-  await mirrorClear();
-  emit();
+  await removePlaintext();
 }
 
 /** Returns the saved data as JSON, or throws a message safe to show. */
@@ -121,6 +136,7 @@ export async function unlockVault(passphrase: string): Promise<string> {
   let json: string;
   try { json = await open(sealed, k); } catch { void cryptoClient.drop(k); noteFail(); throw new Error("Wrong passphrase."); }
   try { window.localStorage.removeItem(FAIL_KEY); } catch { /* ignore */ }
+  await clearBigPlaintext(); // left behind by locks turned on before this was cleared
   dropKey();
   key = k; saltB64 = x.salt; iters = x.iterations!; kdf = KDF_PASSPHRASE; // the caller loads the data, then calls announceUnlocked(), so the app never renders before its data is in
   return json;
@@ -165,7 +181,6 @@ export async function disableVault(currentJson: string): Promise<void> {
   try { window.localStorage.setItem(PLAIN_KEY, currentJson); }
   catch {
     // Too big for localStorage: write it back the way large data is normally kept (IndexedDB) and mark it so.
-    const { entitySave } = await import("./entity-store");
     await entitySave(JSON.parse(currentJson));
     window.localStorage.setItem("overbill:big", "1");
   }
@@ -176,10 +191,11 @@ export async function disableVault(currentJson: string): Promise<void> {
 }
 
 /** Erases the locked data (the "forgot my passphrase" path). */
-export function eraseVault() {
-  try { window.localStorage.removeItem(SEALED_KEY); window.localStorage.removeItem(PLAIN_KEY); clearSnapshot(); } catch { /* ignore */ }
-  if (typeof indexedDB !== "undefined") void kvDelete(SEALED_IDB).catch(() => {});
+export async function eraseVault(): Promise<boolean> {
+  try { window.localStorage.removeItem(SEALED_KEY); window.localStorage.removeItem(PLAIN_KEY); } catch { /* ignore */ }
+  const rest = Promise.all([clearSnapshot(), clearBigPlaintext(), typeof indexedDB !== "undefined" ? kvDelete(SEALED_IDB).then(() => true, () => false) : true]);
   dropKey(); pending = null; emit(); void mirrorClear();
+  return (await rest).every(Boolean);
 }
 
 export const idleMinutes = (): number => { try { const n = Number(window.localStorage.getItem(IDLE_KEY)); return [1, 5, 15, 30].includes(n) ? n : 5; } catch { return 5; } };
@@ -197,9 +213,7 @@ export async function enableVaultWithPasskey(snapshot: Snapshot): Promise<void> 
   const sealed = await seal(currentJson);
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
   await store(sealed);
-  window.localStorage.removeItem(PLAIN_KEY); clearSnapshot();
-  await mirrorClear();
-  emit();
+  await removePlaintext();
 }
 
 /** Unlocks a passkey vault. Returns the saved data as JSON, or throws a message safe to show. */
@@ -216,6 +230,7 @@ export async function unlockVaultWithPasskey(): Promise<string> {
   const k = await cryptoClient.derive({ kind: "prf", secret, salt: unb64(x.salt), info: `${FORMAT}|v${VERSION}` });
   let json: string;
   try { json = await open(sealed, k); } catch { void cryptoClient.drop(k); throw new Error("That passkey does not open this data."); }
+  await clearBigPlaintext();
   dropKey();
   key = k; saltB64 = x.salt; iters = 0; kdf = KDF_PASSKEY; passkeyHeader = { credentialId: x.credentialId, prfSalt: x.prfSalt };
   return json;

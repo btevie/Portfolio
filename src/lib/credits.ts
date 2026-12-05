@@ -250,6 +250,10 @@ function creditTargets(state: Pick<AppState, "invoices" | "credits">): Map<strin
   return out;
 }
 
+/** Credit recorded against any copy of one bill, never more than the bill. */
+export const creditedForCopies = (by: Map<string, Decimal>, ids: string[], total: string): Decimal =>
+  Decimal.min(D(total), ids.reduce((a, id) => a.plus(by.get(id) ?? 0), D(0)));
+
 /** How much of each bill's gross total was reversed by credit notes (never more than the bill). Keyed by bill id. */
 export function creditedByInvoice(state: Pick<AppState, "invoices" | "credits">): Map<string, Decimal> {
   const by = new Map<string, Decimal>();

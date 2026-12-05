@@ -1,7 +1,7 @@
 import { caseFigures, nextAction as caseNextAction } from "../recovery";
 import { deadlineState, deadlineWhen, emptyMedical, missingShort, needsChecks } from "../medical-tracking";
 import { fmtDate } from "../format";
-import { baselinePolicy, creditedByInvoice } from "../credits";
+import { baselinePolicy, creditedByInvoice, creditedForCopies } from "../credits";
 import { isSimulated } from "../evidence";
 import { auditInvoice, configFromSettings, RULES } from "../audit/engine";
 import { D, Decimal, pct, sum } from "../audit/money";
@@ -157,8 +157,8 @@ export interface DashboardMetrics {
 }
 
 /** Re-sent copies of one bill collapse to the latest copy; `flagged` is true if any copy carried an open finding. */
-export function dedupeCopies(invoices: Invoice[], flaggedIds: Set<string> = new Set()): { invoice: Invoice; flagged: boolean }[] {
-  const grouped = new Map<string, { invoice: Invoice; flagged: boolean }[]>();
+export function dedupeCopies(invoices: Invoice[], flaggedIds: Set<string> = new Set()): { invoice: Invoice; flagged: boolean; ids: string[] }[] {
+  const grouped = new Map<string, { invoice: Invoice; flagged: boolean; ids: string[] }[]>();
   const chronological = [...invoices].sort((a, b) =>
       (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id),
   );
@@ -168,8 +168,8 @@ export function dedupeCopies(invoices: Invoice[], flaggedIds: Set<string> = new 
     const key = `${i.vendorId}|${number || `invoice:${i.id}`}`;
     const candidates = grouped.get(key) ?? [];
     const existing = number ? candidates.find((group) => isDuplicateCopy(group.invoice, i)) : undefined;
-    if (existing) { existing.invoice = i; existing.flagged ||= flaggedIds.has(i.id); }
-    else candidates.push({ invoice: i, flagged: flaggedIds.has(i.id) });
+    if (existing) { existing.invoice = i; existing.flagged ||= flaggedIds.has(i.id); existing.ids.push(i.id); }
+    else candidates.push({ invoice: i, flagged: flaggedIds.has(i.id), ids: [i.id] });
     grouped.set(key, candidates);
   }
   return [...grouped.values()].flat();
@@ -209,9 +209,9 @@ export function dashboardMetrics(state: AppState, audits: Audits, monthCount = 6
   const flaggedInvoices = new Set(open.map((f) => f.invoiceId));
   const groups = dedupeCopies(currencyInvoices, flaggedInvoices);
   const credited = creditedByInvoice(state); // a bill reversed by a credit note is spend only for what was kept
-  for (const { invoice, flagged } of groups) {
+  for (const { invoice, flagged, ids } of groups) {
     const m = months.find((x) => x.key === invoice.date.slice(0, 7));
-    const kept = D(invoice.total).minus(credited.get(invoice.id) ?? 0);
+    const kept = D(invoice.total).minus(creditedForCopies(credited, ids, invoice.total));
     if (m) { m.total = m.total.plus(kept); if (flagged) m.flagged = m.flagged.plus(kept); }
   }
   return {

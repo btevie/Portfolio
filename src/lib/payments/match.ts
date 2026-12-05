@@ -137,7 +137,7 @@ export function statementSignature(text: string): string {
   return first.toLowerCase().replace(/[^a-z0-9,;\t]+/g, " ").split(/[,;\t]/).map((h) => h.trim()).filter(Boolean).join("|");
 }
 
-const INCOMING_WORDS = /\b(refund|reversal|rebate|cashback|credit note|payment received|deposit|received|incoming|transfer in)\b/i;
+export const INCOMING_WORDS = /\b(refund|reversal|rebate|cashback|credit note|payment received|deposit|received|incoming|transfer in)\b/i;
 
 /** Reads a bank or card statement CSV. Only money going out is kept; everything else is accounted for in `incoming` / `unreadable`. */
 export function parseStatement(text: string, opts: { convention?: SignConvention; columns?: StatementColumns } = {}): ParsedStatement {

@@ -36,23 +36,33 @@ const idb = <T,>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBReques
   };
 });
 
-/** Call right after reading saved data and before anything writes. */
-export function guardUpgrade(raw: string, dropped: number) {
+let pending: Promise<void> = Promise.resolve();
+
+/** Call right after reading saved data and before anything writes. The schema marker only advances once a copy is really saved. */
+export function guardUpgrade(raw: string, dropped: number): Promise<void> {
   const from = storedSchema();
-  if (from === SCHEMA_VERSION && dropped === 0) return;
+  if (from === SCHEMA_VERSION && dropped === 0) return pending;
   const snap: Snapshot = { at: new Date().toISOString(), fromSchema: from, dropped, raw };
-  try { window.localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); }
-  catch { if (typeof indexedDB !== "undefined") void idb("readwrite", (s) => s.put(snap, SNAP_KEY)).catch(() => {}); }
-  try { window.localStorage.setItem(SCHEMA_KEY, String(SCHEMA_VERSION)); } catch { /* asked again next load, which only repeats the snapshot */ }
+  const advance = () => { try { window.localStorage.setItem(SCHEMA_KEY, String(SCHEMA_VERSION)); } catch { /* asked again next load, which only repeats the snapshot */ } };
+  try { window.localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); advance(); }
+  catch {
+    if (typeof indexedDB !== "undefined") pending = idb("readwrite", (s) => s.put(snap, SNAP_KEY)).then(advance, () => { /* not saved: the marker stays, so the next load tries again */ });
+  }
+  return pending;
 }
 
+/** The newest copy wins: when localStorage was too full for a new one, it went to IndexedDB and the older one is still here. */
 export async function readSnapshot(): Promise<Snapshot | null> {
-  try { const v = window.localStorage.getItem(SNAP_KEY); if (v) return JSON.parse(v) as Snapshot; } catch { /* fall through */ }
-  if (typeof indexedDB === "undefined") return null;
-  try { return (await idb<Snapshot | undefined>("readonly", (s) => s.get(SNAP_KEY))) ?? null; } catch { return null; }
+  let local: Snapshot | null = null, big: Snapshot | null = null;
+  try { const v = window.localStorage.getItem(SNAP_KEY); if (v) local = JSON.parse(v) as Snapshot; } catch { /* fall through */ }
+  if (typeof indexedDB !== "undefined") try { big = (await idb<Snapshot | undefined>("readonly", (s) => s.get(SNAP_KEY))) ?? null; } catch { /* only the local copy */ }
+  return local && big ? (big.at > local.at ? big : local) : local ?? big;
 }
 
-export function clearSnapshot() {
-  try { window.localStorage.removeItem(SNAP_KEY); } catch { /* ignore */ }
-  if (typeof indexedDB !== "undefined") void idb("readwrite", (s) => s.delete(SNAP_KEY)).catch(() => {});
+/** Resolves true only once both copies are gone. */
+export async function clearSnapshot(): Promise<boolean> {
+  let ok = true;
+  try { window.localStorage.removeItem(SNAP_KEY); } catch { ok = false; }
+  if (typeof indexedDB !== "undefined") try { await idb("readwrite", (s) => s.delete(SNAP_KEY)); } catch { ok = false; }
+  return ok;
 }

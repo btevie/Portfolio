@@ -1,3 +1,4 @@
+import { parseISO } from "../audit/normalize";
 import type { Invoice, ISODate } from "../types";
 
 const DISCOUNT = /(\d{1,2}(?:[.,]\d{1,2})?)\s*%\s*(?:betalingskorting|korting|skonto|early[- ]payment\s+discount|discount)\D{0,30}?(\d{1,2})\s*(?:dag|dagen|day|days|tage|tagen)/i;
@@ -11,9 +12,10 @@ export function payTiming(invoices: Invoice[], asOf: ISODate): Timing[] {
     for (const l of i.lineItems) {
       const m = DISCOUNT.exec(l.description);
       if (!m) continue;
-      const by = addDays(i.date, Number(m[2]));
-      if (by >= asOf) return { invoiceId: i.id, payOn: by, reason: `last day for the ${m[1]}% early-payment discount` };
+      const last = addDays(i.date, Number(m[2])), by = parseISO(i.dueDate) !== null && i.dueDate < last ? i.dueDate : last;
+      if (by >= asOf) return { invoiceId: i.id, payOn: by, reason: by === last ? `last day for the ${m[1]}% early-payment discount` : `due date, within the ${m[1]}% discount period` };
     }
+    if (parseISO(i.dueDate) === null) return { invoiceId: i.id, payOn: asOf, reason: "no due date: check the bill" };
     return i.dueDate <= asOf ? { invoiceId: i.id, payOn: asOf, reason: "due or overdue" } : { invoiceId: i.id, payOn: i.dueDate, reason: "due date" };
   }).sort((a, b) => a.payOn.localeCompare(b.payOn));
 }

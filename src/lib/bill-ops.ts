@@ -43,7 +43,9 @@ export function validateEdit(i: Invoice, field: string, value: string): string |
   if (field === "vendorName") return v && v.length <= 200 ? null : "Enter the vendor's name.";
   if (field === "number") return v.length <= 100 ? null : "Keep the number under 100 characters.";
   if (field === "date" || field === "dueDate") return parseISO(v) !== null ? null : "Enter a valid date.";
-  return isValidDecimal(v) && !v.startsWith("-") ? null : "Enter an amount, zero or more.";
+  if (!isValidDecimal(v) || v.startsWith("-")) return "Enter an amount, zero or more.";
+  if (field === "total" && i.paidAmount && D(v).lte(D(i.paidAmount))) return `You recorded a part payment of ${i.paidAmount}. Remove it or mark the bill paid before lowering the total that far.`;
+  return null;
 }
 
 /** Applies one correction and remembers what the reader had originally. Setting the original value back removes the marker. */
@@ -54,7 +56,8 @@ export function applyEdit(i: Invoice, field: string, value: string, at: ISODate)
   const { [field]: _old, ...others } = i.edits ?? {}; void _old;
   const edits = v === original ? others : { ...others, [field]: { from: original, to: v, at } };
   const next = writeField(i, field, v);
-  if (next.paidAmount && D(next.paidAmount).gte(D(next.total))) delete next.paidAmount;
+  // A part payment that now covers the whole bill means it is paid. (A part payment may never equal or exceed the total.)
+  if (next.paidAmount && D(next.paidAmount).gte(D(next.total))) { delete next.paidAmount; next.paymentStatus = "paid"; }
   if (Object.keys(edits).length) return { ...next, edits };
   const { edits: _e, ...rest } = next; void _e;
   return rest;
@@ -64,8 +67,8 @@ export function applyEdit(i: Invoice, field: string, value: string, at: ISODate)
 export function earlierRead(inv: Invoice, all: Invoice[]): Invoice | undefined {
   const n = normalizeInvoiceNumber(inv.number);
   if (!n) return undefined;
-  return all.find((o) => o.id !== inv.id && o.createdAt < inv.createdAt && o.currency === inv.currency && (o.edits || o.fx || o.paidAmount)
-    && normalizeInvoiceNumber(o.number) === n && normalizeVendor(o.vendorName) === normalizeVendor(inv.vendorName));
+  return all.filter((o) => o.id !== inv.id && o.createdAt < inv.createdAt && o.currency === inv.currency && (o.edits || o.fx || o.paidAmount)
+    && normalizeInvoiceNumber(o.number) === n && normalizeVendor(o.vendorName) === normalizeVendor(inv.vendorName)).sort((a, b) => b.createdAt - a.createdAt)[0];
 }
 
 /** Carries the person's corrections from an earlier read onto a newer one. Lines are matched by description. */
@@ -76,12 +79,15 @@ export function carryEdits(older: Invoice, newer: Invoice): Invoice {
     let target = field;
     if (m) {
       const was = older.lineItems.find((l) => l.id === m[1]);
-      const now = was && newer.lineItems.filter((l) => l.description.trim().toLowerCase() === was.description.trim().toLowerCase());
-      if (!now || now.length !== 1) continue;
-      target = `line:${now[0].id}:${m[2]}`;
+      if (!was) continue;
+      const same = (l: Invoice["lineItems"][number]) => l.description.trim().toLowerCase() === was.description.trim().toLowerCase();
+      const then = older.lineItems.filter(same), now = newer.lineItems.filter(same);
+      if (then.length !== now.length) continue; // repeated lines pair by position, and only when both reads have as many
+      target = `line:${now[then.indexOf(was)].id}:${m[2]}`;
     }
     out = applyEdit(out, target, e.to, e.at);
   }
   const paid = older.paidAmount && D(older.paidAmount).lt(D(out.total)) ? older.paidAmount : undefined;
-  return { ...out, ...(older.fx ? { fx: older.fx } : {}), ...(paid ? { paidAmount: paid } : {}) };
+  if (older.edits?.vendorName && out.vendorName === older.vendorName) out = { ...out, vendorId: older.vendorId };
+  return { ...out, ...(older.fx ? { fx: older.fx } : {}), ...(paid ? { paidAmount: paid } : older.paidAmount ? { paymentStatus: "paid" as const } : {}) };
 }

@@ -37,7 +37,7 @@ function afterBigSave(state: AppState) {
 export function onBigDataChanged(fn: () => void) { channel?.addEventListener("message", fn); return () => channel?.removeEventListener("message", fn); }
 
 /** True while big data is still in IndexedDB and not yet loaded: the app must wait, and nothing may be saved. */
-export const needsHydration = () => typeof window !== "undefined" && isBig() && !hydrated;
+export const needsHydration = () => typeof window !== "undefined" && isBig() && !hydrated && !vaultEnabled(); // with the lock on, only the sealed copy counts
 
 /** Loads big data from IndexedDB, validates it like any stored state, and returns it. Null if there is none. */
 export async function hydrateBig(): Promise<{ state: AppState; dropped: number } | null> {
@@ -46,7 +46,7 @@ export async function hydrateBig(): Promise<{ state: AppState; dropped: number }
   if (!raw) return null;
   const json = JSON.stringify(raw);
   const parsed = parseStoredState(migrate(json, storedSchema()));
-  guardUpgrade(json, parsed?.dropped ?? 1);
+  if (!vaultEnabled()) guardUpgrade(json, parsed?.dropped ?? 1);
   if (parsed) entityKnows(parsed.state);
   return parsed;
 }
@@ -95,8 +95,8 @@ export const localRepository: Repository = {
   clear() {
     try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(BIG_KEY); } catch { /* ignore */ }
     void mirrorClear();
-    void entityClear();
-    clearSnapshot();
+    void entityClear().catch(() => {});
+    void clearSnapshot();
   },
 };
 

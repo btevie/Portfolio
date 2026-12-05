@@ -65,7 +65,13 @@ if (typeof window !== "undefined") {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushSave(); });
 }
 
+/** The state an offered Undo would replace. Any later change makes that Undo stale: using it would wipe the newer change. */
+let undoable: AppState | null = null;
+/** Counts erases, so a slow read started before one cannot bring the data back. */
+let erases = 0;
+
 function commit(next: AppState) {
+  if (undoable) { undoable = null; if (typeof window !== "undefined") window.dispatchEvent(new Event("overbill:undo-stale")); }
   state = next;
   dirty = true;
   if (saveTimer) clearTimeout(saveTimer);
@@ -94,11 +100,12 @@ function creditAction(fn: (s: AppState) => CreditResult): { ok: true } | { ok: f
   commit(r.state);
   return { ok: true };
 }
-/** Run a change the person may regret and offer a short "Undo" toast. Undo puts back the exact state from before the change. */
+/** Run a change the person may regret and offer a short "Undo" toast. Undo puts back the exact state from before the change, and only while nothing else has changed since. */
 function withUndo(label: string, fn: () => void) {
   const before = current();
   fn();
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("overbill:undo", { detail: { label, restore: () => commit(before) } }));
+  const after = undoable = current();
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("overbill:undo", { detail: { label, restore: () => { if (current() === after) commit(before); } } }));
 }
 /** Drops whole-visit statement figures that no bill points at any more, so deleting or relabelling bills leaves nothing behind. */
 function pruneVisits(s: AppState): AppState {
@@ -353,7 +360,9 @@ export const actions = {
   },
   /** Put back the data as it was before the last upgrade or before records were skipped. */
   async restoreSnapshot(): Promise<{ dropped: number } | null> {
+    const started = erases;
     const snap = await readSnapshot();
+    if (started !== erases) return null;
     const parsed = snap ? parseStoredState(snap.raw) : null;
     if (!parsed) return null;
     withUndo("Earlier copy restored", () => commit(parsed.state));
@@ -472,9 +481,12 @@ export const actions = {
     withUndo("Data cleared", () => update((s) => ({ ...s, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} })));
   },
   /** Remove every invoice, vendor and record, and blank the profile. Preferences (currency, sensitivity, toggles) are kept. */
-  clearAll() {
-    clearSnapshot(); // "erase everything" must not leave an old copy behind
+  /** Resolves false if an older copy could not be removed. */
+  clearAll(): Promise<boolean> {
+    erases++;
+    const gone = clearSnapshot(); // "erase everything" must not leave an old copy behind
     update((s) => ({ ...s, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
+    return gone;
   },
 };
 

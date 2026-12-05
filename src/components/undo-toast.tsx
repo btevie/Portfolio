@@ -15,8 +15,10 @@ export function UndoToast() {
       clearTimeout(t);
       t = setTimeout(() => setU(null), 6000);
     };
+    const stale = () => setU(null);
     window.addEventListener("overbill:undo", on);
-    return () => { window.removeEventListener("overbill:undo", on); clearTimeout(t); };
+    window.addEventListener("overbill:undo-stale", stale);
+    return () => { window.removeEventListener("overbill:undo", on); window.removeEventListener("overbill:undo-stale", stale); clearTimeout(t); };
   }, []);
   return (
     <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-20 z-[70] flex justify-center px-4 lg:bottom-6">

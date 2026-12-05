@@ -5,7 +5,7 @@ import { debitIncreases, parseBankCsv, type DebitAlert } from "@/lib/direct-debi
 import { formatMoney } from "@/lib/audit/money";
 import { creditPosition } from "@/lib/credits";
 import { useAppState } from "@/lib/data/store";
-import { parseStatement } from "@/lib/payments/match";
+import { INCOMING_WORDS, parseStatement } from "@/lib/payments/match";
 import { reconcile, type ReconcileIssue } from "@/lib/quant/reconcile";
 import { today } from "@/lib/data/selectors";
 import { Card, Pill } from "@/components/ui";
@@ -24,7 +24,10 @@ export function DebitWatch() {
     if (f.size > MAX_BYTES) { setMsg("That file is too large (5 MB max)."); return; }
     const text = await f.text();
     let st = parseStatement(text);
-    if (st.ambiguous) st = parseStatement(text, { convention: st.suggested ?? "negative-out" });
+    if (st.ambiguous) {
+      st = parseStatement(text, { convention: st.suggested ?? "negative-out" });
+      st = { ...st, txs: st.txs.filter((t) => !INCOMING_WORDS.test(t.description)) }; // the sign was a guess: never count a refund as a payment
+    }
     const credits = state.invoices.filter((i) => i.isCredit).map((credit) => ({ credit, remaining: creditPosition(state, credit).remaining.toString() }));
     setIssues(reconcile(st.txs, state.invoices, credits));
     const rows = parseBankCsv(text);

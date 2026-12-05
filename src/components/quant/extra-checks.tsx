@@ -6,7 +6,8 @@ import { copySensitive } from "@/lib/clipboard";
 import { useAudited } from "@/lib/data/hooks";
 import { isSimulated } from "@/lib/evidence";
 import { actions } from "@/lib/data/store";
-import { parseStatement } from "@/lib/payments/match";
+import { CONVENTION_LABEL, parseStatement, type SignConvention } from "@/lib/payments/match";
+import { presetFor, rememberConvention, rememberedConvention } from "@/lib/payments/presets";
 import { disputeFacts } from "@/lib/quant/brief";
 import { medicalVatLines, threeWay, translatedDuplicates } from "@/lib/quant/checks";
 import { seasonalExpectation } from "@/lib/quant/season";
@@ -39,14 +40,19 @@ export function ExtraChecks({ inv }: { inv: Invoice }) {
     setForm({ match: "", included: "", tiers: "", promoPrice: "", promoEnds: "" }); setMsg("Tariff saved.");
   }
 
+  const [unsigned, setUnsigned] = useState<string | null>(null); // a statement waiting for the person to say which sign means "paid out"
+  function readBank(text: string, convention = rememberedConvention(text)) {
+    const st = parseStatement(text, { convention, columns: presetFor(text)?.columns });
+    setUnsigned(st.ambiguous ? text : null);
+    setBank(st.ambiguous || st.error ? "none" : threeWay(inv, state.medicalBills?.[inv.id], st.txs));
+    setMsg(st.error ?? "");
+  }
   async function onBank(f: File | undefined) {
     if (!f) return;
     if (f.size > 5 * 1024 * 1024) return setMsg("That file is too large (5 MB max).");
-    const text = await f.text();
-    let st = parseStatement(text);
-    if (st.ambiguous) st = parseStatement(text, { convention: st.suggested ?? "negative-out" });
-    setBank(threeWay(inv, state.medicalBills?.[inv.id], st.txs));
+    readBank(await f.text());
   }
+  const choose = (c: SignConvention) => { if (!unsigned) return; rememberConvention(unsigned, c); readBank(unsigned, c); };
 
   const field = (key: keyof typeof form, label: string) => <label className="text-xs text-muted-foreground">{label}<input className={fieldClass} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /></label>;
 
@@ -58,6 +64,7 @@ export function ExtraChecks({ inv }: { inv: Invoice }) {
       {facts.length > 0 && <section><h3 className="font-semibold">Facts for a dispute</h3><ul className="list-disc pl-5">{facts.map((f) => <li key={f}>{f}</li>)}</ul><Button className="mt-2" onClick={() => void copySensitive(facts.join("\n"))}>Copy facts</Button></section>}
       {inv.medical && <section><h3 className="font-semibold">Bill, statement and bank</h3><p className="text-xs text-muted-foreground">Enter what your insurer says you owe in Medical &amp; notes, then choose a bank CSV. It stays on this device.</p>
         <input type="file" accept=".csv,text/csv" aria-label="Bank CSV for three-way check" onChange={(e) => { void onBank(e.target.files?.[0]); e.target.value = ""; }} />
+        {unsigned && <div role="group" aria-label="Choose how amounts are signed" className="mt-2"><p>This file doesn’t say whether an amount is money out or money in. Which are your payments?</p><div className="mt-1 flex flex-wrap gap-2">{(["negative-out", "positive-out"] as const).map((c) => <Button key={c} className="h-auto min-h-11 whitespace-normal py-2 text-left" onClick={() => choose(c)}>{CONVENTION_LABEL[c]}</Button>)}</div></div>}
         {bank !== "none" && <p role="status">{bank ? `Debits quoting this bill total ${m(bank.paid)}, but your statement figure is ${m(bank.owed)}: ${m(bank.excess)} more.` : "No excess found. This needs your statement figure and a debit naming the vendor and invoice number."}</p>}</section>}
       <section><h3 className="font-semibold">Tariff check (before tax)</h3>
         {rows.map((r) => <p key={r.description}>{r.description}: billed {m(r.billed)}, tariff says {m(r.expected)} ({formatMoney(r.difference, inv.currency, { signed: true })}).</p>)}
