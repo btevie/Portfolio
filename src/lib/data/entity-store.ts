@@ -61,9 +61,9 @@ const open = () => new Promise<IDBDatabase>((resolve, reject) => {
 let last: AppState | null = null; // what is on disk after the latest finished write
 let queue: Promise<void> = Promise.resolve();
 
-/** Writes run one after another, each planned against what the one before it wrote. */
+/** Writes run one after another, each planned against what the one before it wrote. Rejects if this write failed, so nobody deletes the other copy of data that never arrived. */
 export function entitySave(next: AppState): Promise<void> {
-  queue = queue.then(async () => {
+  const run = queue.then(async () => {
     const plan = planSave(last, next);
     const db = await open();
     try {
@@ -77,8 +77,9 @@ export function entitySave(next: AppState): Promise<void> {
       });
       last = next;
     } finally { db.close(); }
-  }).catch(() => { /* the next save plans again from `last`, so nothing is lost for good */ });
-  return queue;
+  });
+  queue = run.catch(() => { /* the next save plans again from `last`, so nothing is lost for good */ });
+  return run;
 }
 
 /** Everything stored, reassembled (still unvalidated), or null if nothing is there. */
@@ -95,6 +96,11 @@ export async function entityLoad(): Promise<unknown | null> {
   } finally { db.close(); }
 }
 
+/** True once this tab holds what is stored here. Until then big data must not be saved over. */
+let loaded = false;
+export const isLoaded = () => loaded;
+export const markLoaded = () => { loaded = true; };
+
 /** Tell the writer what is already on disk (after a load) so the next save sends only changes. */
 export const entityKnows = (s: AppState) => { last = s; };
 
@@ -104,7 +110,7 @@ export function entityClear(): Promise<void> {
   if (typeof indexedDB === "undefined") return Promise.resolve();
   const run = queue.then(async () => {
     const db = await open();
-    try { await new Promise<void>((res, rej) => { const t = db.transaction(STORE, "readwrite"); t.objectStore(STORE).clear(); t.oncomplete = () => res(); t.onabort = () => rej(t.error); }); }
+    try { await new Promise<void>((res, rej) => { const t = db.transaction(STORE, "readwrite"); t.objectStore(STORE).clear(); t.oncomplete = () => { last = null; res(); }; t.onabort = () => rej(t.error); }); }
     finally { db.close(); }
   });
   queue = run.catch(() => { /* later writes still run */ });

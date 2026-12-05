@@ -1,6 +1,6 @@
 "use client";
 import { clearSnapshot } from "./snapshot";
-import { entityClear, entitySave } from "./entity-store";
+import { entityClear, entitySave, markLoaded } from "./entity-store";
 import { randomBytes } from "../crypto-guard";
 import { cryptoClient } from "../crypto/client";
 import { createPasskey, passkeyPrf } from "./passkey";
@@ -181,8 +181,11 @@ export async function disableVault(currentJson: string): Promise<void> {
   try { window.localStorage.setItem(PLAIN_KEY, currentJson); }
   catch {
     // Too big for localStorage: write it back the way large data is normally kept (IndexedDB) and mark it so.
-    await entitySave(JSON.parse(currentJson));
-    window.localStorage.setItem("overbill:big", "1");
+    try {
+      await entitySave(JSON.parse(currentJson));
+      window.localStorage.setItem("overbill:big", "1");
+    } catch { throw new Error("Your data could not be saved without the lock, so the lock is still on. Download a backup, free up some space and try again."); }
+    markLoaded(); // this tab already holds what was just written, so its later saves must not wait for a load
   }
   window.localStorage.removeItem(SEALED_KEY);
   void kvDelete(SEALED_IDB).catch(() => {});
