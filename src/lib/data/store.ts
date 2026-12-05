@@ -375,7 +375,7 @@ export const actions = {
       const existing = current().recovery.find((x) => x.findingId === r.findingId);
       if (existing) return existing;
     }
-    const rec: RecoveryRecord = { ...r, status: r.status ?? "flagged", id: uid("rec"), createdAt: today(), updatedAt: today() };
+    const rec: RecoveryRecord = { ...r, title: r.title.slice(0, 300), notes: r.notes.slice(0, 5000), status: r.status ?? "flagged", id: uid("rec"), createdAt: today(), updatedAt: today() };
     update((s) => ({ ...s, recovery: [rec, ...s.recovery] }));
     return rec;
   },
@@ -385,6 +385,7 @@ export const actions = {
     if (patch.status === "credit_issued" || patch.status === "recovered") return;
     if (patch.status === "dismissed" && before && (before.status === "credit_issued" || caseFigures(before).promised || caseFigures(before).resolved.gt(0))) return;
     if (before && patch.status && patch.status !== before.status) celebrate({ kind: "step", message: `Moved to ${patch.status.replace("_", " ")}` });
+    if (patch.notes !== undefined) patch = { ...patch, notes: patch.notes.slice(0, 5000) };
     const run = () => update((s) => ({
       ...s,
       recovery: s.recovery.map((r) => {
@@ -422,7 +423,7 @@ export const actions = {
     update((s) => ({ ...s, vendors: s.vendors.map((v) => (v.id === id ? { ...v, ...patch } : v)) }));
   },
   addContractRate(rate: Omit<ContractRate, "id">) {
-    update((s) => ({ ...s, contractRates: [...s.contractRates, { ...rate, id: uid("cr") }] }));
+    update((s) => ({ ...s, contractRates: [...s.contractRates, { ...rate, match: rate.match.slice(0, 200), unit: rate.unit.slice(0, 50), id: uid("cr") }] }));
   },
   removeContractRate(id: string) {
     withUndo("Agreed rate removed", () => update((s) => ({ ...s, contractRates: s.contractRates.filter((r) => r.id !== id) })));
@@ -441,7 +442,10 @@ export const actions = {
     update((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
   },
   updateUser(patch: Partial<AppState["user"]>) {
-    update((s) => ({ ...s, user: { ...s.user, ...patch } }));
+    update((s) => {
+      const u = { ...s.user, ...patch };
+      return { ...s, user: { ...u, name: u.name.slice(0, 200), company: u.company.slice(0, 200), email: u.email.slice(0, 320) } };
+    });
   },
   /** Restore the labelled demo dataset (settings are kept). */
   resetDemo(kind: SampleKind = "demo") {
@@ -480,14 +484,14 @@ export const actions = {
   },
   /** Clear the sample set but keep the profile and settings. */
   startEmpty() {
-    withUndo("Data cleared", () => update((s) => ({ ...s, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} })));
+    withUndo("Data cleared", () => update((s) => ({ ...s, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} })));
   },
   /** Remove every invoice, vendor and record, and blank the profile. Preferences (currency, sensitivity, toggles) are kept. */
   /** Resolves false if an older copy could not be removed. */
   clearAll(): Promise<boolean> {
     erases++;
     const gone = clearSnapshot(); // "erase everything" must not leave an old copy behind
-    update((s) => ({ ...s, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
+    update((s) => ({ ...s, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
     return gone;
   },
 };

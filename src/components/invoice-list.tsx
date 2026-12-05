@@ -108,7 +108,7 @@ export function InvoiceList() {
     for (const invoice of state.invoices) {
       if (invoice.isCredit) { result.credits += 1; continue; }
       if (isSimulated(invoice)) continue; // kept in All for inspection, but not a real bill to review or pay
-      const classification = effectiveClassification(state, audits[invoice.id]);
+      const classification = effectiveClassification(state, audits[invoice.id], audits);
       if (classification === "CLEAR") result.clear += 1;
       else {
         result.attention += 1;
@@ -122,11 +122,11 @@ export function InvoiceList() {
     const needle = q.trim().toLowerCase();
     return state.invoices
       .map((invoice) => {
-        const open = (audits[invoice.id]?.findings ?? []).filter((finding) => isOpen(state, finding))
+        const open = (audits[invoice.id]?.findings ?? []).filter((finding) => isOpen(state, finding, audits))
           .sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
         return {
           invoice,
-          classification: effectiveClassification(state, audits[invoice.id]),
+          classification: effectiveClassification(state, audits[invoice.id], audits),
           finding: open[0],
           amountAtRisk: isSimulated(invoice) ? D(0) : invoiceExposure(open, invoice.total), // an invented bill has no real money at stake
           searchText: `${invoice.vendorName} ${invoice.number} ${invoice.isCredit ? "credit note" : ""} ${invoice.medical ? "medical" : ""} ${open.map((finding) => finding.title).join(" ")}`.toLowerCase(),
