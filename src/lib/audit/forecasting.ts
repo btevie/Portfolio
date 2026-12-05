@@ -16,6 +16,10 @@ export interface VendorSpendForecast {
   annualizedDriftPct: number;
 }
 
+/** Two-sided 95% Student-t critical values for 1..30 degrees of freedom (1.96 only holds for large samples). */
+const T95 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131, 2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045, 2.042];
+export const tCritical95 = (df: number): number => (df < 1 ? 0 : df <= 30 ? T95[df - 1] : 1.96);
+
 export function forecastVendorSpend(invoices: Invoice[]): VendorSpendForecast | null {
   const valid = invoices
     .filter((i) => !i.isCredit && i.extraction !== "mock" && parseISO(i.date) !== null)
@@ -46,7 +50,9 @@ export function forecastVendorSpend(invoices: Invoice[]): VendorSpendForecast | 
 
   const nextX = n;
   const projectedNextNum = Math.max(0, intercept + slope * nextX);
-  const margin95 = 1.96 * stdErr;
+  // Prediction interval for ONE new bill: Student-t quantile, and wider the further the point is from the data's centre.
+  const leverage = n > 2 && den > 0 ? Math.sqrt(1 + 1 / n + (nextX - meanX) ** 2 / den) : 1;
+  const margin95 = tCritical95(n - 2) * stdErr * leverage;
   const ci95LowNum = Math.max(0, projectedNextNum - margin95);
   const ci95HighNum = projectedNextNum + margin95;
 

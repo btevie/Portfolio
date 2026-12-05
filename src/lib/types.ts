@@ -24,6 +24,8 @@ export interface InvoiceLineItem {
   kind: LineKind;
   /** Tax rate in percent, e.g. "21". Undefined = not stated. */
   taxRate?: string;
+  /** Your own call on this line. */
+  action?: "pay" | "hold" | "dispute";
 }
 
 export type PaymentStatus = "unpaid" | "paid" | "overdue";
@@ -341,7 +343,12 @@ export type DateFormat = "dmy" | "mdy" | "iso" | "long";
 export interface Thresholds { info: number; review: number; high: number }
 
 /** Checks a user may switch off for one vendor (known usage-based billing, expected recurring fees). */
-export type ExceptionRuleId = "price_history" | "unexpected_fee";
+export type ExceptionRuleId = RuleId;
+
+/** Your own call on an unpaid bill in the review queue. */
+export interface TriageEntry { status: "approved" | "snoozed"; until?: ISODate }
+/** The insurance plan year and out-of-pocket cap you entered, tracked across the providers you pick. */
+export interface OutOfPocketPlan { currency: Currency; cap: string; yearStart: ISODate; vendorIds: string[] }
 
 export interface VendorException {
   id: string;
@@ -393,6 +400,8 @@ export interface AppState {
   /** Tracking for credit notes. Missing in data saved by older versions (treated as empty). */
   credits: CreditRecord[];
   decisions: Record<string, FindingDecision>;
+  triage?: Record<string, TriageEntry>;
+  plan?: OutOfPocketPlan;
   /** Why the user dismissed or confirmed a finding, keyed by finding id. Absent in data saved by older versions. */
   decisionReasons?: Record<string, string>;
   /** Bills ("inv:<id>") and cases ("case:<id>") the person put off, with the day they come back. Absent in data saved by older versions. */

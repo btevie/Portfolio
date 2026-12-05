@@ -45,7 +45,7 @@ export function auditAll(state: AppState): Audits {
   return result;
 }
 
-function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf = today(), only?: string): Audits {
+export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf = today(), only?: string): Audits {
   const config = configFromSettings(state.settings);
   const out: Audits = {};
   const vendorById = new Map(state.vendors.map((v) => [v.id, v]));
