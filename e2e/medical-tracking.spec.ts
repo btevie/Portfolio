@@ -133,10 +133,12 @@ test("medical bill: statement lines, plan year questions and visit grouping", as
   // Visit grouping.
   await page.getByRole("tab", { name: "Dates & visit" }).click();
   await tracker.getByRole("button", { name: /Group with the same visit/ }).click();
+  await settled(page);
   await tracker.getByLabel("Visit or stay").fill("Hospital stay Nov 2026");
   await tracker.getByLabel("Visit or stay").blur();
   await expect(tracker).toContainText("Hospital stay Nov 2026: 1 bill");
   await tracker.getByLabel(/One statement figure for the whole visit/).fill("50.00");
+  await settled(page);
   await tracker.getByRole("button", { name: "Save", exact: true }).last().click();
   await expect(tracker).toContainText(/more than the statement figure/);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -992,6 +992,8 @@ test("a counter-offer is weighed against escalating, and the new invoice panels 
     if (open) await page.getByRole("button", { name: open }).click();
   }
   await page.getByLabel(/Usage log rows/).fill("2026-11, Managed hosting, 0");
+  // the sections are still growing: a click during that can start on the button and end elsewhere
+  await page.waitForFunction(() => new Promise<boolean>((done) => { const h = document.documentElement.scrollHeight; setTimeout(() => done(document.documentElement.scrollHeight === h), 400); }));
   await page.getByRole("button", { name: "Save usage rows" }).click();
   await expect(page.getByText(/delivery log shows 0/).first()).toBeVisible();
   await page.screenshot({ path: "test-results/invoice-panels-375.png", fullPage: true });
