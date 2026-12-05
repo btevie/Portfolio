@@ -17,7 +17,7 @@ import { isLocalAiOn, localAiExtract, LocalAiSkipped } from "./local-ai";
 import { MAX_TEXT_CHARS, type ExtractedInvoice, type ExtractionInput } from "./types";
 
 /** Credit notes are read like invoices with positive amounts, then flagged so they are tracked instead of audited. */
-let lastText = "", lastAbout = ""; // what was read, and the part of it that decides whether it is a credit note
+let lastText = "", lastAbout: string | null = null; // what was read, and the part of it that decides whether it is a credit note (may be empty)
 function withCredit(text: string, parse: (t: string) => ExtractedInvoice, about = text): ExtractedInvoice {
   lastText = text; lastAbout = about;
   if (!isCreditDocument(about)) return parse(text);
@@ -76,7 +76,7 @@ export function extractInvoice(input: ExtractionInput, ctx: { defaultCurrency: C
 }
 
 async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
-  lastText = lastAbout = "";
+  lastText = ""; lastAbout = null;
   try {
     const out = await extractCore(input, ctx);
     const contractEnd = out.contractEnd ?? findContractEnd(lastText);
@@ -88,7 +88,7 @@ async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Curren
     try {
       const ai = await localAiExtract(text);
       // Keep what the on-device read already established: a credit note stays a credit note.
-      return isCreditDocument(lastAbout || text) ? { ...ai, isCredit: true } : ai;
+      return isCreditDocument(lastAbout ?? text) ? { ...ai, isCredit: true } : ai;
     } catch (err) { throw err instanceof LocalAiSkipped ? err : e; }
   }
 }

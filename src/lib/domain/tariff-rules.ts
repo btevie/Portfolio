@@ -77,7 +77,7 @@ export const tariffRules: Rule = (inv: Invoice, ctx) => {
         const quantity = sum(group.map((x) => D(x.quantity))).toString(), billed = sum(group.map((x) => D(x.total)));
         const { marginal, flat } = tierReadings(tariff, quantity, inv.date);
         const expected = round2(marginal);
-        add(l, "tariff", "contract_rate", billed.minus(expected), { title: `Above your tariff across ${group.length} lines: "${tariff.match}"`, explanation: `Together these lines bill ${m(billed)} for ${quantity} units; your tariff gives ${m(expected)}.`, expected: m(expected), evidence: [...group.map((x) => `Line "${x.description}": quantity ${x.quantity}, billed ${x.total}`), `Tariff "${tariff.match}": marginal ${str2(expected)}, flat bracket ${str2(round2(flat))}`], action: "Send the tier calculation and ask for a corrected bill.", uncertainty: "Check that all these lines fall under this one tariff.", confidence: "medium" }, billed);
+        add(l, "tariff-group", "contract_rate", billed.minus(expected), { title: `Above your tariff across ${group.length} lines: "${tariff.match}"`, explanation: `Together these lines bill ${m(billed)} for ${quantity} units; your tariff gives ${m(expected)}.`, expected: m(expected), evidence: [...group.map((x) => `Line "${x.description}": quantity ${x.quantity}, billed ${x.total}`), `Tariff "${tariff.match}": marginal ${str2(expected)}, flat bracket ${str2(round2(flat))}`], action: "Send the tier calculation and ask for a corrected bill.", uncertainty: "Check that all these lines fall under this one tariff.", confidence: "medium" }, billed);
       }
     } else if (tariff && !part) {
       const { marginal, flat } = tierReadings(tariff, l.quantity, inv.date);

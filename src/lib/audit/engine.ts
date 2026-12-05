@@ -99,7 +99,10 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     if (!D(f.amountAtRisk).gt(0)) return f; // a notice with no money never hides a later amount on the same line
     // A price finding on the whole invoice already holds the money of a tariff or part-period finding. It says nothing about units never
     // delivered or amounts above what the insurer allows, so those keep their own figure (exposure is still capped at the bill total).
-    const lines = lineIdsIn(f), covered = lines.some((id) => counted.has(id)) || (isPrice(f) && wholeInvoiceAmount.gt(0) && D(f.amountAtRisk).lte(wholeInvoiceAmount));
+    // A tariff checked across several lines is only covered when every one of them is, and a whole-invoice rise can only be pinned on a bill with one item.
+    const group = f.id.includes(":dom-tariff-group-");
+    const lines = group ? invoice.lineItems.filter((l) => f.evidence.some((e) => e.startsWith(`Line "${l.description}":`))).map((l) => l.id) : lineIdsIn(f);
+    const covered = (group ? lines.every((id) => counted.has(id)) : lines.some((id) => counted.has(id))) || (isPrice(f) && itemLines.length === 1 && wholeInvoiceAmount.gt(0) && D(f.amountAtRisk).lte(wholeInvoiceAmount));
     lines.forEach((id) => { counted.add(id); domainLines.add(id); });
     return covered ? { ...f, amountAtRisk: "0.00" } : f;
   });

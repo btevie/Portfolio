@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { balanceBilling } from "./domain/medical-rules";
 import { billTable } from "./extraction/eml";
+import { mentions } from "./ingest/reply-link";
 import { findCycle } from "./quant/extreme/spectral";
 import { applyEvent } from "./recovery";
 import type { MedicalBill, RecoveryRecord } from "./types";
@@ -35,5 +36,10 @@ describe("review fixes", () => {
     const start = Date.now();
     expect(findCycle(Array.from({ length: 120 }, (_, i) => [10000, 10000, 20000][i % 3]))).toMatchObject({ period: 3, phase: 2, extra: 10000 });
     expect(Date.now() - start).toBeLessThan(900);
+  });
+  it("does not read an amount as an all-digit invoice number", () => {
+    expect(mentions("We refunded 10.01 today", "10-01")).toBe(false);
+    expect(mentions("About invoice 10-01", "10-01")).toBe(true);
+    expect(mentions("About invoice AC - 1001", "AC-1001")).toBe(true);
   });
 });

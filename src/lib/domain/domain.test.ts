@@ -84,6 +84,12 @@ describe("false positives found on review", () => {
     expect(found).toHaveLength(1);
     expect(found[0].title).toContain("across 2 lines");
   });
+  it("keeps a split-tariff overcharge when only the first of its lines is explained by an agreed rate", () => {
+    const t = { match: "energy", currency: "EUR", included: "100", tiers: [{ price: "0.30" }] };
+    const inv = bill([line("l1", "Energy day", "100", "0.31", "31.00"), line("l2", "Energy night", "100", "0.30", "30.00")]);
+    const found = auditInvoice(inv, ctx({ vendor: { ...vendor, contract: { tariffs: [t] } }, contractRates: [{ id: "r", vendorId: "v1", match: "energy day", unitPrice: "0.30", unit: "kWh", currency: "EUR" }] })).findings;
+    expect(found.find((f) => f.id.includes("dom-tariff-group"))!.amountAtRisk).toBe("31.00");
+  });
   it("leaves ordinary services and undated consultations alone", () => {
     for (const d of ["Data recovery service fee", "Compliance training course fee", "Disaster recovery kosten", "Infrastructure management fee"]) expect(looksLikeDisguisedSurcharge(d)).toBe(false);
     for (const d of ["Regulatory cost recovery fee", "Compliance surcharge", "Universal service charge"]) expect(looksLikeDisguisedSurcharge(d)).toBe(true);
