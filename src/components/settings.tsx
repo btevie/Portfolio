@@ -1,4 +1,6 @@
 "use client";
+import { BackupExtras } from "@/components/insights/backup-extras";
+import { MutedChecks } from "@/components/insights/muted-checks";
 import Link from "next/link";
 import { downloadBlob } from "@/lib/download";
 import { markBackedUp, useBackupAge } from "@/lib/backup";
@@ -240,6 +242,8 @@ export function SettingsView() {
                 <Group title="Backups">
                   <Row label="Export a copy" hint="Download everything as a JSON file."><Button onClick={exportData}><Download className="size-4" aria-hidden />Export JSON</Button></Row>
                   <EncryptedBackup state={s} />
+                  <BackupExtras />
+                  <div className="px-4"><MutedChecks /></div>
                 </Group>
 
                 <Group title="Screen sharing">

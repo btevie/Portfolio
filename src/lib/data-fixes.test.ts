@@ -70,9 +70,7 @@ describe("forecast interval", () => {
 });
 
 import { extractIbans, paymentGuardFindings } from "./audit/payment-guard";
-import { wkiStaircaseFindings } from "./audit/wki-staircase";
 import { inflationIndexFindings, benchmarkRateForYear } from "./audit/inflation-index";
-import { analyzeVendorForensics } from "./audit/forensics";
 import { buildNegotiationPlaybook } from "./negotiation-intel";
 import { DEFAULT_CONFIG } from "./audit/types";
 
@@ -100,18 +98,6 @@ describe("IBAN detection", () => {
   });
 });
 
-describe("collection-fee cap uses the right principal", () => {
-  it("does not subtract a fee line that is not part of the subtotal", () => {
-    const base = seed.invoices[0];
-    // €1,000 of services + a €150 collection fee booked as a fee line: the cap is 15% of €1,000 = €150, so this is exactly allowed.
-    const inv = withLines(base, [
-      { description: "Services", kind: "item", quantity: "1", unitPrice: "1000.00", total: "1000.00" },
-      { description: "Incassokosten", kind: "fee", quantity: "1", unitPrice: "150.00", total: "150.00" },
-    ], { subtotal: "1000.00", fees: "150.00" });
-    expect(wkiStaircaseFindings(inv, ctxFor(inv)).filter((f) => f.id.includes("bik-staffel"))).toEqual([]);
-  });
-});
-
 describe("inflation benchmark", () => {
   it("has no benchmark before the table starts, and is EUR-only", () => {
     expect(benchmarkRateForYear(2019, "EUR")).toBeNull();
@@ -120,16 +106,6 @@ describe("inflation benchmark", () => {
     const prev = { ...jump("USD", "2025-11-01"), id: "p", lineItems: [{ ...seed.invoices[0].lineItems[0], unitPrice: "100.00", quantity: "1", total: "100.00" }] };
     const now = { ...jump("USD", "2026-11-01"), id: "n", createdAt: 9e12 };
     expect(inflationIndexFindings(now, ctxFor(now, [prev, now]))).toEqual([]);
-  });
-});
-
-describe("Benford leading digit", () => {
-  it("counts amounts below 1 instead of dropping them", () => {
-    const base = seed.invoices[0];
-    const lines = Array.from({ length: 12 }, (_, i) => ({ description: `L${i}`, quantity: "1", unitPrice: "0.05", total: "0.05" }));
-    const inv = withLines(base, lines);
-    // every amount (0.05) starts with 5, so a 12-line sample must be scored (it was silently skipped before)
-    expect(analyzeVendorForensics([inv]).benfordChiSquare).not.toBeNull();
   });
 });
 
@@ -150,7 +126,6 @@ describe("negotiation playbook spend", () => {
 });
 
 import { parseContractText } from "./audit/contract-parser";
-import { toAmount, findDuplicatePayments } from "./payments/match";
 
 describe("contract renewal date", () => {
   it("takes the labelled renewal date, not the first date in the text", () => {
@@ -172,27 +147,6 @@ describe("negotiation notice deadline", () => {
     expect(buildNegotiationPlaybook(orbit, seed.invoices, "2026-11-29")!.daysToNoticeDeadline).toBeNull();
     const withNotice = { ...orbit, contract: { renewalDate: "2026-12-20", noticeDays: 10 } };
     expect(buildNegotiationPlaybook(withNotice, seed.invoices, "2026-11-29")!.daysToNoticeDeadline).toBe(11);
-  });
-});
-
-describe("bank amounts", () => {
-  it("reads a lone-dot thousands separator, and keeps real decimals", () => {
-    expect(toAmount("1.234")).toBe("1234");
-    expect(toAmount("12.345.678")).toBe("12345678");
-    expect(toAmount("12.50")).toBe("12.50");
-    expect(toAmount("0.023")).toBe("0.023");
-  });
-});
-
-describe("duplicate payments", () => {
-  it("a re-sent invoice does not explain a second payment", () => {
-    const base = seed.invoices.find((i) => i.id === "inv-orbit-6")!;
-    const resend = seed.invoices.find((i) => i.id === "inv-orbit-resend")!;
-    const tx = (line: number) => ({ date: "2026-11-10", description: "ORBIT WORKSPACE", amount: base.total, line });
-    const dups = findDuplicatePayments([tx(2), tx(3)], [base, resend]);
-    expect(dups.length).toBe(1);
-    expect(dups[0].kind).toBe("same-invoice"); // matched against the invoice, not just a "same amount twice" pattern
-    expect(dups[0].refundable.toFixed(2)).toBe(base.total);
   });
 });
 

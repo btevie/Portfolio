@@ -36,10 +36,10 @@ export function QuickStrip({ path }: { path: string }) {
   const items = quickRefs(pins, (r) => label(r) !== undefined && !(here && r.type === here.type && r.id === here.id));
   if (!items.length) return null;
   return (
-    <nav aria-label="Pinned and recent" data-no-print className={cn(!items.some((r) => r.pinned) && "max-sm:hidden", "mx-auto flex w-full max-w-[1180px] items-center gap-2 overflow-x-auto px-5 pt-3 sm:px-6 lg:px-10")}>
+    <nav aria-label="Pinned and recent" data-no-print className={cn(!items.some((r) => r.pinned) && "max-sm:hidden", "mx-auto flex w-full max-w-[1180px] items-center gap-2 overflow-x-auto px-5 pt-3 pb-1 sm:px-6 lg:px-10")}>
       <span className="shrink-0 text-xs text-muted-foreground max-sm:sr-only">Pinned &amp; recent</span>
       {items.map((r) => (
-        <Link key={`${r.type}:${r.id}`} href={`/${r.type === "vendor" ? "vendors" : "invoices"}/${encodeURIComponent(r.id)}`} className={cn("inline-flex min-h-9 max-w-56 shrink-0 items-center gap-1.5 rounded-full bg-card px-3 text-xs font-medium outline-none ring-1 ring-border hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11", !r.pinned && "max-sm:hidden")}>
+        <Link key={`${r.type}:${r.id}`} href={`/${r.type === "vendor" ? "vendors" : "invoices"}/${encodeURIComponent(r.id)}`} className={cn("inline-flex min-h-9 max-w-56 shrink-0 items-center gap-1.5 rounded-full bg-card px-3 text-xs font-medium outline-none border border-border hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11", !r.pinned && "max-sm:hidden")}>
           {r.pinned ? <Star className="size-3.5 shrink-0 fill-[var(--chart-3)] text-[var(--chart-3)]" aria-label="Pinned" /> : r.type === "vendor" ? <Store className="size-3.5 shrink-0" aria-hidden /> : <FileText className="size-3.5 shrink-0" aria-hidden />}
           <span className="truncate">{label(r)}</span>
         </Link>

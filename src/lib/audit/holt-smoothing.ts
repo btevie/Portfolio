@@ -16,6 +16,14 @@ function monthOf(isoDate: string): number {
   return m >= 1 && m <= 12 ? m : 6;
 }
 
+/**
+ * The table above is a generic northern-hemisphere winter-peak shape. It only makes sense for weather-driven bills, and
+ * no vendor category here is that, so applying it to e.g. cloud usage would invent a seasonal pattern. Off unless a
+ * caller opts in; the smoothing itself (level + trend) still runs.
+ */
+const USE_FIXED_SEASONALITY = false;
+const seasonIndex = (isoDate: string): number => (USE_FIXED_SEASONALITY ? MONTH_SEASONAL_INDEX[monthOf(isoDate)] ?? 1 : 1);
+
 export function holtSeasonalFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
   // Specifically adds seasonal intelligence for variable/usage-based vendors where naive thresholds are noisy
   if (ctx.vendor?.billing !== "variable") return [];
@@ -29,7 +37,7 @@ export function holtSeasonalFindings(inv: Invoice, ctx: AuditContext): AuditFind
   // Deseasonalize historical net totals
   const deseasonalized = prior.map((p) => {
     const raw = Number(netOf(p).toFixed(2));
-    const idx = MONTH_SEASONAL_INDEX[monthOf(p.date)] ?? 1;
+    const idx = seasonIndex(p.date);
     return raw / idx;
   });
 
@@ -43,14 +51,15 @@ export function holtSeasonalFindings(inv: Invoice, ctx: AuditContext): AuditFind
   for (let t = 1; t < deseasonalized.length; t++) {
     const forecast = level + trend;
     const actual = deseasonalized[t];
-    errors.push(Math.abs(actual - forecast));
+    // Step 1 is not a forecast: the starting trend was set from these same two points, so its error is always 0.
+    if (t >= 2) errors.push(Math.abs(actual - forecast));
     const prevLevel = level;
     level = alpha * actual + (1 - alpha) * (level + trend);
     trend = beta * (level - prevLevel) + (1 - beta) * trend;
   }
 
   const nextDeseasonalized = Math.max(0, level + trend);
-  const currentSeasonIdx = MONTH_SEASONAL_INDEX[monthOf(inv.date)] ?? 1;
+  const currentSeasonIdx = seasonIndex(inv.date);
   const expectedSeasonal = nextDeseasonalized * currentSeasonIdx;
 
   // Robust scale via Median Absolute Deviation (MAD)

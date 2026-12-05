@@ -93,7 +93,7 @@ describe("saved data protection", () => {
     expect(data.get("overbill:v1")).toBe("broken");
     full = false;
     expect(localRepository.save(createSeedState())).toBe(true);
-    expect(data.get("overbill:rescue")).toBe("broken");
+    expect(data.get("overbill:corrupt")).toBe("broken");
     localRepository.clear();
   });
 });

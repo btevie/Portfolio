@@ -63,7 +63,13 @@ export const isKnownRaw = (v: string | null): boolean => v !== null && v === las
 let corrupt: string | null = null;
 function quarantine(raw: string) {
   corrupt = raw;
-  try { window.localStorage.setItem(CORRUPT_KEY, raw); } catch { /* still held in memory for download */ }
+  try { window.localStorage.setItem(CORRUPT_KEY, raw); unrescued = null; } catch { unrescued = raw; /* still held in memory for download */ }
+}
+/** Unreadable saved data that could not be copied aside yet: nothing may be written over it until it has been. */
+let unrescued: string | null = null;
+/** True when what is stored right now was written by a newer Overbill, perhaps by another tab since this one loaded. */
+function newerOnDisk(): boolean {
+  try { const raw = window.localStorage.getItem(KEY); return raw !== null && raw !== lastRaw && Number((JSON.parse(raw) as { version?: unknown } | null)?.version) > 1; } catch { return false; }
 }
 /** Checked before the app is shown. Returns the damaged text, or null when the saved data is readable (or there is none). */
 export function corruptStored(): string | null {
@@ -97,6 +103,8 @@ export const localRepository: Repository = {
     // With the lock on, data is only ever written sealed, and never while locked (a locked app must not overwrite what it cannot read).
     if (vaultEnabled()) { if (!isLocked()) sealSoon(JSON.stringify(state)); return true; }
     if (needsHydration()) return true; // never overwrite big data that has not been read yet
+    if (newerOnDisk()) return false; // a newer version owns this data; the person is told the save failed
+    if (unrescued !== null) { quarantine(unrescued); if (unrescued !== null) return false; }
     // The copy of the older data must be safe before anything writes over it.
     const gate = backupGate();
     if (gate) {
@@ -126,6 +134,7 @@ export const localRepository: Repository = {
   },
   clear() {
     held = null;
+    unrescued = null;
     reportSave(true);
     try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(BIG_KEY); } catch { /* ignore */ }
     void mirrorClear();

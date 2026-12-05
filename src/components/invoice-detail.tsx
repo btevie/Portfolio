@@ -1,4 +1,9 @@
 "use client";
+import { Waterfall } from "@/components/quant/waterfall";
+import { LineActions } from "@/components/quant/line-actions";
+import { CapCheck } from "@/components/quant/cap-check";
+import { XrayViewer } from "@/components/insights/xray-viewer";
+import { FindingExtras } from "@/components/insights/finding-extras";
 import { ScanSweep } from "@/components/scan-sweep";
 import { findingsForLine } from "@/lib/engagement";
 import { play } from "@/lib/sound";
@@ -230,6 +235,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       </Disclosure>}
       {!simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /></>}
       <QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} />
+      {!simulated && !inv.isCredit && <><div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div><div className="mt-4"><LineActions inv={inv} findings={open} /></div><XrayViewer inv={inv} findings={open} /></>}
         </div>
       </details>
       </TabsContent>
@@ -242,6 +248,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       </TabsContent>
       <TabsContent value="notes" keepMounted className="space-y-4">
       {inv.medical && !isSimulated(inv) && <MedicalTracker inv={inv} />}
+      {inv.medical && !isSimulated(inv) && <CapCheck key={inv.id} inv={inv} />}
       {inv.medical && !isSimulated(inv) && <p className="text-xs text-muted-foreground">Not a medical bill? <button type="button" onClick={() => actions.setMedical(inv.id, false)} className="min-h-9 cursor-pointer font-medium text-foreground underline underline-offset-2">Remove the medical label</button>. Your notes are kept if you mark it again.</p>}
       {!inv.medical && !isSimulated(inv) && <p className="text-sm text-muted-foreground">Is this a medical bill? <button type="button" onClick={() => actions.setMedical(inv.id, true)} className="min-h-9 cursor-pointer font-medium text-foreground underline underline-offset-2">Mark it as medical</button> for extra checks.</p>}
       {isSimulated(inv) && <p className="text-sm text-muted-foreground">Not available for demo examples.</p>}
@@ -461,6 +468,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
             {(decision === "resolved" || suppressed) && <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
             {decision !== "dismissed" ? <Button size="sm" onClick={() => setAsking(true)} aria-expanded={asking}>This is fine</Button> : <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
             <Button size="sm" onClick={onNote}><MailPlus className="size-3.5" aria-hidden />Draft note</Button>
+            <FindingExtras f={f} inv={inv} />
             {record ? <LinkButton href={`/disputes?case=${encodeURIComponent(record.id)}`} size="sm">Open case: {STATUS_LABEL[record.status]}{(() => { const a = nextAction(record, today()); return a && a.overdueDays > 0 ? ", follow-up overdue" : ""; })()}</LinkButton>
               : D(f.amountAtRisk).gt(0) && <Button size="sm" onClick={() => actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" })}>Track in Disputes</Button>}
           </div></>)}

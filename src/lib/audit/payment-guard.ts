@@ -4,14 +4,15 @@ import { D, formatMoney, str2 } from "./money";
 import type { AuditContext } from "./types";
 import { makeFinding } from "./rules/util";
 
-import { findIbans, isValidIban, normalizeIban } from "../iban-guard";
+import { findIbans, isKnownIbanCountry, isValidIban, normalizeIban } from "../iban-guard";
 
 export { normalizeIban };
 /** ISO 13616 Mod-97 check plus the country's fixed length, on the normalised (NFKC, no invisible characters) number. */
 export const isValidIbanMod97 = isValidIban;
 
 export function extractIbans(inv: Invoice): string[] {
-  return findIbans([inv.number, ...inv.lineItems.map((l) => l.description)].join(" \n "));
+  // "PO12 STANDARD SUPPORT" starts like an account number but names no country that issues them: ordinary text.
+  return findIbans([inv.number, ...inv.lineItems.map((l) => l.description)].join(" \n ")).filter(isKnownIbanCountry);
 }
 
 export function paymentGuardFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {

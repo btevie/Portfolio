@@ -199,6 +199,14 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
   const vendorItems = ven.items.map((v) => v.expectedAmount && !v.expectedCurrency
     ? { ...v, expectedCurrency: latestCurrency.get(v.id)?.currency ?? fallbackCurrency }
     : v);
+  // An invoice whose vendor record is missing (dropped as invalid, or lost from a hand-edited backup) would still count in
+  // totals but vanish from every vendor screen. Rebuild a plain vendor from the invoice so nothing is silently hidden.
+  const knownVendors = new Set(vendorItems.map((v) => v.id));
+  for (const i of inv.items) {
+    if (knownVendors.has(i.vendorId) || vendorItems.length >= MAX_RECORDS.vendors) continue;
+    knownVendors.add(i.vendorId);
+    vendorItems.push({ id: i.vendorId, name: i.vendorName, category: "Other", billing: "fixed", monitoring: { enabled: true, notify: true } });
+  }
   const decisions: Record<string, FindingDecision> = {};
   let dropped = inv.dropped + ven.dropped + rt.dropped + rec.dropped;
   const recoveryByFinding = new Map<string, RecoveryRecord>();
