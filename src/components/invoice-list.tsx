@@ -14,6 +14,7 @@ import { isSimulated } from "@/lib/evidence";
 import { atStakeByCurrency, effectiveClassification, invoiceExposure, isOpen, paymentStatusAt } from "@/lib/data/selectors";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { VendorMark } from "@/components/vendor-mark";
 import { CreditStatusPill } from "@/components/credit-tracker";
 import { allCreditPositions, creditBalanceByCurrency, creditsToResolve, formatBalances } from "@/lib/credits";
 import { ClassBadge, CountUp, EmptyState, LinkButton, MotionItem, MotionRow, Pill } from "@/components/ui";
@@ -32,18 +33,9 @@ const FILTERS = [
   { value: "credits", label: "Credit notes" },
 ] as const;
 
-/** Soft, friendly vendor avatar: a stable hue per vendor so the list is scannable at a glance. */
-function VendorAvatar({ name, className }: { name: string; className?: string }) {
-  let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
-  // Hue lives in a CSS variable so the pastel adapts to the theme: light chip on light cards, deep chip on dark cards.
-  return <span aria-hidden style={{ "--h": h } as React.CSSProperties} className={cn("grid size-9 shrink-0 place-items-center rounded-full bg-[oklch(0.86_0.09_var(--h))] text-xs font-bold text-[oklch(0.28_0.07_var(--h))] dark:bg-[oklch(0.36_0.07_var(--h))] dark:text-[oklch(0.92_0.06_var(--h))]", className)}>{initials}</span>;
-}
-
 const monthLabel = (iso: string) => { const t = parseISO(iso); return t ? new Date(t).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) : "Undated"; };
 
-const card = "rounded-[28px] bg-card ring-1 ring-border shadow-xs";
+const card = "rounded-xl bg-card";
 
 const severityOrder = { high: 0, medium: 1, low: 2 } as const;
 
@@ -195,7 +187,7 @@ export function InvoiceList() {
         <>
           {/* Summary: hero + swipeable stat cards (snap-scroll on phones, grid on desktop) */}
           <section aria-label="Summary" className="mb-3 grid grid-cols-[1.35fr_1fr_1fr] gap-2">
-            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} whileTap={{ scale: 0.97 }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }} className="min-w-0">
+            <motion.div whileTap={{ scale: 0.97 }} className="min-w-0">
               <Link href="/disputes" aria-label={stake.top ? `Possible overcharges ${formatMoney(stake.top[1], stake.top[0])}. Open recovery tracker` : "No possible overcharges. Open recovery tracker"}
                 className={cn("relative block h-full overflow-hidden rounded-lg px-2.5 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3",
                   stake.tone === "bad" ? "bg-card text-warn ring-1 ring-line" : stake.tone === "warn" ? "bg-warn-bg text-warn ring-1 ring-warn-line" : "bg-primary text-primary-foreground")}>
@@ -212,11 +204,11 @@ export function InvoiceList() {
             {([
               { label: "Needs review", value: counts.attention, hint: counts.overdue ? `${counts.overdue} past due` : "Open findings", tone: "text-warn" },
               { label: "Nothing flagged", value: counts.clear, hint: "Not a guarantee", tone: "text-ok" },
-            ]).map((c, i) => (
-              <motion.div key={c.label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1], delay: 0.06 * (i + 1) }} className={cn(card, "flex min-w-0 flex-col justify-between rounded-lg px-2.5 py-1.5 sm:px-3")}>
+            ]).map((c) => (
+              <div key={c.label} className={cn(card, "flex min-w-0 flex-col justify-between rounded-lg px-2.5 py-1.5 sm:px-3")}>
                 <p className="text-xs leading-tight text-muted-foreground">{c.label}</p>
                 <div className="flex items-baseline gap-2"><p className="num text-sm font-semibold tracking-tight sm:text-base"><CountUp value={c.value} /></p><p className={cn("hidden truncate text-xs font-medium sm:block", c.tone)}>{c.hint}</p></div>
-              </motion.div>
+              </div>
             ))}
           </section>
 
@@ -236,7 +228,7 @@ export function InvoiceList() {
                 const active = status === f.value;
                 return (
                   <motion.button key={f.value} type="button" aria-pressed={active} whileTap={{ scale: 0.94 }} onClick={() => set("status", f.value)}
-                    className={cn("relative inline-flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "text-primary-foreground" : "bg-muted text-foreground")}>
+                    className={cn("relative inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "text-primary-foreground" : "bg-muted text-foreground")}>
                     {active && <motion.span layoutId="inv-chip" className="absolute inset-0 rounded-full bg-primary" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
                     <span className="relative">{f.label}</span><span className="num relative text-xs">{counts[f.value]}</span>
                   </motion.button>
@@ -271,7 +263,7 @@ export function InvoiceList() {
                           <MotionItem key={invoice.id} i={i}>
                             <motion.div whileTap={{ scale: 0.98 }} className="rounded-xl">
                               <Link href={`/invoices/${invoice.id}`} className="flex min-h-[4.5rem] items-center gap-3.5 rounded-xl px-1.5 py-3.5 outline-none focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
-                                <VendorAvatar name={invoice.vendorName} />
+                                <VendorMark name={invoice.vendorName} />
                                 <div className="min-w-0 flex-1">
                                   <p className="line-clamp-2 text-sm font-semibold leading-snug">{invoice.vendorName}{invoice.medical && <>{" "}<span className="inline-flex items-center gap-1 rounded-md bg-sky-600/10 px-1.5 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Medical</span></>}</p>
                                   <p className="mt-0.5 truncate text-xs text-muted-foreground">{invoice.extraction === "mock" && <span className="mr-1.5 font-semibold text-warn">Simulated:</span>}{finding ? finding.title : `${invoice.number}, ${fmtDate(invoice.date)}`}</p>

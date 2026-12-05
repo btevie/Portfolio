@@ -42,7 +42,7 @@ export function SavingsCard() {
 
   return (
     <section aria-label="Savings card" className="mb-4 rounded-2xl bg-slate-900 p-5 text-slate-50 ring-1 ring-border">
-      <div className="h-1 w-8 rounded bg-green-500" aria-hidden />
+      <div className="h-1 w-8 rounded bg-primary" aria-hidden />
       <p className="mt-3 text-xl font-semibold leading-snug" data-testid="savings-headline">{card.headline}</p>
       <p className="mt-1 text-sm text-slate-300">{card.sub}</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">

@@ -14,7 +14,8 @@ import { CaseDetail } from "@/components/recovery-case";
 import { nextAction, caseAging } from "@/lib/recovery";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { actions, useAppState } from "@/lib/data/store";
-import { initials, STATUS_LABEL } from "@/lib/format";
+import { VendorMark } from "@/components/vendor-mark";
+import { STATUS_LABEL } from "@/lib/format";
 import type { RecoveryRecord, RecoveryStatus } from "@/lib/types";
 import { savingsReportHtml } from "@/lib/report";
 import { atStakeByCurrency, auditAll } from "@/lib/data/selectors";
@@ -206,7 +207,7 @@ function CaseCard({ r, onOpen, showStage }: { r: RecoveryRecord; onOpen: () => v
     <motion.li layout layoutId={r.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ type: "spring", stiffness: 420, damping: 34 }}
       className="rounded-lg border bg-card p-3 shadow-xs transition-colors hover:border-primary/40">
       <div className="flex min-w-0 items-center gap-2">
-        <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md bg-accent text-xs font-semibold text-accent-foreground">{initials(r.vendorName)}</span>
+        <VendorMark name={r.vendorName} className="size-8 text-xs" />
         <span className="text-xs text-muted-foreground">{r.vendorName}</span>
       </div>
       <button type="button" onClick={onOpen} className="mt-0.5 block min-h-11 w-full cursor-pointer py-2 text-left text-sm leading-snug font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{r.title}</button>

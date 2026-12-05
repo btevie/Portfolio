@@ -40,7 +40,7 @@ test("1. dashboard loads with actionable figures", async ({ page }) => {
   await expect(kpis).toContainText("€192.40");
   await expect(page.getByText("Demo data.")).toBeVisible();
   await expect(page.getByTestId("plain-summary")).toContainText("5 invoices need a look");
-  await expect(page.getByTestId("plain-summary")).toContainText("€478.56 may be overcharged");
+  await expect(page.getByTestId("plain-summary")).toContainText("Not confirmed yet");
   // charts are tucked away until asked for
   await expect(page.getByText("Vendor price changes")).toBeHidden();
   await page.getByText(/Charts & trends/).click();
@@ -749,6 +749,7 @@ test("recovery case timeline: contact, reply, promise, credit applied and refund
   const timeline = sheet.getByRole("region", { name: "Timeline" });
   for (const t of ["You contacted the vendor", "Vendor replied", "Vendor promised a refund or credit", "Credit applied to your account", "Money received"]) await expect(timeline).toContainText(t);
   await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1"); // a click before hydration does nothing
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   await expect(page.getByRole("dialog").getByRole("region", { name: "Timeline" })).toContainText("Money received");
 });

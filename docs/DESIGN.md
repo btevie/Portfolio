@@ -1,16 +1,19 @@
 # Overbill — Design direction
 
-## Current: "Ledger"
-Supersedes the earlier teal, Swiss and pine/ember directions.
+## Current: "Marigold" (mobile-first)
+Supersedes Ledger and the earlier teal, Swiss and pine/ember directions.
 
-- **Surfaces:** one canvas, opaque cards with a hairline ring. No glass, blur or decorative gradients/circles. Prefer ruled strips and lists to grids of identical cards.
-- **Colour has one job each:** green = action and money actually recovered; amber = an anomaly or possible overcharge (not confirmed); red = only an overdue date or a confirmed error. Never colour alone: pair with a label or icon. Never show an overcharge in green.
-- **Alarm pattern:** an open finding is a neutral card with a 4px amber left edge, never a full-colour block.
-- **Type:** Fira Sans, tabular numerals for money, display font only on the landing hero.
-- **Language:** engine output is an *anomaly* / *possible overcharge*; only the user can promote it to a *confirmed error*. "Nothing flagged" never means "safe". Demo extraction is always labelled.
-- **Sign-in:** only providers that actually work are shown (Google, and only when a client ID is configured).
-- **Accessibility:** native elements, visible focus, aria-live status, reduced motion respected, 44px touch targets on coarse pointers.
-- **Tools:** 21st.dev search was not used; `.21st/design.json` mirrors the tokens.
+- **Light by default.** Dark only when the person picks it.
+- **One bold surface:** the Home hero. Marigold while something may be overcharged, mint when nothing is flagged. Nothing else gets a large colour fill.
+- **Home order:** greeting, hero figure with two actions, received and past due, shortcuts, what to do next, spending chart, reminders, tools.
+- **Surfaces:** off-white canvas, borderless white panels, rows divided by hairlines. Pill buttons; 20px panels; 28px hero.
+- **Colour has one job each:** green = action and money received; marigold/amber = possible overcharge, not confirmed; red = overdue or confirmed error. Never colour alone (flagged chart bars are also hatched).
+- **Vendors:** initials on one neutral circle (`VendorMark`). No per-vendor colours.
+- **Type:** Onest for text, Bricolage Grotesque for headings and money, tabular numerals.
+- **Motion:** no entrance fades. Motion answers an action (tab pills, chart bars) plus one count-up on money.
+- **Language:** engine output is a *possible overcharge*; only the user can promote it to a *confirmed error*. "Nothing flagged" never means "safe".
+- **Accessibility:** native elements, visible focus, visible form labels, reduced motion respected, 44px touch targets.
+- **Sources:** chart tabs adapted from 21st.dev "Bar Chart Interactive" (paceui); attention rows from "Transaction List" (hari). UX rules from UI UX Pro Max.
 
 ## Previous (superseded): Minimalism & Swiss
 Inter-only, slate neutrals, navy primary, 8px radius, no gradients.

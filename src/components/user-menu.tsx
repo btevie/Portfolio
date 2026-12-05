@@ -7,13 +7,14 @@ import { Database, FlaskConical, ImagePlus, UserRound, Settings, Store, LockKeyh
 import { lockNow } from "@/components/lock-gate";
 import { vaultEnabled } from "@/lib/data/vault-session";
 import { Avatar } from "@/components/avatar";
+import { ThemeMenuItem } from "@/components/theme-toggle";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Modal } from "@/components/ui";
 import { actions, hasOwnData, useAppState } from "@/lib/data/store";
 import { authPost, useServerSession } from "@/lib/server-auth";
 
 /** Profile picture button at the top right. Opens a small menu: change picture, settings, your data, log out. */
-export function UserMenu({ size = 40 }: { size?: number }) {
+export function UserMenu({ size = 40, align = "right" }: { size?: number; align?: "left" | "right" }) {
   const state = useAppState();
   const user = state.user;
   const serverOn = useServerSession()?.enabled === true;
@@ -45,7 +46,7 @@ export function UserMenu({ size = 40 }: { size?: number }) {
       <AnimatePresence>
         {open && (
           <motion.div role="menu" aria-label="Your profile" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }} transition={{ type: "spring", stiffness: 420, damping: 30 }}
-            className="absolute top-[calc(100%+0.5rem)] right-0 z-50 w-72 origin-top-right rounded-xl border bg-popover p-2 text-popover-foreground shadow-xl">
+            className={`absolute top-[calc(100%+0.5rem)] z-50 w-72 ${align === "left" ? "left-0 origin-top-left" : "right-0 origin-top-right"} rounded-xl border bg-popover p-2 text-popover-foreground shadow-xl`}>
             <div className="flex items-center gap-3 px-3 py-3">
               <Avatar name={user.name} email={user.email} picture={user.picture} size={44} />
               <div className="min-w-0"><p className="truncate text-sm font-semibold">{user.name || "Your profile"}</p><p className="truncate text-xs text-muted-foreground">{user.email || "No email yet"}</p></div>
@@ -53,6 +54,7 @@ export function UserMenu({ size = 40 }: { size?: number }) {
             <div className="my-1 border-t" />
             <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); setDialog(true); }}><ImagePlus className="size-4 text-muted-foreground" aria-hidden />Change profile picture</button>
             <Link role="menuitem" href="/vendors" className={`${item} lg:hidden`} onClick={() => setOpen(false)}><Store className="size-4 text-muted-foreground" aria-hidden />Vendors</Link>
+            <ThemeMenuItem className={`${item} lg:hidden`} />
             {vaultEnabled() && <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); void lockNow(); }}><LockKeyhole className="size-4 text-muted-foreground" aria-hidden />Lock Overbill now</button>}
             <Link role="menuitem" href="/settings" className={item} onClick={() => setOpen(false)}><Settings className="size-4 text-muted-foreground" aria-hidden />Settings</Link>
             <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); if (hasSample) actions.removeSample(); else if (hasOwnInvoices) setConfirm(true); else loadSample(); }}><FlaskConical className="size-4 text-muted-foreground" aria-hidden />{hasSample ? "Remove sample data" : "Load sample data"}</button>
