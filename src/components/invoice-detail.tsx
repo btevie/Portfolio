@@ -24,6 +24,9 @@ import { ruleCoverage } from "@/lib/coverage";
 import type { AuditFinding, FindingDecision, Invoice } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DisputeKitEditor } from "@/components/dispute-kit";
+import { EscalationGenerator } from "@/components/domain/escalate";
+import { ThreeWayPanel } from "@/components/domain/three-way-panel";
+import { WhatIf } from "@/components/domain/what-if";
 import { QuantPanel, useQuantMode } from "@/components/quant/quant-panel";
 import { FindingTelemetry, MathTelemetry } from "@/components/quant/telemetry";
 import { RateCapInput } from "@/components/quant/limited-fix";
@@ -208,6 +211,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!inv.isCredit && !simulated && <Coverage inv={inv} />}
       {!inv.isCredit && !simulated && (inv.medical ? <p className="border-t border-line pt-3 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />)}
       </Disclosure>}
+      {!simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /></>}
       <LinkedCredits bill={inv} />
       <QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} />
       </TabsContent>

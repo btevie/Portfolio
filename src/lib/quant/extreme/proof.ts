@@ -14,7 +14,7 @@ export interface Leaf { id: string; hash: string }
 
 export function auditLeaves(state: AppState): Leaf[] {
   const items: [string, unknown][] = [
-    ["params:settings", state.settings], ["params:rates", state.contractRates], ["params:vendors", state.vendors], ["params:credits", state.credits],
+    ["params:settings", state.settings], ["params:rates", state.contractRates], ["params:vendors", state.vendors], ["params:credits", state.credits], ["params:medical", state.medicalBills ?? {}],
     ...state.invoices.map((i): [string, unknown] => [`invoice:${i.id}`, i]),
     ...Object.entries(state.decisions).map(([k, v]): [string, unknown] => [`decision:${k}`, { decision: v, reason: state.decisionReasons?.[k] }]),
     ...state.recovery.map((r): [string, unknown] => [`claim:${r.id}`, r]),

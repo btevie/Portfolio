@@ -13,6 +13,7 @@ import type { RecoveryEvent, RecoveryRecord } from "@/lib/types";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { readReply } from "@/lib/reply-coach";
+import { SettlementPanel } from "@/components/domain/settlement-panel";
 import { escalationFor } from "@/lib/escalation";
 import { Button, Field, fieldClass, Pill } from "@/components/ui";
 
@@ -93,6 +94,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
           );
         })()}
         {r.status !== "recovered" && r.status !== "dismissed" && <ReplyCoach r={r} sender={userName} />}
+        {r.status !== "recovered" && r.status !== "dismissed" && <SettlementPanel key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
         {(() => {
           const a = caseAging(r, today());
           return (

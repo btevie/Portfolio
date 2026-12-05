@@ -2,7 +2,15 @@
  * Minimal reader for a saved email (.eml): finds the readable body and any PDF attachment, so "save the email and drop it
  * here" works without any mailbox access or server. Only what invoice extraction needs is decoded.
  */
-export interface EmlContent { subject: string; from: string; text: string; pdfs: { name: string; data: ArrayBuffer }[] }
+export interface Attachment { name: string; data: ArrayBuffer }
+export interface EmlContent {
+  subject: string; from: string; text: string; pdfs: Attachment[];
+  date?: string;
+  /** CSV and picture attachments. */
+  files?: Attachment[];
+  /** Rows of a billing table found in the HTML, as "description | quantity | unit price | total", followed by any totals as "Label: value". */
+  billLines?: string[];
+}
 
 const latin1 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
 const toBytes = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 255);
@@ -53,6 +61,34 @@ function stripHtml(h: string): string {
   return out.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/[ \t]+/g, " ");
 }
 
+const cellText = (h: string) => stripHtml(h).replace(/[|\n]+/g, " ").replace(/&euro;/g, "€").replace(/&pound;/g, "£").trim();
+const HEAD = { d: /^(description|item|service|product|omschrijving|dienst)\b/i, q: /^(qty|quantity|aantal|units|seats)\b/i, p: /^(unit price|price|rate|prijs|tarief|stukprijs)\b/i, t: /^(amount|total|line total|bedrag|totaal)\b/i };
+const TOTALS = /^(subtotal|subtotaal|tax|vat|btw|total|totaal|amount due|te betalen)\b/i;
+const LABEL: Record<string, string> = { subtotaal: "Subtotal", btw: "Tax", vat: "Tax", totaal: "Total", "te betalen": "Total", "amount due": "Total" };
+
+/** Reads the first HTML table whose header names a description and an amount. Linear scanning on a bounded string; nothing is rendered. */
+export function billTable(html: string): string[] {
+  const src = html.slice(0, 400_000);
+  for (const table of src.split(/<table\b/i).slice(1, 60)) {
+    const rows = table.split(/<tr\b/i).slice(1, 600).map((r) => r.split(/<t[dh]\b/i).slice(1, 13).map((c) => cellText(`<td${c.split(/<\/t[dh]>/i)[0]}`)));
+    const at = rows.findIndex((r) => r.some((c) => HEAD.d.test(c)) && r.some((c) => HEAD.t.test(c) || HEAD.p.test(c)));
+    if (at < 0) continue;
+    const col = (re: RegExp) => rows[at].findIndex((c) => re.test(c));
+    const d = col(HEAD.d), q = col(HEAD.q), p = col(HEAD.p), t = col(HEAD.t);
+    const lines: string[] = [], totals: string[] = [];
+    for (const r of rows.slice(at + 1)) {
+      const label = r.find((c) => c)?.replace(/:$/, "") ?? "", last = [...r].reverse().find((c) => /\d/.test(c));
+      if (TOTALS.test(label) && last && last !== label) { const k = TOTALS.exec(label)![1].toLowerCase(); totals.push(`${LABEL[k] ?? k[0].toUpperCase() + k.slice(1)}: ${last}`); continue; }
+      const desc = r[d], price = p >= 0 ? r[p] : r[t], total = t >= 0 ? r[t] : "";
+      const qty = q >= 0 ? r[q] : "1";
+      if (!desc || !/\d/.test(price ?? "") || !/\d/.test(qty ?? "")) continue;
+      lines.push([desc, qty, p >= 0 ? price : q >= 0 ? "" : total, total].join(" | "));
+    }
+    if (lines.length && lines.every((l) => /\d/.test(l.split(" | ")[2]))) return [...lines, ...totals];
+  }
+  return [];
+}
+
 const MAX_PARTS = 60, MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024, MAX_ATTACHMENTS = 10, MAX_TEXT = 200_000;
 
 function walk(raw: string, out: EmlContent, depth = 0): void {
@@ -68,7 +104,7 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
       const subs = parts.map((p) => { const sub: EmlContent = { subject: "", from: "", text: "", pdfs: [] }; walk(p, sub, depth + 1); return { sub, html: /html/i.test(splitHeaders(p).headers["content-type"] ?? "") }; });
       const pick = subs.find((s) => !s.html && s.sub.text.trim()) ?? subs.find((s) => s.sub.text.trim());
       if (pick) out.text += (out.text ? "\n" : "") + pick.sub.text;
-      for (const s of subs) out.pdfs.push(...s.sub.pdfs);
+      for (const s of subs) { out.pdfs.push(...s.sub.pdfs); if (s.sub.files) (out.files ??= []).push(...s.sub.files); if (s.sub.billLines) out.billLines ??= s.sub.billLines; }
       return;
     }
     for (const p of parts) walk(p, out, depth + 1);
@@ -80,11 +116,16 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
     if (bytes.length && bytes.length <= MAX_ATTACHMENT_BYTES && out.pdfs.length < MAX_ATTACHMENTS) out.pdfs.push({ name: name || "attachment.pdf", data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer });
     return;
   }
+  if (/\.(csv|png|jpe?g|webp)$/i.test(name)) {
+    if (bytes.length && bytes.length <= MAX_ATTACHMENT_BYTES && (out.files?.length ?? 0) < MAX_ATTACHMENTS) (out.files ??= []).push({ name, data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer });
+    return;
+  }
   if (type.startsWith("text/")) {
     const charset = (param(headers["content-type"], "charset") ?? "utf-8").toLowerCase();
     let decoded: string;
     try { decoded = new TextDecoder(charset).decode(bytes); } catch { decoded = latin1(bytes); }
     const text = type.includes("html") ? stripHtml(decoded) : decoded;
+    if (type.includes("html") && !out.billLines) { const rows = billTable(decoded); if (rows.length) out.billLines = rows; }
     if (out.text.length < MAX_TEXT) out.text += (out.text ? "\n" : "") + text.slice(0, MAX_TEXT);
   }
 }
@@ -92,7 +133,7 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
 export function parseEml(buffer: ArrayBuffer): EmlContent {
   const raw = latin1(new Uint8Array(buffer));
   const { headers } = splitHeaders(raw);
-  const out: EmlContent = { subject: headers["subject"] ?? "", from: headers["from"] ?? "", text: "", pdfs: [] };
+  const out: EmlContent = { subject: headers["subject"] ?? "", from: headers["from"] ?? "", text: "", pdfs: [], ...(headers["date"] ? { date: headers["date"] } : {}) };
   walk(raw, out);
   out.text = out.text.replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim();
   return out;

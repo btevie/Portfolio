@@ -19,6 +19,7 @@ import { vaultEnabled } from "./vault-session";
 import { notify } from "../toast";
 import { forgetPins } from "../prefs";
 import { applyEdit, carryEdits, validateEdit, validateFx, validatePartial } from "../bill-ops";
+import { recordEdits, simulate, type SandboxEdits } from "../sim/what-if";
 import { normalizeVendor } from "../audit/normalize";
 import { createSeedState, recovery as seedRecovery, createSampleState, type SampleKind } from "./seed";
 import { addCreditNote, linkCredit, pruneCredits, recordSettlement, reverseSettlement, type CreditResult, type SettlementInput } from "../credits";
@@ -258,13 +259,13 @@ export const actions = {
     return null;
     });
   },
-  addEobLine(invoiceId: string, line: { label: string; code?: string; patientOwes: string }): string | null {
+  addEobLine(invoiceId: string, line: { label: string; code?: string; patientOwes: string; allowed?: string }): string | null {
     return tracked("Statement line added", () => {
     const error = validateEobLine(line);
     if (error) return error;
     const before = current().medicalBills?.[invoiceId] ?? emptyMedical();
     if ((before.eobLines ?? []).length >= 60) return "That is a lot of lines. Remove one you no longer need first.";
-    const l = { id: `eob-${newId().slice(0, 10)}`, label: line.label.trim(), ...(line.code?.trim() ? { code: line.code.trim().toUpperCase() } : {}), patientOwes: D(line.patientOwes).toFixed(2) };
+    const l = { id: `eob-${newId().slice(0, 10)}`, label: line.label.trim(), ...(line.code?.trim() ? { code: line.code.trim().toUpperCase() } : {}), patientOwes: D(line.patientOwes).toFixed(2), ...(line.allowed?.trim() ? { allowed: D(line.allowed.trim()).toFixed(2) } : {}) };
     update((s) => ({ ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, eobLines: [...(before.eobLines ?? []), l] } } }));
     return null;
     });
@@ -488,6 +489,19 @@ export const actions = {
   recordCreditSettlement(creditId: string, input: SettlementInput) { return tracked("Credit settlement recorded", () => creditAction((s) => recordSettlement(s, creditId, input, { ...creditCtx(), today: today() }))); },
   reverseCreditSettlement(creditId: string, eventId: string, reason: string) { return tracked("Credit settlement reversed", () => creditAction((s) => reverseSettlement(s, creditId, eventId, reason, creditCtx()))); },
   addCreditNote(creditId: string, text: string) { return tracked("Credit note comment added", () => creditAction((s) => addCreditNote(s, creditId, text, creditCtx()))); },
+  /** Writes the figures tried out in the what-if sandbox onto the bill. Each changed figure keeps its original, and the change can be undone. */
+  applySandbox(id: string, edits: SandboxEdits): string | null {
+    const inv = current().invoices.find((i) => i.id === id);
+    if (!inv) return "That bill no longer exists.";
+    const result = simulate(inv, edits);
+    if (result.error) return result.error;
+    if (!result.changes.length) return "Nothing changed.";
+    if (inv.paidAmount && D(result.invoice.total).lte(D(inv.paidAmount))) return `You recorded a part payment of ${inv.paidAmount}. Remove it before lowering the total that far.`;
+    keepCopy("Before applying sandbox figures");
+    const next = recordEdits(inv, result, today());
+    withUndo("Sandbox figures applied", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? next : i)) })));
+    return null;
+  },
   updateVendor(id: string, patch: Partial<Vendor>) {
     return tracked("Vendor updated", () => {
     update((s) => ({ ...s, vendors: s.vendors.map((v) => (v.id === id ? { ...v, ...patch } : v)) }));

@@ -207,7 +207,7 @@ function ContractCard({ vendor }: { vendor: Vendor }) {
     if (renewal && parseISO(renewal) === null) return setMsg({ ok: false, text: "Enter the renewal date as a real date." });
     if (notice && !/^\d{1,3}$/.test(notice)) return setMsg({ ok: false, text: "Notice period is a whole number of days, up to 999." });
     if (cap && !/^\d{1,3}(\.\d{1,2})?$/.test(cap)) return setMsg({ ok: false, text: "The price cap is a percentage such as 5 or 7.5." });
-    const next = { ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}), ...(c?.tariffs?.length ? { tariffs: c.tariffs } : {}) };
+    const next = { ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}), ...(c?.tariffs?.length ? { tariffs: c.tariffs } : {}), ...(c?.usage?.length ? { usage: c.usage } : {}) };
     actions.updateVendor(vendor.id, { contract: Object.keys(next).length ? next : undefined });
     setMsg({ ok: true, text: Object.keys(next).length ? "Saved. Overbill will use these in its checks and reminders." : "Contract details cleared." });
   }

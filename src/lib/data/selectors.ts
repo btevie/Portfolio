@@ -25,7 +25,7 @@ export function paymentStatusAt(invoice: Invoice, asOf = today()): Invoice["paym
 
 export type Audits = Record<string, AuditResult>;
 
-let lastAudit: { baseline: string; invoices: AppState["invoices"]; rates: AppState["contractRates"]; vendors: AppState["vendors"]; settings: string; day: string; result: Audits } | null = null;
+let lastAudit: { baseline: string; invoices: AppState["invoices"]; rates: AppState["contractRates"]; vendors: AppState["vendors"]; medical: AppState["medicalBills"]; settings: string; day: string; result: Audits } | null = null;
 
 /**
  * Audits every invoice. Decisions, recovery cases, medical checks and the like never change what the checks see (except through
@@ -38,9 +38,9 @@ export function auditAll(state: AppState): Audits {
   // Only the baseline a decision or credit produces can change what the checks see, not the decision itself.
   const policy = baselinePolicy(state);
   const baseline = [[...policy.exclude].sort().join(","), [...policy.adjusted].map(([id, i]) => `${id}=${i.discounts}`).sort().join(",")].join("|");
-  if (lastAudit && lastAudit.baseline === baseline && lastAudit.invoices === state.invoices && lastAudit.rates === state.contractRates && lastAudit.vendors === state.vendors && lastAudit.settings === settings && lastAudit.day === day) return lastAudit.result;
+  if (lastAudit && lastAudit.baseline === baseline && lastAudit.invoices === state.invoices && lastAudit.rates === state.contractRates && lastAudit.vendors === state.vendors && lastAudit.medical === state.medicalBills && lastAudit.settings === settings && lastAudit.day === day) return lastAudit.result;
   const result = auditAllUncached(state, policy);
-  lastAudit = { baseline, invoices: state.invoices, rates: state.contractRates, vendors: state.vendors, settings, day, result };
+  lastAudit = { baseline, invoices: state.invoices, rates: state.contractRates, vendors: state.vendors, medical: state.medicalBills, settings, day, result };
   return result;
 }
 
@@ -55,7 +55,7 @@ function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf = toda
     if (only !== undefined && inv.id !== only) continue;
     out[inv.id] = auditInvoice(inv, {
       today: asOf, invoices: bills, baseline, contractRates: state.contractRates,
-      vendor: vendorById.get(inv.vendorId), config: inv.isCredit ? { ...config, disabledRules: RULES.map((r) => r.id) } : excepted.length ? { ...config, disabledRules: [...new Set([...config.disabledRules, ...excepted.filter((e) => e.vendorId === inv.vendorId).map((e) => e.ruleId)])] } : config,
+      vendor: vendorById.get(inv.vendorId), medical: state.medicalBills?.[inv.id], config: inv.isCredit ? { ...config, disabledRules: RULES.map((r) => r.id) } : excepted.length ? { ...config, disabledRules: [...new Set([...config.disabledRules, ...excepted.filter((e) => e.vendorId === inv.vendorId).map((e) => e.ruleId)])] } : config,
     });
   }
   return out;
