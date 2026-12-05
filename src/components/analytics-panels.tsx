@@ -6,6 +6,7 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip as RTo
 import { annualizedCreep, billBridge, forecastWithBands, monthlySpend, overlappingCoverage, recoveryFunnel, vendorReliability } from "@/lib/analytics";
 import { formatMoney } from "@/lib/audit/money";
 import { Disclosure } from "@/components/ui";
+import { ChartLegend, useHidden } from "@/components/chart-legend";
 import { useAudited } from "@/lib/data/hooks";
 import type { Invoice, Vendor } from "@/lib/types";
 
@@ -73,6 +74,7 @@ export function TrendsPanel({ part }: { /** Laptop only: place the forecast and 
   const funnel = useMemo(() => recoveryFunnel(state.recovery, state.invoices), [state.recovery, state.invoices]);
   const overlaps = useMemo(() => overlappingCoverage(state.invoices), [state.invoices]);
   const [cur, setCur] = useState<string | null>(null);
+  const { hidden, toggle } = useHidden();
   const active = series.find((s) => s.currency === cur) ?? series[0];
   const fc = useMemo(() => (active ? forecastWithBands(active.months.map((m) => m.total)) : null), [active]);
   const data = active?.months.slice(-MONTHS) ?? [];
@@ -87,18 +89,19 @@ export function TrendsPanel({ part }: { /** Laptop only: place the forecast and 
           </figcaption>
           <div className="relative mt-2 h-48 lg:h-auto lg:min-h-48 lg:flex-1" aria-hidden>
             <div className="absolute inset-0"><ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data}>
+              <BarChart data={data.map((m) => ({ ...m, shown: hidden.has(m.flagged ? "flagged" : "other") ? 0 : m.total }))}>
                 <CartesianGrid vertical={false} stroke="var(--color-border, #8884)" strokeOpacity={0.5} strokeDasharray="1 4" />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(k: string) => monthName(k)} /><YAxis width={44} tick={{ fontSize: 12 }} tickLine={false} axisLine={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(k: string) => monthName(k)} /><YAxis domain={[0, Math.max(1, ...data.map((m) => m.total))]} niceTicks="snap125" width={44} tick={{ fontSize: 12 }} tickLine={false} axisLine={false} />
                 <RTooltip cursor={<BarCursor />} separator=": " formatter={(v) => [formatMoney(String(v), active.currency), "Spent"]} labelFormatter={(l) => monthName(String(l), 0, "long")}
                   contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12, padding: "6px 10px", fontSize: 12, lineHeight: 1.35 }} itemStyle={{ color: "var(--popover-foreground)", padding: 0 }} labelStyle={{ color: "var(--muted-foreground)" }} />
-                <Bar dataKey="total" maxBarSize={BAR} radius={[6, 6, 0, 0]} onClick={(p: { payload?: { flaggedIds?: string[]; invoiceIds?: string[] } }) => { const id = p.payload?.flaggedIds?.[0] ?? p.payload?.invoiceIds?.[0]; if (id) router.push(`/invoices/${id}`); }} cursor="pointer">
+                <Bar dataKey="shown" isAnimationActive={false} maxBarSize={BAR} radius={[6, 6, 0, 0]} onClick={(p: { payload?: { flaggedIds?: string[]; invoiceIds?: string[] } }) => { const id = p.payload?.flaggedIds?.[0] ?? p.payload?.invoiceIds?.[0]; if (id) router.push(`/invoices/${id}`); }} cursor="pointer">
                   {data.map((m) => <Cell key={m.month} fill={m.flagged ? "var(--color-warn, #d97706)" : "var(--chart-1, #4f46e5)"} />)}
                 </Bar>
               </BarChart>
             </ResponsiveContainer></div>
           </div>
           <table className="sr-only"><caption>Monthly spend in {active.currency}</caption><tbody>{data.map((m) => <tr key={m.month}><th scope="row">{monthName(m.month, 0, "long")}</th><td>{formatMoney(m.total.toFixed(2), active.currency)}</td><td>{m.flagged ? "has a flagged bill" : ""}</td></tr>)}</tbody></table>
+          <ChartLegend items={[{ key: "other", label: "Months with nothing flagged", swatch: "bg-chart-1" }, { key: "flagged", label: "Flagged months", swatch: "bg-warn" }]} hidden={hidden} onToggle={toggle} />
           <p className="mt-1 text-xs text-muted-foreground">Amber months have a bill with an open or confirmed finding. Select a bar to open a bill.</p>
           {fc && (
             <table className="num mt-3 w-full text-xs"><caption className="mb-1 text-left text-sm font-semibold">Next 6 months (estimate)</caption>
