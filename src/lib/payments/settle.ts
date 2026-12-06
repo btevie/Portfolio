@@ -81,9 +81,11 @@ export function matchSettlements(outgoing: BankTx[], incoming: BankTx[], state: 
     if (c.length === 1 && !claimed.has(c[0].id)) pay(t, c[0], "medium", "Same amount and vendor; no invoice number quoted.");
   }
 
+  // The amount in a stored reference may be spelled "40.20" or "40.2": both are the same row.
+  const canon = (ref: string) => ref.replace(/^(bank:\S+ )(\S+)/, (_m, head: string, amt: string) => { try { return head + D(amt).toString(); } catch { return head + amt; } });
   const recorded = new Set([
-    ...state.recovery.flatMap((r) => (r.events ?? []).map((e) => e.reference)),
-    ...state.credits.flatMap((c) => c.events.map((e) => e.reference)),
+    ...state.recovery.flatMap((r) => (r.events ?? []).map((e) => canon(e.reference ?? ""))),
+    ...state.credits.flatMap((c) => c.events.map((e) => canon(e.reference ?? ""))),
   ]);
   const byId = new Map(real.map((i) => [i.id, i]));
   const cases = state.recovery.filter((r) => !CLOSED.has(r.status) && r.source !== "demo").map((r) => ({ r, left: caseFigures(r).outstanding, inv: r.invoiceId ? byId.get(r.invoiceId) : undefined }));
@@ -91,9 +93,14 @@ export function matchSettlements(outgoing: BankTx[], incoming: BankTx[], state: 
   // Rows recorded earlier may carry the raw amount text and/or no currency: every older spelling still counts as the same row.
   const inRefs = references(incoming), olderRefs = [references(incoming, true, false), references(incoming, false, true), references(incoming, false, false)];
   const named = (t: BankTx, vendorName: string) => vendorInMemo(t, { vendorName });
-  for (const t of incoming) {
+  // A row exported without a currency may have been recorded earlier with one: try every currency a target could have.
+  const currencies = [...new Set([...state.recovery.map((r) => r.currency), ...state.invoices.filter((i) => i.isCredit).map((i) => i.currency)])];
+  const qualified = currencies.map((c) => [...references(incoming.map((x) => (x.currency ? x : { ...x, currency: c }))).values()]);
+  const seenBefore = (t: BankTx, reference: string, at: number) =>
+    recorded.has(canon(reference)) || olderRefs.some((m) => recorded.has(canon(m.get(t)!))) || (!t.currency && qualified.some((list) => recorded.has(canon(list[at]))));
+  for (const [at, t] of incoming.entries()) {
     const reference = inRefs.get(t)!;
-    if (recorded.has(reference) || olderRefs.some((m) => recorded.has(m.get(t)!))) continue;
+    if (seenBefore(t, reference, at)) continue;
     const amount = D(t.amount), fits = (cur: Currency) => !t.currency || t.currency === cur;
     const note = credits.filter((p) => fits(p.credit.currency) && amount.eq(p.remaining) && numberInMemo(t, p.credit));
     const hits = cases.filter(({ r, left, inv }) => fits(r.currency) && amount.lte(left)

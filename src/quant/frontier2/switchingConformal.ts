@@ -47,7 +47,7 @@ export function switchingConformal(values: number[], { alpha = 0.2, gamma = 0.05
       posterior = regimes.map((_, k) => (k === regimes.length - 1 ? 1 : 0));
     } else {
       const total = joint.reduce((s, v) => s + v, 0);
-      posterior = joint.map((v) => v / total);
+      posterior = total > 0 && Number.isFinite(total) ? joint.map((v) => v / total) : spread(posterior); // every density underflowed: keep the prior rather than divide by zero
       const z = posterior.indexOf(Math.max(...posterior)), score = Math.abs(y - regimes[z].mean);
       regimes[z].scores.push(score); pooled.push(score);
       learn(regimes[z], y);
