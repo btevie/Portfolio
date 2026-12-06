@@ -14,7 +14,7 @@ export function denoiseLine(line: string): string {
 
 const AMOUNT = /\d[.,]\d{2}(?!\d)/;
 const FIGURES_ONLY = /^(?:(?:EUR|USD|GBP)\b|[€$£\d\s.,x×=@%()-])+$/i;
-const PRICED = /[€$£]\s?\d|\d\s?[€$£]/;
+const PRICED = /[€$£]\s?\d|\d\s?[€$£]|\d\s?(?:EUR|USD|GBP)\b|\b(?:EUR|USD|GBP)\s?\d/i;
 const HEADER = /\b(?:description|omschrijving|qty|quantity|aantal|price|prijs|amount|bedrag|total|totaal)\b/gi;
 const DATEISH = /\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\s*$/;
 

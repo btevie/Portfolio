@@ -1,5 +1,5 @@
 /** Time-based alerts: payments coming due, disputes getting old, and money promised back that has not arrived. */
-import { formatMoney } from "./audit/money";
+import { D, formatMoney } from "./audit/money";
 import { daysBetween, parseISO } from "./audit/normalize";
 import { allCreditPositions } from "./credits";
 import { isSimulated } from "./evidence";
@@ -27,6 +27,7 @@ export function watchlist(state: AppState, asOf: ISODate, skipDue: ReadonlySet<s
     // Bills with open findings get their own reminder; the rest are grouped. Bills overdue for more than 60 days are history, not news.
     const due = state.invoices.filter((i) => {
       if (i.isCredit || isSimulated(i) || i.source === "demo" || i.paymentStatus === "paid" || quiet.has(i.vendorId) || skipDue.has(i.id) || isSnoozed(state.snoozes, `inv:${i.id}`, asOf)) return false;
+      if (!D(balanceDue(i)).gt(0)) return false; // nothing left to pay
       const late = since(i.dueDate);
       return late !== null && late <= 60 && -late <= r.dueWithinDays;
     });
