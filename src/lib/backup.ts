@@ -1,11 +1,13 @@
 "use client";
 import { useSyncExternalStore } from "react";
+import { inSandbox } from "./data/profiles";
 
 const KEY = "overbill:last-backup";
 const EVENT = "overbill:backup";
 
 /** Remember when the person last downloaded a backup. Only the date is stored, never any invoice data. */
 export function markBackedUp() {
+  if (inSandbox()) return; // a sandbox download is not a backup of the real data
   try { localStorage.setItem(KEY, String(Date.now())); window.dispatchEvent(new Event(EVENT)); } catch { /* storage unavailable: nothing to remember */ }
 }
 

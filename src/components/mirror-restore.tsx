@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { DatabaseBackup } from "lucide-react";
+import { inSandbox } from "@/lib/data/profiles";
 import { mirrorLoad } from "@/lib/data/idb-mirror";
 import { actions, getSnapshotState, hasOwnData, useAppState } from "@/lib/data/store";
 import { parseStoredState } from "@/lib/data/validate-state";
@@ -23,6 +24,7 @@ export function MirrorRestore() {
   const [saved, setSaved] = useState<{ json: string; invoices: number } | null>(null);
   const hasData = hasOwnData(useAppState()); // data added or restored since the offer appeared makes it stale
   useEffect(() => {
+    if (inSandbox()) return;
     let alive = true;
     (async () => {
       if (mainCopyHasPersonalData()) return;

@@ -1,4 +1,5 @@
 "use client";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { Scenarios } from "@/components/insights/scenarios";
 import { Waterfall } from "@/components/quant/waterfall";
 import { LineActions } from "@/components/quant/line-actions";
@@ -236,8 +237,8 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!inv.isCredit && !simulated && <Coverage inv={inv} />}
       {!inv.isCredit && !simulated && (inv.medical ? <p className="border-t border-line pt-3 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />)}
       </Disclosure>}
-      {!simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /></>}
-      <QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} />
+      {!simulated && !inv.isCredit && <ErrorBoundary key={`eb-${inv.id}`} label="The analysis tools"><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /></ErrorBoundary>}
+      <ErrorBoundary key={`qp-${inv.id}`} label="The forensic panel"><QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} /></ErrorBoundary>
       {!simulated && !inv.isCredit && <><div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div><div className="mt-4"><LineActions inv={inv} findings={open} /></div><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /></>}
         </div>
       </details>

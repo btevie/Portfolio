@@ -1,4 +1,5 @@
 "use client";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { isSimulated } from "@/lib/evidence";
 import { VendorDiagnostics } from "@/components/vendor-diagnostics";
 import { VendorQuant } from "@/components/quant/vendor-quant";
@@ -77,7 +78,7 @@ export function VendorDetail({ id }: { id: string }) {
       <VendorInsights vendor={vendor} />
       <SpendDecomposition vendorId={vendor.id} />
       <Disclosure className="mb-4" title="More diagnostics" subtitle="Quality score, price drift and peers">
-        <VendorDiagnostics vendorId={vendor.id} vendorName={vendor.name} currency={cur} />
+        <ErrorBoundary key={vendor.id} label="Vendor diagnostics"><VendorDiagnostics vendorId={vendor.id} vendorName={vendor.name} currency={cur} /></ErrorBoundary>
         <div className="mt-4"><VendorQuant invoices={s.unique.filter((i) => !isSimulated(i))} findings={Object.fromEntries(s.unique.map((i) => [i.id, audits[i.id]?.findings ?? []]))} currency={cur} /></div>
       </Disclosure>
 

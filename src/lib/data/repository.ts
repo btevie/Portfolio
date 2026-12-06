@@ -5,6 +5,7 @@ import { isLocked, sealSoon, vaultEnabled } from "./vault-session";
 import { parseStoredState } from "./validate-state";
 import { backupGate, CORRUPT_KEY, clearSnapshot, guardUpgrade, migrate, storedSchema } from "./snapshot";
 import { reportSave } from "./save-status";
+import { inSandbox } from "./profiles";
 import { entityClear, entityKnows, entityLoad, entitySave, isLoaded, markLoaded } from "./entity-store";
 
 /**
@@ -40,7 +41,7 @@ function afterBigSave(state: AppState) {
 export function onBigDataChanged(fn: () => void) { channel?.addEventListener("message", fn); return () => channel?.removeEventListener("message", fn); }
 
 /** True while big data is still in IndexedDB and not yet loaded: the app must wait, and nothing may be saved. */
-export const needsHydration = () => typeof window !== "undefined" && isBig() && !isLoaded() && !vaultEnabled(); // with the lock on, only the sealed copy counts
+export const needsHydration = () => typeof window !== "undefined" && !inSandbox() && isBig() && !isLoaded() && !vaultEnabled(); // with the lock on, only the sealed copy counts
 
 /** Loads big data from IndexedDB, validates it like any stored state, and returns it. Null if there is none. */
 export async function hydrateBig(): Promise<{ state: AppState; dropped: number } | null> {
@@ -73,7 +74,7 @@ function newerOnDisk(): boolean {
 }
 /** Checked before the app is shown. Returns the damaged text, or null when the saved data is readable (or there is none). */
 export function corruptStored(): string | null {
-  if (typeof window === "undefined" || corrupt !== null) return corrupt;
+  if (typeof window === "undefined" || corrupt !== null || inSandbox()) return corrupt;
   try {
     if (vaultEnabled() || isBig()) return null;
     const raw = window.localStorage.getItem(KEY);

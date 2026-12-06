@@ -1,5 +1,6 @@
 "use client";
 import { markBackedUp } from "./backup";
+import { inSandbox } from "./data/profiles";
 import { vaultEnabled } from "./data/vault-session";
 import { kvDelete, kvGet, kvSet } from "./data/idb-mirror";
 
@@ -23,6 +24,7 @@ export async function currentBackupFile(): Promise<{ name: string; ready: boolea
 }
 
 async function write(h: Handle, json: string) {
+  if (inSandbox()) throw new Error("File backup is off in a sandbox, so sample data never overwrites your backup file.");
   if (vaultEnabled()) throw new Error("Automatic file backup is off while the lock is on, because the file would not be encrypted. Use an encrypted backup instead.");
   const w = await h.createWritable();
   await w.write(json);
@@ -32,6 +34,7 @@ async function write(h: Handle, json: string) {
 
 /** Needs a click: asks where to save, then writes the first copy straight away. */
 export async function chooseBackupFile(json: string): Promise<string> {
+  if (inSandbox()) throw new Error("File backup is off in a sandbox.");
   const pick = (window as unknown as { showSaveFilePicker: Picker }).showSaveFilePicker;
   const h = await pick({ suggestedName: "overbill-backup.json", types: [{ description: "Overbill backup", accept: { "application/json": [".json"] } }] });
   await kvSet(HANDLE_KEY, h);
@@ -41,6 +44,7 @@ export async function chooseBackupFile(json: string): Promise<string> {
 
 /** Needs a click after the browser has been closed: the browser asks again before it lets a page write to a file. */
 export async function reconnectBackupFile(json: string): Promise<boolean> {
+  if (inSandbox()) throw new Error("File backup is off in a sandbox, so sample data never overwrites your backup file.");
   const h = await kvGet<Handle>(HANDLE_KEY);
   if (!h || (await h.requestPermission?.({ mode: "readwrite" })) !== "granted") return false;
   await write(h, json);
@@ -51,7 +55,7 @@ export const stopBackupFile = () => kvDelete(HANDLE_KEY);
 
 /** Runs after every saved change. Silently does nothing if no file was chosen or the browser needs permission again. */
 export async function writeBackupFile(json: string): Promise<void> {
-  if (vaultEnabled()) return;
+  if (vaultEnabled() || inSandbox()) return;
   const h = await kvGet<Handle>(HANDLE_KEY);
   if (!h || (await h.queryPermission?.({ mode: "readwrite" })) !== "granted") return;
   await write(h, JSON.stringify({ ...JSON.parse(json), exportedAt: new Date().toISOString() }, null, 2));

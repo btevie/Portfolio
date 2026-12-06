@@ -82,6 +82,9 @@ export function entitySave(next: AppState): Promise<void> {
   return run;
 }
 
+/** Resolves once every queued write has finished (failed or not), so a page change cannot cut the last edit short. */
+export const entityIdle = (): Promise<void> => queue;
+
 /** Everything stored, reassembled (still unvalidated), or null if nothing is there. */
 export async function entityLoad(): Promise<unknown | null> {
   const db = await open();

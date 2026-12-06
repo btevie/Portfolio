@@ -1,4 +1,6 @@
 "use client";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { SandboxBar } from "@/components/sandbox";
 import { useCalm } from "@/lib/prefs";
 import { BackupNudge } from "@/components/backup-nudge";
 import { lockVault, vaultEnabled } from "@/lib/data/vault-session";
@@ -179,13 +181,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <BackupNudge className="mx-4 mt-2 w-fit lg:hidden" />
-          {hasSample && <SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} />}
+          <SandboxBar />
+          {hasSample && profile.id !== "u-sandbox" && <SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} />}
           <QuickStrip path={path} />
           {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. Export a copy from Settings to keep your data.</div>}
           {persist.dropped > 0 && <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div>}
 
           <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-4 pb-32 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
-            <div key={path}>{children}</div>
+            <ErrorBoundary key={path} label="This screen"><div>{children}</div></ErrorBoundary>
           </main>
 
           <Celebration />

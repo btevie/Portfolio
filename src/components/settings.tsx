@@ -20,6 +20,7 @@ import { notify } from "@/lib/toast";
 import { setDensity, setRedact, useDensity, useRedact } from "@/lib/prefs";
 import { DENSITY_OPTIONS } from "@/components/density-toggle";
 import { FilteredExport, RestoreSnapshots } from "@/components/data-safety";
+import { SandboxPicker } from "@/components/sandbox";
 import { DataView } from "@/components/data-view";
 import { LocalAiHelp } from "@/components/local-ai-help";
 import { Avatar } from "@/components/avatar";
@@ -251,6 +252,8 @@ export function SettingsView() {
                   <div id="backup"><BackupExtras /></div>
                   <div className="px-4"><MutedChecks /></div>
                 </Group>
+
+                <SandboxPicker />
 
                 <Group title="Screen sharing">
                   <div className="px-4"><Toggle id="redact-mode" label="Privacy mode" description="Blurs names, account and invoice numbers, emails and addresses it recognises. Check your screen before sharing: it can miss some." checked={redact} onChange={setRedact} /></div>

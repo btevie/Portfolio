@@ -3,8 +3,9 @@
  * the untouched saved text is kept so it can be put back. Never taken while the lock is on (data is only stored sealed).
  */
 import { ROLLING_KEY } from "./rolling-snapshots";
+import { fillMissing } from "./fill-missing";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 /** An unreadable save is copied here before anything can write over it. */
 export const CORRUPT_KEY = "overbill:corrupt";
 const SNAP_KEY = "overbill:snapshot";
@@ -18,6 +19,8 @@ export const MIGRATIONS: Record<number, (data: Record<string, unknown>) => Recor
   // Early saves could lack whole lists. Only absent ones are filled; a present but malformed list is left for the validator to reject.
   1: (d) => (d && d.version === 1 && Array.isArray(d.invoices) && Array.isArray(d.vendors)
     ? { contractRates: [], recovery: [], credits: [], decisions: {}, ...d } : d),
+  // Partly filled saves: see fill-missing.ts.
+  2: (d) => fillMissing(d),
 };
 
 export function migrate(raw: string, from: number): string {

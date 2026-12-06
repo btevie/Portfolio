@@ -1,4 +1,5 @@
 "use client";
+import { inSandbox } from "@/lib/data/profiles";
 import { useEffect } from "react";
 import { useAudited } from "@/lib/data/hooks";
 import { isOpen } from "@/lib/data/selectors";
@@ -28,6 +29,7 @@ export function MilestoneWatcher() {
   const zeroOpen = decided && !own.invoices.some((i) => !i.isCredit && i.paymentStatus !== "paid" && audits[i.id]?.findings.some((f) => isOpen(s, f, audits)));
 
   useEffect(() => {
+    if (inSandbox()) return;
     let seen: string[] | null = null;
     try { const raw = localStorage.getItem(KEY); seen = raw ? (JSON.parse(raw) as string[]) : null; } catch { return; }
     const stats: MilestoneStats = { checked, disputed, recovered, currency, caught, zeroOpen, cleanRuns };

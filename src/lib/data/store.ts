@@ -19,6 +19,8 @@ import { clearSnapshot, migrate, readSnapshot } from "./snapshot";
 import { onSaveStatus, saveBroken } from "./save-status";
 import { clearHistory, record, step } from "./history";
 import { listRolling, takeRolling } from "./rolling-snapshots";
+import { activeProfile } from "./profiles";
+import { sandboxRepository } from "./sandbox-repository";
 import { vaultEnabled } from "./vault-session";
 import { notify } from "../toast";
 import { forgetPins } from "../prefs";
@@ -30,7 +32,12 @@ import { createSeedState, recovery as seedRecovery, createSampleState, type Samp
 import { addCreditNote, linkCredit, pruneCredits, recordSettlement, reverseSettlement, type CreditResult, type SettlementInput } from "../credits";
 
 const SERVER_STATE: AppState = createSeedState();
-let repo: Repository = localRepository;
+const bootProfile = activeProfile();
+const bootDay = new Date();
+/** The repository, not the current profile marker, says whether this tab works on sandbox data: a vault enabled in another tab clears the marker but not the repository. */
+let repoIsSandbox = bootProfile !== null;
+const onSandboxRepo = () => repoIsSandbox;
+let repo: Repository = bootProfile ? sandboxRepository(bootProfile, `${bootDay.getFullYear()}-${String(bootDay.getMonth() + 1).padStart(2, "0")}-${String(bootDay.getDate()).padStart(2, "0")}`) : localRepository;
 let state: AppState | null = null;
 const listeners = new Set<() => void>();
 
@@ -68,7 +75,7 @@ export function flushSave() {
   if (!dirty || state === null) return;
   dirty = false;
   const failed = !repo.save(state);
-  if (!failed) saveChain(state); // tamper-evident ledger, refreshed with every successful save
+  if (!failed) { if (!onSandboxRepo()) saveChain(state); } // tamper-evident ledger, refreshed with every successful save of real data
   else logEvent("save", "The browser refused to save (storage full or blocked)");
   setStatus({ ...status, saveFailed: failed || saveBroken() });
 }
@@ -142,7 +149,7 @@ function travel(direction: "undo" | "redo", quiet = false) {
 }
 const undoLast = (quiet = false) => travel("undo", quiet);
 /** Keep a copy of the data before a bulk or destructive change. Never while the lock is on. */
-const keepCopy = (label: string) => { if (typeof window !== "undefined" && !vaultEnabled()) takeRolling(label, JSON.stringify(current())); };
+const keepCopy = (label: string) => { if (typeof window !== "undefined" && !vaultEnabled() && !onSandboxRepo()) takeRolling(label, JSON.stringify(current())); };
 /** Drops whole-visit statement figures that no bill points at any more, so deleting or relabelling bills leaves nothing behind. */
 function pruneVisits(s: AppState): AppState {
   if (!s.medicalVisits) return s;
@@ -159,7 +166,7 @@ const uid = (p: string) => `${p}-${newId().slice(0, 8)}`;
 if (typeof window !== "undefined") {
   // Another tab wrote new data: adopt it instead of overwriting it with a stale copy on the next save.
   window.addEventListener("storage", (e) => {
-    if (e.key === "overbill:v1" && !isKnownRaw(e.newValue)) {
+    if (e.key === "overbill:v1" && !onSandboxRepo() && !isKnownRaw(e.newValue)) {
       if (e.newValue && !parseStoredState(e.newValue)) return; // never adopt a damaged copy
       clearHistory(); state = null; listeners.forEach((l) => l()); }
   });
@@ -167,6 +174,7 @@ if (typeof window !== "undefined") {
 
 /** Loads data that outgrew localStorage from IndexedDB, then tells the app. Call once, before the app is shown. */
 export async function hydrateStore(): Promise<void> {
+  if (onSandboxRepo()) return;
   const loaded = await hydrateBig();
   clearHistory();
   state = loaded?.state ?? createSeedState();
@@ -180,6 +188,12 @@ if (typeof window !== "undefined") {
   onBigDataChanged(() => { if (!needsHydration() && window.localStorage.getItem("overbill:big") === "1") void hydrateStore(); });
 }
 
+/** The data to seal when the lock is turned on. A tab that works on sandbox data must never hand that to the real vault. */
+export function vaultSnapshot(): string {
+  if (onSandboxRepo()) throw new Error("Leave the sandbox before turning the lock on.");
+  return JSON.stringify(current());
+}
+
 export function useAppState(): AppState {
   return useSyncExternalStore(
     (l) => { listeners.add(l); return () => listeners.delete(l); },
@@ -189,7 +203,7 @@ export function useAppState(): AppState {
 }
 
 /** Test/ops hook: replace the persistence backend. */
-export function setRepository(r: Repository) { flushSave(); clearHistory(); repo = r; state = null; dirty = false; }
+export function setRepository(r: Repository, sandbox = false) { flushSave(); clearHistory(); repo = r; repoIsSandbox = sandbox; state = null; dirty = false; }
 
 export const actions = {
   undo() { travel("undo"); },
@@ -463,6 +477,7 @@ export const actions = {
   },
   /** Put back the data as it was before the last upgrade or before records were skipped. */
   async restoreSnapshot(): Promise<{ dropped: number } | null> {
+    if (onSandboxRepo()) return null; // that copy holds real data
     const started = erases;
     const snap = await readSnapshot();
     if (started !== erases) return null;
@@ -628,6 +643,7 @@ export const actions = {
     return { dropped: parsed.dropped };
   },
   restoreRolling(id: string): boolean {
+    if (onSandboxRepo()) return false; // rolling copies hold real data
     const snap = listRolling().find((x) => x.id === id);
     const parsed = snap ? parseStoredState(snap.raw) : null;
     if (!parsed) return false;
@@ -669,9 +685,10 @@ export const actions = {
   clearAll(): Promise<boolean> {
     erases++;
     clearHistory(); // erased data must not come back through undo
-    forgetPins();
-    const gone = clearSnapshot(); // "erase everything" must not leave an old copy behind
-    if (typeof window !== "undefined") writeViews([]); // saved views name vendors and amounts
+    const real = !onSandboxRepo(); // erasing a sandbox must not touch anything kept for the real data
+    if (real) forgetPins();
+    const gone = real ? clearSnapshot() : Promise.resolve(true); // "erase everything" must not leave an old copy behind
+    if (real && typeof window !== "undefined") writeViews([]); // saved views name vendors and amounts
     update((s) => ({ ...s, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
     return gone;
   },

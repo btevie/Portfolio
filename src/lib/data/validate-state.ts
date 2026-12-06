@@ -5,6 +5,7 @@ import { parseISO } from "../audit/normalize";
 import type { AppState, ContractRate, CreditEvent, CreditRecord, FindingDecision, Invoice, InvoiceLineItem, MedicalBill, MedicalPlan, MedicalVisitStatement, RecoveryRecord, UserSettings, Vendor } from "../types";
 import { createSeedState } from "./seed";
 import { safeJsonParse } from "../safe-json";
+import { fillMissing, fillSettings } from "./fill-missing";
 import { SNOOZE_KEY } from "../polish";
 
 /**
@@ -186,6 +187,8 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
   let x: unknown;
   try { x = safeJsonParse(raw); } catch { return null; }
   if (!isObj(x) || x.version !== 1) return null;
+  x = fillMissing(x) as typeof x & Obj; // backups and restores do not pass through the stored-schema steps
+  if (!isObj(x)) return null;
   const inv = list(x.invoices, invoice, MAX_RECORDS.invoices), ven = list(x.vendors, vendor, MAX_RECORDS.vendors), rt = list(x.contractRates, rate, MAX_RECORDS.contractRates), rec = list(x.recovery, recovery, MAX_RECORDS.recovery);
   if (!inv || !ven || !rt || !rec) return null;
 
@@ -268,7 +271,8 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
   const user = isObj(x.user) && str(x.user.id) && str(x.user.name, 200) && str(x.user.email, 320) && str(x.user.company, 200)
     ? { id: x.user.id, name: x.user.name, email: x.user.email, company: x.user.company, ...(typeof x.user.picture === "string" && validPicture(x.user.picture) ? { picture: x.user.picture } : {}) } : seed.user;
   // Settings saved by older versions lack the newer fields; fill them from defaults before validating.
-  if (isObj(x.settings)) { const { notifications: _old, ...rest } = x.settings; void _old; x.settings = { ...seed.settings, ...rest, reminders: { ...seed.settings.reminders, ...(isObj(rest.reminders) ? rest.reminders : {}) } }; }
+  if (isObj(x.settings)) { const { notifications: _old, ...rest } = x.settings; void _old; x.settings = fillSettings(rest, seed.settings); }
+  else if (x.settings === undefined) x.settings = fillSettings(undefined, seed.settings); // absent is not an invalid record
   const s = settings(x.settings)
     ? { ...x.settings, privacy: { keepUploadedFiles: false as const, analytics: x.settings.privacy.analytics } } : seed.settings;
   if (!settings(x.settings)) dropped++;

@@ -7,6 +7,7 @@ import { cryptoClient } from "../crypto/client";
 import { createPasskey, passkeyPrf } from "./passkey";
 import { kvDelete, kvGet, kvSet, mirrorClear } from "./idb-mirror";
 import { passphraseProblem } from "../vault";
+import { inSandbox } from "./profiles";
 import { safeJsonParse } from "../safe-json";
 
 /**
@@ -105,18 +106,22 @@ async function removePlaintext() {
 /** Turns the lock on. The plaintext copy is removed only after the sealed copy has been read back and matches. */
 /** `currentJson` may be a function: it is called after the key exists, so edits made in another tab while the key was being derived are included. */
 export type Snapshot = string | (() => string);
+const SANDBOX_NO_LOCK = "Leave the sandbox before turning the lock on.";
 const snap = (s: Snapshot) => (typeof s === "function" ? s() : s);
 
 export async function enableVault(passphrase: string, snapshot: Snapshot): Promise<void> {
+  if (inSandbox()) throw new Error(SANDBOX_NO_LOCK);
   const weak = passphraseProblem(passphrase);
   if (weak) throw new Error(weak);
   const salt = randomBytes(16);
   iters = ITERATIONS; kdf = KDF_PASSPHRASE; passkeyHeader = null;
   key = await cryptoClient.derive({ kind: "pbkdf2", secret: passphrase, salt, iterations: ITERATIONS });
   saltB64 = b64(salt);
+  if (inSandbox()) { dropKey(); throw new Error(SANDBOX_NO_LOCK); } // the profile may have changed while the key was derived
   const currentJson = snap(snapshot);
   const sealed = await seal(currentJson);
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
+  if (inSandbox()) { dropKey(); throw new Error(SANDBOX_NO_LOCK); }
   await store(sealed);
   await removePlaintext();
 }
@@ -209,14 +214,17 @@ export const setIdleMinutes = (n: number) => { try { window.localStorage.setItem
 
 /** Turns the lock on with a hardware-backed passkey (WebAuthn PRF) instead of a passphrase. Needs a click. */
 export async function enableVaultWithPasskey(snapshot: Snapshot): Promise<void> {
+  if (inSandbox()) throw new Error(SANDBOX_NO_LOCK);
   const header = await createPasskey();
   const salt = randomBytes(16);
   const secret = await passkeyPrf(header.credentialId, header.prfSalt);
   kdf = KDF_PASSKEY; iters = 0; passkeyHeader = header; saltB64 = b64(salt);
   key = await cryptoClient.derive({ kind: "prf", secret, salt, info: `${FORMAT}|v${VERSION}` });
+  if (inSandbox()) { dropKey(); throw new Error(SANDBOX_NO_LOCK); } // the passkey prompt can stay open while the profile changes
   const currentJson = snap(snapshot); // read only now: the passkey prompt can stay open for a long time, and another tab may have saved meanwhile
   const sealed = await seal(currentJson);
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
+  if (inSandbox()) { dropKey(); throw new Error(SANDBOX_NO_LOCK); }
   await store(sealed);
   await removePlaintext();
 }

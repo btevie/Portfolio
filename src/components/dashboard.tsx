@@ -1,4 +1,6 @@
 "use client";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { SinceLastVisit } from "@/components/since-last-visit";
 import { DashboardInsights, RadarBanner } from "@/components/insights/dashboard-insights";
 import { setSearch } from "@/lib/search-intent";
 import { TrendsPanel } from "@/components/analytics-panels";
@@ -308,6 +310,7 @@ export function Dashboard() {
               </Link>
             )}
             {creditBanner}
+            <ErrorBoundary label="Since last visit"><SinceLastVisit /></ErrorBoundary>
             {medicalUnpaid.length > 0 && (
               <Link href="/invoices" onClick={() => setSearch("invoices", "medical")} className="flex items-start gap-3 bg-card px-4 py-3 text-sm active:bg-muted">
                 <HeartPulse className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
