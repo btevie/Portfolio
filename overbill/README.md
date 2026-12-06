@@ -1,1 +1,1 @@
-
+This project uses TypeScript, JavaScript, HTML and CSS, plus a handful of libraries, to check your bills for overcharges. Add an invoice by uploading a file, pasting text or taking a photo, and click Check an invoice. Overbill reads it and takes you to a page that shows the line items, what changed since last time, and anything that looks wrong. Each finding is rated Likely error or Review needed, with the amount at stake. From there you can copy a ready-made dispute note and track the case until you get your money back.
