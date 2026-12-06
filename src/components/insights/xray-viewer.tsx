@@ -9,6 +9,7 @@ import { sniffFile, validateFile } from "@/lib/extraction/validate";
 import { groupIntoLines } from "@/lib/extraction/pdf-layout";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { relatedLines } from "@/lib/dispute-kit";
+import { scrollBehavior } from "@/lib/scroll";
 import { Disclosure } from "@/components/ui";
 
 interface Doc { pages: string[]; rows: Row[] }
@@ -76,7 +77,7 @@ function Viewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
       .catch(() => { if (alive) setDoc({ file, error: "Couldn't display that file." }); });
     return () => { alive = false; };
   }, [file]);
-  useEffect(() => { boxRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [active]);
+  useEffect(() => { boxRef.current?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }); }, [active]);
 
   const current = doc && doc.file === file ? doc : null;
   const boxes: Record<string, Box> = current?.doc ? matchLines(current.doc.rows, inv.lineItems) : {};

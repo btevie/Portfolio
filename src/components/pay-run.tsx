@@ -5,7 +5,7 @@ import { payTiming } from "@/lib/quant/pay-timing";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import Link from "next/link";
 import { CashFlowView } from "@/components/cash-flow";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { CheckCircle2, Download, PauseCircle, Wallet } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
@@ -24,7 +24,8 @@ import { emptyMedical, missingShort, needsChecks } from "@/lib/medical-tracking"
 import { isSimulated } from "@/lib/evidence";
 import { cn } from "@/lib/cn";
 import type { Currency, Invoice } from "@/lib/types";
-import { Button, EmptyState, LinkButton } from "@/components/ui";
+import { Button, EmptyState, LinkButton, Modal } from "@/components/ui";
+import { notify } from "@/lib/toast";
 
 
 /** The earlier copies among unpaid bills that were sent again: listed so each can be checked, but only one is owed. */
@@ -70,6 +71,15 @@ export function PayRun() {
     return { ready: rows.filter((r) => r.cls === "CLEAR"), hold: rows.filter((r) => r.cls !== "CLEAR") };
   }, [state, audits]);
 
+  const [confirmAll, setConfirmAll] = useState(false);
+  const saved = (what: string, n: number) => notify({ message: `${what} saved to your downloads: ${n} bill${n === 1 ? "" : "s"}. It holds vendor names and amounts.` });
+
+  function markAllPaid() {
+    actions.bulkSetPayment(ready.map((r) => r.invoice.id), "paid");
+    if (ready.some((r) => r.invoice.source !== "demo")) addCleanRun(today());
+    play("stamp"); setConfirmAll(false);
+  }
+
   const credits = state.invoices.filter((i) => i.isCredit);
   const copies = resentCopies([...ready, ...hold].map((r) => r.invoice));
   const watch = useMemo(() => recurringSignals(state.invoices, today()), [state.invoices]);
@@ -78,12 +88,14 @@ export function PayRun() {
     const flagged = new Set(hold.map((r) => r.invoice.id));
     const blob = new Blob([dueDatesCalendar([...ready, ...hold].map((r) => r.invoice), flagged)], { type: "text/calendar" });
     downloadBlob(blob, "overbill-due-dates.ics");
+    saved("Calendar file", ready.length + hold.length);
   }
 
   function exportReady() {
     const head = ["vendor", "invoice_number", "due_date", "currency", "amount"];
     const lines = ready.map(({ invoice: i }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, balanceDue(i)]));
     downloadBlob([head.join(","), ...lines].join("\n"), `overbill-pay-run-${today()}.csv`);
+    saved("Payment list", ready.length);
   }
 
   /** What to hold, and why, for whoever pays the bills. Amounts are possible, not confirmed. */
@@ -91,6 +103,7 @@ export function PayRun() {
     const head = ["vendor", "invoice_number", "due_date", "currency", "invoice_total", "possible_overcharge_not_confirmed", "why_held"];
     const lines = hold.map(({ invoice: i, open, exposure, wait }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, balanceDue(i), exposure.toFixed(2), [...(wait.length ? [`Medical bill, not ticked yet: ${wait.join("; ")}`] : []), ...open.map((f) => f.title)].join(" | ") || "Audit not available yet"]));
     downloadBlob([safeCsvRow(head), ...lines].join("\n"), `overbill-hold-list-${today()}.csv`);
+    saved("Hold list", hold.length);
   }
 
   const readySection = (
@@ -100,7 +113,7 @@ export function PayRun() {
           {ready.length > 0 && (
             <div className="flex gap-2">
               <Button onClick={exportReady}><Download className="size-4" aria-hidden />Payment list (CSV)</Button>
-              <Button variant="primary" onClick={() => { ready.forEach((r) => actions.setPaymentStatus(r.invoice.id, "paid")); if (ready.some((r) => r.invoice.source !== "demo")) addCleanRun(today()); play("stamp"); }}>Mark all paid</Button>
+              <Button variant="primary" onClick={() => setConfirmAll(true)}>Mark all paid</Button>
             </div>
           )}
         </div>
@@ -182,6 +195,11 @@ export function PayRun() {
       <PriorityList />
 
       {ready.length === 0 && readySection}
+
+      <Modal open={confirmAll && ready.length > 0} onClose={() => setConfirmAll(false)} title={`Mark ${ready.length} bill${ready.length === 1 ? "" : "s"} paid?`}>
+        <p className="num text-sm text-muted-foreground">Total: {totals(ready.map((r) => r.invoice))}. This only records them as paid; Overbill pays nothing. You can undo straight afterwards.</p>
+        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setConfirmAll(false)}>Cancel</Button><Button variant="primary" onClick={markAllPaid}>Record as paid</Button></div>
+      </Modal>
 
       {watch.length > 0 && (
         <details className="mt-6 rounded-xl bg-card px-4 ring-1 ring-line" data-testid="recurring-watch">

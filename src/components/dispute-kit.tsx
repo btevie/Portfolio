@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { copySensitive } from "@/lib/clipboard";
 import Link from "next/link";
-import { CalendarPlus, Check, ClipboardCopy, Lock, Share2, MailPlus, Printer } from "lucide-react";
+import { AlertTriangle, CalendarPlus, Check, ClipboardCopy, Lock, Share2, MailPlus, Printer } from "lucide-react";
 import { useCan } from "@/lib/license";
 import { UpgradeCard } from "@/components/upgrade";
 import { celebrate } from "@/lib/celebrate";
@@ -17,8 +17,9 @@ import { draftNote } from "@/lib/dispute";
 import { followUpCalendar } from "@/lib/calendar";
 import { shareFile, shareText, useCanShare } from "@/lib/share";
 import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegReason } from "@/lib/opzegbrief";
-import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, safeMailto, TONE_LABEL, type DisputeRequest, type DisputeTone } from "@/lib/dispute-kit";
+import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, relatedLines, REQUEST_LABEL, safeMailto, TONE_LABEL, type DisputeRequest, type DisputeTone } from "@/lib/dispute-kit";
 import { cn } from "@/lib/cn";
+import { fmtDate } from "@/lib/format";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Textarea } from "@/components/ui/textarea";
 import { unfilledBlanks } from "@/components/unfilled";
@@ -184,6 +185,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           </dl>
 
           <h3 className="mt-5 text-sm font-semibold">{kit.lines.length ? "Line" : "Scope"}</h3>
+          <p className="num mt-0.5 text-sm text-muted-foreground">Source: invoice {inv.number}, dated {fmtDate(inv.date)}. {relatedLines(inv, finding).map((l) => <a key={l.id} href={`/invoices/${inv.id}?line=${encodeURIComponent(l.id)}`} target="_blank" rel="noopener" className="mr-3 inline-block font-medium text-primary underline">View “{l.description}” (new tab)</a>)}</p>
           {kit.lines.length ? (
             <ul className="mt-1.5 divide-y divide-line rounded-lg border border-line text-sm">
               {kit.lines.map((l) => <li key={l.description} className="flex items-start justify-between gap-3 px-3 py-2"><span className="min-w-0">{l.description}{l.kind === "fee" && <span className="ml-1.5 text-xs text-muted-foreground">(fee)</span>}</span><span className="num shrink-0 text-right">{l.quantity} × {l.unitPrice}<span className="block font-medium">{l.total}</span></span></li>)}
@@ -265,7 +267,7 @@ function BlankChips({ text, fills, onFill }: { text: string; fills: Record<strin
           const done = Boolean(fills[b]?.trim());
           return (
             <label key={b} className={cn("inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors focus-within:ring-2 focus-within:ring-ring", done ? "border-ok-line bg-ok-bg text-ok" : "border-warn-line bg-warn-bg text-warn")}>
-              {done ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
+              {done ? <Check className="size-3.5 shrink-0" aria-hidden /> : <AlertTriangle className="size-3.5 shrink-0" aria-hidden />}
               <span className="font-medium">{b.slice(1, -1)}</span>
               <input value={fills[b] ?? ""} onChange={(e) => onFill(b, e.target.value)} aria-label={`Fill in ${b.slice(1, -1)}`} placeholder="type here" maxLength={80} className="num h-7 w-28 min-w-0 rounded-md border-0 bg-background/60 px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground" />
             </label>

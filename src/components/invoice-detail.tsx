@@ -7,6 +7,8 @@ import { XrayViewer } from "@/components/insights/xray-viewer";
 import { FindingExtras } from "@/components/insights/finding-extras";
 import { ScanSweep } from "@/components/scan-sweep";
 import { findingsForLine } from "@/lib/engagement";
+import { SHOW_LINE, SourceLines } from "@/components/source-lines";
+import { scrollBehavior } from "@/lib/scroll";
 import { play } from "@/lib/sound";
 import { requestPaid } from "@/components/pay-guard";
 import { LoopSteps } from "@/components/loop-steps";
@@ -18,7 +20,7 @@ import { copySensitive } from "@/lib/clipboard";
 import { AiSecondOpinionCard } from "@/components/ai-second-opinion";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, CheckCircle2, ChevronDown, HeartPulse, Microscope, ChevronLeft, FileSearch, History, MailPlus, Trash2, TriangleAlert } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
@@ -65,10 +67,24 @@ export function InvoiceDetail({ id }: { id: string }) {
   const audit = inv ? audits[inv.id] : undefined;
   const quant = useQuantMode();
   const [asked, setNoteFor] = useState<AuditFinding[] | null | undefined>(undefined);
-  const wantsNote = useSearchParams().get("dispute") === "1"; // "New dispute" links open the note straight away
+  const params = useSearchParams();
+  const wantsNote = params.get("dispute") === "1"; // "New dispute" links open the note straight away
+  const wantsLine = params.get("line"); // a citation opens the bill at its source line
+  const [tab, setTab] = useState(wantsLine ? "lines" : "findings");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false); // opens by itself in forensic mode
   const [allLines, setAllLines] = useState(false); // long itemised bills render the first rows only, until asked
+  const showLine = useCallback((lineId: string) => {
+    setTab("lines"); setAllLines(true);
+    setTimeout(() => { const row = document.getElementById(`line-${lineId}`); row?.scrollIntoView({ block: "center", behavior: scrollBehavior() }); row?.focus({ preventScroll: true }); }, 80);
+  }, []);
+  const found = !!inv;
+  useEffect(() => {
+    const on = (e: Event) => showLine((e as CustomEvent<string>).detail);
+    window.addEventListener(SHOW_LINE, on);
+    const first = wantsLine && found ? setTimeout(() => showLine(wantsLine), 0) : undefined;
+    return () => { clearTimeout(first); window.removeEventListener(SHOW_LINE, on); };
+  }, [showLine, wantsLine, found]);
 
   if (!inv || !audit) {
     return <Card><EmptyState icon={FileSearch} title="Invoice not found" action={<LinkButton href="/invoices">Back to invoices</LinkButton>}>It may have been deleted, or the demo data was reset.</EmptyState></Card>;
@@ -115,8 +131,8 @@ export function InvoiceDetail({ id }: { id: string }) {
                 {(allLines ? inv.lineItems : inv.lineItems.slice(0, LINE_WINDOW)).map((l) => {
                   const flagged = findingsForLine(l, audit.findings).length > 0;
                   return (
-                    <tr key={l.id} className={cn(flagged && "bg-warn-bg/60 shadow-[inset_3px_0_0_var(--color-warn)]")}>
-                      <td className="px-5 py-2.5">{l.description}{l.kind === "fee" && <Pill className="ml-2">Fee</Pill>}{flagged && <span className="sr-only"> (flagged)</span>}</td>
+                    <tr key={l.id} id={`line-${l.id}`} tabIndex={-1} className={cn("focus:outline-2 focus:-outline-offset-2 focus:outline-ring", flagged && "bg-warn-bg/60 shadow-[inset_3px_0_0_var(--color-warn)]")}>
+                      <td className="px-5 py-2.5">{l.description}{l.kind === "fee" && <Pill className="ml-2">Fee</Pill>}{flagged && <Pill tone="warn" className="ml-2"><TriangleAlert aria-hidden />Flagged</Pill>}</td>
                       <td data-label="Qty" className="num px-3 py-2.5 text-right">{l.quantity}</td><td data-label="Unit price" className="num px-3 py-2.5 text-right">{m(l.unitPrice)}</td><td data-label="Total" className="num px-5 py-2.5 text-right">{m(l.total)}</td>
                     </tr>
                   );
@@ -201,7 +217,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       <CreditTracker credit={inv} />
       {details}
       </>) : (
-      <Tabs defaultValue="findings" className="gap-4">
+      <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-4">
       <TabsList variant="line" className="group-data-horizontal/tabs:h-11"><TabsTrigger value="findings">Findings</TabsTrigger><TabsTrigger value="lines">Line items</TabsTrigger><TabsTrigger value="notes">Medical &amp; notes</TabsTrigger></TabsList>
       <TabsContent value="findings" keepMounted>
       {simulated ? (
@@ -396,7 +412,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
   const yearly = annualImpact(f, inv, state.invoices);
 
   return (
-    <Card interactive className={cn("overflow-hidden rounded-xl", dismissed && !f.informational && "opacity-70")}>
+    <Card className={cn("overflow-hidden rounded-xl", dismissed && !f.informational && "opacity-70")}>
       <div className="p-3 sm:p-4">
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
           {simulated && <Pill tone="bad">Simulated, not your bill</Pill>}<ClassBadge value={f.classification} size="sm" /><SeverityPill value={f.severity} /><ForensicPill f={f} />{(() => { const b = findingBasis(f); return <span title={b.detail}><Pill tone={b.kind === "estimate" ? "warn" : "info"}>{b.label}</Pill></span>; })()}
@@ -419,6 +435,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
         <Reveal><div id={panel} className="space-y-3 border-t border-border/50 bg-background/40 px-4 py-4 text-sm sm:space-y-4 sm:px-6 sm:py-5">
           <p className="text-sm text-muted-foreground">{f.explanation}</p>
           <MathTrailBar f={f} currency={inv.currency} />
+          {!simulated && <SourceLines f={f} inv={inv} />}
           {quant && !simulated && <FindingTelemetry f={f} inv={inv} />}
           <EvidenceBlock guide={guide} simulated={simulated} />
           <details open className="rounded-lg border border-border/50 bg-card/70 [&_h4]:mt-2">

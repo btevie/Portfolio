@@ -3,7 +3,7 @@ import { withBom } from "@/lib/download";
 import { readSnapshot, type Snapshot } from "@/lib/data/snapshot";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { markBackedUp } from "@/lib/backup";
-import { Download, FileSpreadsheet, Lock, RotateCcw, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, Download, FileSpreadsheet, TriangleAlert, Lock, RotateCcw, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 const noopSubscribe = () => () => {};
@@ -150,7 +150,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
           </div>
         ))}
       </div>
-      <div role="status" aria-live="polite" className="min-h-6">{msg && <p className={msg.ok ? "text-base font-medium text-ok" : "text-base font-medium text-bad"}>{msg.text}</p>}</div>
+      <div role="status" aria-live="polite" className="min-h-6">{msg && <p className={msg.ok ? "flex items-start gap-2 text-base font-medium text-ok" : "flex items-start gap-2 text-base font-medium text-bad"}>{msg.ok ? <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />}<span>{msg.text}</span></p>}</div>
 
       <Modal open={!!pending} onClose={() => setPending(null)} title="Replace your data with this backup?">
         {pending && <p className="text-sm text-muted-foreground">The backup holds {pending.invoices} invoices, {pending.vendors} vendors and {pending.cases} recovery cases{pending.dropped ? `, and ${pending.dropped} invalid or repeated record${pending.dropped === 1 ? "" : "s"} will be skipped` : ""}. It replaces what is here now. Download a backup of your current data first if you want to keep it.</p>}

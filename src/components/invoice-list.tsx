@@ -3,6 +3,7 @@ import { BillPatterns } from "@/components/insights-panels";
 import { TriageButton } from "@/components/triage-deck";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { setSearch, useSearch } from "@/lib/search-intent";
+import { scrollBehavior } from "@/lib/scroll";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -165,7 +166,7 @@ export function InvoiceList() {
     if (value && !(key === "status" && value === "all") && !(key === "sort" && value === "date_desc")) next.set(key, value);
     else next.delete(key);
     window.history.replaceState(null, "", `/invoices${next.toString() ? `?${next}` : ""}`);
-    if (key === "page") window.scrollTo({ top: 0, behavior: "smooth" });
+    if (key === "page") window.scrollTo({ top: 0, behavior: scrollBehavior() });
   };
   const setQ = (value: string) => setSearch("invoices", value);
   const chips = parseChips(sp.get("quick"));
