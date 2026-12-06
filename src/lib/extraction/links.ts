@@ -2,8 +2,8 @@
 export interface MailLink { kind: "cancel" | "portal"; url: string }
 const CANCEL = /cancel|opzeg|beeindig|beëindig|terminate/i;
 const PORTAL = /\b(portal|account|billing|mijn|my[ -]?account|log ?in|sign ?in|manage)\b|\/(account|billing|portal|mijn|login)/i;
-const ANCHOR = /<a\b[^<>]{0,600}?\bhref\s*=\s*["'](https:\/\/[^"'<>\s]{1,500})["'][^<>]{0,600}>((?:[^<]|<(?!\/a\b)){0,400})/gi;
-const BARE = /https:\/\/[^\s<>"')\]]{1,500}/g;
+const ANCHOR = /<a\b[^<>]{0,600}?(?<![\w:.-])href\s*=\s*["'](https:\/\/[^"'<>\s]{1,500})["'][^<>]{0,600}>((?:[^<]|<(?!\/a\b)){0,400})/gi;
+const BARE = /https:\/\/[^\s<>"')\]]{1,500}(?![^\s<>"')\]])/g; // a whole address: one over the length limit is dropped, never cut short
 
 export function extractLinks(source: string, html: boolean): MailLink[] {
   const src = source.slice(0, 400_000);

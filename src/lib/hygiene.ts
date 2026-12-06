@@ -73,7 +73,7 @@ export function hygieneItems(state: AppState, audits: Audits, log: HygieneLog, t
   }
   for (const r of state.contractRates) {
     const used = invoices.some((i) => i.vendorId === r.vendorId && age(i.date) <= 365 && i.currency === r.currency && i.lineItems.some((l) => { const m = normalizeDescription(r.match); return m !== "" && normalizeDescription(l.description).includes(m); }));
-    if (!used) out.push({ key: `rate:${r.id}`, step: 3, title: `${name(r.vendorId)}: agreed rate "${r.match}" matched nothing in a year`, detail: `${formatMoney(r.unitPrice, r.currency)} per ${r.unit}.`, href: `/vendors/${r.vendorId}`, rateId: r.id });
+    if (!used) out.push({ key: `rate:${r.id}:${r.unitPrice}:${r.currency}:${r.unit}`, step: 3, title: `${name(r.vendorId)}: agreed rate "${r.match}" matched nothing in a year`, detail: `${formatMoney(r.unitPrice, r.currency)} per ${r.unit}.`, href: `/vendors/${r.vendorId}`, rateId: r.id });
   }
 
   return out.filter((x) => { const v = log.verified[x.key]; return !v || addDays(v, QUIET_DAYS) <= today; });

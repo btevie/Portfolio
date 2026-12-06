@@ -57,9 +57,10 @@ export async function createRefVault(passphrase: string): Promise<void> {
 }
 
 export async function unlockRefVault(passphrase: string): Promise<void> {
+  const mine = ++gen; // claimed before the first await, so a Lock pressed while this waits cancels it
   await queue.catch(() => {}); // a save that is still encrypting finishes first, so unlock never reads older ciphertext than it just wrote
   let k: number | null = null;
-  const mine = ++gen;
+  if (mine !== gen) throw new Error("The vault was locked.");
   try {
     const x = safeJsonParse(window.localStorage.getItem(REF_KEY) ?? "") as { format?: string; salt: string; iv: string; data: string };
     if (x.format !== FORMAT) throw new Error("format");
