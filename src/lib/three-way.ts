@@ -28,7 +28,7 @@ function contractGaps(i: Invoice, t: QuoteTerms, earlier: Invoice[]): ContractGa
   const used = new Map<string, Decimal>();
   // A discount already taken on the invoice lowers what each unit really cost: compare that, not the list price, with the discounted agreed price.
   const itemSum = i.lineItems.reduce((a, l) => a.plus(D(l.total)), D(0));
-  const taken = factor.lt(1) && D(i.discounts).gt(0) && itemSum.gt(0) ? Decimal.max(D(1).minus(D(i.discounts).div(itemSum)), 0) : D(1);
+  const taken = D(i.discounts).gt(0) && itemSum.gt(0) ? Decimal.max(D(1).minus(D(i.discounts).div(itemSum)), 0) : D(1);
   for (const l of i.lineItems) {
     const p = t.prices.find((x) => l.description.toLowerCase().includes(x.match.toLowerCase()));
     if (!p) continue;
@@ -40,7 +40,7 @@ function contractGaps(i: Invoice, t: QuoteTerms, earlier: Invoice[]): ContractGa
     const within = Decimal.min(qty, room), over = qty.minus(within);
     const price = D(l.unitPrice).times(taken).minus(agreed).times(within);
     if (D(str2(price)).gt(0)) gaps.push({ kind: "price", amount: str2(price), text: `${l.description}: billed ${l.unitPrice} per unit, agreed ${agreed.toString()} on ${within.toString()}` });
-    if (over.gt(0)) gaps.push({ kind: "cap", amount: str2(over.times(l.unitPrice)), text: `${l.description}: ${over.toString()} units above the cap of ${p.maxQuantity}` });
+    if (over.gt(0)) gaps.push({ kind: "cap", amount: str2(over.times(l.unitPrice).times(taken)), text: `${l.description}: ${over.toString()} units above the cap of ${p.maxQuantity}` });
   }
   if (t.discountPct && !live) gaps.push({ kind: "discount-expired", amount: "0.00", text: `The ${t.discountPct}% discount ended ${t.discountEnds}; list prices apply` });
   if (t.cycle) {

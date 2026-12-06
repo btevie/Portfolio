@@ -77,7 +77,7 @@ export function ReconcilePanel({ vendor }: { vendor: Vendor }) {
         return (
           <li key={r.invoice.id} className="py-2">
             <p><Link className="font-medium underline" href={`/invoices/${r.invoice.id}`}>{r.invoice.number}</Link> <span className="num">{m(r.invoice.total)}</span></p>
-            <p className="num text-xs">Contract → bill: {!q || r.note ? r.note ?? "no terms yet" : r.gaps.length ? `${m(r.contractGap)} over` : "no gap found"}</p>
+            <p className="num text-xs">Contract → bill: {!q || r.note ? r.note ?? "no terms yet" : Number(r.contractGap) > 0 ? `${m(r.contractGap)} over` : r.gaps.length ? "terms not met (see below)" : "no gap found"}</p>
             {r.gaps.map((g, n) => <p key={n} className="text-xs text-warn">{g.text}{Number(g.amount) > 0 ? ` (${m(g.amount)})` : ""}</p>)}
             <p className="num text-xs">Bill → debit: {!parsed?.txs.length ? "no statement loaded" : !r.debit ? "no matching debit found" : Number(r.debitGap) === 0 ? `matches (${r.debit.date})` : `${m(r.debit.amount)} on ${r.debit.date}, ${m(r.debitGap!.replace("-", ""))} ${r.debitGap!.startsWith("-") ? "less" : "more"} than billed`}</p>
           </li>
