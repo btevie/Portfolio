@@ -2,7 +2,7 @@ import { D, Decimal, isValidDecimal, round2, str2, sum } from "../audit/money";
 import { isTaxInclusive } from "../audit/rules/util";
 import type { Invoice, InvoiceLineItem } from "../types";
 
-export interface LineTry { quantity?: string; unitPrice?: string; /** A contract ceiling on the unit price. */ cap?: string }
+export interface LineTry { quantity?: string; unitPrice?: string; /** An exact line total that replaces quantity × unit price, e.g. a tiered tariff charge. */ total?: string; /** A contract ceiling on the unit price. */ cap?: string }
 export interface SandboxEdits { lines?: Record<string, LineTry>; taxRate?: string; discounts?: string }
 
 export interface LineImpact {
@@ -26,7 +26,7 @@ const ok = (v: string) => isValidDecimal(v.trim()) && !v.trim().startsWith("-");
  */
 export function simulate(inv: Invoice, edits: SandboxEdits): SandboxResult {
   const none: SandboxResult = { invoice: inv, deltaCents: 0, discountDeltaCents: 0, taxRateDeltaCents: 0, lines: [], changes: [] };
-  const given = [edits.taxRate, edits.discounts, ...Object.values(edits.lines ?? {}).flatMap((l) => [l.quantity, l.unitPrice, l.cap])].filter((v): v is string => !!v?.trim());
+  const given = [edits.taxRate, edits.discounts, ...Object.values(edits.lines ?? {}).flatMap((l) => [l.quantity, l.unitPrice, l.total, l.cap])].filter((v): v is string => !!v?.trim());
   if (!given.every(ok)) return { ...none, error: "Use plain amounts of zero or more." };
   const pick = (v: string | undefined, d: string) => (v?.trim() ? v.trim() : d);
   const lines: InvoiceLineItem[] = inv.lineItems.map((l) => {
@@ -34,8 +34,9 @@ export function simulate(inv: Invoice, edits: SandboxEdits): SandboxResult {
     const quantity = pick(t?.quantity, l.quantity);
     let unitPrice = pick(t?.unitPrice, l.unitPrice);
     if (t?.cap?.trim() && D(unitPrice).gt(D(t.cap.trim()))) unitPrice = t.cap.trim();
-    const touched = !D(quantity).eq(l.quantity) || !D(unitPrice).eq(l.unitPrice);
-    return touched ? { ...l, quantity, unitPrice, total: str2(round2(D(quantity).times(D(unitPrice)))) } : l;
+    const exact = t?.total?.trim();
+    const touched = !D(quantity).eq(l.quantity) || !D(unitPrice).eq(l.unitPrice) || (!!exact && !D(exact).eq(l.total));
+    return touched ? { ...l, quantity, unitPrice, total: exact ? str2(D(exact)) : str2(round2(D(quantity).times(D(unitPrice)))) } : l;
   });
   const discounts = pick(edits.discounts, inv.discounts);
   const newRate = edits.taxRate?.trim() || undefined;

@@ -40,7 +40,7 @@ const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/pri
 
 const NAV = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard, match: ["/dashboard", "/pay-run", "/todo"] },
-  { href: "/invoices", label: "Bills", icon: FileText, match: ["/invoices", "/vendors"] },
+  { href: "/invoices", label: "Bills", icon: FileText, match: ["/invoices", "/vendors", "/subscriptions"] },
   { href: "/disputes", label: "Disputes", icon: PiggyBank, match: ["/disputes"] },
   { href: "/settings", label: "Settings", icon: Settings, match: ["/settings"] },
 ];

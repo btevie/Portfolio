@@ -1,4 +1,5 @@
 "use client";
+import { WatchLink } from "@/components/parity/watch-link";
 import { DashboardInsights, RadarBanner } from "@/components/insights/dashboard-insights";
 import { setSearch } from "@/lib/search-intent";
 import { TrendsPanel } from "@/components/analytics-panels";
@@ -391,6 +392,7 @@ export function Dashboard() {
         </section>
       </div>
       <RadarBanner />
+      <WatchLink />
       {reminders}
       <AuditHealthCard />
       <div className="grid min-w-0 grid-cols-3 items-start gap-3"><DashboardInsights /></div>
@@ -410,6 +412,7 @@ export function Dashboard() {
       <Disclosure title="More" subtitle="Shortcuts, audit health, spending and forecasts">
         <div className="grid min-w-0 grid-cols-1 gap-3">
           <Shortcuts />
+          <WatchLink />
           <AuditHealthCard />
           {spending}
           <RadarBanner />

@@ -1,4 +1,5 @@
 "use client";
+import { CaseClockPanel } from "@/components/parity/case-clock-panel";
 import { CaseProgress } from "@/components/insights/case-progress";
 import { ToneExport } from "@/components/quant/tone-export";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -103,6 +104,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
           );
         })()}
         <LoopSteps stage={loopStage(r)} />
+        <CaseClockPanel r={r} />
         {r.status !== "recovered" && r.status !== "dismissed" && <ReplyCoach r={r} sender={userName} />}
         {r.status !== "recovered" && r.status !== "dismissed" && <SettlementPanel key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
         {(() => {

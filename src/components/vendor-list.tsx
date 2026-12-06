@@ -1,4 +1,5 @@
 "use client";
+import { WatchLink } from "@/components/parity/watch-link";
 import { vendorCategory } from "@/lib/vendor-category";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { setSearch, useSearch } from "@/lib/search-intent";
@@ -64,6 +65,7 @@ export function VendorList() {
           );
         })}
       </div>
+      <div className="mb-4"><WatchLink /></div>
       <DuplicateVendors />
       <div>
         <div className="mb-3 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
