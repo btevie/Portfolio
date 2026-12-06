@@ -9,6 +9,8 @@ export const SCHEMA_VERSION = 2;
 export const CORRUPT_KEY = "overbill:corrupt";
 const SNAP_KEY = "overbill:snapshot";
 const SCHEMA_KEY = "overbill:schema";
+/** A larger copy goes straight to IndexedDB, so it never takes up the room localStorage needs for the live data. */
+export const LOCAL_SNAPSHOT_MAX = 500_000;
 const DB = "overbill-snapshot";
 
 export interface Snapshot { at: string; fromSchema: number; dropped: number; raw: string }
@@ -55,16 +57,18 @@ export function guardUpgrade(raw: string, dropped: number): Promise<void> {
   if (from === SCHEMA_VERSION && dropped === 0) return pending;
   const snap: Snapshot = { at: new Date().toISOString(), fromSchema: from, dropped, raw };
   const advance = () => { try { window.localStorage.setItem(SCHEMA_KEY, String(SCHEMA_VERSION)); } catch { /* asked again next load, which only repeats the snapshot */ } };
-  try { window.localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); advance(); gate = null; }
-  catch {
+  try {
+    if (raw.length > LOCAL_SNAPSHOT_MAX && typeof indexedDB !== "undefined") throw new Error("large copy");
+    window.localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); advance(); gate = null;
+  } catch {
     if (typeof indexedDB === "undefined") gate = Promise.resolve(false);
     else {
       const mine: Promise<boolean> = idb("readwrite", (s) => s.put(snap, SNAP_KEY)).then(
-        () => { advance(); if (gate === mine) gate = null; return true; },
+        () => { try { const l = window.localStorage.getItem(SNAP_KEY); const at = l ? (JSON.parse(l) as Snapshot).at : ""; if (!l || at <= snap.at) window.localStorage.removeItem(SNAP_KEY); /* a newer local copy from an overlapping call is not ours to delete */ } catch { /* the newer copy still wins on read */ } advance(); if (gate === mine) gate = null; return true; },
         () => false, // not saved: nothing is written over the older data, and the next load tries again
       );
       gate = mine;
-      pending = mine.then(() => {});
+      pending = Promise.all([pending, mine]).then(() => {});
     }
   }
   return pending;

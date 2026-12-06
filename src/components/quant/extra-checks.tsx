@@ -12,6 +12,7 @@ import { disputeFacts } from "@/lib/quant/brief";
 import { medicalVatLines, threeWay, translatedDuplicates } from "@/lib/quant/checks";
 import { seasonalExpectation } from "@/lib/quant/season";
 import { checkTariffs, parseTiers } from "@/lib/quant/tariff";
+import { Take } from "./take";
 import type { Invoice } from "@/lib/types";
 import { Button, fieldClass } from "@/components/ui";
 
@@ -62,7 +63,7 @@ export function ExtraChecks({ inv }: { inv: Invoice }) {
     <div className="space-y-5 text-sm">
       {dups.length > 0 && <section><h3 className="font-semibold">Possible translated duplicates</h3>{dups.map((d) => <p key={d.first + d.second}>&ldquo;{d.first}&rdquo; and &ldquo;{d.second}&rdquo; read alike and cost the same per unit ({m(d.amount)}). Ask whether both were provided.</p>)}</section>}
       {vat.length > 0 && <section><h3 className="font-semibold">VAT on a medical bill</h3><p>{vat.length} line{vat.length === 1 ? " carries" : "s carry"} VAT. Care by registered providers is usually exempt; cosmetic work and goods are not. Ask which applies.</p></section>}
-      {season && <section><h3 className="font-semibold">Seasonal baseline</h3><p>About {m(season.expected.toFixed(2))} expected for this month, from {season.months} months of bills. This bill is {m(inv.total)}.</p></section>}
+      {season && <section><h3 className="font-semibold">Seasonal baseline</h3><Take>{Number(inv.total) > season.expected ? "This bill is above what this month usually costs." : "This bill is not above what this month usually costs."}</Take><p>About {m(season.expected.toFixed(2))} expected for this month, from {season.months} months of bills. This bill is {m(inv.total)}.</p></section>}
       {facts.length > 0 && <section><h3 className="font-semibold">Facts for a dispute</h3><ul className="list-disc pl-5">{facts.map((f) => <li key={f}>{f}</li>)}</ul><Button className="mt-2" onClick={() => void copySensitive(facts.join("\n"))}>Copy facts</Button></section>}
       {inv.medical && <section><h3 className="font-semibold">Bill, statement and bank</h3><p className="text-xs text-muted-foreground">Enter what your insurer says you owe in Medical &amp; notes, then choose a bank CSV. It stays on this device.</p>
         <input type="file" accept=".csv,text/csv" aria-label="Bank CSV for three-way check" onChange={(e) => { void onBank(e.target.files?.[0]); e.target.value = ""; }} />
@@ -70,6 +71,7 @@ export function ExtraChecks({ inv }: { inv: Invoice }) {
         {signed && <p className="mt-1 text-xs">Reading amounts as: {CONVENTION_LABEL[signed.as]}. <button type="button" className="min-h-11 cursor-pointer font-semibold text-primary underline" onClick={() => choose(signed.text, signed.as === "negative-out" ? "positive-out" : "negative-out")}>That’s wrong, switch</button></p>}
         {bank !== "none" && <p role="status">{bank ? `Debits quoting this bill total ${m(bank.paid)}, but your statement figure is ${m(bank.owed)}: ${m(bank.excess)} more.` : "No excess found. This needs your statement figure and a debit naming the vendor and invoice number."}</p>}</section>}
       <section><h3 className="font-semibold">Tariff check (before tax)</h3>
+        <Take>{rows.length ? "Some lines differ from the tariff you saved." : tariffs.length ? "No difference from your saved tariffs." : "Add a tariff to check prices against it."}</Take>
         {rows.map((r) => <p key={r.description}>{r.description}: billed {m(r.billed)}, tariff says {m(r.expected)} ({formatMoney(r.difference, inv.currency, { signed: true })}).</p>)}
         {tariffs.map((t, n) => <p key={n} className="text-xs text-muted-foreground">Rule: lines containing &ldquo;{t.match}&rdquo; <button type="button" className="cursor-pointer text-primary underline" onClick={() => vendor && actions.updateVendor(vendor.id, { contract: { ...vendor.contract, tariffs: tariffs.filter((_, k) => k !== n) } })}>Remove</button></p>)}
         <form onSubmit={addTariff} className="mt-3 grid gap-3 sm:grid-cols-2">{field("match", "Line contains")}{field("tiers", "Tiers (upTo:price, :price)")}{field("included", "Included units")}{field("promoPrice", "Promo unit price")}{field("promoEnds", "Promo ends (YYYY-MM-DD)")}<Button type="submit" className="self-end">Add tariff</Button></form>

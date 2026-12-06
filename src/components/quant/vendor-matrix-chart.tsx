@@ -4,6 +4,8 @@ import { isOpen } from "@/lib/data/selectors";
 import { vendorMatrix } from "@/lib/quant/vendor-matrix";
 import { useQuantMode, QuantToggle } from "./quant-panel";
 import { Card } from "@/components/ui";
+import { matrixTake } from "@/lib/quant/takeaways";
+import { Take } from "./take";
 
 export function VendorMatrixChart() {
   const on = useQuantMode();
@@ -18,6 +20,7 @@ export function VendorMatrixChart() {
       {on && (
         <Card className="mb-4 p-4">
           <h2 className="text-sm font-semibold">Vendor risk matrix</h2>
+          {points.length > 0 && <Take className="mt-1">{matrixTake(points)}</Take>}
           {points.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">Needs a vendor with at least 3 bills.</p> : (<>
             <svg viewBox="0 0 320 195" className="mt-2 h-auto w-full max-w-xl" role="img" aria-label="Share of bills with findings against price volatility">
               <rect x="30" y="10" width="270" height="160" fill="none" stroke="var(--border)" />

@@ -10,10 +10,17 @@ import { rankByRecovery } from "@/lib/quant/recovery-rank";
 import { priceBand, robustBaseline } from "@/lib/quant/robust";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Card } from "@/components/ui";
-import { ExtraChecks } from "./extra-checks";
-import { FrontierPanel } from "./frontier-panel";
+import dynamic from "next/dynamic";
 import { Fingerprint, MathTelemetry, OutlierTelemetry, RuleTelemetry } from "./telemetry";
-import { ForensicTelemetry } from "./forensic-telemetry";
+import { bandTake, bridgeTake, priorityTake } from "@/lib/quant/takeaways";
+import { Take } from "./take";
+
+// The heavy analysis loads only when Forensic mode is on, so ordinary bill pages do not download it.
+const loading = () => <p className="text-sm text-muted-foreground">Loading analysis…</p>;
+const ForensicTelemetry = dynamic(() => import("./forensic-telemetry").then((m) => m.ForensicTelemetry), { loading });
+const ExtraChecks = dynamic(() => import("./extra-checks").then((m) => m.ExtraChecks), { loading });
+const FrontierPanel = dynamic(() => import("./frontier-panel").then((m) => m.FrontierPanel), { loading });
+const Frontier2Panel = dynamic(() => import("./frontier2-panel").then((m) => m.Frontier2Panel), { loading });
 
 const KEY = "overbill.quant-mode", EVENT = "overbill-quant";
 const read = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
@@ -56,15 +63,19 @@ export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; in
           <MathTelemetry inv={inv} />
           <RuleTelemetry inv={inv} />
           {bridge && <section><h3 className="mb-2 text-sm font-semibold">Variance bridge vs previous bill</h3>
+            <Take className="mb-2">{bridgeTake(Number(bridge.from), Number(bridge.to), bridge.steps.map((s) => ({ label: s.label, delta: Number(s.delta) })))}</Take>
             <ul className="space-y-2">{bar("Previous total", m(bridge.from), Number(bridge.from))}{bridge.steps.map((s) => bar(s.label, formatMoney(s.delta, inv.currency, { signed: true }), Number(s.delta)))}{bar("This total", m(bridge.to), Number(bridge.to))}</ul></section>}
           <section><h3 className="mb-1 text-sm font-semibold">Price band</h3>
+            <Take>{bandTake(base ? priceBand(base) : null, Number(inv.total))}</Take>
             <p className="text-sm text-muted-foreground">{base ? `Normal range ${m(Math.max(0, priceBand(base)[0]))} to ${m(priceBand(base)[1])} (${history.length} earlier bills).` : "Needs at least 3 earlier bills from this vendor."}</p></section>
           {ranked.length > 0 && <section><h3 className="mb-1 text-sm font-semibold">Recovery priority</h3>
+            <Take>{priorityTake(ranked[0].finding.title)}</Take>
             <p className="mb-2 text-xs text-muted-foreground">Rough estimates from fixed assumptions, not measured odds.</p>
             <ol className="list-decimal space-y-1 pl-5 text-sm">{ranked.map((r) => <li key={r.finding.id}>{r.finding.title}: about {m(r.expected)} for ~{r.minutes} min</li>)}</ol></section>}
           <ForensicTelemetry key={inv.id} inv={inv} open={open} />
           <ExtraChecks inv={inv} />
           <FrontierPanel inv={inv} open={open} />
+          <Frontier2Panel inv={inv} />
           <Fingerprint inv={inv} />
           <section><h3 className="mb-1 text-sm font-semibold">Audit trace</h3>
             <p className="text-xs text-muted-foreground">Read from: {inv.extraction ?? "manual entry"}.{inv.uncertainFields?.length ? ` Uncertain fields: ${uncertainFieldLabels(inv).join(", ")}.` : ""}</p>

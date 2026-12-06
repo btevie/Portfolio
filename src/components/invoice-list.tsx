@@ -226,9 +226,10 @@ export function InvoiceList() {
               : (parseISO(b.invoice.date) ?? 0) - (parseISO(a.invoice.date) ?? 0) || b.invoice.createdAt - a.invoice.createdAt,
       );
     const active = parseChips(quick);
+    const awaiting = new Set(state.recovery.filter((c) => c.status === "disputed").map((c) => c.invoiceId));
     const facts = (r: (typeof matched)[number]): ChipFacts => ({ invoice: r.invoice, atRisk: r.amountAtRisk, encrypted,
       overdue: !isSimulated(r.invoice) && paymentStatusAt(r.invoice) === "overdue",
-      awaiting: state.recovery.some((c) => c.invoiceId === r.invoice.id && c.status === "disputed") });
+      awaiting: awaiting.has(r.invoice.id) });
     const all = matched.map(facts);
     return { rows: matched.filter((_, i) => matchesChips(all[i], active)), chipTotals: chipCounts(all, active) };
   }, [state, audits, q, status, sort, vendorFilter, payFilter, quick, encrypted, period, minText, minCur]);

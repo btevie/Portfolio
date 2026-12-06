@@ -18,6 +18,7 @@ import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Button, fieldClass, Pill } from "@/components/ui";
 import { Textarea } from "@/components/ui/textarea";
+import { StatementMatches } from "@/components/statement-matches";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -159,12 +160,14 @@ export function PaymentsCheck() {
         <section aria-label="Results" className="mt-5 space-y-3">
           <div className="rounded-xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
             <p>Checked <strong className="text-foreground">{parsed.txs.length}</strong> payment{parsed.txs.length === 1 ? "" : "s"} from {file?.name}.
-              {parsed.incoming.length > 0 && <> <strong className="text-foreground">{parsed.incoming.length}</strong> incoming (money received, ignored).</>}
+              {parsed.incoming.length > 0 && <> <strong className="text-foreground">{parsed.incoming.length}</strong> incoming (money received).</>}
               {parsed.unreadable.length > 0 && <> <strong className="text-foreground">{parsed.unreadable.length}</strong> row{parsed.unreadable.length === 1 ? "" : "s"} couldn’t be read.</>}</p>
             {parsed.convention && <p className="mt-1 text-xs">Reading amounts as: {CONVENTION_LABEL[parsed.convention]}.{" "}
               {parsed.convention !== "split-columns" && <button type="button" className="min-h-11 cursor-pointer font-semibold text-primary hover:underline" onClick={() => { const next = parsed.convention === "negative-out" ? "positive-out" : "negative-out"; if (file) rememberConvention(file.text, next); setConvention(next); setRemoved(new Set()); setRelinked(new Map()); }}>That’s wrong, switch</button>}</p>}
             <p className="mt-1 text-xs">Statement currency isn’t read: amounts are compared with invoice totals as written, so check the currency matches.</p>
           </div>
+
+          <StatementMatches outgoing={parsed.txs} incoming={parsed.incoming} />
 
           {subs.length > 0 && (
             <div className="rounded-xl bg-card p-4 ring-1 ring-border" data-testid="subscription-leaks">
@@ -241,7 +244,7 @@ export function PaymentsCheck() {
 
           {parsed.incoming.length > 0 && (
             <details className="rounded-xl bg-card p-4 ring-1 ring-border">
-              <summary className="min-h-11 cursor-pointer text-sm font-semibold">{parsed.incoming.length} incoming row{parsed.incoming.length === 1 ? "" : "s"} ignored</summary>
+              <summary className="min-h-11 cursor-pointer text-sm font-semibold">{parsed.incoming.length} incoming row{parsed.incoming.length === 1 ? "" : "s"}</summary>
               <p className="mt-1 text-xs text-muted-foreground">Read as money received under the sign setting above. If these are really your payments, switch the setting.</p>
               <ul className="mt-2 divide-y divide-line text-sm">{parsed.incoming.slice(0, 50).map((t) => <li key={t.line} className={cn("flex justify-between gap-3 py-1.5")}><span className="min-w-0 break-words">{fmtDate(t.date)}, {t.description}</span><span className="num shrink-0">{t.amount}</span></li>)}</ul>
             </details>

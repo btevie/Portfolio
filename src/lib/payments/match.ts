@@ -227,37 +227,53 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
 }
 
 /** Scoped by who the payments are for, so two vendors with payments of the same date, amount and row never share an id (a dismissal or tracked case for one must not hide the other). */
-const idOf = (scope: string, txs: BankTx[]) => `${scope}#${txs.map((t) => `${t.date}|${t.amount}|${t.line}`).join(";")}`;
+/** FNV-1a: a short stable stand-in for long text. Not for security. */
+export const shortHash = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return (h >>> 0).toString(36); };
+/** Saved data rejects a finding id over 600 characters (`bank:` + this), so a long list of payments is hashed. Short ids are unchanged. */
+const idOf = (scope: string, txs: BankTx[]) => {
+  const list = txs.map((t) => `${t.date}|${t.amount}|${t.line}`).join(";"), id = `${scope}#${list}`;
+  return id.length <= 500 ? id : `${scope.slice(0, 200)}#${txs.length}x${shortHash(list)}-${shortHash(id)}`;
+};
 const sameVendor = (inv: Invoice, bills: Invoice[]) => bills.filter((b) => b.currency === inv.currency && normalizeVendor(b.vendorName) === normalizeVendor(inv.vendorName));
 const days = (a: string, b: string) => Math.abs(((parseISO(a) ?? 0) - (parseISO(b) ?? 0)) / 86_400_000);
 const words = (s: string) => normalizeVendor(s).split(/\s+/).filter((w) => w.length >= 4);
 
-const sameAmount = (tx: BankTx, inv: Invoice) => D(tx.amount).eq(D(inv.total)) && (!tx.currency || tx.currency === inv.currency);
-function numberInMemo(tx: BankTx, inv: Invoice): boolean {
-  const target = normalizeInvoiceNumber(inv.number);
-  if (target.length < 3) return false;
+export const sameAmount = (tx: BankTx, inv: Invoice) => D(tx.amount).eq(D(inv.total)) && (!tx.currency || tx.currency === inv.currency);
+/** Every invoice number a description could be quoting. Worked out once per row, however many bills it is compared with. */
+const quoted = new WeakMap<BankTx, { memo: string; numbers: Set<string> }>();
+function quotedNumbers(tx: BankTx): Set<string> {
+  const hit = quoted.get(tx);
+  if (hit && hit.memo === tx.description) return hit.numbers;
   const tokens = tx.description.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const numbers = new Set<string>();
   // Join small adjacent groups to support invoice numbers written with different separators, but require a whole match.
   for (let start = 0; start < tokens.length; start++) {
-    for (let count = 1; count <= Math.min(5, tokens.length - start); count++) {
-      if (normalizeInvoiceNumber(tokens.slice(start, start + count).join("-")) === target) return true;
-    }
+    for (let count = 1; count <= Math.min(5, tokens.length - start); count++) numbers.add(normalizeInvoiceNumber(tokens.slice(start, start + count).join("-")));
   }
-  return false;
+  quoted.set(tx, { memo: tx.description, numbers });
+  return numbers;
 }
-const vendorInMemo = (tx: BankTx, inv: Invoice) => { const memo = normalizeVendor(tx.description); return words(inv.vendorName).some((w) => memo.includes(w)); };
+export function numberInMemo(tx: BankTx, inv: Pick<Invoice, "number">): boolean {
+  const target = normalizeInvoiceNumber(inv.number);
+  return target.length >= 3 && quotedNumbers(tx).has(target);
+}
+export const vendorInMemo = (tx: BankTx, inv: Pick<Invoice, "vendorName">) => { const memo = normalizeVendor(tx.description); return words(inv.vendorName).some((w) => memo.includes(w)); };
 
 /** Money paid twice. Matching is deliberately conservative and always shows its reasoning; the user decides. */
 export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): DuplicatePayment[] {
   const bills = invoices.filter((i) => !i.isCredit && !isSimulated(i));
   const out: DuplicatePayment[] = [];
   const used = new Set<number>();
+  // Looking bills up by amount keeps a long statement against a long history from comparing every pair.
+  const byAmount = new Map<string, Invoice[]>();
+  for (const b of bills) { const k = D(b.total).toString(); const list = byAmount.get(k); if (list) list.push(b); else byAmount.set(k, [b]); }
+  const billsFor = (t: BankTx) => (byAmount.get(D(t.amount).toString()) ?? []).filter((i) => sameAmount(t, i));
 
   // 1. The memo names the invoice number: two such payments for one invoice is a double payment.
   const byInvoice = new Map<string, { inv: Invoice; hits: BankTx[] }>();
   for (const t of txs) {
     // The same number and amount can exist at two vendors: use the vendor name to choose, and never guess between equals.
-    let candidates = bills.filter((i) => sameAmount(t, i) && numberInMemo(t, i));
+    let candidates = billsFor(t).filter((i) => numberInMemo(t, i));
     if (candidates.length > 1) candidates = candidates.filter((i) => vendorInMemo(t, i));
     if (candidates.length !== 1) continue;
     const inv = candidates[0];
@@ -276,7 +292,7 @@ export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): Dupli
   // 2. Only the vendor is in the memo: a vendor that bills the same amount monthly is normal, so flag only payments beyond the invoices on file.
   const byVendorAmount = new Map<string, { vendor: Invoice[]; hits: BankTx[] }>();
   for (const t of txs.filter((x) => !used.has(x.line))) {
-    const candidates = bills.filter((i) => sameAmount(t, i) && vendorInMemo(t, i));
+    const candidates = billsFor(t).filter((i) => vendorInMemo(t, i));
     if (!candidates.length) continue;
     const key = `${normalizeVendor(candidates[0].vendorName)}|${t.amount}`;
     const g = byVendorAmount.get(key) ?? { vendor: candidates, hits: [] };
@@ -304,9 +320,12 @@ export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): Dupli
   // Same amount and memo again within 7 days, not already explained above.
   const rest = txs.filter((t) => !used.has(t.line));
   const seen = new Set<number>();
+  const chargeKey = (t: BankTx) => JSON.stringify([t.amount, t.currency, normalizeVendor(t.description)]);
+  const alike = new Map<string, BankTx[]>();
+  for (const t of rest) { const k = chargeKey(t); const list = alike.get(k); if (list) list.push(t); else alike.set(k, [t]); }
   for (const t of rest) {
     if (seen.has(t.line)) continue;
-    const twins = rest.filter((u) => !seen.has(u.line) && u.amount === t.amount && u.currency === t.currency && normalizeVendor(u.description) === normalizeVendor(t.description) && days(u.date, t.date) <= 7);
+    const twins = alike.get(chargeKey(t))!.filter((u) => !seen.has(u.line) && days(u.date, t.date) <= 7);
     if (twins.length >= 2) {
       twins.forEach((u) => seen.add(u.line));
       out.push({

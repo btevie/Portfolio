@@ -28,7 +28,7 @@ function overlapScore(a: Set<string>, b: Set<string>): number {
   return hit / Math.min(a.size, b.size);
 }
 
-interface Peer { inv: Invoice; idx: number; t: number; vendor: string }
+interface Peer { inv: Invoice; idx: number; t: number; vendor: string; total: number }
 const peerCache = new WeakMap<Invoice[], Peer[]>();
 /** Candidate peers (dated, non-credit, non-mock) sorted by date once per list, so each invoice only looks at its +-35 day window. */
 function peersByDate(list: Invoice[]): Peer[] {
@@ -38,7 +38,7 @@ function peersByDate(list: Invoice[]): Peer[] {
     list.forEach((o, idx) => {
       if (o.isCredit || o.extraction === "mock") return;
       const t = parseISO(o.date);
-      if (t !== null) p!.push({ inv: o, idx, t, vendor: normalizeVendor(o.vendorName) });
+      if (t !== null) p!.push({ inv: o, idx, t, vendor: normalizeVendor(o.vendorName), total: Number(o.total) });
     });
     p.sort((a, b) => a.t - b.t || a.idx - b.idx);
     peerCache.set(list, p);
@@ -61,8 +61,9 @@ export function vendorGraphFindings(inv: Invoice, ctx: AuditContext): AuditFindi
   const span = (WINDOW_DAYS + 1) * 86_400_000; // generous; the exact gap test below decides
   let lo = 0, hi = sorted.length;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid].t < myDate - span) lo = mid + 1; else hi = mid; }
-  const window: Peer[] = [];
-  for (let i = lo; i < sorted.length && sorted[i].t <= myDate + span; i++) window.push(sorted[i]);
+  // Only an equal total can match below. Equal decimals are always equal numbers, so this rules peers out without losing any.
+  const total = Number(inv.total), window: Peer[] = [];
+  for (let i = lo; i < sorted.length && sorted[i].t <= myDate + span; i++) if (sorted[i].total === total) window.push(sorted[i]);
   window.sort((a, b) => a.idx - b.idx); // original list order, so the first match is the same one as before
   const crossVendorPeers = window.filter(
     (p) => p.inv.id !== inv.id && p.inv.currency === inv.currency && p.vendor !== myVendor && isEarlier(p.inv, inv)

@@ -40,9 +40,17 @@ function isRoundHundredOrFifty(val: Decimal): boolean {
   return val.mod(50).isZero();
 }
 
+/** Every later bill profiles every earlier one, so each bill's figures are worked out once. Bills are replaced, never edited. */
+const figureCache = new WeakMap<Invoice, { net: Decimal; lines: { round: boolean; digit: number | null }[] }>();
+function figures(i: Invoice) {
+  let hit = figureCache.get(i);
+  if (!hit) figureCache.set(i, (hit = { net: D(i.subtotal).minus(D(i.discounts)), lines: i.lineItems.map((l) => D(l.total)).filter((v) => v.gt(0)).map((v) => ({ round: isRoundHundredOrFifty(v), digit: leadingDigit(v) })) }));
+  return hit;
+}
+
 export function analyzeVendorForensics(invoices: Invoice[]): VendorForensicProfile {
   const valid = invoices.filter((i) => !i.isCredit && i.extraction !== "mock");
-  const nets = valid.map((i) => D(i.subtotal).minus(D(i.discounts))).filter((n) => n.gt(0));
+  const nets = valid.map((i) => figures(i).net).filter((n) => n.gt(0));
   const count = nets.length;
 
   if (count === 0) {
@@ -66,8 +74,8 @@ export function analyzeVendorForensics(invoices: Invoice[]): VendorForensicProfi
   const stdDev = variance.sqrt();
   const volatilityPct = mean.gt(0) ? Number(stdDev.div(mean).times(100).toFixed(1)) : 0;
 
-  const allLineAmounts = valid.flatMap((i) => i.lineItems.map((l) => D(l.total))).filter((v) => v.gt(0));
-  const roundCount = allLineAmounts.filter(isRoundHundredOrFifty).length;
+  const allLineAmounts = valid.flatMap((i) => figures(i).lines);
+  const roundCount = allLineAmounts.filter((l) => l.round).length;
   const roundNumberRatio = allLineAmounts.length > 0 ? Number((roundCount / allLineAmounts.length).toFixed(2)) : 0;
 
   // Benford's Law chi-square test across line-item amounts; small samples give meaningless results
@@ -75,8 +83,7 @@ export function analyzeVendorForensics(invoices: Invoice[]): VendorForensicProfi
   if (allLineAmounts.length >= BENFORD_MIN) {
     const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0 };
     let nDigits = 0;
-    for (const amt of allLineAmounts) {
-      const d = leadingDigit(amt);
+    for (const { digit: d } of allLineAmounts) {
       if (d !== null) {
         counts[d]++;
         nDigits++;
