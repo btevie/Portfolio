@@ -2,6 +2,7 @@
 import { isSimulated } from "@/lib/evidence";
 import { VendorDiagnostics } from "@/components/vendor-diagnostics";
 import { VendorQuant } from "@/components/quant/vendor-quant";
+import { ReconcilePanel } from "@/components/reconcile-panel";
 import { StarButton } from "@/components/pins";
 import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
@@ -76,6 +77,7 @@ export function VendorDetail({ id }: { id: string }) {
       <TabsContent value="overview" keepMounted>
       <VendorScorecard vendor={vendor} />
       <VendorInsights vendor={vendor} />
+      <ReconcilePanel key={`3w-${vendor.id}`} vendor={vendor} />
       <OverTime vendorId={vendor.id} />
       <PriceHistoryBills vendorId={vendor.id} />
       <SpendDecomposition vendorId={vendor.id} />
@@ -221,7 +223,7 @@ function ContractCard({ vendor }: { vendor: Vendor }) {
     if (renewal && parseISO(renewal) === null) return setMsg({ ok: false, text: "Enter the renewal date as a real date." });
     if (notice && !/^\d{1,3}$/.test(notice)) return setMsg({ ok: false, text: "Notice period is a whole number of days, up to 999." });
     if (cap && !/^\d{1,3}(\.\d{1,2})?$/.test(cap)) return setMsg({ ok: false, text: "The price cap is a percentage such as 5 or 7.5." });
-    const next = { ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}), ...(c?.tariffs?.length ? { tariffs: c.tariffs } : {}), ...(c?.usage?.length ? { usage: c.usage } : {}) };
+    const next = { ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}), ...(c?.tariffs?.length ? { tariffs: c.tariffs } : {}), ...(c?.usage?.length ? { usage: c.usage } : {}), ...(c?.quote ? { quote: c.quote } : {}) };
     actions.updateVendor(vendor.id, { contract: Object.keys(next).length ? next : undefined });
     setMsg({ ok: true, text: Object.keys(next).length ? "Saved. Overbill will use these in its checks and reminders." : "Contract details cleared." });
   }

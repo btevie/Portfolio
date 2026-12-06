@@ -37,6 +37,7 @@ import type { AuditFinding, FindingDecision, Invoice } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DisputeKitEditor } from "@/components/dispute-kit";
 import { EscalationGenerator } from "@/components/domain/escalate";
+import { FxAuditor } from "@/components/fx-panel";
 import { ThreeWayPanel } from "@/components/domain/three-way-panel";
 import { WhatIf } from "@/components/domain/what-if";
 import { QuantPanel, useQuantMode } from "@/components/quant/quant-panel";
@@ -246,6 +247,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!simulated && <ReceiptPreview inv={inv} atRisk={exposure} />}
       {!simulated && <CorrectFigures key={inv.id} inv={inv} />}
       {!simulated && <PinnedRate key={`fx-${inv.id}-${inv.fx?.rate ?? ""}`} inv={inv} />}
+      {!simulated && !inv.isCredit && <FxAuditor key={`fxa-${inv.id}-${JSON.stringify(inv.fxCharge ?? null)}`} inv={inv} />}
       {quant && !simulated && <Card className="mb-4 p-4"><MathTelemetry inv={inv} /></Card>}
       {details}
       </TabsContent>

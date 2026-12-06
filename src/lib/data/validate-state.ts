@@ -100,11 +100,28 @@ export function cleanInvoiceExtras(i: Invoice): Invoice {
   const ed: unknown = i.edits;
   if (ed !== undefined && !(isObj(ed) && Object.keys(ed).length <= 2000 && Object.entries(ed).every(([k, v]) => k !== "__proto__" && k.length <= 200 && isObj(v) && str(v.from, 300) && str(v.to, 300) && str(v.at, 12)))) bad.push("edits");
   if (i.excludeFromHistory !== undefined && typeof i.excludeFromHistory !== "boolean") bad.push("excludeFromHistory");
+  const fc: unknown = i.fxCharge;
+  const pos = (n: unknown) => dec(n) && Number(n) > 0;
+  if (fc !== undefined && !(isObj(fc) && isCurrency(fc.home) && pos(fc.midRate) && isoDate(fc.date) && (pos(fc.appliedRate) || pos(fc.charged))
+    && (fc.appliedRate === undefined || pos(fc.appliedRate)) && (fc.charged === undefined || pos(fc.charged)) && (fc.dcc === undefined || typeof fc.dcc === "boolean"))) bad.push("fxCharge");
   if (!bad.length) return i;
   const out = { ...i };
   for (const k of bad) delete out[k];
   return out;
 }
+
+/** Malformed quote terms are removed; the vendor and the rest of its contract are kept. */
+export function cleanVendorExtras(v: Vendor): Vendor {
+  const q: unknown = v.contract?.quote;
+  if (q === undefined || validQuote(q)) return v;
+  const { quote: _bad, ...contract } = v.contract!; void _bad;
+  return { ...v, contract };
+}
+const validQuote = (q: unknown) => isObj(q) && str(q.ref, 120) && isCurrency(q.currency)
+  && Array.isArray(q.prices) && q.prices.length <= 50 && q.prices.every((p) => isObj(p) && str(p.match, 120) && p.match.trim().length > 0 && dec(p.unitPrice) && optDec(p.maxQuantity))
+  && (q.cycle === undefined || oneOf(q.cycle, ["monthly", "quarterly", "annual"] as const))
+  && (q.discountPct === undefined || (dec(q.discountPct) && Number(q.discountPct) <= 100))
+  && (q.discountEnds === undefined || (str(q.discountEnds, 10) && parseISO(q.discountEnds) !== null));
 
 /** Optional tracking fields were added after the first release. Keep valid ones, drop malformed ones, never drop the record itself. */
 export function cleanRecoveryExtras(r: RecoveryRecord): RecoveryRecord {
@@ -294,7 +311,7 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     ? (cap as unknown as NonNullable<AppState["plan"]>) : undefined;
   if (cap !== undefined && !outOfPocket) dropped++;
 
-  return { state: { ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
+  return { state: { ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems.map(cleanVendorExtras), invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
 }
 
 export const LIMITS = { MAX_LINES, MAX_INT_DIGITS };

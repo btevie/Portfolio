@@ -2,7 +2,7 @@
 import { saveChain } from "../state-ledger";
 import { useSyncExternalStore } from "react";
 import type {
-  InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
+  InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxCharge, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
 } from "../types";
 import { newId } from "../ids";
 import { logEvent } from "../diagnostics";
@@ -573,6 +573,11 @@ export const actions = {
     const next = recordEdits(inv, result, today());
     withUndo("Sandbox figures applied", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? next : i)) })));
     return null;
+  },
+  setFxCharge(invoiceId: string, fxCharge: FxCharge | null) {
+    return tracked("Exchange rate check saved", () => {
+    update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, fxCharge: fxCharge ?? undefined } : i)) }));
+    });
   },
   updateVendor(id: string, patch: Partial<Vendor>) {
     return tracked("Vendor updated", () => {

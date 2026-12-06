@@ -66,6 +66,8 @@ export interface Invoice {
   paidAmount?: string;
   /** An exchange rate the person typed and pinned, so the converted figure never moves later. Never used in totals. */
   fx?: FxPin;
+  /** The conversion the vendor or card actually applied, next to a mid-market rate the person trusts. The bill stays in its own currency. */
+  fxCharge?: FxCharge;
   /** Fields the person corrected by hand, keyed by field ("date", "total", "line:<id>:unitPrice"). Anything absent came from the reader. */
   edits?: Record<string, FieldEdit>;
   /** The person left this bill out of price history (a one-off or a bad read). It is still audited and still counts for duplicate checks. */
@@ -75,6 +77,10 @@ export interface Invoice {
 }
 
 export interface FxPin { to: Currency; rate: string; date: ISODate }
+/** Rates mean: 1 unit of the bill's currency = this many units of `home`. */
+export interface FxCharge { home: Currency; midRate: string; date: ISODate; appliedRate?: string; charged?: string; dcc?: boolean }
+/** Terms from a contract or quote, as the person typed them. `maxQuantity` is the tier cap per bill. */
+export interface QuoteTerms { ref: string; currency: Currency; prices: { match: string; unitPrice: string; maxQuantity?: string }[]; cycle?: "monthly" | "quarterly" | "annual"; discountPct?: string; discountEnds?: ISODate }
 export interface FieldEdit { from: string; to: string; at: ISODate }
 
 export type VendorCategory =
@@ -124,6 +130,7 @@ export interface VendorContract {
   noticeDays?: number;
   /** The most the price may rise at renewal, in percent. A higher increase is flagged. */
   upliftCapPct?: string;
+  quote?: QuoteTerms;
 }
 
 export interface VendorBaseline {
