@@ -85,7 +85,7 @@ export function redactState(s: AppState, random: () => number = Math.random, asO
     credits: s.credits.map((c, n) => {
       const events = new Map(c.events.map((e, i) => [e.id, `credit-${n}-e${i}`]));
       return { id: `credit-${pad(n + 1)}`, creditId: invoiceId(c.creditId), relatedInvoiceId: c.relatedInvoiceId && invoiceId(c.relatedInvoiceId),
-        events: c.events.map((e) => ({ ...e, id: events.get(e.id)!, text: HIDDEN, reference: e.reference && HIDDEN, invoiceId: e.invoiceId && invoiceId(e.invoiceId), invoiceLabel: e.invoiceLabel && HIDDEN, reverses: e.reverses && events.get(e.reverses) })) };
+        events: c.events.map((e) => ({ ...e, id: events.get(e.id)!, text: HIDDEN, reference: e.reference && HIDDEN, invoiceId: e.invoiceId && invoiceId(e.invoiceId), caseId: e.caseId && caseId(e.caseId), invoiceLabel: e.invoiceLabel && HIDDEN, reverses: e.reverses && events.get(e.reverses) })) };
     }),
     decisions: byFinding(s.decisions, ids),
     triage: Object.fromEntries(Object.entries(s.triage ?? {}).map(([k, v]) => [invoiceId(k), v])),

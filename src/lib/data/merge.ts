@@ -64,6 +64,7 @@ export function mergeStates(local: AppState, incoming: AppState, choices: Record
   const diff = diffStates(local, incoming);
   const take = new Set([...diff.added.map((d) => d.key), ...diff.conflicts.filter((c) => choices[c.key] === "incoming").map((c) => c.key)]);
   const next = { ...local } as unknown as Rec;
+  const moved = new Map<string, string>(); // replaced case id -> the case that took its place
   for (const s of LISTS) {
     const theirs = (incoming[s] as unknown as Rec[]).filter((r) => take.has(`${s}/${idOf(s, r)}`));
     if (!theirs.length) continue;
@@ -74,7 +75,10 @@ export function mergeStates(local: AppState, incoming: AppState, choices: Record
     const mine = (local[s] as unknown as Rec[]).filter((r) => !replaced.has(String(r.id)));
     const kept = new Set(mine.map((r) => idOf(s, r)));
     next[s] = [...mine.map((r) => byId.get(idOf(s, r)) ?? r), ...theirs.filter((r) => !kept.has(idOf(s, r)))];
+    if (s === "recovery") for (const r of theirs) { const t = localIds.has(String(r.id)) ? undefined : twin(local, r); if (t) moved.set(String(t.id), String(r.id)); }
   }
+  // Credit settlements that pointed at a replaced case follow it to the case that took its place.
+  if (moved.size) next.credits = (next.credits as AppState["credits"]).map((c) => ({ ...c, events: c.events.map((e) => (e.caseId && moved.has(e.caseId) ? { ...e, caseId: moved.get(e.caseId) } : e)) }));
   const reasons = { ...local.decisionReasons };
   for (const s of MAPS) {
     const entries = Object.entries(incoming[s] ?? {}).filter(([id]) => take.has(`${s}/${id}`));
