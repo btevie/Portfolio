@@ -1,6 +1,7 @@
 import { caseAging, caseFigures, localDay, nextAction as caseNextAction } from "../recovery";
 import { deadlineState, deadlineWhen, emptyMedical, missingShort, needsChecks } from "../medical-tracking";
 import { fmtDate } from "../format";
+import { noteAudit } from "../diagnostics";
 import { baselinePolicy, creditedByInvoice, creditedForCopies } from "../credits";
 import { isSimulated } from "../evidence";
 import { isSnoozed } from "../polish";
@@ -38,9 +39,11 @@ export function auditAll(state: AppState): Audits {
   const settings = JSON.stringify(state.settings), day = today();
   // Only the baseline a decision or credit produces can change what the checks see, not the decision itself.
   const policy = baselinePolicy(state);
-  const baseline = [[...policy.exclude].sort().join(","), [...policy.adjusted].map(([id, i]) => `${id}=${i.discounts}`).sort().join(",")].join("|");
+  const baseline = [[...policy.exclude].sort().join(","), [...policy.adjusted].map(([id, i]) => `${id}=${i.discounts}`).sort().join(","), [...policy.since ?? []].map(([k, v]) => `${k}=${v}`).sort().join(",")].join("|");
   if (lastAudit && lastAudit.baseline === baseline && lastAudit.invoices === state.invoices && lastAudit.rates === state.contractRates && lastAudit.vendors === state.vendors && lastAudit.medical === state.medicalBills && lastAudit.settings === settings && lastAudit.day === day) return lastAudit.result;
+  const started = performance.now();
   const result = auditAllUncached(state, policy);
+  noteAudit(performance.now() - started, state.invoices.length);
   lastAudit = { baseline, invoices: state.invoices, rates: state.contractRates, vendors: state.vendors, medical: state.medicalBills, settings, day, result };
   return result;
 }

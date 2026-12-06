@@ -277,6 +277,9 @@ export interface CreditEvent {
   reverses?: string;
   /** Settlement events: the user ticked "I checked this against my statement / bank". */
   confirmed?: boolean;
+  /** Set when a split allocation also paid a dispute: which case, and how much of this settlement went to it. Reversing the settlement reverses that share. */
+  caseId?: string;
+  caseShare?: string;
 }
 
 export interface CreditRecord {
@@ -410,5 +413,7 @@ export interface AppState {
   medicalBills?: Record<string, MedicalBill>;
   medicalPlan?: MedicalPlan;
   medicalVisits?: Record<string, MedicalVisitStatement>;
+  /** Vendor price baselines the person restarted after a lasting change, keyed "vendorId|currency". Bills before `from` stop counting as price history for later ones. */
+  recalibrations?: Record<string, { from: ISODate; on: ISODate }>;
   settings: UserSettings;
 }

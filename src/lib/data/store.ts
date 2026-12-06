@@ -26,8 +26,11 @@ import { applyEdit, carryEdits, validateEdit, validateFx, validatePartial } from
 import { recordEdits, simulate, type SandboxEdits } from "../sim/what-if";
 import { normalizeVendor } from "../audit/normalize";
 import { SNOOZE_KEY, validateSnooze } from "../polish";
+import { allocateCredit, reverseAllocation, type AllocationInput } from "../allocate";
+import { baselineKey } from "../baseline";
+import { mergeBackupText, type Choice } from "./merge";
 import { createSeedState, recovery as seedRecovery, createSampleState, type SampleKind } from "./seed";
-import { addCreditNote, linkCredit, pruneCredits, recordSettlement, reverseSettlement, type CreditResult, type SettlementInput } from "../credits";
+import { addCreditNote, linkCredit, pruneCredits, recordSettlement, type CreditResult, type SettlementInput } from "../credits";
 
 const SERVER_STATE: AppState = createSeedState();
 let repo: Repository = localRepository;
@@ -556,8 +559,28 @@ export const actions = {
   /** Credit notes: link to a bill, record what the user confirmed happened, reverse a mistake, add a note. */
   linkCredit(creditId: string, invoiceId: string | null) { return tracked("Credit note link changed", () => creditAction((s) => linkCredit(s, creditId, invoiceId, creditCtx()))); },
   recordCreditSettlement(creditId: string, input: SettlementInput) { return tracked("Credit settlement recorded", () => creditAction((s) => recordSettlement(s, creditId, input, { ...creditCtx(), today: today() }))); },
-  reverseCreditSettlement(creditId: string, eventId: string, reason: string) { return tracked("Credit settlement reversed", () => creditAction((s) => reverseSettlement(s, creditId, eventId, reason, creditCtx()))); },
+  reverseCreditSettlement(creditId: string, eventId: string, reason: string) { return tracked("Credit settlement reversed", () => creditAction((s) => reverseAllocation(s, creditId, eventId, reason, { ...creditCtx(), today: today() }))); },
   addCreditNote(creditId: string, text: string) { return tracked("Credit note comment added", () => creditAction((s) => addCreditNote(s, creditId, text, creditCtx()))); },
+  /** Records one credit across several bills or disputes in a single, undoable change. */
+  allocateCredit(creditId: string, input: AllocationInput) {
+    const r = allocateCredit(current(), creditId, input, { ...creditCtx(), today: today() });
+    if (r.ok) withUndo("Credit allocated", () => commit(r.state));
+    return r.ok ? { ok: true as const } : r;
+  },
+  recalibrateBaseline(vendorId: string, currency: string, from: string) {
+    withUndo("Price baseline restarted", () => update((s) => ({ ...s, recalibrations: { ...s.recalibrations, [baselineKey(vendorId, currency)]: { from, on: today() } } })));
+  },
+  clearBaseline(key: string) {
+    withUndo("Full price history restored", () => update((s) => { const { [key]: _gone, ...recalibrations } = s.recalibrations ?? {}; void _gone; return { ...s, recalibrations }; }));
+  },
+  /** Adds a workspace file to what is here. Local records are only replaced where the person chose the file's version. */
+  mergeBackup(raw: string, choices: Record<string, Choice>): { ok: true; added: number; replaced: number; skipped: number } | { ok: false; error: string } {
+    const r = mergeBackupText(current(), raw, choices);
+    if (!r.ok) return r;
+    keepCopy("Before merging a file");
+    withUndo("File merged", () => commit(r.state));
+    return { ok: true, added: r.diff.added.length, replaced: r.diff.conflicts.filter((c) => choices[c.key] === "incoming").length, skipped: r.skipped };
+  },
   /** Writes the figures tried out in the what-if sandbox onto the bill. Each changed figure keeps its original, and the change can be undone. */
   applySandbox(id: string, edits: SandboxEdits): string | null {
     const inv = current().invoices.find((i) => i.id === id);
@@ -662,7 +685,7 @@ export const actions = {
   /** Clear the sample set but keep the profile and settings. */
   startEmpty() {
     keepCopy("Before clearing data");
-    withUndo("Data cleared", () => update((s) => ({ ...s, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} })));
+    withUndo("Data cleared", () => update((s) => ({ ...s, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {}, recalibrations: {} })));
   },
   /** Remove every invoice, vendor and record, and blank the profile. Preferences (currency, sensitivity, toggles) are kept. */
   /** Resolves false if an older copy could not be removed. */
@@ -672,7 +695,7 @@ export const actions = {
     forgetPins();
     const gone = clearSnapshot(); // "erase everything" must not leave an old copy behind
     if (typeof window !== "undefined") writeViews([]); // saved views name vendors and amounts
-    update((s) => ({ ...s, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
+    update((s) => ({ ...s, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {}, recalibrations: {} }));
     return gone;
   },
 };

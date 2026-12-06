@@ -271,7 +271,7 @@ export function creditedByInvoice(state: Pick<AppState, "invoices" | "credits">)
 const SPIKE_RULES = new Set(["price_history", "contract_rate"]);
 
 /** Bills that must not be used as price history: a confirmed overcharge, or a spike the user dismissed as a one-off. */
-export function contaminatedInvoiceIds(state: Pick<AppState, "invoices" | "decisions">): Set<string> {
+export function contaminatedInvoiceIds(state: Pick<AppState, "invoices" | "decisions" | "recalibrations">): Set<string> {
   const out = new Set<string>();
   const ids = new Set(state.invoices.map((i) => i.id));
   for (const [findingId, decision] of Object.entries(state.decisions ?? {})) {
@@ -281,6 +281,10 @@ export function contaminatedInvoiceIds(state: Pick<AppState, "invoices" | "decis
     for (let at = findingId.indexOf(":"); at > 0; at = findingId.indexOf(":", at + 1)) if (ids.has(findingId.slice(0, at))) owner = findingId.slice(0, at);
     if (!owner) continue;
     const rule = findingId.slice(owner.length + 1).split(":")[0];
+    // After a restarted baseline, a price the person called expected is the new normal, not a one-off.
+    const bill = rule === "price_history" && decision === "dismissed" ? state.invoices.find((i) => i.id === owner) : undefined;
+    const from = bill && state.recalibrations?.[`${bill.vendorId}|${bill.currency}`]?.from;
+    if (from && bill!.date >= from) continue;
     if (decision === "confirmed" || decision === "resolved" || SPIKE_RULES.has(rule)) out.add(owner);
   }
   return out;
@@ -290,7 +294,7 @@ export function contaminatedInvoiceIds(state: Pick<AppState, "invoices" | "decis
  * What the price baselines should see: bills the user confirmed as overcharges (or dismissed as one-off spikes) are left out, and a bill
  * reversed by a credit note counts only for what was kept. A €200 bill followed by a −€200 credit leaves no trace in the averages.
  */
-export function baselinePolicy(state: Pick<AppState, "invoices" | "credits" | "decisions">): BaselinePolicy {
+export function baselinePolicy(state: Pick<AppState, "invoices" | "credits" | "decisions" | "recalibrations">): BaselinePolicy {
   const exclude = contaminatedInvoiceIds(state);
   const adjusted = new Map<string, Invoice>();
   for (const [id, credited] of creditedByInvoice(state)) {
@@ -301,5 +305,6 @@ export function baselinePolicy(state: Pick<AppState, "invoices" | "credits" | "d
     if (net.minus(share).lte("0.005")) exclude.add(id);
     else adjusted.set(id, { ...bill, discounts: str2(D(bill.discounts).plus(share)) });
   }
-  return { exclude, adjusted };
+  const since = new Map(Object.entries(state.recalibrations ?? {}).map(([k, v]) => [k, v.from]));
+  return { exclude, adjusted, since };
 }

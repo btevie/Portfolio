@@ -37,6 +37,8 @@ export interface AuditContext {
 export interface BaselinePolicy {
   exclude: ReadonlySet<string>;
   adjusted: ReadonlyMap<string, Invoice>;
+  /** "vendorId|currency" -> the day a restarted baseline begins. Bills dated on or after it ignore older prices. */
+  since?: ReadonlyMap<string, string>;
 }
 
 export interface HistoricalComparison {

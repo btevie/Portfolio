@@ -8,6 +8,7 @@ import { actions, useAppState } from "@/lib/data/store";
 import { fmtDate } from "@/lib/format";
 import type { CreditEvent, Invoice } from "@/lib/types";
 import { Button, Card, Field, fieldClass, Pill, SectionHeader } from "@/components/ui";
+import { AllocateCard } from "@/components/allocate-card";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -50,6 +51,7 @@ export function CreditTracker({ credit }: { credit: Invoice }) {
 
       <MatchCard pos={pos} />
       {pos.remaining.gt(0) && <SettleCard key={credit.id} pos={pos} />}
+      {pos.remaining.gt(0) && <AllocateCard key={`split-${credit.id}`} pos={pos} />}
       <HistoryCard pos={pos} events={history} />
     </section>
   );

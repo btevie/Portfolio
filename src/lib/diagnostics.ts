@@ -44,3 +44,20 @@ export function storageUsage(store: Pick<Storage, "length" | "key" | "getItem">)
 }
 
 export const formatBytes = (n: number) => !Number.isFinite(n) || n < 0 ? "unknown" : n < 1024 ? `${n} B` : n < 1_048_576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1_048_576).toFixed(1)} MB`;
+
+/** Browsers allow about 5 million characters in localStorage, counted here as two bytes each. */
+export const STORAGE_QUOTA_BYTES = 10 * 1_048_576;
+export type StorageLevel = "ok" | "warn" | "critical";
+export function storageLevel(bytes: number, quota = STORAGE_QUOTA_BYTES): { level: StorageLevel; pct: number; message: string } {
+  const pct = Math.min(100, Math.round((bytes / quota) * 100));
+  const level: StorageLevel = pct >= 90 ? "critical" : pct >= 70 ? "warn" : "ok";
+  return { level, pct, message: level === "critical" ? "Browser storage is almost full: new changes may fail to save. Download a backup now." : level === "warn" ? "Browser storage is getting full. Download a backup and remove old bills." : "" };
+}
+
+export interface AuditTiming { ms: number; invoices: number; at: string }
+export const SLOW_AUDIT_MS = 1000;
+let timing: AuditTiming | null = null;
+/** The last full audit run that was actually computed (cached answers are not counted). Memory only. */
+export const noteAudit = (ms: number, invoices: number) => { timing = { ms, invoices, at: new Date().toISOString() }; };
+export const lastAudit = () => timing;
+export const formatTiming = (t: AuditTiming | null) => t ? `${t.ms < 10 ? t.ms.toFixed(1) : Math.round(t.ms)} ms for ${t.invoices} bill${t.invoices === 1 ? "" : "s"}${t.ms > SLOW_AUDIT_MS ? " (slow)" : ""}` : "Not run yet";

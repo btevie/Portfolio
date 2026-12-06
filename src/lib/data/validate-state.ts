@@ -5,6 +5,7 @@ import { parseISO } from "../audit/normalize";
 import type { AppState, ContractRate, CreditEvent, CreditRecord, FindingDecision, Invoice, InvoiceLineItem, MedicalBill, MedicalPlan, MedicalVisitStatement, RecoveryRecord, UserSettings, Vendor } from "../types";
 import { createSeedState } from "./seed";
 import { safeJsonParse } from "../safe-json";
+import { BASELINE_KEY } from "../baseline";
 import { SNOOZE_KEY } from "../polish";
 
 /**
@@ -138,6 +139,8 @@ function creditEvent(x: unknown): x is CreditEvent {
   if (x.invoiceLabel !== undefined && !str(x.invoiceLabel, 400)) return false;
   if (x.reverses !== undefined && !recordId(x.reverses)) return false;
   if (x.confirmed !== undefined && typeof x.confirmed !== "boolean") return false;
+  if (x.caseId !== undefined && !recordId(x.caseId)) return false;
+  if (!optDec(x.caseShare)) return false;
   // A settlement without an amount, date, reference and confirmation could not have been recorded by the app, so it is not trusted.
   if ((x.kind === "applied" || x.kind === "refunded") && !(typeof x.amount === "string" && x.date && x.reference && x.confirmed === true)) return false;
   return true;
@@ -293,7 +296,12 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     ? (cap as unknown as NonNullable<AppState["plan"]>) : undefined;
   if (cap !== undefined && !outOfPocket) dropped++;
 
-  return { state: { ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
+  const recalibrations: NonNullable<AppState["recalibrations"]> = {};
+  if (isObj(x.recalibrations)) {
+    for (const [k, v] of Object.entries(x.recalibrations)) { if (BASELINE_KEY.test(k) && isObj(v) && isoDate(v.from) && isoDate(v.on)) recalibrations[k] = { from: v.from, on: v.on }; else dropped++; }
+  }
+
+  return { state: { ...(Object.keys(recalibrations).length ? { recalibrations } : {}), ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
 }
 
 export const LIMITS = { MAX_LINES, MAX_INT_DIGITS };

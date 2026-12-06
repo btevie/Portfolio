@@ -2,6 +2,7 @@
 import { isSimulated } from "@/lib/evidence";
 import { VendorDiagnostics } from "@/components/vendor-diagnostics";
 import { VendorQuant } from "@/components/quant/vendor-quant";
+import { BaselineCard } from "@/components/baseline-card";
 import { StarButton } from "@/components/pins";
 import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
@@ -116,6 +117,8 @@ export function VendorDetail({ id }: { id: string }) {
         </div>
 
         <div className="min-w-0 space-y-6">
+          <BaselineCard vendorId={vendor.id} />
+
           <Card>
             <SectionHeader title="Recurring charges" />
             <div className="px-5 py-4 text-sm">

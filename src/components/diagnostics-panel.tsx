@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Activity } from "lucide-react";
-import { clearLog, formatBytes, readLog, storageUsage, type KeyUsage, type LogEntry } from "@/lib/diagnostics";
+import { clearLog, formatBytes, formatTiming, lastAudit, readLog, storageLevel, storageUsage, type KeyUsage, type LogEntry } from "@/lib/diagnostics";
 import { SCHEMA_VERSION, storedSchema } from "@/lib/data/snapshot";
 import { useAppState, usePersistStatus } from "@/lib/data/store";
 import { vaultEnabled } from "@/lib/data/vault-session";
@@ -32,7 +32,8 @@ export function DiagnosticsPanel() {
   const facts: [string, string][] = report ? [
     ["Data schema", `${report.schema} stored, ${SCHEMA_VERSION} supported`],
     ["Where data lives", report.locked ? "Encrypted (lock on)" : report.big ? "IndexedDB (large data)" : "localStorage"],
-    ["localStorage used", formatBytes(total)],
+    ["localStorage used", `${formatBytes(total)} (${storageLevel(total).pct}% of about 10 MB)`],
+    ["Last audit batch", formatTiming(lastAudit())],
     ["Whole site storage", report.origin || "Not reported"],
     ["Last save", status.saveFailed ? "Failed" : "OK"],
     ["Records skipped on load", String(status.dropped)],
@@ -56,6 +57,7 @@ export function DiagnosticsPanel() {
           <SheetHeader className="border-b p-5 pr-12"><SheetTitle>Diagnostics</SheetTitle><SheetDescription>Sizes and counts from this browser. No bill contents, and nothing is sent.</SheetDescription></SheetHeader>
           {report && (
             <div className="space-y-5 p-5 text-sm">
+              {storageLevel(total).message && <p role="alert" className={storageLevel(total).level === "critical" ? "text-bad" : "text-warn"}>{storageLevel(total).message}</p>}
               <dl className="divide-y divide-border">{facts.map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-1.5"><dt className="text-muted-foreground">{k}</dt><dd className="num text-right font-medium">{v}</dd></div>)}</dl>
               <section aria-label="Storage by key"><h3 className="mb-1 font-semibold">Storage by key</h3><ul>{report.keys.map((k) => <li key={k.key} className="flex justify-between gap-3 py-1"><code className="truncate text-xs">{k.key}</code><span className="num">{formatBytes(k.bytes)}</span></li>)}</ul></section>
               <section aria-label="Event log"><h3 className="mb-1 font-semibold">Errors in this tab</h3>

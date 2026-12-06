@@ -81,8 +81,10 @@ function computePrior(inv: Invoice, ctx: AuditContext): Invoice[] {
   // Baseline hygiene: an invoice the user confirmed as an overcharge (or dismissed as a one-off spike) must not become the new
   // normal, and a bill later reversed by a credit note counts only for what was really kept.
   const policy = ctx.baseline;
+  const cut = policy?.since?.get(`${inv.vendorId}|${inv.currency}`);
   const candidates = (vendorIndex(ctx.invoices).get(vendor) ?? [])
-    .filter((o) => o.id !== inv.id && !policy?.exclude.has(o.id) && o.currency === inv.currency && isEarlier(o, inv))
+    .filter((o) => o.id !== inv.id && !policy?.exclude.has(o.id) && o.currency === inv.currency && isEarlier(o, inv)
+      && !(cut && inv.date >= cut && o.date < cut))
     .map((o) => policy?.adjusted.get(o.id) ?? o)
     .sort((a, b) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   for (const o of candidates) {

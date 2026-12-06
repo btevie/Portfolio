@@ -2,13 +2,23 @@
 import { isTypingTarget } from "@/lib/keys";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, Sigma, type LucideIcon } from "lucide-react";
+import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, FlaskConical, Settings, Store, Upload, Wallet, LayoutDashboard, Sigma, type LucideIcon } from "lucide-react";
 import { setQuantMode } from "@/components/quant/quant-panel";
-import { actions, useAppState } from "@/lib/data/store";
+import { actions, getSnapshotState, hasOwnData, useAppState } from "@/lib/data/store";
+import { downloadAccountantPack, downloadBackup, downloadRedactedBundle, timeAudit } from "@/lib/exports";
+import { notify } from "@/lib/toast";
+import { MergePreview } from "@/components/merge-preview";
+import { isEncryptedBackup } from "@/lib/crypto-backup";
+import { parseStoredState } from "@/lib/data/validate-state";
+import type { SampleKind } from "@/lib/data/seed";
 import { cn } from "@/lib/cn";
 import { requestPaid } from "@/components/pay-guard";
 
 type Item = { id: string; label: string; hint?: string; icon: LucideIcon; run: () => void };
+const FIXTURES: [SampleKind, string][] = [["demo", "full demo"], ["history", "price history"], ["clean", "clean bills"], ["duplicate", "duplicate invoice"], ["taxerror", "tax error"], ["dispute", "dispute"]];
+const MAX_MERGE_BYTES = 10 * 1024 * 1024;
+const done = (message: string) => notify({ message });
+const failed = () => notify({ message: "That export did not work.", tone: "bad" });
 
 /** ⌘K / Ctrl+K: jump to a page, vendor or invoice, check a bill, or mark one paid. */
 export function CommandPalette() {
@@ -18,6 +28,19 @@ export function CommandPalette() {
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const [merging, setMerging] = useState<string | null>(null);
+  const pickNo = useRef(0);
+  async function chosen(f: File | undefined) {
+    const mine = ++pickNo.current; // a later selection makes any slower read stale
+    if (file.current) file.current.value = "";
+    if (!f) return;
+    const raw = f.size > MAX_MERGE_BYTES ? "" : await f.text().catch(() => "");
+    if (mine !== pickNo.current) return;
+    if (isEncryptedBackup(raw)) notify({ message: "That file is encrypted. Open it under Your data.", tone: "bad", href: "/data", hrefLabel: "Your data" });
+    else if (!parseStoredState(raw)) notify({ message: "That file is not an Overbill backup. Nothing was changed.", tone: "bad" });
+    else setMerging(raw);
+  }
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -48,8 +71,15 @@ export function CommandPalette() {
       { id: "p-pay", label: "Bills to pay", icon: Wallet, run: go("/pay-run") },
       { id: "p-tri", label: "Review queue (triage)", icon: Wallet, run: go("/triage") },
       { id: "p-set", label: "Settings", icon: Settings, run: go("/settings") },
-      { id: "p-acc", label: "Export findings for your accountant", hint: "Data", icon: FileSpreadsheet, run: go("/data") },
-      { id: "p-bak", label: "Download a backup", hint: "Data", icon: Download, run: go("/data") },
+      { id: "p-acc", label: "Export findings for your accountant", hint: "Export", icon: FileSpreadsheet, run: () => { void downloadAccountantPack(getSnapshotState()).then(done, failed); } },
+      { id: "p-bak", label: "Download a backup", hint: "Export", icon: Download, run: () => done(downloadBackup(getSnapshotState())) },
+      { id: "a-red", label: "Download a redacted copy", hint: "Export", icon: Download, run: () => done(downloadRedactedBundle(getSnapshotState())) },
+      { id: "a-merge", label: "Merge a workspace file", hint: "Import", icon: Upload, run: () => document.getElementById("merge-file")?.click() },
+      { id: "a-time", label: "Run a full audit and time it", hint: "Audit", icon: Sigma, run: () => done(timeAudit(getSnapshotState())) },
+      ...FIXTURES.map(([kind, name]): Item => ({ id: `f-${kind}`, label: `Load sample data: ${name}`, hint: "Fixture", icon: FlaskConical, run: () => {
+        if (hasOwnData(getSnapshotState()) && !window.confirm("Replace your bills, vendors and disputes with sample data? You can undo this.")) return;
+        actions.resetDemo(kind); router.push("/dashboard");
+      } })),
     ];
     const vendors: Item[] = state.vendors.map((v) => ({ id: `v-${v.id}`, label: `Go to ${v.name}`, hint: "Vendor", icon: Store, run: go(`/vendors/${v.id}`) }));
     const bills = state.invoices.filter((i) => !i.isCredit);
@@ -75,10 +105,14 @@ export function CommandPalette() {
     return (t ? items.filter((i) => t.split(/\s+/).every((w) => i.label.toLowerCase().includes(w))) : items.slice(0, 7)).slice(0, 8);
   }, [items, q, router]);
 
-  if (!open) return null;
+  const merge = (<>
+    <input ref={file} id="merge-file" type="file" accept="application/json,.json" aria-label="Choose a file to merge" className="sr-only" tabIndex={-1} onChange={(e) => void chosen(e.target.files?.[0])} />
+    <MergePreview raw={merging} onClose={() => setMerging(null)} onDone={(ok, message) => notify({ message, tone: ok ? "ok" : "bad" })} />
+  </>);
   const pick = (i?: Item) => { if (!i) return; setOpen(false); i.run(); };
-  return (
-    <div className="fixed inset-0 z-[80] grid place-items-start justify-items-center bg-black/60 px-4 pt-[15vh]" onPointerDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+  // `merge` keeps one position in both states, so the file input that opened the picker is not remounted when the palette closes.
+  return (<>{merge}
+    {open && <div className="fixed inset-0 z-[80] grid place-items-start justify-items-center bg-black/60 px-4 pt-[15vh]" onPointerDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
       <div role="dialog" aria-modal="true" aria-label="Command palette" className="w-full max-w-lg overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl">
         <div className="flex items-center gap-2 border-b px-3">
           <Search className="size-4 text-muted-foreground" aria-hidden />
@@ -105,6 +139,6 @@ export function CommandPalette() {
           ))}
         </ul>
       </div>
-    </div>
-  );
+    </div>}
+  </>);
 }

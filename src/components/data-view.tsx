@@ -1,7 +1,6 @@
 "use client";
-import { withBom } from "@/lib/download";
 import { readSnapshot, type Snapshot } from "@/lib/data/snapshot";
-import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { downloadBlob } from "@/lib/download";
 import { markBackedUp } from "@/lib/backup";
 import { Download, FileSpreadsheet, Lock, RotateCcw, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -14,8 +13,8 @@ import { forgetLocalFlags } from "@/lib/get-started";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Button, Modal } from "@/components/ui";
 import { decryptBackup, encryptBackup, isEncryptedBackup, MIN_PASSPHRASE } from "@/lib/crypto-backup";
-import { auditAll } from "@/lib/data/selectors";
-import { buildManifest, findingsCsv } from "@/lib/export-pack";
+import { downloadAccountantPack, downloadBackup, downloadRedactedBundle } from "@/lib/exports";
+import { MergePreview } from "@/components/merge-preview";
 
 /** Plain words for why a file could not be used: cut off or edited, as opposed to some other file. */
 function notBackup(raw: string) {
@@ -39,6 +38,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
   const [includeMedical, setIncludeMedical] = useState(false);
   const [pending, setPending] = useState<{ raw: string; invoices: number; vendors: number; cases: number; dropped: number } | null>(null);
   const [passphrase, setPassphrase] = useState("");
+  const [merging, setMerging] = useState<string | null>(null);
   const [locked, setLocked] = useState<string | null>(null); // an encrypted file waiting for its passphrase
   const [unlockWith, setUnlockWith] = useState("");
 
@@ -63,11 +63,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
   }
   async function autoBackupOff() { await stopBackupFile(); setAutoFile(null); setMsg({ ok: true, text: "Automatic file backup is off. The file you chose was left where it is." }); }
 
-  function backup() {
-    const blob = new Blob([JSON.stringify({ ...s, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json" });
-    downloadBlob(blob, "overbill-backup.json"); markBackedUp();
-    setMsg({ ok: true, text: "Backup downloaded." });
-  }
+  function backup() { setMsg({ ok: true, text: downloadBackup(s) }); }
 
   async function backupEncrypted() {
     if (passphrase.length < MIN_PASSPHRASE) { setMsg({ ok: false, text: `Use a passphrase of at least ${MIN_PASSPHRASE} characters. Overbill cannot recover it if you forget it.` }); return; }
@@ -76,13 +72,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
     setMsg({ ok: true, text: "Encrypted backup downloaded. Keep the passphrase safe: without it the file cannot be opened." });
   }
 
-  async function accountantPack() {
-    const { csv: plain, rows, medicalLeftOut } = findingsCsv(s, auditAll(s), { includeMedical });
-    const csv = withBom(plain); // hash exactly the bytes that are saved
-    download("overbill-findings.csv", csv, "text/csv");
-    download("overbill-manifest.json", await buildManifest(csv, rows), "application/json");
-    setMsg({ ok: true, text: rows ? `Exported ${rows} finding${rows === 1 ? "" : "s"} and a manifest with a file hash.${medicalLeftOut ? ` ${medicalLeftOut} on medical bills were left out. Tick "Include medical bills" to add them.` : ""}` : "No findings to export yet. The files hold only the header and manifest." });
-  }
+  async function accountantPack() { setMsg({ ok: true, text: await downloadAccountantPack(s, includeMedical) }); }
 
   const selection = useRef(0); // each file choice gets a number; a read that finishes after a newer choice is ignored
   const unlockRun = useRef(0); // bumped on cancel so a decryption that finishes afterwards is ignored
@@ -126,7 +116,8 @@ export function DataView({ embedded }: { embedded?: boolean }) {
       <div className="flex w-full flex-col gap-2 sm:w-64"><label htmlFor="bk-pass" className="sr-only">Passphrase for the encrypted backup</label><input id="bk-pass" type="password" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder={`Passphrase (${MIN_PASSPHRASE}+ characters)`} className="h-11 rounded-xl border bg-card px-3 text-sm" /><Button onClick={backupEncrypted}>Download encrypted backup</Button></div>) },
     { icon: FileSpreadsheet, title: "Export findings for your accountant", text: "A CSV of every finding with its figures and your decisions, plus a manifest with the file's hash. Findings are possible problems, not confirmed errors. Medical bills are left out unless you tick the box.", action: <div className="flex flex-col gap-2"><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={includeMedical} onChange={(e) => setIncludeMedical(e.target.checked)} />Include medical bills (health information)</label><Button onClick={accountantPack}>Export findings (CSV)</Button></div> },
     ...(canFileBackup ? [{ icon: Download, title: "Keep a backup file up to date", text: autoFile ? `Saving to ${autoFile.name} after every change${autoFile.ready ? "." : ", but your browser needs your permission again."}` : "Pick a file once and Overbill rewrites it after every change, so clearing browser data cannot erase your invoices. The file is not encrypted: keep it somewhere private. Not available while the app lock is on.", action: autoFile ? <div className="flex flex-wrap gap-2">{!autoFile.ready && <Button variant="primary" onClick={autoBackupReconnect}>Allow again</Button>}<Button onClick={autoBackupOff}>Turn off</Button></div> : <Button variant="primary" onClick={autoBackupOn}>Choose backup file</Button> }] : []),
-    { icon: Upload, title: "Restore from a backup", text: "Replaces what is here with the file you choose.", action: <Button onClick={() => file.current?.click()}>Choose backup file</Button> },
+    { icon: Lock, title: "Download a redacted copy", text: "Vendor names, account and invoice numbers, people and notes are replaced; amounts and dates stay. For sharing a problem. Check it before sending: masking works by pattern and is not a guarantee.", action: <Button onClick={() => setMsg({ ok: true, text: downloadRedactedBundle(s) })}>Download redacted copy</Button> },
+    { icon: Upload, title: "Restore from a backup", text: "Replace what is here with the file you choose, or merge it in after previewing the differences.", action: <Button onClick={() => file.current?.click()}>Choose backup file</Button> },
     { icon: RotateCcw, title: "Load sample data", text: "Fictional vendors and invoices, so you can look around. This replaces what is here now, so you will be asked first if you have your own data.", action: <Button onClick={() => { if (hasOwnData(s)) setConfirmSample(true); else { actions.resetDemo(); setMsg({ ok: true, text: "Sample data loaded." }); } }}>Load sample data</Button> },
     ...(snapshot ? [{ icon: RotateCcw, title: "Copy from before an update", text: `Saved ${snapshot.at.slice(0, 10)}${snapshot.dropped ? `, when ${snapshot.dropped} unreadable record(s) were skipped` : ", before this version first saved your data"}. Restoring replaces what is here.`, action: <Button onClick={() => setConfirmSnapshot(true)}>Restore earlier copy</Button> }] : []),
     { icon: Trash2, title: "Erase everything", text: "Removes every invoice, vendor and case, and blanks your profile.", action: <Button variant="danger" onClick={() => setConfirm(true)}>Erase all data</Button> },
@@ -157,9 +148,11 @@ export function DataView({ embedded }: { embedded?: boolean }) {
         <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
           <Button onClick={() => setPending(null)}>Cancel</Button>
           <Button onClick={backup}>Download current data first</Button>
+          <Button onClick={() => { if (!pending) return; setMerging(pending.raw); setPending(null); }}>Preview merge instead</Button>
           <Button variant="primary" onClick={() => { if (!pending) return; const res = actions.importBackup(pending.raw); setMsg(res ? { ok: true, text: res.dropped ? `Backup restored. ${res.dropped} invalid or repeated record${res.dropped === 1 ? " was" : "s were"} skipped.` : "Backup restored." } : { ok: false, text: "That file is not an Overbill backup. Nothing was changed." }); setPending(null); }}>Replace my data</Button>
         </div>
       </Modal>
+      <MergePreview raw={merging} onClose={() => setMerging(null)} onDone={(ok, text) => setMsg({ ok, text })} />
       <Modal open={confirmSnapshot} onClose={() => setConfirmSnapshot(false)} title="Replace your data with the earlier copy?">
         <p className="text-sm text-muted-foreground">This replaces what is here now. Download a backup of your current data first if you want to keep it.</p>
         <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
