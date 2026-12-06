@@ -12,7 +12,7 @@ export function InfoTip({ label, children }: { label: string; children: ReactNod
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={4} collisionPadding={8} className="z-50">
-          <Popover.Popup className="max-w-72 rounded-lg border bg-popover p-3 text-sm font-normal text-popover-foreground shadow-lg">{children}</Popover.Popup>
+          <Popover.Popup className="max-w-72 rounded-lg border border-border bg-popover p-3 text-sm font-normal text-popover-foreground shadow-(--shadow-pop)">{children}</Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>

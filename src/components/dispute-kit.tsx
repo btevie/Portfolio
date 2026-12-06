@@ -1,6 +1,7 @@
 "use client";
 
 import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { Owl } from "@/components/ui/owl";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { copySensitive } from "@/lib/clipboard";
@@ -17,6 +18,9 @@ import { draftNote } from "@/lib/dispute";
 import { followUpCalendar } from "@/lib/calendar";
 import { shareFile, shareText, useCanShare } from "@/lib/share";
 import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegReason } from "@/lib/opzegbrief";
+import { buildBundleManifest } from "@/security/manifest";
+import { CiteChips } from "@/components/citations";
+import { applyPhrases, useWorkspace } from "@/lib/workspace";
 import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, safeMailto, TONE_LABEL, type DisputeRequest, type DisputeTone } from "@/lib/dispute-kit";
 import { cn } from "@/lib/cn";
 import type { AuditFinding, Invoice } from "@/lib/types";
@@ -24,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { unfilledBlanks } from "@/components/unfilled";
 import { applyFills, STAGES, stageLetter, type DisputeStage } from "@/lib/dispute-stages";
 import { Button, Disclosure, SPRING } from "@/components/ui";
+import { ContinueFromData } from "@/components/continue-on";
 
 const ALL = "all";
 
@@ -43,6 +48,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const [fills, setFills] = useState<Record<string, string>>({});
   const finding = findings.find((f) => f.id === scope);
   const [tone, setTone] = useState<DisputeTone>("polite");
+  const [hideNames, setHideNames] = useState(false); // the printed pack can have names and numbers masked
   const [requests, setRequests] = useState<Record<string, DisputeRequest>>({});
   const request: DisputeRequest = finding ? (requests[finding.id] && availableRequests(finding).includes(requests[finding.id]) ? requests[finding.id] : defaultRequest(finding)) : "explain";
   // Edits are remembered per finding and per ask, so switching around never throws away what you typed.
@@ -54,14 +60,16 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const key = `${stage}|${activeLetter ? `opzeg|${activeLetter}` : `${scope}|${finding ? `${request}|${tone}` : ""}`}`;
   const stageFinding = finding ?? findings[0];
   const later = useMemo(() => (stage === "day0" || !stageFinding ? null : stageLetter(stage, inv, stageFinding, sender, state.recovery.find((r) => r.findingId === stageFinding.id))), [stage, inv, stageFinding, sender, state.recovery]);
-  const kit = useMemo(() => (finding ? buildDisputeKit(inv, finding, state.decisions[finding.id], sender, request, { tone, sepa: true }) : null), [inv, finding, state.decisions, sender, request, tone]);
+  const ws = useWorkspace();
+  const kit = useMemo(() => (finding ? buildDisputeKit(inv, finding, state.decisions[finding.id], sender, request, { tone, sepa: true, cite: { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices } }) : null), [inv, finding, state.decisions, state.contractRates, state.vendors, state.invoices, sender, request, tone]);
   const opzeg = useMemo(() => (activeLetter ? draftOpzegbrief(inv, rise, sender, activeLetter) : null), [activeLetter, inv, rise, sender]);
-  const generated = later ? later.body : opzeg ? opzegbriefText(opzeg) : kit ? kit.message : draftNote(inv, findings, state.decisions, sender);
+  const generated = later ? later.body : opzeg ? opzegbriefText(opzeg) : kit ? applyPhrases(kit.message, ws) : draftNote(inv, findings, state.decisions, sender);
   const text = applyFills(edits[key] ?? generated, fills);
   const dirty = edits[key] !== undefined && edits[key] !== generated;
 
   const [copied, setCopied] = useState<"idle" | "ok" | "fail" | "evidence">("idle");
   const [logged, setLogged] = useState(false);
+  const [armCancel, setArmCancel] = useState(false); // a second tap is needed before edited wording is thrown away
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const inScope = finding ? [finding] : findings;
 
@@ -94,9 +102,17 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
     downloadBlob(ics, `overbill-follow-up-${inv.number.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.ics`, "text/calendar");
   }
 
+  async function savePack() {
+    if (!finding || !kit) return;
+    const html = disputePackHtml(inv, finding, kit, text, new Date(), { redact: hideNames, state });
+    const name = `overbill-dispute-pack-${hideNames ? "redacted-" : ""}${inv.number.replace(/[^\p{L}\p{N}-]+/gu, "_") || "invoice"}.html`;
+    downloadBlob(new Blob([html], { type: "text/html" }), name);
+    downloadBlob(new Blob([JSON.stringify(await buildBundleManifest([{ name, content: html }]), null, 2)], { type: "application/json" }), `${name}.manifest.json`);
+  }
+
   function printPack() {
     if (!finding || !kit) return;
-    openBlobInTab(disputePackHtml(inv, finding, kit, text));
+    openBlobInTab(disputePackHtml(inv, finding, kit, text, new Date(), { redact: hideNames, state }));
   }
 
   function logDisputed() {
@@ -165,6 +181,8 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       )}
 
       </Disclosure>
+      {finding && !later && !opzeg && (ws.opener || ws.closer || ws.signoff) && <p data-testid="own-wording" className="mb-2 text-xs text-muted-foreground">Written in your own wording, the phrases you saved on this device. <Link href="/settings?tab=account" className="font-medium text-primary hover:underline">Change them</Link></p>}
+      {finding && !later && !opzeg && !(ws.opener || ws.closer || ws.signoff) && <p className="mb-2 text-xs text-muted-foreground">Want it to sound like you? <Link href="/settings?tab=account" className="font-medium text-primary hover:underline">Save your own opening and closing lines</Link>, kept on this device.</p>}
       <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">(edited)</span>}</label>
       <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={finding ? 13 : 16} className="text-sm leading-relaxed" />
       <BlankChips text={edits[key] ?? generated} fills={fills} onFill={(b, v) => setFills((f) => ({ ...f, [b]: v }))} />
@@ -198,12 +216,13 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
           <h3 className="mt-5 text-sm font-semibold">Evidence to attach <span className="font-normal text-muted-foreground">(amounts in {inv.currency})</span></h3>
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm">{kit.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul>
+          {kit.citations.length > 0 && <><h3 className="mt-4 text-sm font-semibold">Where to check it</h3><CiteChips className="mt-1.5" citations={kit.citations} /></>}
           <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"><strong className="text-foreground">What we can’t be sure about:</strong> {kit.uncertainty}</p>
-          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph>{canPack ? <Button size="sm" onClick={printPack}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div></div>
+          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph>{canPack && <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} />Hide names and numbers in the pack</label>}{canPack ? <><Button size="sm" onClick={printPack}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button><Button size="sm" onClick={() => void savePack()}>Save pack with SHA-256 file</Button></> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div></div>
         </Disclosure>
       )}
 
-      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] mt-4 flex flex-wrap justify-end gap-2"><Button onClick={onDone}>Cancel</Button><Button variant="primary" onClick={() => setStep(2)}>Looks good, next</Button></div>
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] mt-4 flex flex-wrap justify-end gap-2"><Button onClick={() => { if (dirty && !armCancel) { setArmCancel(true); return; } onDone(); }}>{armCancel ? "Discard my edits" : "Cancel"}</Button><Button variant="primary" onClick={() => setStep(2)}>Looks good, next</Button></div>
       </>}
 
       {step === 2 && (
@@ -224,9 +243,10 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
       {step === 3 && (
         <div role="status" className="space-y-3">
-          <p className="flex items-center gap-2 text-base font-semibold text-ok"><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. Keep a copy of what you sent and the date." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
+          <p className="flex items-center gap-2 text-base font-semibold text-ok"><Owl size={36} mood="win" /><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. Keep a copy of what you sent and the date." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
           {stage === "day0" && <p className="text-sm text-muted-foreground">We’ll remind you in 7 days if the vendor hasn’t replied.</p>}
           <div className="flex flex-wrap gap-2"><a href="/disputes" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
+          <ContinueFromData ctx={{ invoiceId: inv.id, skip: ["/disputes"] }} title="While you wait for a reply" className="mt-2 max-w-none" />
         </div>
       )}
     </div>

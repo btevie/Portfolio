@@ -29,6 +29,7 @@ export interface InvoiceLineItem {
 }
 
 export type PaymentStatus = "unpaid" | "paid" | "overdue";
+export interface InvoiceIntegrity { version: 1; payloadSha256: string; ingestedAt: string }
 
 export interface Invoice {
   id: string;
@@ -68,11 +69,56 @@ export interface Invoice {
   fx?: FxPin;
   /** Fields the person corrected by hand, keyed by field ("date", "total", "line:<id>:unitPrice"). Anything absent came from the reader. */
   edits?: Record<string, FieldEdit>;
+  /** The person left this bill out of price history (a one-off or a bad read). It is still audited and still counts for duplicate checks. */
+  excludeFromHistory?: boolean;
+  /** Where the vendor asks to be paid, as read from the bill or typed by the person. Used only to compare with the vendor's confirmed baseline. */
+  payDetails?: PayDetails;
+  /** The day the person says they paid this bill. Used to check late fees against timely payment. */
+  paidOn?: ISODate;
+  /** Where this record came from: the vendor's own bill (default), a card/store charge or a bank statement line. Used to find the same charge recorded twice. */
+  recordKind?: "bill" | "card" | "statement";
   /** Monotonic ordering used to break date ties (original before re-send). */
   createdAt: number;
+  /** Local first-save seal over the parsed bill payload. It is not a digital signature or trusted timestamp. */
+  integrity?: InvoiceIntegrity;
 }
 
-export interface FxPin { to: Currency; rate: string; date: ISODate }
+export type PayMethod = "bank_transfer" | "direct_debit" | "card" | "cheque" | "other";
+/** Payment instructions on one bill. Every field is optional: only what is present is compared. */
+export interface PayDetails { iban?: string; accountSuffix?: string; method?: PayMethod; payee?: string }
+/** What the person confirmed (by phone or from a contract) is the vendor's real payment route. */
+export interface PayeeBaseline extends PayDetails { confirmedOn: ISODate }
+/** A bill's bucket (cost category). "auto" came from vendor history and can be overridden. */
+export interface CodingEntry { bucket: string; by: "auto" | "manual"; at: ISODate; basis?: string }
+export type WorkpaperKind = "rule_eval" | "quant_eval" | "override" | "baseline" | "coding" | "signoff" | "export";
+/** One line of the audit workpaper. `hash` commits to every earlier line, so a changed or removed line is detectable. */
+export interface WorkpaperEntry {
+  seq: number;
+  /** ISO timestamp. */
+  at: string;
+  kind: WorkpaperKind;
+  /** What it is about: "inv:<id>", "vendor:<id>", "period:2026-11", "file:<name>". */
+  ref: string;
+  summary: string;
+  detail: Record<string, string | number | boolean | string[]>;
+  prev: string;
+  hash: string;
+}
+export interface CloseSignoff { period: string; at: string; openItems: number; note?: string }
+/** Accounts-payable controls the person has set up. Absent in data saved by older versions. */
+export interface ApState {
+  payeeBaselines?: Record<string, PayeeBaseline>;
+  /** Bills whose changed payment details the person checked directly with the vendor: invoice id to the details that were checked. */
+  verified?: Record<string, { sig: string; on: ISODate }>;
+  coding?: Record<string, CodingEntry>;
+  signoffs?: Record<string, CloseSignoff>;
+  workpaper?: WorkpaperEntry[];
+  /** Cash on hand and the floor to keep, for the early-payment timing check. Decimal strings. */
+  cash?: { available: string; buffer: string; currency: Currency };
+}
+
+/** `rate` and `date` are the reference rate on the bill's date and never move. `nowRate`/`nowDate` are an optional later valuation rate, kept beside it. */
+export interface FxPin { to: Currency; rate: string; date: ISODate; nowRate?: string; nowDate?: ISODate }
 export interface FieldEdit { from: string; to: string; at: ISODate }
 
 export type VendorCategory =
@@ -122,6 +168,12 @@ export interface VendorContract {
   noticeDays?: number;
   /** The most the price may rise at renewal, in percent. A higher increase is flagged. */
   upliftCapPct?: string;
+  /** The day you ended the agreement. A bill dated after it is flagged unless it is a closing bill. */
+  cancelledOn?: ISODate;
+  /** The smallest amount per bill the agreement commits you to (before tax). A shortfall line above it is flagged. */
+  minimumSpend?: string;
+  /** Days after the due date the vendor allows before a late fee may apply. */
+  graceDays?: number;
 }
 
 export interface VendorBaseline {
@@ -215,6 +267,8 @@ export interface RecoveryEvent {
   /** Credit note number, refund reference, ticket id… the evidence behind a recorded credit. */
   reference?: string;
   date?: ISODate;
+  /** On a vendor reply: the vendor refused the claim. */
+  outcome?: "rejected";
 }
 
 /** A claim/dispute deadline the *user* entered, always with the source it came from. Never inferred. */
@@ -390,6 +444,45 @@ export interface UserSettings {
   privacy: { keepUploadedFiles: false; analytics: boolean };
 }
 
+/** How a subscription is actually paid. It decides where cancelling and disputing happens. */
+export type Rail = "apple" | "google" | "paypal" | "direct_debit" | "card" | "other";
+/** What a plan gives you. Every field is optional: only what is present is compared. Numbers are decimal strings. */
+export interface TierSpec { plan?: string; speedMbps?: string; allowance?: string; unlimited?: boolean }
+export type DealKind = "discount" | "fee_waiver" | "credit";
+/**
+ * A discount, fee waiver or credit a vendor promised. Overbill keeps it on watch until the next bill from that vendor shows it,
+ * to the cent. `baseline`/`offer` hold the plan before and after so a disguised downgrade is caught.
+ */
+export interface Deal {
+  id: string;
+  vendorId: string;
+  vendorName: string;
+  currency: Currency;
+  kind: DealKind;
+  promisedOn: ISODate;
+  /** Discount: cut per bill on the total you pay. Fee waiver and credit: the one-off amount. */
+  amount: string;
+  /** Discount: the bill total before the deal. */
+  referenceTotal?: string;
+  /** Fee waiver: words from the fee's line on the bill. */
+  feeMatch?: string;
+  baseline?: TierSpec;
+  offer?: TierSpec;
+  baseMonthly?: string;
+  newMonthly?: string;
+  /** Monthly price once the promo ends. Unknown means it goes back to `baseMonthly`. */
+  standardMonthly?: string;
+  promoMonths?: number;
+  note?: string;
+  /** The checked bill the person has seen and set aside. A newer failing bill re-opens the alert. */
+  ack?: string;
+}
+export interface GuardState {
+  deals?: Deal[];
+  /** Billing rail the person set for a subscription, keyed by subscription key. */
+  rails?: Record<string, Rail>;
+}
+
 export interface AppState {
   version: 1;
   user: User;
@@ -410,5 +503,8 @@ export interface AppState {
   medicalBills?: Record<string, MedicalBill>;
   medicalPlan?: MedicalPlan;
   medicalVisits?: Record<string, MedicalVisitStatement>;
+  ap?: ApState;
+  /** Negotiation guard: promised deals, billing rails and cancellation dates. Absent in data saved by older versions. */
+  guard?: GuardState;
   settings: UserSettings;
 }

@@ -22,7 +22,7 @@ export const arithmeticRule: Rule = (inv, ctx) => {
         key: `line-${line.id}`,
         classification: "LIKELY_ERROR",
         severity: diff.abs().gte(scaled(50, inv.currency)) ? "high" : "medium",
-        title: `Line total doesn't match quantity × price: "${line.description}"`,
+        title: `Line total differs from quantity × price: "${line.description}"`,
         explanation: `${line.quantity} × ${m(line.unitPrice, inv)} should come to ${m(expected, inv)}, but the line shows ${m(line.total, inv)}. ${over ? "The line is higher than its own inputs support." : "The line is lower than its own inputs support."}`,
         expected: m(expected, inv),
         actual: m(line.total, inv),
@@ -104,7 +104,7 @@ export const arithmeticRule: Rule = (inv, ctx) => {
     out.push(makeFinding(inv, {
       ruleId: "arithmetic", key: "total",
       classification: "LIKELY_ERROR", severity: "high",
-      title: "Total doesn't equal subtotal − discounts + tax + fees",
+      title: "Total differs from subtotal − discounts + tax + fees",
       explanation: `${subtotalMissing ? "Line items" : "Subtotal"} ${m(subtotal, inv)} − discounts ${m(inv.discounts, inv)} + tax ${m(inv.taxAmount, inv)} + fees ${m(inv.fees, inv)} = ${m(expectedTotal, inv)}, but the invoice total is ${m(inv.total, inv)}.`,
       expected: m(expectedTotal, inv), actual: m(inv.total, inv), difference: m(totDiff, inv),
       evidence: [`${subtotalMissing ? "Line items (no subtotal listed)" : "Subtotal"} ${str2(subtotal)}`, `Discounts ${inv.discounts}`, `Tax ${inv.taxAmount}`, `Fees ${inv.fees}`, `Stated total ${inv.total}`],

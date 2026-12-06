@@ -1,14 +1,16 @@
+import { watchlist } from "../watchlist";
 import { caseAging, caseFigures, localDay, nextAction as caseNextAction } from "../recovery";
 import { deadlineState, deadlineWhen, emptyMedical, missingShort, needsChecks } from "../medical-tracking";
 import { fmtDate } from "../format";
 import { baselinePolicy, creditedByInvoice, creditedForCopies } from "../credits";
 import { isSimulated } from "../evidence";
 import { isSnoozed } from "../polish";
-import { auditInvoice, configFromSettings, RULES } from "../audit/engine";
+import { configFromSettings, RULES } from "../audit/engine";
+import { auditCached, fastAudit } from "../audit/fast-path";
 import { D, Decimal, pct, sum } from "../audit/money";
-import { isDuplicateCopy, netOf } from "../audit/history";
+import { compareToHistory, isDuplicateCopy, netOf } from "../audit/history";
 import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../audit/normalize";
-import type { AuditResult, BaselinePolicy } from "../audit/types";
+import type { AuditContext, AuditResult, BaselinePolicy } from "../audit/types";
 import type { AppState, AuditFinding, Classification, Currency, Invoice, RecoveryRecord, Vendor } from "../types";
 
 /** Date-only invoice fields are calendar dates, so compare them in the user's local calendar. */
@@ -34,18 +36,42 @@ let lastAudit: { baseline: string; invoices: AppState["invoices"]; rates: AppSta
  * agreed rates and settings are the same objects as last time (state is only ever replaced, never edited),
  * the previous result is reused instead of re-running every check on every change.
  */
-export function auditAll(state: AppState): Audits {
-  const settings = JSON.stringify(state.settings), day = today();
-  // Only the baseline a decision or credit produces can change what the checks see, not the decision itself.
-  const policy = baselinePolicy(state);
+/** What decides whether the last whole-state audit still applies to `state`. */
+function auditKey(state: AppState, policy = baselinePolicy(state)) {
   const baseline = [[...policy.exclude].sort().join(","), [...policy.adjusted].map(([id, i]) => `${id}=${i.discounts}`).sort().join(",")].join("|");
-  if (lastAudit && lastAudit.baseline === baseline && lastAudit.invoices === state.invoices && lastAudit.rates === state.contractRates && lastAudit.vendors === state.vendors && lastAudit.medical === state.medicalBills && lastAudit.settings === settings && lastAudit.day === day) return lastAudit.result;
-  const result = auditAllUncached(state, policy);
-  lastAudit = { baseline, invoices: state.invoices, rates: state.contractRates, vendors: state.vendors, medical: state.medicalBills, settings, day, result };
+  return { baseline, invoices: state.invoices, rates: state.contractRates, vendors: state.vendors, medical: state.medicalBills, settings: JSON.stringify(state.settings), day: today() };
+}
+const sameKey = (a: ReturnType<typeof auditKey>, b: ReturnType<typeof auditKey>) => a.baseline === b.baseline && a.invoices === b.invoices && a.rates === b.rates && a.vendors === b.vendors && a.medical === b.medical && a.settings === b.settings && a.day === b.day;
+
+/** The full audit of `state` if it is already known (nothing is computed), else null. */
+export function peekAudit(state: AppState): Audits | null {
+  return lastAudit && sameKey(lastAudit, auditKey(state)) ? lastAudit.result : null;
+}
+/** Records a full audit computed elsewhere (the worker), so every later `auditAll` for this state is instant. */
+export function primeAudit(state: AppState, result: Audits) { lastAudit = { ...auditKey(state), result }; }
+
+export function auditAll(state: AppState): Audits {
+  const key = auditKey(state);
+  if (lastAudit && sameKey(lastAudit, key)) return lastAudit.result;
+  const result = auditAllUncached(state, baselinePolicy(state));
+  lastAudit = { ...key, result };
   return result;
 }
 
-export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf = today(), only?: string): Audits {
+function fastResult(inv: Invoice, ctx: AuditContext): AuditResult {
+  const f = fastAudit(inv, ctx);
+  return { invoiceId: inv.id, classification: f.classification, findings: f.findings, comparison: compareToHistory(inv, ctx), rulesRun: RULES.map((r) => r.id).filter((id) => !ctx.config.disabledRules.includes(id)) };
+}
+
+/** Stage-1 verdicts for every bill: the exact-cent rules only, with no quant detectors. Findings are a subset of the full audit's. */
+export function auditAllFast(state: AppState, asOf = today()): Audits {
+  const out: Audits = {};
+  const full = auditAllUncached(state, baselinePolicy(state), asOf, undefined, "fast");
+  for (const id of Object.keys(full)) out[id] = full[id];
+  return out;
+}
+
+export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf = today(), only?: string, stage: "full" | "fast" = "full"): Audits {
   const config = configFromSettings(state.settings);
   const out: Audits = {};
   const vendorById = new Map(state.vendors.map((v) => [v.id, v]));
@@ -54,10 +80,11 @@ export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf
   const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i)); // credit notes are tracked, not audited, and are not price history; simulated invoices are invented, so they are never evidence about real ones
   for (const inv of state.invoices) {
     if (only !== undefined && inv.id !== only) continue;
-    out[inv.id] = auditInvoice(inv, {
+    const ctx = {
       today: asOf, invoices: bills, baseline, contractRates: state.contractRates,
       vendor: vendorById.get(inv.vendorId), medical: state.medicalBills?.[inv.id], config: inv.isCredit ? { ...config, disabledRules: RULES.map((r) => r.id) } : excepted.length ? { ...config, disabledRules: [...new Set([...config.disabledRules, ...excepted.filter((e) => e.vendorId === inv.vendorId).map((e) => e.ruleId)])] } : config,
-    });
+    };
+    out[inv.id] = stage === "fast" ? fastResult(inv, ctx) : auditCached(inv, ctx);
   }
   return out;
 }
@@ -565,7 +592,7 @@ export function atStakeByCurrency(state: AppState, audits: Audits): { totals: Cu
 
 const fmtShortDate = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-export interface Reminder { id: string; kind: "review" | "due" | "reply" | "renewal"; text: string; href: string }
+export interface Reminder { id: string; kind: "review" | "due" | "reply" | "renewal" | "credit"; text: string; href: string }
 
 /** In-app reminders only (nothing is emailed or pushed). Each type honours its Settings toggle. */
 export function activeReminders(state: AppState, audits: Audits, now = Date.now()): Reminder[] {
@@ -620,5 +647,7 @@ export function activeReminders(state: AppState, audits: Audits, now = Date.now(
       if (quiet >= r.replyAfterDays) out.push({ id: `reply:${c.id}:${c.updatedAt}`, kind: "reply", text: `No contact with ${c.vendorName} for ${quiet} days on "${c.title}"`, href: "/disputes" });
     }
   }
+  // Due bills that already have their own reminder above are not repeated.
+  out.push(...watchlist(state, today(), new Set(r.upcomingDue ? withOpen.map((i) => i.id) : [])));
   return out;
 }

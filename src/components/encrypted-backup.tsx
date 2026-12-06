@@ -1,5 +1,5 @@
 "use client";
-import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { downloadBlob } from "@/lib/download";
 import { useRef, useState } from "react";
 import { Download, LockKeyhole, Share2, Upload } from "lucide-react";
 import { markBackedUp } from "@/lib/backup";
@@ -7,7 +7,11 @@ import { actions } from "@/lib/data/store";
 import { parseStoredState } from "@/lib/data/validate-state";
 import { useCanShare, shareFile } from "@/lib/share";
 import { decryptBackup, encryptBackup, MIN_PASSPHRASE } from "@/lib/vault";
+import { leverageSnapshot, restoreLeverage } from "@/lib/leverage-store";
 import type { AppState } from "@/lib/types";
+import { workspaceFile, readWorkspace } from "@/lib/guard/sovereignty";
+import { subActions } from "@/lib/subs/store";
+import { getMoneyState, moneyActions } from "@/lib/money/store";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Button, fieldClass } from "@/components/ui";
 
@@ -17,14 +21,15 @@ export function EncryptedBackup({ state }: { state: AppState }) {
   const [pass, setPass] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<{ json: string; invoices: number; cases: number; dropped: number } | null>(null); // decrypted, waiting for the person to confirm
+  const [pending, setPending] = useState<{ json: string; invoices: number; cases: number; dropped: number; extras?: { subscriptions?: unknown; money?: unknown; leverage?: unknown } } | null>(null); // decrypted, waiting for the person to confirm
   const file = useRef<HTMLInputElement>(null);
   const gen = useRef(0); // only the latest restore may stage a backup
+  const backupJson = () => workspaceFile(state, subActions.read(), getMoneyState(), leverageSnapshot());
 
   async function download() {
     setBusy(true); setMsg(null);
     try {
-      const sealed = await encryptBackup(JSON.stringify({ ...state, exportedAt: new Date().toISOString() }), pass);
+      const sealed = await encryptBackup(backupJson(), pass);
       downloadBlob(sealed, "overbill-backup.encrypted.json", "application/json");
       markBackedUp();
       setMsg({ ok: true, text: "Encrypted backup downloaded. Keep the passphrase safe: it can't be recovered." });
@@ -45,7 +50,7 @@ export function EncryptedBackup({ state }: { state: AppState }) {
     try {
       let file = ready;
       if (!file) {
-        const sealed = await encryptBackup(JSON.stringify({ ...state, exportedAt: new Date().toISOString() }), pass);
+        const sealed = await encryptBackup(backupJson(), pass);
         file = new File([sealed], "overbill-backup.encrypted.json", { type: "application/json" });
       }
       const r = await shareFile(file, "Overbill encrypted backup");
@@ -62,10 +67,12 @@ export function EncryptedBackup({ state }: { state: AppState }) {
     const mine = ++gen.current;
     setBusy(true); setMsg(null); setPending(null); // a backup staged earlier must not stay confirmable while another one opens or after it fails
     try {
-      const json = await decryptBackup(await f.text(), pass);
+      const decrypted = await decryptBackup(await f.text(), pass);
+      const ws = readWorkspace(decrypted);
+      const json = ws?.state ?? decrypted;
       const parsed = parseStoredState(json);
       if (mine !== gen.current) return;
-      if (parsed) setPending({ json, invoices: parsed.state.invoices.length, cases: parsed.state.recovery.length, dropped: parsed.dropped });
+      if (parsed) setPending({ json, invoices: parsed.state.invoices.length, cases: parsed.state.recovery.length, dropped: parsed.dropped, ...(ws ? { extras: { subscriptions: ws.subscriptions, money: ws.money, leverage: ws.leverage } } : {}) });
       else setMsg({ ok: false, text: "That backup didn't contain valid Overbill data. Nothing was changed." });
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't open the backup." }); }
     if (file.current) file.current.value = "";
@@ -76,6 +83,14 @@ export function EncryptedBackup({ state }: { state: AppState }) {
     if (!pending) return;
     const r = actions.importBackup(pending.json);
     setPending(null);
+    if (r) {
+      const extras = pending.extras;
+      if (extras?.subscriptions !== undefined && extras.subscriptions !== null) subActions.replace(extras.subscriptions);
+      if (extras?.money !== undefined) moneyActions.replace(extras.money);
+      let legacyLeverage: unknown;
+      if (!extras) { try { legacyLeverage = (JSON.parse(pending.json) as { leverage?: unknown }).leverage; } catch { /* legacy backup has no side data */ } }
+      void restoreLeverage(extras?.leverage ?? legacyLeverage);
+    }
     setMsg(r ? { ok: true, text: `Restored${r.dropped ? ` (${r.dropped} invalid records skipped)` : ""}.` } : { ok: false, text: "That backup didn't contain valid Overbill data. Nothing was changed." });
   }
 

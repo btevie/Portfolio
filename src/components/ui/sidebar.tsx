@@ -129,8 +129,8 @@ const pill = "pointer-events-none absolute inset-0 rounded-lg bg-sidebar-accent"
 
 function ActivePill({ navId }: { navId: string }) {
   const reduce = useReducedMotion();
-  if (reduce) return <span aria-hidden className={pill} />;
-  return <motion.span aria-hidden layoutId={`${navId}-active-pill`} transition={{ type: "spring", stiffness: 520, damping: 42 }} className={pill} />;
+  if (reduce) return <motion.span aria-hidden layoutId={`${navId}-active-pill`} transition={{ type: "spring", stiffness: 520, damping: 42 }} className={pill} />;
+  return <span aria-hidden className={pill} />;
 }
 
 export interface SidebarItemProps extends React.HTMLAttributes<HTMLElement> {

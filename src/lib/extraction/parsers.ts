@@ -1,3 +1,4 @@
+import { tableShape } from "../../security/budget";
 import { clipLines } from "./limits";
 import { D, isValidDecimal, round2, str2 } from "../audit/money";
 import { parseISO } from "../audit/normalize";
@@ -128,6 +129,8 @@ const line = (description: string, quantity: string, unitPrice: string, total: s
 /** Header-based CSV. Required: description, quantity, unit_price. Optional: line_total, kind, vendor, invoice_number, invoice_date, due_date, currency, tax_rate, discounts, tax, total, subtotal. */
 export function parseCsv(text: string, defaultCurrency: Currency): ExtractedInvoice {
   const content = text.replace(/^\uFEFF/, "");
+  const shape = tableShape(content);
+  if (!shape.ok) throw new Error(shape.reason);
   const rows = splitCsv(content, detectDelimiter(content)).filter((r) => r.some((c) => c.trim() !== ""));
   if (rows.length < 2) throw new Error("The CSV needs a header row and at least one line item.");
   if (rows.length - 1 > MAX_LINES) throw new Error(`The CSV has more than ${MAX_LINES} line items. Split it into smaller invoices.`);

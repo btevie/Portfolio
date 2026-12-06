@@ -1,56 +1,33 @@
 "use client";
-import { DashboardInsights, RadarBanner } from "@/components/insights/dashboard-insights";
+import { RadarBanner } from "@/components/insights/dashboard-insights";
 import { setSearch } from "@/lib/search-intent";
-import { TrendsPanel } from "@/components/analytics-panels";
 import { TriageButton } from "@/components/triage-deck";
-import { AuditHealthCard } from "@/components/audit-health";
 import { CountUpMoney } from "@/components/count-up";
-import { DebitWatch } from "@/components/debit-watch";
 import { ContractCountdown } from "@/components/contract-countdown";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
 import { pendingWithVendor } from "@/lib/loop";
+import { FeeContrast } from "@/components/fee-contrast";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { GET_STARTED_EVENT, getStartedVisible, hideGetStarted } from "@/lib/get-started";
-import { AlertCircle, ArrowRight, Check, CheckCircle2, ChevronRight, Circle, Clock3, Database, Download, HeartPulse, Inbox, Landmark, ListChecks, Store, Upload, X } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, ChevronRight, Clock3, HeartPulse } from "lucide-react";
+import { CuteBank, CuteJar, CuteShop, CuteTodo } from "@/components/ui/cute-icons";
 import { D, formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
 import { actionQueue, dashboardMetrics, nextActions, pastDueCount, pendingCreditNote, stakeByVendor, type NextAction } from "@/lib/data/selectors";
-import { useBackupAge } from "@/lib/backup";
-import { ChartCard } from "@/components/charts/kpi-charts";
 import { SpendBars } from "@/components/spend-bars";
 import { VendorMark } from "@/components/vendor-mark";
 import { SnoozedList } from "@/components/snooze";
 import { Greeting } from "@/components/greeting";
 import { ChartEmpty } from "@/components/charts";
 import { creditBalanceByCurrency, creditsToResolve, formatBalances } from "@/lib/credits";
-import { isSimulated } from "@/lib/evidence";
-import { Card, Disclosure, EmptyState, LinkButton, PageHeader } from "@/components/ui";
+import { GetStarted } from "@/components/get-started";
+import { PiggyBank } from "@/components/piggy-bank";
+import { Owl } from "@/components/ui/owl";
+import { SampleAuditCard } from "@/components/sample-audit-cta";
+import { LinkButton, PageHeader } from "@/components/ui";
+import { ContinueFromData } from "@/components/continue-on";
 import { cn } from "@/lib/cn";
 
-
-function GetStarted({ steps }: { steps: { label: string; done: boolean; href: string }[] }) {
-  const visible = useSyncExternalStore(
-    (cb) => { window.addEventListener(GET_STARTED_EVENT, cb); return () => window.removeEventListener(GET_STARTED_EVENT, cb); },
-    getStartedVisible,
-    () => false,
-  );
-  const done = steps.filter((s) => s.done).length;
-  if (!visible || done === steps.length) return null;
-  return (
-    <section aria-label="Get started" className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl bg-card px-4 py-3">
-      <p className="text-sm font-semibold">Get started <span className="num font-normal text-muted-foreground">{done} of {steps.length}</span></p>
-      <ul className="order-last flex w-full flex-col sm:order-none sm:w-auto sm:flex-1 sm:flex-row sm:flex-wrap sm:gap-x-5">
-        {steps.map((s) => (
-          <li key={s.label}><Link href={s.href} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground sm:min-h-9">
-            {s.done ? <Check className="size-4 text-ok" aria-hidden /> : <Circle className="size-4" aria-hidden />}<span className={s.done ? "line-through" : ""}>{s.label}</span>
-          </Link></li>
-        ))}
-      </ul>
-      <button type="button" aria-label="Hide get started" onClick={hideGetStarted} className="ml-auto grid size-11 sm:size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted"><X className="size-4" aria-hidden /></button>
-    </section>
-  );
-}
 
 export const URGENCY = {
   overdue: { label: "Overdue", cls: "bg-bad-bg text-bad ring-bad-line" },
@@ -65,9 +42,9 @@ const SAMPLE_MONTHS = [["Jun", 1180, 0], ["Jul", 1215, 0], ["Aug", 1190, 163], [
 function EmptyTrend({ format }: { format: (n: number) => string }) {
   const [on, setOn] = useState(false);
   return (
-    <section aria-label="Spending trend preview" className="mt-4">
+    <section aria-label="Spending trend preview" className="mt-2">
       {on ? <><div className="mb-2 flex items-center justify-between gap-3"><p className="rounded-full bg-muted px-3 py-1 text-xs font-medium">Sample history, not your data</p><button type="button" onClick={() => setOn(false)} className="min-h-9 cursor-pointer text-sm font-medium text-primary hover:underline">Hide sample</button></div><SpendBars months={SAMPLE_MONTHS} format={format} /></>
-        : <ChartEmpty title="Your spending trend will appear here" onPreview={() => setOn(true)}>Each invoice adds a point, and unusual months stand out.</ChartEmpty>}
+        : <ChartEmpty compact title="Your spending trend will appear here" onPreview={() => setOn(true)}>Each invoice adds a point, and unusual months stand out.</ChartEmpty>}
     </section>
   );
 }
@@ -100,10 +77,6 @@ const watchWide = (cb: () => void) => { const q = window.matchMedia(WIDE); q.add
 
 const useWide = () => useSyncExternalStore(watchWide, () => window.matchMedia(WIDE).matches, () => false);
 
-/** On a laptop each detail panel is its own dropdown. On a phone they are plain panels, because the whole outlook is already folded. */
-function Detail({ wide, title, subtitle, children }: { wide: boolean; title: string; subtitle: string; children: React.ReactNode }) {
-  return wide ? <Disclosure title={title} subtitle={subtitle}>{children}</Disclosure> : <ChartCard title={title} subtitle={subtitle}>{children}</ChartCard>;
-}
 
 /**
  * Each invoice appears once (findings rolled up). Amounts are possible, not confirmed, and shown per currency.
@@ -119,7 +92,7 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
       </div>
       <SnoozedList compact />
       {shown.length === 0 ? (
-        <p className="flex gap-3 rounded-xl bg-card p-4 text-sm"><CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden />Nothing flagged and no follow-ups waiting. Our checks are not a guarantee, so keep reading bills before you pay.</p>
+        <div className="space-y-3"><p className="flex gap-3 rounded-xl bg-card p-4 text-sm"><CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden />Nothing flagged and no follow-ups waiting. Our checks are not a guarantee, so keep reading bills before you pay.</p><ContinueFromData ctx={{ skip: ["/todo"] }} className="max-w-none" /></div>
       ) : (
         <ol className="flex-1 divide-y divide-line rounded-xl bg-card px-4">
           {shown.map((a, i) => {
@@ -140,8 +113,8 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
                 {lead && (
                   <div className="pb-3">
                     <p className="text-sm">{a.reason}</p>
-                    {amount && <p className="mt-0.5 text-xs text-muted-foreground">{a.kind === "followup" ? "Amount in dispute, not yet received" : "Possible overcharge, not confirmed"}</p>}
-                    <LinkButton href={a.href} variant={compact ? "secondary" : "primary"} className="mt-3 w-full">{a.cta}<ArrowRight className="size-4" aria-hidden /></LinkButton>
+                    {amount && <p className="mt-0.5 hidden text-xs text-muted-foreground sm:block">{a.kind === "followup" ? "Amount in dispute, not yet received" : "Possible overcharge, not confirmed"}</p>}
+                    <LinkButton href={a.href} variant="secondary" className="mt-3 w-full">{a.cta}<ArrowRight className="size-4" aria-hidden /></LinkButton>
                   </div>
                 )}
               </li>
@@ -154,20 +127,20 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
 }
 
 const SHORTCUTS = [
-  { href: "/todo", label: "To-do", icon: ListChecks },
-  { href: "/vendors", label: "Vendors", icon: Store },
-  { href: "/payments", label: "Bank check", icon: Landmark },
-  { href: "/data", label: "Your data", icon: Database },
+  { href: "/todo", label: "To-do", icon: CuteTodo },
+  { href: "/vendors", label: "Vendors", icon: CuteShop },
+  { href: "/payments", label: "Bank check", icon: CuteBank },
+  { href: "/data", label: "Your data", icon: CuteJar },
 ];
 
 function Shortcuts() {
   return (
-    <nav aria-label="Shortcuts">
-      <ul className="grid grid-cols-4 gap-2">
+    <nav aria-label="Shortcuts" className="rounded-2xl bg-card px-2 py-4">
+      <ul className="grid grid-cols-4 gap-1">
         {SHORTCUTS.map(({ href, label, icon: Icon }) => (
           <li key={href}>
             <Link href={href} className="group flex min-h-16 flex-col sm:min-h-20 items-center gap-1.5 rounded-lg text-center text-xs font-medium">
-              <span className="grid size-12 place-items-center rounded-full sm:size-14 bg-card transition-transform group-active:scale-95 group-hover:bg-accent"><Icon className="size-5" aria-hidden /></span>
+              <span className="grid size-12 place-items-center rounded-full bg-muted sm:size-14 transition-transform group-active:scale-95 group-hover:bg-accent"><Icon className="size-6" aria-hidden /></span>
               {label}
             </Link>
           </li>
@@ -194,13 +167,11 @@ function StakeSplit({ parts }: { parts: { name: string; pct: number }[] }) {
 }
 
 export function Dashboard() {
-  const { state, audits, stats } = useVendorStats();
+  const { state, audits } = useVendorStats();
   const m = useMemo(() => dashboardMetrics(state, audits, 6), [state, audits]);
   const cur = m.currency;
-  const backupDays = useBackupAge();
   const wide = useWide();
   const medicalUnpaid = state.invoices.filter((i) => i.medical && !i.isCredit && i.paymentStatus !== "paid");
-  const hasOwnData = state.invoices.some((i) => i.source !== "demo" && !isSimulated(i)); // scripted examples need no backup
   const whole = (v: number) => formatMoney(v.toFixed(2), cur);
   const exactSpend = (v: number) => formatMoney(v.toFixed(2), m.spendCurrency); // same cents as the invoice it came from
 
@@ -210,8 +181,6 @@ export function Dashboard() {
   const vendors = useMemo(() => stakeByVendor(queue, cur), [queue, cur]);
   const vendorTotal = vendors.reduce((a, v) => a.plus(v.amount), D(0));
 
-  const limit = (s: (typeof stats)[number]) => (s.vendor.billing === "variable" ? 15 : 5);
-  const moved = stats.filter((s) => s.changePct !== null && s.changePct >= 5 && s.vendor.monitoring.enabled).sort((a, b) => b.changePct! - a.changePct!);
 
   const creditBanner = creditsToDo.length > 0 && (
     <section aria-label="Credit notes to resolve" className="bg-card px-4 py-3 text-sm">
@@ -225,16 +194,17 @@ export function Dashboard() {
       <>
         <PageHeader title="Home" />
         {creditBanner && <div className="mb-4 overflow-hidden rounded-xl">{creditBanner}</div>}
-        <Card><EmptyState icon={Inbox} title="Your invoice history starts here" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary"><Upload className="size-4" />Upload your first invoice</LinkButton><LinkButton href="/demo">Try sample data</LinkButton></div>}>
-          Upload your first bill to establish a baseline and catch unexpected charges.
-        </EmptyState></Card>
-        <EmptyTrend format={whole} />
-        <section aria-label="Try a messy example" className="mt-4">
-          <h2 className="mb-2 text-sm font-semibold">Or see it work on something messy</h2>
-          <ul className="grid gap-2 sm:grid-cols-3">
-            {MESSY_EXAMPLES.map((x, i) => <li key={x.label}><Link href={`/invoices/new?example=${i}`} className="flex min-h-14 flex-col justify-center rounded-xl bg-card px-4 py-3 text-sm font-medium ring-1 ring-border transition-transform active:scale-[0.98] hover:bg-muted">{x.label}<span className="mt-0.5 text-xs font-normal text-muted-foreground">{x.hint}</span></Link></li>)}
-          </ul>
-        </section>
+        <SampleAuditCard />
+        <p className="mt-4 text-center text-sm text-muted-foreground"><strong className="font-semibold text-foreground">Your invoice history starts here.</strong> Your first bill sets the baseline for catching unexpected charges.</p>
+        <details className="mt-3 rounded-xl border border-[var(--card-edge)] bg-card" data-testid="empty-more">
+          <summary className="flex min-h-9 cursor-pointer items-center px-3 text-[11px] font-semibold">More ways to try it<span className="ml-2 font-normal text-muted-foreground max-sm:sr-only">messy examples, trend preview</span></summary>
+          <div className="px-3 pb-3">
+            <ul aria-label="Try a messy example" className="grid gap-1.5 sm:grid-cols-3">
+              {MESSY_EXAMPLES.map((x, i) => <li key={x.label}><Link href={`/invoices/new?example=${i}`} className="flex min-h-11 flex-col justify-center rounded-lg bg-muted/50 px-3 py-1 text-[11px] font-medium ring-1 ring-border transition-transform active:scale-[0.98] hover:bg-muted">{x.label}<span className="text-[10px] font-normal leading-tight text-muted-foreground">{x.hint}</span></Link></li>)}
+            </ul>
+            <EmptyTrend format={whole} />
+          </div>
+        </details>
       </>
     );
   }
@@ -258,36 +228,37 @@ export function Dashboard() {
         <div className="grid min-w-0 grid-cols-1 content-start gap-4 lg:gap-6">
           <section aria-label="Key figures" className="grid min-w-0 grid-cols-1 gap-3">
             <div className={cn("rounded-3xl p-4 text-hero-foreground sm:rounded-[1.75rem] sm:p-7", flagged || top ? "bg-hero" : "bg-hero-clear")}>
-              <p className="flex items-center justify-between gap-3 text-sm font-medium">You may be overpaying<span className="rounded-full bg-hero-foreground/10 px-2.5 py-1 text-xs">{top?.currency ?? cur}</span></p>
-              <Link href="/invoices?status=attention" className={cn("num mt-2 block min-h-11 w-fit content-center sm:mt-3 max-w-full font-heading leading-none font-semibold tracking-tight break-words", headline.length > 11 ? "text-3xl sm:text-5xl" : "text-[2.5rem] sm:text-6xl")}>
+              <p className="flex items-center justify-between gap-3 text-sm font-medium"><span className="inline-flex items-center gap-2"><Owl size={32} mood={flagged || top ? "alert" : "win"} sparkles={!(flagged || top)} />{flagged || top ? "Possible overcharges to review" : "Bills checked for overcharges"}</span><span className="rounded-full bg-hero-foreground/10 px-2.5 py-1 text-xs">{top?.currency ?? cur}</span></p>
+              <Link href="/invoices?status=attention" className={cn("num mt-2 block min-h-11 w-fit content-center sm:mt-3 max-w-full font-heading leading-none font-semibold tracking-tight break-words", headline.length > 11 ? "text-3xl sm:text-5xl" : "text-[2.25rem] sm:text-6xl")}>
                 <CountUpMoney value={top ? top.amount.toString() : "0"} currency={top?.currency ?? cur} />
               </Link>
-              <p className="mt-2 text-sm" data-testid="plain-summary">
-                {flagged ? <>{m.needsReview.length} invoice{m.needsReview.length === 1 ? " needs" : "s need"} a look. Not confirmed yet.</> : "Nothing flagged by our checks. That is not a guarantee."}
-                {m.atStake.length > 1 && <> Also {m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}, kept separate by currency.</>}
+              <p className="mt-1.5 text-sm max-sm:line-clamp-2 sm:mt-2" data-testid="plain-summary">
+                {flagged ? <>{m.needsReview.length} bill{m.needsReview.length === 1 ? " needs" : "s need"} a closer look. Possible overcharges are not confirmed.</> : "No overcharges flagged. That is not a guarantee, so keep reviewing each bill."}
+                {m.atStake.length > 1 && <span className="max-sm:hidden"> Also {m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}, kept separate by currency.</span>}
               </p>
               {wide && parts.length > 1 && <StakeSplit parts={parts} />}
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-5">
-                <TriageButton className="flex h-auto min-h-11 items-center justify-center rounded-full border-0 bg-hero-foreground px-3 text-sm font-semibold text-white transition-transform hover:bg-hero-foreground active:scale-[0.98] sm:min-h-12" fallback={<Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex h-auto min-h-11 items-center justify-center rounded-full border-0 bg-hero-foreground px-3 text-sm font-semibold text-white transition-transform hover:bg-hero-foreground active:scale-[0.98] sm:min-h-12">{flagged ? "Review bills" : "Check a bill"}</Link>} />
-                <Link href="/pay-run" className="flex min-h-11 items-center justify-center rounded-full bg-white/75 px-3 text-sm font-semibold transition-transform hover:bg-white active:scale-[0.98] sm:min-h-12">Bills to pay</Link>
+              <div className="mt-2.5 grid grid-cols-2 gap-2 sm:mt-5">
+                <TriageButton label="Review findings" className="flex h-auto min-h-11 items-center justify-center rounded-full border-0 bg-hero-foreground px-3 text-sm font-semibold text-white transition-transform hover:bg-hero-foreground active:scale-[0.98] sm:min-h-12" fallback={<Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex h-auto min-h-11 items-center justify-center rounded-full border-0 bg-hero-foreground px-3 text-sm font-semibold text-white transition-transform hover:bg-hero-foreground active:scale-[0.98] sm:min-h-12">{flagged ? "Review flagged bills" : "Audit a bill"}</Link>} />
+                <Link href="/pay-run" className="flex min-h-11 items-center justify-center rounded-full px-3 text-sm font-medium text-hero-foreground/75 underline-offset-4 hover:text-hero-foreground hover:underline sm:min-h-12">Bills to pay</Link>
               </div>
+              <p className="mt-2 text-xs text-hero-foreground/75">Findings point to bill evidence and exact-cent differences. Nothing is disputed or sent automatically.</p>
             </div>
             <div className="grid grid-cols-[1.4fr_1fr] divide-x divide-line rounded-xl bg-card">
               <Link href="/disputes" className="block rounded-l-xl px-4 py-2.5 active:bg-muted sm:py-3 sm:hover:bg-muted/60">
                 <span className="block text-xs text-muted-foreground">Received or credited</span>
                 <span className="num mt-0.5 block font-heading text-xl font-semibold text-ok sm:mt-1 sm:text-2xl"><CountUpMoney value={m.recovered.toFixed(2)} currency={cur} /></span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">{recoveredNote}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground max-sm:hidden">{recoveredNote}</span>
+                {m.recovered.gt(0) && <FeeContrast amount={m.recovered.toFixed(2)} currency={cur} className="mt-1.5 max-sm:hidden" />}
                 {held.gt(0) && <span className="num mt-1 block text-xs font-semibold">{formatMoney(held.toFixed(2), cur)} of your money pending recovery</span>}
               </Link>
               <Link href="/invoices" className="block rounded-r-xl px-4 py-2.5 active:bg-muted sm:py-3 sm:hover:bg-muted/60">
                 <span className="block text-xs text-muted-foreground">Past due</span>
                 <span className={cn("num mt-0.5 block font-heading text-xl font-semibold sm:mt-1 sm:text-2xl", pastDue > 0 && "text-bad")}>{pastDue}</span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">{pastDue === 1 ? "unpaid bill" : "unpaid bills"}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground max-sm:hidden">{pastDue === 1 ? "unpaid bill" : "unpaid bills"}</span>
               </Link>
             </div>
           </section>
 
-          {wide && <Shortcuts />}
         </div>
   );
   const spending = (
@@ -301,12 +272,6 @@ export function Dashboard() {
           {/* Reminders: one list, hidden when there is nothing to remind about. */}
           <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl bg-border empty:hidden">
             <ContractCountdown />
-            {hasOwnData && backupDays !== undefined && (backupDays === null || backupDays >= 30) && (
-              <Link href="/data" className="flex items-center gap-3 bg-card px-4 py-3 text-sm active:bg-muted">
-                <Download className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0 flex-1">Your invoices live only in this browser. <strong className="font-semibold">{backupDays === null ? "Download a backup" : `Last backup ${backupDays} days ago. Download a new one`}</strong> so clearing site data can’t erase them.</span>
-              </Link>
-            )}
             {creditBanner}
             {medicalUnpaid.length > 0 && (
               <Link href="/invoices" onClick={() => setSearch("invoices", "medical")} className="flex items-start gap-3 bg-card px-4 py-3 text-sm active:bg-muted">
@@ -316,56 +281,7 @@ export function Dashboard() {
             )}
           </div>
 
-          <GetStarted steps={[
-            { label: "Check one of your own invoices", done: state.invoices.some((i) => i.source === "upload" && !i.isCredit && !isSimulated(i)), href: "/invoices/new" },
-            { label: "Review a finding", done: Object.keys(state.decisions).length > 0, href: "/invoices?status=attention" },
-            { label: "Draft a dispute note", done: state.recovery.some((r) => r.notes?.includes("Note drafted in Overbill")), href: "/invoices?status=attention" },
-          ]} />
         </div>
-  );
-  const details = (
-        <>
-        <Detail wide={wide} title="Vendor price changes" subtitle="Latest vs usual charge">
-          {moved.length === 0 ? <p className="text-sm text-muted-foreground">No monitored vendor has moved beyond its normal range.</p> : (
-            <>
-              <div className="overflow-x-auto"><table className="num w-full text-sm">
-                <caption className="sr-only">Latest and usual charge per vendor</caption>
-                <thead><tr className="eyebrow text-left"><th scope="col" className="pb-1 font-semibold">Vendor</th><th scope="col" className="pb-1 pl-3 text-right font-semibold">Latest</th><th scope="col" className="pb-1 pl-3 text-right font-semibold">Usual</th><th scope="col" className="pb-1 pl-3 text-right font-semibold">Change</th><th scope="col" className="hidden pb-1 pl-3 text-right font-semibold sm:table-cell">Alert at</th></tr></thead>
-                <tbody className="divide-y divide-line">
-                  {moved.map((s) => (
-                    <tr key={s.vendor.id}>
-                      <th scope="row" className="py-1.5 text-left font-medium"><Link href={`/vendors/${s.vendor.id}`} className="hover:underline">{s.vendor.name}</Link></th>
-                      <td className="py-1.5 pl-2 text-right">{formatMoney(s.latest!.total, s.latest!.currency)}</td>
-                      <td className="py-1.5 pl-2 text-right text-muted-foreground">{s.average ? formatMoney(s.average, s.latest!.currency) : "—"}</td>
-                      <td className={`pl-3 py-1.5 text-right font-semibold ${s.changePct! >= limit(s) ? "text-warn" : "text-muted-foreground"}`}>+{s.changePct}%{s.changePct! >= limit(s) ? <span className="sr-only"> (over threshold)</span> : null}</td>
-                      <td className="hidden pl-3 py-1.5 text-right text-muted-foreground sm:table-cell">{limit(s)}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table></div>
-            </>
-          )}
-        </Detail>
-
-        <Detail wide={wide} title="Where the money at stake sits" subtitle="Open findings by vendor">
-          {vendors.length === 0 ? <p className="text-sm text-muted-foreground">No open anomalies with money at stake.</p> : (
-            <ol className="-mx-2 grid">
-              {vendors.slice(0, 4).map((v, n) => {
-                const pct = vendorTotal.gt(0) ? v.amount.div(vendorTotal).times(100).toNumber() : 0;
-                return (
-                  <li key={v.vendorId}>
-                    <Link href="/invoices?status=attention" onClick={() => setSearch("invoices", v.vendorName)} className="grid grid-cols-[1.25rem_1fr_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors duration-150 hover:bg-canvas">
-                      <span className="num text-sm font-semibold text-subtle">{n + 1}</span>
-                      <span className="min-w-0"><span className="block truncate text-sm font-medium">{v.vendorName}</span><span className="block text-xs text-muted-foreground">{v.findings} open anomal{v.findings === 1 ? "y" : "ies"}</span></span>
-                      <span className="num text-right text-sm font-semibold">{formatMoney(v.amount, cur)}<span className="ml-1.5 text-xs font-normal text-muted-foreground">{Math.round(pct)}%</span></span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </Detail>
-        </>
   );
 
   // Laptop: paired rows, so both columns start and end on the same lines. Anything without a partner spans the full width.
@@ -375,54 +291,29 @@ export function Dashboard() {
       <Greeting className="text-3xl" />
       <div className="grid min-w-0 grid-cols-2 gap-x-8">
         {figures}
-        <div className="flex min-w-0 flex-col gap-4">
-          {spending}
-          <DebitWatch />
-        </div>
+        <div className="flex min-w-0 flex-col gap-4">{spending}</div>
       </div>
-      <div className="grid min-w-0 auto-cols-fr grid-flow-col items-start gap-3 max-xl:[&_button[aria-expanded]]:min-h-20">
-        <TrendsPanel part="panels" />
-      </div>
-      <div className="grid min-w-0 grid-cols-2 gap-x-8">
-        <NextActions actions={actions} />
-        <section aria-labelledby="outlook-h" className="flex min-w-0 flex-col">
-          <div className="mb-2 flex min-h-11 items-center"><h2 id="outlook-h" className="text-lg font-semibold">Spending outlook</h2></div>
-          <TrendsPanel part="forecast" />
-        </section>
-      </div>
+      <NextActions actions={actions} />
+      <GetStarted />
+      <PiggyBank />
       <RadarBanner />
       {reminders}
-      <AuditHealthCard />
-      <div className="grid min-w-0 grid-cols-3 items-start gap-3"><DashboardInsights /></div>
-      <div className="grid min-w-0 auto-cols-fr grid-flow-col items-start gap-3 max-xl:[&_button[aria-expanded]]:min-h-20">
-        {details}
-      </div>
+      <p className="text-sm text-muted-foreground">Trends and the spending outlook are under <Link href="/money?tab=outlook" className="font-medium text-primary hover:underline">Money</Link>. Audit health and insights are on <Link href="/invoices" className="font-medium text-primary hover:underline">Bills</Link>.</p>
     </div>
   );
 
-  // Phone: the amount, money received, the next bill. Everything else waits under "More"; reminders stay out because they can matter today.
+  // Phone: the amount, money received, the next bill. Shortcuts and spending follow; reminders stay out because they can matter today.
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-4">
+    <div className="grid w-full min-w-0 grid-cols-1 gap-7">
       <h1 className="sr-only">Home</h1>
       {figures}
       <NextActions actions={actions} compact />
+      <GetStarted />
+      <PiggyBank compact />
       {reminders}
-      <Disclosure title="More" subtitle="Shortcuts, audit health, spending and forecasts">
-        <div className="grid min-w-0 grid-cols-1 gap-3">
-          <Shortcuts />
-          <AuditHealthCard />
-          {spending}
-          <RadarBanner />
-          <DashboardInsights />
-          <Disclosure title="Direct-debit watch" subtitle="Check a bank CSV for debits that went up">
-            <DebitWatch bare />
-          </Disclosure>
-          <Disclosure title="Spending outlook" subtitle="Forecast, recovery and price changes">
-            <TrendsPanel />
-            <div className="grid grid-cols-1 gap-3">{details}</div>
-          </Disclosure>
-        </div>
-      </Disclosure>
+      <Shortcuts />
+      {spending}
+      <RadarBanner />
     </div>
   );
 }

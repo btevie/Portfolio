@@ -1,0 +1,27 @@
+import { expect, test } from "@playwright/test";
+
+test("forensic mode shows the level-4 frontier card", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem("overbill.quant-mode", "1"));
+  await page.goto("/invoices/inv-northwind-7");
+  await page.waitForSelector("html[data-hydrated]");
+  await page.getByRole("button", { name: /Forensic: spectrum/ }).click();
+  const panel = page.getByTestId("frontier4-panel");
+  for (const title of ["Marchenko", "transfer entropy", "Hurst", "HJB", "Billing regimes", "Stein"]) await expect(panel.getByRole("heading", { name: new RegExp(title) })).toBeVisible();
+  await expect(panel).not.toContainText(/NaN|Infinity|undefined/);
+  if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/frontier4-laptop.png` });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/frontier4-phone.png` });
+  expect(errors).toEqual([]);
+});
+
+test("the command palette opens the level-4 card", async ({ page }) => {
+  await page.goto("/invoices/inv-northwind-7");
+  await page.waitForSelector("html[data-hydrated]");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByLabel("Type a command").fill("information flow");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("frontier4-panel").getByRole("heading", { name: /Marchenko/ })).toBeVisible();
+});

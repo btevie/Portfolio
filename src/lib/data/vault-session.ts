@@ -1,4 +1,5 @@
 "use client";
+import { limiter } from "../../security/backoff";
 import { clearSnapshot } from "./snapshot";
 import { reportSave } from "./save-status";
 import { entityClear, entitySave, markLoaded } from "./entity-store";
@@ -144,8 +145,32 @@ export async function unlockVault(passphrase: string): Promise<string> {
 }
 
 const FAIL_KEY = "overbill:vault-fail";
-function lockWait(): number { try { const f = JSON.parse(window.localStorage.getItem(FAIL_KEY) ?? "{}") as { n?: number; t?: number }; const n = f.n ?? 0; return n < 3 ? 0 : Math.max(0, Math.ceil(((f.t ?? 0) + Math.min(2 ** (n - 3), 300) * 1000 - Date.now()) / 1000)); } catch { return 0; } }
-function noteFail() { try { const f = JSON.parse(window.localStorage.getItem(FAIL_KEY) ?? "{}") as { n?: number }; window.localStorage.setItem(FAIL_KEY, JSON.stringify({ n: (f.n ?? 0) + 1, t: Date.now() })); } catch { /* ignore */ } }
+const failures = limiter(FAIL_KEY, () => window.localStorage);
+const lockWait = (): number => failures.wait();
+const noteFail = () => failures.fail();
+
+/**
+ * Small side stores (balances, goals, hand-added subscriptions) are sealed with the same key, one entry each, so turning the lock on
+ * leaves no readable copy of them either. Each entry has its own fresh IV and its name bound in as authenticated data.
+ */
+export const SIDE_PREFIX = "overbill:vault-side:";
+const sideAad = (name: string) => new TextEncoder().encode(`${FORMAT}|side|${name}|AES-256-GCM`);
+export async function sealSide(name: string, json: string): Promise<void> {
+  const k = key;
+  if (k === null) throw new Error("locked");
+  const { iv, data } = await cryptoClient.encrypt(k, json, sideAad(name));
+  if (key !== k) throw new Error("locked");
+  window.localStorage.setItem(SIDE_PREFIX + name, JSON.stringify({ iv: b64(iv), data: b64(data) }));
+}
+/** null when nothing is stored; throws if the entry is damaged or the lock is on. */
+export async function openSide(name: string): Promise<string | null> {
+  const k = key, raw = window.localStorage.getItem(SIDE_PREFIX + name);
+  if (k === null) throw new Error("locked");
+  if (raw === null) return null;
+  const x = safeJsonParse(raw) as { iv: string; data: string };
+  return cryptoClient.decrypt(k, unb64(x.iv), unb64(x.data), sideAad(name));
+}
+const sideNames = (): string[] => { try { return Object.keys(window.localStorage).filter((k) => k.startsWith(SIDE_PREFIX)).map((k) => k.slice(SIDE_PREFIX.length)); } catch { return []; } };
 
 export function lockVault() { dropKey(); saltB64 = ""; pending = null; if (timer) { clearTimeout(timer); timer = null; } emit(); }
 export const announceUnlocked = () => emit();
@@ -188,6 +213,10 @@ export async function disableVault(currentJson: string): Promise<void> {
     } catch { throw new Error("Your data could not be saved without the lock, so the lock is still on. Download a backup, free up some space and try again."); }
     markLoaded(); // this tab already holds what was just written, so its later saves must not wait for a load
   }
+  for (const name of sideNames()) {
+    try { const j = await openSide(name); if (j !== null) { window.localStorage.setItem(name, j); window.localStorage.removeItem(SIDE_PREFIX + name); } }
+    catch { throw new Error("Your data could not be saved without the lock, so the lock is still on. Download a backup, free up some space and try again."); }
+  }
   window.localStorage.removeItem(SEALED_KEY);
   reportSave(true);
   void kvDelete(SEALED_IDB).catch(() => {});
@@ -197,7 +226,7 @@ export async function disableVault(currentJson: string): Promise<void> {
 
 /** Erases the locked data (the "forgot my passphrase" path). */
 export async function eraseVault(): Promise<boolean> {
-  try { window.localStorage.removeItem(SEALED_KEY); window.localStorage.removeItem(PLAIN_KEY); } catch { /* ignore */ }
+  try { window.localStorage.removeItem(SEALED_KEY); window.localStorage.removeItem(PLAIN_KEY); for (const name of sideNames()) window.localStorage.removeItem(SIDE_PREFIX + name); } catch { /* ignore */ }
   const rest = Promise.all([clearSnapshot(), clearBigPlaintext(), mirrorClear(), typeof indexedDB !== "undefined" ? kvDelete(SEALED_IDB).then(() => true, () => false) : true]);
   dropKey(); pending = null; emit();
   return (await rest).every(Boolean);
@@ -205,6 +234,10 @@ export async function eraseVault(): Promise<boolean> {
 
 export const idleMinutes = (): number => { try { const n = Number(window.localStorage.getItem(IDLE_KEY)); return [1, 5, 15, 30].includes(n) ? n : 5; } catch { return 5; } };
 export const setIdleMinutes = (n: number) => { try { window.localStorage.setItem(IDLE_KEY, String(n)); emit(); } catch { /* ignore */ } };
+const HIDDEN_KEY = "overbill:vault-hidden-secs";
+/** How long the tab may be out of sight before the lock closes: at once (0), after a minute (the default) or five. */
+export const hiddenLockSeconds = (): number => { try { const n = Number(window.localStorage.getItem(HIDDEN_KEY)); return [0, 60, 300].includes(n) && window.localStorage.getItem(HIDDEN_KEY) !== null ? n : 60; } catch { return 60; } };
+export const setHiddenLockSeconds = (n: number) => { try { window.localStorage.setItem(HIDDEN_KEY, String(n)); emit(); } catch { /* ignore */ } };
 
 
 /** Turns the lock on with a hardware-backed passkey (WebAuthn PRF) instead of a passphrase. Needs a click. */

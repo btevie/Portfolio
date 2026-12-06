@@ -41,7 +41,7 @@ export function NotFound() {
           </motion.span>
           <motion.div variants={ghostVariants}>
             <div className="ghost-float">
-              <Image src="/ghost.png" alt="Ghost" width={120} height={120} sizes="(min-width: 768px) 120px, 80px" priority draggable={false} className="h-16 w-auto select-none object-contain min-[400px]:h-20 md:h-[120px]" />
+              <Image src="/owl.png" alt="Overbill owl" width={120} height={120} sizes="(min-width: 768px) 120px, 80px" priority draggable={false} className="size-16 select-none object-contain min-[400px]:size-20 md:size-[120px]" />
             </div>
           </motion.div>
           <motion.span className="select-none font-display text-[64px] leading-none font-bold text-foreground min-[400px]:text-[80px] md:text-[120px]" variants={numberVariants} custom={1}>

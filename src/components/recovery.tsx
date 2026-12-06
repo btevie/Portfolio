@@ -4,8 +4,9 @@ import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { SavingsCard } from "@/components/savings-card";
 import { WinsReport } from "@/components/wins-report";
 import { SelectMenu } from "@/components/ui/select-menu";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, Check, ChevronLeft, ChevronRight, Clock3, MessageCircle, PiggyBank, RotateCcw, type LucideIcon } from "lucide-react";
 import { D, formatMoney, isValidDecimal } from "@/lib/audit/money";
 import { daysBetween, parseISO } from "@/lib/audit/normalize";
@@ -15,6 +16,7 @@ import { CaseDetail } from "@/components/recovery-case";
 import { nextAction, caseAging, caseFigures } from "@/lib/recovery";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { actions, useAppState } from "@/lib/data/store";
+import { ClawbackWatch } from "@/components/dispute-outcome-panel";
 import { cn } from "@/lib/cn";
 import { loopStage, pendingWithVendor } from "@/lib/loop";
 import { LoopSteps } from "@/components/loop-steps";
@@ -34,6 +36,7 @@ import { followUpState } from "@/lib/follow-up";
 import { amountOrRaw } from "@/lib/parse-guards";
 import { usePrinting } from "@/lib/print";
 import { Button, Card, Disclosure, EmptyState, Field, fieldClass, LinkButton, Modal, SPRING } from "@/components/ui";
+import { ContinueOn } from "@/components/continue-on";
 
 /** One click to the next stage. */
 const NEXT: Partial<Record<RecoveryStatus, { to: RecoveryStatus; label: string }>> = {
@@ -60,9 +63,7 @@ const ago = (iso: string) => {
   return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
 };
 
-const WIDE = "(min-width: 1024px)";
-const watchWide = (cb: () => void) => { const q = window.matchMedia(WIDE); q.addEventListener("change", cb); return () => q.removeEventListener("change", cb); };
-const PER_PAGE = [{ value: "5", label: "5 per page" }, { value: "10", label: "10 per page" }, { value: "all", label: "Show all" }];
+const PAGE_SIZE = 8;
 
 export function Recovery() {
   const state = useAppState();
@@ -94,11 +95,9 @@ export function Recovery() {
     { id: "dismiss", label: "Dismiss cases", count: toDismiss.length, confirm: `${cases(toDismiss.length)} will be dismissed. Cases with promised or received money are left alone.`, run: () => { actions.bulkMoveCases(toDismiss, "dismissed"); sel.clear(); } },
     { id: "export", label: "Export CSV", count: picked.length, run: () => downloadBlob(casesCsv(picked), "overbill-disputes.csv", "text/csv") },
   ];
-  // On a laptop the history is paged, so it stays level with the figures beside it. A phone just scrolls.
-  const wide = useSyncExternalStore(watchWide, () => window.matchMedia(WIDE).matches, () => false);
-  const [perPage, setPerPage] = useState("5");
+  // Keep the dispute list to eight cases per page on every screen size.
   const [page, setPage] = useState(1);
-  const size = printing || !wide || perPage === "all" ? Math.max(matched.length, 1) : Number(perPage);
+  const size = printing ? Math.max(matched.length, 1) : PAGE_SIZE;
   const pages = Math.max(1, Math.ceil(matched.length / size));
   const at = Math.min(page, pages);
   const list = matched.slice((at - 1) * size, at * size);
@@ -111,9 +110,11 @@ export function Recovery() {
     <div className="mx-auto max-w-xl lg:max-w-none">
       <Rise className="mb-5">
         <h1 className="text-3xl font-semibold tracking-tight">Disputes</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Manage your disputed charges.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Track flagged charges, vendor replies and recovered amounts. Open a linked bill to review its line-item findings and draft a message; Overbill never sends it for you.</p>
       </Rise>
 
+      <p className="mb-2 text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Reconcile, late-fee guard and 90-day rate hold</Link></p>
+      <ClawbackWatch />
       <div className="grid grid-cols-1 gap-3">
         <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
           <div role="group" aria-label="Dispute counts" className={cn("grid grid-cols-3 gap-1 rounded-[1.5rem] bg-muted p-1.5", state.recovery.length === 0 && "lg:col-span-2")}>
@@ -175,8 +176,7 @@ export function Recovery() {
           <div className="flex min-h-11 items-center justify-between gap-3">
             <h2 id="history-h" className="text-lg font-semibold">Dispute history</h2>
             <div className="hidden items-center gap-2 lg:flex">
-              {matched.length > 5 && <SelectMenu label="Disputes per page" className="w-40" value={perPage} onChange={(v) => { setPerPage(v); setPage(1); }} options={PER_PAGE} />}
-              <Button variant="primary" className="bg-selected text-background hover:bg-selected/90" onClick={() => setAdding(true)}>Make a dispute</Button>
+              <Button variant={state.recovery.length === 0 ? "secondary" : "primary"} className={state.recovery.length === 0 ? undefined : "bg-selected text-background hover:bg-selected/90"} onClick={() => setAdding(true)}>Make a dispute</Button>
             </div>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -199,9 +199,9 @@ export function Recovery() {
           {sel.on && <BulkBar selected={picked.length} total={matched.length} onAll={sel.all} onClear={sel.clear} actions={bulkActions} />}
 
           {state.recovery.length === 0 ? (
-            <Card className="mt-3"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
+            <Card className="mt-3"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton><LinkButton href="/demo?to=top">See a sample dispute</LinkButton></div>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
           ) : list.length === 0 ? (
-            <p className="mt-3 rounded-xl bg-card px-4 py-8 text-center text-sm text-muted-foreground">{lateOnly ? "No overdue follow-ups here." : `No ${filter === "resolved" ? "resolved" : "pending"} disputes.`}</p>
+            <div className="mt-3 space-y-3 rounded-xl bg-card px-4 py-6"><p className="text-center text-sm text-muted-foreground">{lateOnly ? "No overdue follow-ups here." : `No ${filter === "resolved" ? "resolved" : "pending"} disputes.`}</p><ContinueOn bare title="Try this instead" steps={[...(lateOnly ? [{ id: "all-open", label: "Show every case in this list", count: groups[filter].length, onClick: () => setLateOnly(false) }] : []), ...(filter !== "all" && groups.all.length ? [{ id: "all", label: "Show all disputes", count: groups.all.length, onClick: () => show("all") }] : []), ...(filter === "resolved" && groups.pending.length ? [{ id: "pending", label: "See your pending disputes", count: groups.pending.length, onClick: () => show("pending") }] : []), ...(filter === "pending" && groups.resolved.length ? [{ id: "resolved", label: "Look back at closed cases", count: groups.resolved.length, onClick: () => show("resolved") }] : []), { id: "upload", label: "Check another bill", href: "/invoices/new" }].slice(0, 3)} /></div>
           ) : (
             <div className="mt-3 rounded-xl bg-card px-4">
               <ul aria-label="Cases" className="divide-y divide-border">
@@ -229,7 +229,7 @@ export function Recovery() {
                   <li key={r.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                     <button type="button" onClick={() => setOpenId(r.id)} className="min-w-0 cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <span className="block truncate text-sm font-medium">{r.title}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{r.vendorName}, {formatMoney(r.amount, r.currency)}</span>
+                      <span className="num block truncate text-xs text-muted-foreground">{r.vendorName}, {formatMoney(r.amount, r.currency)}</span>
                     </button>
                     <Button size="sm" onClick={() => actions.updateRecovery(r.id, { status: "flagged" })}><RotateCcw className="size-3.5" aria-hidden />Reopen</Button>
                   </li>
@@ -284,7 +284,7 @@ function CaseRow({ r, i = 0, onOpen, select }: { r: RecoveryRecord; i?: number; 
           </span>
           <span className="shrink-0 text-right">
             <span className="num block font-heading text-base leading-snug font-semibold">{formatMoney(r.amount, r.currency)}</span>
-            <span className="block text-xs text-muted-foreground">{still ? `${formatMoney(still, r.currency)} still to come` : "claimed"}</span>
+            <span className="num block text-xs text-muted-foreground">{still ? `${formatMoney(still, r.currency)} still to come` : "claimed"}</span>
             <span className="block text-xs text-muted-foreground">updated {ago(r.updatedAt.slice(0, 10))}</span>
           </span>
         </span>
@@ -312,7 +312,7 @@ function CaseSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
 
 function AddForm({ onDone }: { onDone: () => void }) {
   const state = useAppState();
-  const [v, setV] = useState({ vendorId: state.vendors[0]?.id ?? "", title: "", amount: "", notes: "" });
+  const [v, setV] = useState({ vendorId: state.vendors[0]?.id ?? "", title: "Charged more than agreed", amount: "", notes: "" }); // the commonest reason; type over it
   const [err, setErr] = useState("");
   function submit(e: React.FormEvent) {
     e.preventDefault();

@@ -1,4 +1,5 @@
 "use client";
+import { CaseClockPanel } from "@/components/parity/case-clock-panel";
 import { CaseProgress } from "@/components/insights/case-progress";
 import { ToneExport } from "@/components/quant/tone-export";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -10,15 +11,18 @@ import { formatMoney } from "@/lib/audit/money";
 import { today } from "@/lib/data/selectors";
 import { actions, useAppState } from "@/lib/data/store";
 import { fmtDate, STATUS_LABEL } from "@/lib/format";
-import { caseAging, caseFigures, MILESTONES, nextAction, type EventInput } from "@/lib/recovery";
+import { caseAging, caseFigures, MILESTONES, nextAction, suggestedUpdate, type EventInput } from "@/lib/recovery";
 import type { RecoveryEvent, RecoveryRecord } from "@/lib/types";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { amountOrRaw, localISODate } from "@/lib/parse-guards";
 import { readReply } from "@/lib/reply-coach";
 import { SettlementPanel } from "@/components/domain/settlement-panel";
+import { OutcomePanel } from "@/components/dispute-outcome-panel";
 import { escalationFor } from "@/lib/escalation";
+import { disputeAging, STAGE_LABEL } from "@/lib/dispute-aging";
 import { Button, Field, fieldClass, Pill } from "@/components/ui";
+import { Owl } from "@/components/ui/owl";
 import { LoopSteps } from "@/components/loop-steps";
 import { loopStage } from "@/lib/loop";
 
@@ -62,16 +66,18 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
   const f = caseFigures(r);
   const act = nextAction(r, today());
   const fmt = (d: { toFixed(n: number): string }) => formatMoney(d.toFixed(2), r.currency);
-  const [kind, setKind] = useState<Kind | null>(null);
+  const [picked, setKind] = useState<Kind | null | undefined>(undefined); // undefined: nothing chosen yet, so the usual next update is pre-selected
   const [draft, setDraft] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const events = [...(r.events ?? [])].reverse();
   const done = r.status === "recovered" || r.status === "dismissed";
+  const suggested = suggestedUpdate(r.status, !!f.promised);
   const availableKinds = r.status === "credit_issued"
     ? KINDS // a late promise still needs "I chased them" and "they replied": those entries keep the promised and received totals as they are
     : r.status === "recovered"
       ? (f.outstanding.gt(0) ? KINDS.filter((k) => k.id === "applied" || k.id === "received") : [])
       : KINDS;
+  const kind: Kind | null = picked !== undefined ? picked : suggested && availableKinds.some((k) => k.id === suggested) ? suggested : null;
 
   return (
     <>
@@ -88,8 +94,21 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <CaseProgress r={r} replyAfterDays={app.settings.reminders.replyAfterDays} />
         {r.status === "recovered" && f.outstanding.lte(0) && (
-          <motion.p role="status" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl bg-ok-bg px-4 py-3 text-sm font-semibold text-ok ring-1 ring-ok-line">Case Closed · Protected<span className="block text-xs font-normal">Recorded by you as returned. Listed under Resolved.</span></motion.p>
+          <motion.p role="status" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-3 rounded-xl bg-ok-bg px-4 py-3 text-sm font-semibold text-ok ring-1 ring-ok-line"><Owl size={40} mood="win" /><span>Case Closed · Protected<span className="block text-xs font-normal">Recorded by you as returned. Listed under Resolved.</span></span></motion.p>
         )}
+        {(() => {
+          const ag = disputeAging(r, today(), { invoice: app.invoices.find((i) => i.id === r.invoiceId), sender: userName });
+          if (!ag) return null;
+          const tone = ag.tone === "bad" ? "bg-bad-bg text-bad ring-bad-line" : ag.tone === "warn" ? "bg-warn-bg text-warn ring-warn-line" : "bg-ok-bg text-ok ring-ok-line";
+          return (
+            <section aria-label="Dispute age" className="rounded-xl border border-line bg-card p-3 text-sm">
+              <p><span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${tone}`}>{ag.badge}</span></p>
+              <p className="mt-2 text-muted-foreground">{ag.nextIn !== null && ag.nextIn > 0 ? `Next step, ${STAGE_LABEL[ag.stage === "initial" ? "formal_demand" : "chargeback_ombudsman"].toLowerCase()}, opens in ${ag.nextIn} day${ag.nextIn === 1 ? "" : "s"}.` : ag.sentOn ? `Recommended now: ${STAGE_LABEL[ag.stage].toLowerCase()}.` : "Record the date you first contacted them to start the clock."}</p>
+              <Button size="sm" className="mt-2" onClick={() => { void navigator.clipboard?.writeText(`To: ${ag.template.to}\nSubject: ${ag.template.subject}\n\n${ag.template.body}`); }}>Copy the {STAGE_LABEL[ag.stage].toLowerCase()} letter</Button>
+              {ag.template.notes.map((n) => <p key={n} className="mt-1 text-xs text-muted-foreground">{n}</p>)}
+            </section>
+          );
+        })()}
         {(() => {
           const esc = escalationFor(r, today(), userName);
           if (!esc || esc.stage === "closed") return null;
@@ -102,8 +121,10 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
             </section>
           );
         })()}
-        <LoopSteps stage={loopStage(r)} />
+        <LoopSteps stage={loopStage(r)} showCount />
+        <CaseClockPanel r={r} />
         {r.status !== "recovered" && r.status !== "dismissed" && <ReplyCoach r={r} sender={userName} />}
+        <OutcomePanel key={`o-${r.id}-${r.events?.length ?? 0}`} r={r} />
         {r.status !== "recovered" && r.status !== "dismissed" && <SettlementPanel key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
         {(() => {
           const a = caseAging(r, today());
@@ -218,12 +239,15 @@ function Figure({ label, hint, value, tone }: { label: string; hint: string; val
   );
 }
 
+/** Calendar days after an ISO date, kept in UTC so a daylight-saving change cannot move it. */
+function plusDays(d: string, n: number): string { return new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10); }
+
 function EventForm({ r, kind, outstanding, onSaved }: { r: RecoveryRecord; kind: Kind; outstanding: string; onSaved: () => void }) {
   const [date, setDate] = useState(kind === "promise" ? "" : today());
   const [text, setText] = useState("");
   const [amount, setAmount] = useState(kind === "promise" && r.confirmedAmount ? r.confirmedAmount : outstanding === "0.00" ? "" : outstanding);
   const [reference, setReference] = useState("");
-  const [follow, setFollow] = useState("");
+  const [follow, setFollow] = useState(kind === "contacted" ? plusDays(today(), 7) : ""); // the usual wait before chasing; change or clear it
   const [error, setError] = useState("");
   const money = kind === "counter" || kind === "promise" || kind === "applied" || kind === "received";
   const textLabel = kind === "contacted" ? "How and what you asked (optional)" : kind === "reply" ? "What the vendor said" : "Details (optional)";
@@ -246,7 +270,7 @@ function EventForm({ r, kind, outstanding, onSaved }: { r: RecoveryRecord; kind:
       <Field label={dateLabel} htmlFor={`ev-date-${kind}`}><input id={`ev-date-${kind}`} type="date" className={fieldClass} value={date} max={kind === "promise" ? undefined : today()} onChange={(e) => setDate(e.target.value)} /></Field>
       {(kind === "promise" || kind === "applied" || kind === "received") && <Field label="Reference (optional): credit note, refund id, ticket" htmlFor={`ev-ref-${kind}`}><input id={`ev-ref-${kind}`} className={fieldClass} value={reference} maxLength={120} onChange={(e) => setReference(e.target.value)} /></Field>}
       <Field label={textLabel} htmlFor={`ev-text-${kind}`}><Textarea id={`ev-text-${kind}`} rows={3} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></Field>
-      {(kind === "contacted" || kind === "reply" || kind === "counter") && <Field label={kind === "contacted" ? "Follow up on (default: 7 days later)" : "Follow up on (optional)"} htmlFor={`ev-fu-${kind}`}><input id={`ev-fu-${kind}`} type="date" className={fieldClass} value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>}
+      {(kind === "contacted" || kind === "reply" || kind === "counter") && <Field label={kind === "contacted" ? "Follow up on (7 days later, change or clear it)" : "Follow up on (optional)"} htmlFor={`ev-fu-${kind}`}><input id={`ev-fu-${kind}`} type="date" className={fieldClass} value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>}
       {error && <motion.p role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm text-bad">{error}</motion.p>}
       <div className="flex justify-end gap-2"><Button onClick={onSaved}>Cancel</Button><Button variant="primary" onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>Save to timeline</Button></div>
       <p className="text-xs text-muted-foreground"><StickyNote className="mr-1 inline size-3" aria-hidden />Saved on this device only, as your own record.</p>

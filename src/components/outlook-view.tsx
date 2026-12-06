@@ -1,0 +1,82 @@
+"use client";
+import Link from "next/link";
+import { useMemo } from "react";
+import dynamic from "next/dynamic";
+const TrendsPanel = dynamic(() => import("@/components/analytics-panels").then((m) => m.TrendsPanel), { loading: () => <div aria-hidden className="h-48 animate-pulse rounded-2xl bg-muted/60" /> });
+const ChartCard = dynamic(() => import("@/components/charts/kpi-charts").then((m) => m.ChartCard), { loading: () => <div aria-hidden className="h-48 animate-pulse rounded-2xl bg-muted/60" /> });
+import { D, formatMoney } from "@/lib/audit/money";
+import { useVendorStats } from "@/lib/data/hooks";
+import { actionQueue, dashboardMetrics, stakeByVendor } from "@/lib/data/selectors";
+import { setSearch } from "@/lib/search-intent";
+
+/** Detail panels are plain cards: the Outlook tab is already its own place, so no extra folding. */
+function Detail({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+  return <ChartCard title={title} subtitle={subtitle}>{children}</ChartCard>;
+}
+
+/** Spending outlook, trends, vendor price changes and where money at stake sits. Moved here from the home screen so Home stays light. */
+export function OutlookView() {
+  const { state, audits, stats } = useVendorStats();
+  const m = useMemo(() => dashboardMetrics(state, audits, 6), [state, audits]);
+  const cur = m.currency;
+  const queue = useMemo(() => actionQueue(state, audits), [state, audits]);
+  const vendors = useMemo(() => stakeByVendor(queue, cur), [queue, cur]);
+  const vendorTotal = vendors.reduce((a, v) => a.plus(v.amount), D(0));
+  const limit = (s: (typeof stats)[number]) => (s.vendor.billing === "variable" ? 15 : 5);
+  const moved = stats.filter((s) => s.changePct !== null && s.changePct >= 5 && s.vendor.monitoring.enabled).sort((a, b) => b.changePct! - a.changePct!);
+  return (
+    <div className="grid min-w-0 gap-4">
+      <TrendsPanel part="panels" />
+      <section aria-labelledby="outlook-h" className="min-w-0">
+        <h2 id="outlook-h" className="mb-2 text-lg font-semibold">Spending outlook</h2>
+        <TrendsPanel part="forecast" />
+      </section>
+        <Detail title="Vendor price changes" subtitle="Latest vs usual charge">
+          {moved.length === 0 ? <p className="text-sm text-muted-foreground">No monitored vendor has moved beyond its normal range.</p> : (
+            <>
+              <div className="overflow-x-auto"><table className="num w-full text-sm">
+                <caption className="sr-only">Latest and usual charge per vendor</caption>
+                <thead><tr className="eyebrow text-left"><th scope="col" className="pb-1 font-semibold">Vendor</th><th scope="col" className="pb-1 pl-3 text-right font-semibold">Latest</th><th scope="col" className="pb-1 pl-3 text-right font-semibold">Usual</th><th scope="col" className="pb-1 pl-3 text-right font-semibold">Change</th><th scope="col" className="hidden pb-1 pl-3 text-right font-semibold sm:table-cell">Alert at</th></tr></thead>
+                <tbody className="divide-y divide-line">
+                  {moved.map((s) => (
+                    <tr key={s.vendor.id}>
+                      <th scope="row" className="py-1.5 text-left font-medium"><Link href={`/vendors/${s.vendor.id}`} className="hover:underline">{s.vendor.name}</Link></th>
+                      <td className="num py-1.5 pl-2 text-right">{formatMoney(s.latest!.total, s.latest!.currency)}</td>
+                      <td className="num py-1.5 pl-2 text-right text-muted-foreground">{s.average ? formatMoney(s.average, s.latest!.currency) : "—"}</td>
+                      <td className={`pl-3 py-1.5 text-right font-semibold ${s.changePct! >= limit(s) ? "text-warn" : "text-muted-foreground"}`}>+{s.changePct}%{s.changePct! >= limit(s) ? <span className="sr-only"> (over threshold)</span> : null}</td>
+                      <td className="hidden pl-3 py-1.5 text-right text-muted-foreground sm:table-cell">{limit(s)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></div>
+            </>
+          )}
+        </Detail>
+
+        <Detail title="Where the money at stake sits" subtitle="Open findings by vendor">
+          {vendors.length === 0 ? <p className="text-sm text-muted-foreground">No open anomalies with money at stake.</p> : (
+            <ol className="-mx-2 grid">
+              {vendors.slice(0, 4).map((v, n) => {
+                const pct = vendorTotal.gt(0) ? v.amount.div(vendorTotal).times(100).toNumber() : 0;
+                return (
+                  <li key={v.vendorId}>
+                    <Link href="/invoices?status=attention" onClick={() => setSearch("invoices", v.vendorName)} className="grid grid-cols-[1.25rem_1fr] gap-x-3 rounded-md px-2 py-2 transition-colors duration-150 hover:bg-canvas">
+                      <span className="num pt-0.5 text-sm font-semibold text-subtle">{n + 1}</span>
+                      <span className="min-w-0">
+                        <span className="flex items-baseline justify-between gap-3">
+                          <span className="min-w-0 truncate text-sm font-medium">{v.vendorName}</span>
+                          <span className="num flex shrink-0 items-baseline gap-2 text-sm font-semibold"><span>{formatMoney(v.amount, cur)}</span><span className="min-w-[3ch] text-right text-xs font-normal text-muted-foreground">{Math.round(pct)}%</span></span>
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">{v.findings} open anomal{v.findings === 1 ? "y" : "ies"}</span>
+                        <span aria-hidden className="mt-1.5 block h-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-bad/60" style={{ width: `${Math.max(2, Math.round(pct))}%` }} /></span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </Detail>
+    </div>
+  );
+}

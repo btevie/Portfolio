@@ -1,6 +1,6 @@
 import { DevSupport } from "@/components/dev-support";
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Fira_Code, Onest } from "next/font/google";
+import { Fira_Code, Fredoka, Nunito } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { PwaRegister } from "@/components/pwa-register";
@@ -12,8 +12,8 @@ import { StorageGate } from "@/components/storage-gate";
 import { cn } from "@/lib/utils";
 import { headers } from "next/headers";
 
-const body = Onest({ subsets: ["latin"], variable: "--font-body" });
-const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display" });
+const body = Nunito({ subsets: ["latin"], variable: "--font-body" });
+const display = Fredoka({ subsets: ["latin"], variable: "--font-display" });
 const firaCode = Fira_Code({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-fira-code" });
 
 export const metadata: Metadata = {
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary", title: "Overbill", description: "Check invoices for overcharges before you pay.", images: ["/logo.jpg"] },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f1f4f2" }, { media: "(prefers-color-scheme: dark)", color: "#f1f4f2" }], colorScheme: "dark light" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f8f6ff", colorScheme: "dark light" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined; // per-request CSP nonce set in proxy.ts (also makes pages render per request)

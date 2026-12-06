@@ -36,6 +36,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Brand art, screenshots and the offline OCR/PDF engines rarely change: serve them from cache for a day, refresh quietly after.
+        source: "/:path(owl\\.png|logo\\.jpg|ghost\\.png|icon-.*\\.png|screens/.*|ocr/.*|pdf\\.worker\\.min\\.mjs)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
+      {
         // The null-origin parser frame (public/sandbox). It may be framed by this site only, may load only its own script, and can
         // make no requests at all. CORP is cross-origin because a sandboxed frame without allow-same-origin counts as another origin.
         source: "/sandbox/:path*",

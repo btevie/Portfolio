@@ -1,0 +1,26 @@
+import { expect, test as base } from "@playwright/test";
+
+const test = base.extend({
+  page: async ({ page }, use) => {
+    const goto = page.goto.bind(page);
+    page.goto = async (url, options) => {
+      const res = await goto(url, options);
+      await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
+      await page.waitForLoadState("networkidle");
+      return res;
+    };
+    await use(page);
+  },
+});
+
+for (const width of [390, 1280]) {
+  test(`reconcile page: snapshot, no overflow and the link from Disputes (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/reconcile");
+    await expect(page.getByRole("heading", { name: "Reconcile and guard" })).toBeVisible();
+    await expect(page.getByTestId("snapshot")).toContainText("0% platform fee");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await page.goto("/disputes");
+    await expect(page.getByRole("link", { name: /Reconcile, late-fee guard/ })).toBeVisible();
+  });
+}

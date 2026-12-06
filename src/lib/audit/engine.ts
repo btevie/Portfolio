@@ -14,6 +14,7 @@ import { vendorGraphFindings } from "./vendor-graph";
 import { forecastAnomalyFindings } from "./forecasting";
 import { inflationIndexFindings } from "./inflation-index";
 import { forensicAuditFindings } from "./forensics";
+import { tacticFindings } from "./tactics";
 import type { AuditFinding, AuditRule, Classification, Invoice, RuleId, UserSettings } from "../types";
 import { driftFindings } from "./quant/drift";
 import { shrinkflationFindings } from "./quant/units";
@@ -62,7 +63,7 @@ export function classify(findings: AuditFinding[]): Classification {
 /** Pure, deterministic audit. No I/O, no LLM, no floating point money. */
 export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
   const active = RULES.filter((r) => !ctx.config.disabledRules.includes(r.id as RuleId));
-  const forensic = [...forensicAuditFindings(invoice, ctx), ...inflationIndexFindings(invoice, ctx), ...forecastAnomalyFindings(invoice, ctx), ...vendorGraphFindings(invoice, ctx), ...reconcileMathFindings(invoice), ...quantOutlierFindings(invoice, ctx), ...unitDecompositionFindings(invoice, ctx), ...holtSeasonalFindings(invoice, ctx), ...paymentGuardFindings(invoice, ctx), ...semanticNoveltyFindings(invoice, ctx), ...wkiStaircaseFindings(invoice, ctx), ...roundingBiasFindings(invoice, ctx), ...paymentArbitrageFindings(invoice), ...shrinkflationFindings(invoice, ctx)].filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
+  const forensic = [...forensicAuditFindings(invoice, ctx), ...inflationIndexFindings(invoice, ctx), ...forecastAnomalyFindings(invoice, ctx), ...vendorGraphFindings(invoice, ctx), ...reconcileMathFindings(invoice), ...quantOutlierFindings(invoice, ctx), ...unitDecompositionFindings(invoice, ctx), ...holtSeasonalFindings(invoice, ctx), ...paymentGuardFindings(invoice, ctx), ...semanticNoveltyFindings(invoice, ctx), ...wkiStaircaseFindings(invoice, ctx), ...roundingBiasFindings(invoice, ctx), ...paymentArbitrageFindings(invoice), ...shrinkflationFindings(invoice, ctx), ...tacticFindings(invoice, ctx)].filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
   const core = active.flatMap((r) => r.run(invoice, ctx));
   // The statistical price detectors (CUSUM, forecasting, inflation index, ...) are for increases the core rules miss. When a core
   // price or contract-rate finding already explains this invoice they would report, and add to the amount at stake, the same money again.

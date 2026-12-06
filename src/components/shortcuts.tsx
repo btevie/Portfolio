@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Modal } from "@/components/ui";
 import { actions } from "@/lib/data/store";
 import { useRouter } from "next/navigation";
-import { GO_KEYS, isTypingTarget } from "@/lib/keys";
+import { GO_KEYS, LIST_SHORTCUTS, ROW_ACTION_KEYS, isTypingTarget, moveRow } from "@/lib/keys";
 
 const EVENT = "overbill:shortcuts";
 export const openShortcuts = () => window.dispatchEvent(new Event(EVENT));
@@ -25,6 +25,15 @@ export function Shortcuts() {
       else if (e.key === "?") { e.preventDefault(); setOpen(true); }
       else if (goAt && Date.now() - goAt < 1500 && GO_KEYS[k]) { e.preventDefault(); e.stopImmediatePropagation(); goAt = 0; router.push(GO_KEYS[k].href); }
       else if (k === "g") goAt = Date.now();
+      else if (document.querySelector("[data-nav-row]") && (moveRow(0, 2, e.key) !== null || ROW_ACTION_KEYS[k] || k === "f" || e.key === "Enter")) {
+        const rows = [...document.querySelectorAll<HTMLElement>("[data-nav-row]")].filter((r) => r.offsetParent !== null);
+        const here = rows.findIndex((r) => r === document.activeElement || r.contains(document.activeElement));
+        const to = moveRow(here, rows.length, e.key);
+        if (to !== null) { e.preventDefault(); rows[to]?.focus(); rows[to]?.scrollIntoView({ block: "nearest" }); }
+        else if (ROW_ACTION_KEYS[k] && here >= 0) { const b = rows[here].querySelector<HTMLElement>(`[data-key-action="${ROW_ACTION_KEYS[k]}"]`); if (b) { e.preventDefault(); b.click(); } }
+        else if (e.key === "Enter" && here >= 0 && document.activeElement === rows[here]) { const a = rows[here].querySelector<HTMLElement>("a[href]"); if (a) { e.preventDefault(); a.click(); } }
+        else if (k === "f") { const f = document.querySelector<HTMLElement>("[data-filter-focus]"); if (f) { e.preventDefault(); f.focus(); } }
+      }
       else if (e.key === "/") { const box = [...document.querySelectorAll<HTMLInputElement>('input[type="search"]')].find((i) => i.offsetParent !== null); if (box) { e.preventDefault(); box.focus(); } }
     };
     window.addEventListener("keydown", key);
@@ -36,6 +45,7 @@ export function Shortcuts() {
     ["Anywhere", [[[mod, "K"], "Search and jump"], [[mod, "Z"], "Undo"], [["⇧", mod, "Z"], "Redo"], [["?"], "Show this list"], [["Esc"], "Close a dialog, menu or message"]]],
     ["Go to", [...Object.entries(GO_KEYS).map(([k, g]): [string[], string] => [["G", k.toUpperCase()], g.label]), [["/"], "Search this page"]]],
     ["Moving around", [[["Tab"], "Next control"], [["⇧", "Tab"], "Previous control"], [["Enter"], "Open or press"], [["↑", "↓"], "Move through search results and menus"]]],
+    ["In a list of bills or plans", LIST_SHORTCUTS],
     ["On an invoice", [[["J", "K"], "Next or previous finding"], [["C"], "Confirm"], [["X"], "Dismiss"], [["O"], "Reopen"], [["P"], "Mark paid"]]],
   ];
   return (

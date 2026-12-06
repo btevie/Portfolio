@@ -23,6 +23,8 @@ export interface ExtractedInvoice {
   lowConfidence: FieldKey[];
   /** Contract end date printed on the bill (YYYY-MM-DD), if any. Becomes the vendor's renewal date unless one is already set. */
   contractEnd?: string;
+  /** Where the bill says to pay, when it states it in structured form (an e-invoice). Compared with the vendor's confirmed details. */
+  payDetails?: import("../types").PayDetails;
   /** What a forgiving read assumed, shown to the user so nothing guessed passes as certain. */
   notes?: string[];
   /** Set when the user confirms a review step: the fields that had been low-confidence. Kept so the audit can say so. */
@@ -57,4 +59,4 @@ export const MAX_DESC_CHARS = 200;
  * Set NEXT_PUBLIC_OVERBILL_MOCK_EXTRACTION=off to refuse PDFs/images entirely and prevent that fallback.
  */
 export const MOCK_EXTRACTION_ENABLED = process.env.NEXT_PUBLIC_OVERBILL_MOCK_EXTRACTION !== "off";
-export const ACCEPTED_EXT = Object.freeze(["pdf", "png", "jpg", "jpeg", "webp", "csv", "eml"] as const);
+export const ACCEPTED_EXT = Object.freeze(["pdf", "png", "jpg", "jpeg", "webp", "csv", "eml", "xml"] as const);

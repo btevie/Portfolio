@@ -6,7 +6,8 @@ import { useVendorStats } from "@/lib/data/hooks";
 import { nextActions, type NextAction } from "@/lib/data/selectors";
 import { URGENCY, whenText } from "@/components/dashboard";
 import { SnoozeControl, SnoozedList } from "@/components/snooze";
-import { Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
+import { Card, EmptyState, PageHeader } from "@/components/ui";
+import { ContinueFromData } from "@/components/continue-on";
 
 const GROUPS: { key: NextAction["urgency"]; title: string }[] = [
   { key: "overdue", title: "Overdue" },
@@ -28,7 +29,7 @@ export function Todo() {
       </p>
       <SnoozedList />
       {actions.length === 0 ? (
-        <Card><EmptyState icon={CheckCircle2} title="Nothing needs you right now" action={<LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton>}>Our checks are not a guarantee.</EmptyState></Card>
+        <Card><EmptyState icon={CheckCircle2} title="Nothing needs you right now" action={<ContinueFromData ctx={{ skip: ["/todo"] }} bare />}>Our checks are not a guarantee.</EmptyState></Card>
       ) : GROUPS.map((g) => {
         const rows = actions.filter((a) => a.urgency === g.key);
         if (!rows.length) return null;

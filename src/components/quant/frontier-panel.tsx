@@ -11,7 +11,7 @@ const LIMIT_KEY = "overbill:approval-limit";
 const readLimit = () => { try { return localStorage.getItem(LIMIT_KEY) ?? ""; } catch { return ""; } };
 const n = (v: number, d = 2) => v.toFixed(d);
 
-function Block({ title, value, flag, children }: { title: string; value: string; flag?: string; children: React.ReactNode }) {
+export function Block({ title, value, flag, children }: { title: string; value: string; flag?: string; children: React.ReactNode }) {
   return (
     <section className="space-y-1 py-3 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">{title}</h4>{flag && <Pill tone="warn">{flag}</Pill>}</div>
@@ -68,5 +68,5 @@ function Diagnostics({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
 }
 
 export function FrontierPanel({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
-  return <Disclosure title="Frontier telemetry" subtitle="Drift, sequential evidence, dispute timing, fee loops, geometry, topology" className="ring-1 ring-border"><Diagnostics inv={inv} open={open} /></Disclosure>;
+  return <Disclosure title="Frontier telemetry" subtitle="Drift, sequential evidence, dispute timing, fee loops, geometry, topology" keepMounted className="ring-1 ring-border"><Diagnostics inv={inv} open={open} /></Disclosure>;
 }

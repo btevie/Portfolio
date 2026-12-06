@@ -4,6 +4,10 @@ export const withBom = (csv: string) => (csv.startsWith("\uFEFF") ? csv : `\uFEF
  * Every object URL goes through here so it is always revoked: a leaked blob URL keeps the whole file (an invoice, a backup) alive in
  * memory for the life of the tab, and stays readable by any script that learns the address.
  */
+const downloadListeners = new Set<(filename: string) => void>();
+/** Tells the listener the name (never the content) of every file saved through `downloadBlob`. Used for the audit workpaper. */
+export function onDownload(cb: (filename: string) => void): () => void { downloadListeners.add(cb); return () => { downloadListeners.delete(cb); }; }
+
 export function downloadBlob(data: Blob | string, filename: string, type = "application/octet-stream"): void {
   // Excel reads a CSV without a byte-order mark in the local code page, which garbles "Röntgenfoto" and "€".
   const blob = typeof data === "string" ? new Blob([filename.endsWith(".csv") ? withBom(data) : data], { type: filename.endsWith(".csv") ? "text/csv;charset=utf-8" : type }) : data;
@@ -16,6 +20,7 @@ export function downloadBlob(data: Blob | string, filename: string, type = "appl
   } finally {
     URL.revokeObjectURL(url); // the browser has already started the save; the address is not needed any more
   }
+  for (const cb of downloadListeners) { try { cb(filename); } catch { /* a logging failure must never block a save */ } }
 }
 
 /** Opens a generated page in a new tab. The tab needs the address to load, so it is revoked once it has (or after a short cap, or at once on failure). */

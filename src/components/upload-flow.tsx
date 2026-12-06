@@ -1,11 +1,18 @@
 "use client";
 import { SourceCheck } from "@/components/source-check";
+import { Owl } from "@/components/ui/owl";
+import { notify } from "@/lib/toast";
+import { pushBack } from "@/lib/push-back";
+import { blendedPct, encouragement } from "@/lib/progress";
 import { ScanSweep } from "@/components/scan-sweep";
 import { isOpen } from "@/lib/data/selectors";
-import { D } from "@/lib/audit/money";
+import { D, formatMoney } from "@/lib/audit/money";
+import { ImportDiffBanner } from "@/components/import-diff-banner";
+import type { AppState } from "@/lib/types";
 import { downloadBlob, openFileInTab } from "@/lib/download";
 import { useUrlParam } from "@/lib/url-state";
 import { celebrate, haptic } from "@/lib/celebrate";
+import { catchMoment } from "@/lib/catch-kinds";
 import { useSearchParams } from "next/navigation";
 import { PastePreview } from "@/components/paste-preview";
 import { splitBills } from "@/lib/extraction/split";
@@ -13,7 +20,7 @@ import { shrinkIfHuge } from "@/lib/extraction/shrink-image";
 import { PhoneLink } from "@/components/phone-link";
 import { applyVendorMemory } from "@/lib/extraction/vendor-memory";
 import Link from "next/link";
-import { useCallback, useState, useEffect, useRef } from "react";
+import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import { subscribe, takePending, type Dropped } from "@/lib/drop-inbox";
 import { expandBundle } from "@/lib/ingest/expand";
 import { alreadyRecorded, matchReply, replyEvent, type Mail } from "@/lib/ingest/reply-link";
@@ -21,7 +28,7 @@ import { today } from "@/lib/data/selectors";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { reconcile } from "@/lib/extraction/reconcile";
-import { Camera, AlertCircle, Check, CheckCircle2, Download, Eye, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import { Camera, AlertCircle, Check, CheckCircle2, Download, Eye, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification } from "@/lib/data/selectors";
 import { isSimulated } from "@/lib/evidence";
@@ -45,6 +52,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { KNOWN_UTILITIES, suggestVendor } from "@/lib/extraction/vendor-suggest";
+import { checkLine } from "@/lib/extraction/line-repair";
+import { crossFoot, fieldKey, nextUncertain, TAG_LABEL, type FieldTag, type Repair } from "@/lib/extraction/cross-foot";
 
 type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping";
 interface Job {
@@ -83,6 +92,10 @@ function dropStatus(jobs: Job[]): { title: string; detail?: string } | undefined
 export function UploadFlow() {
   const state = useAppState();
   const [jobs, setJobs] = useState<Job[]>([]);
+  // The workspace as it was when this batch began, so "What changed" can compare with it once every file is finished.
+  const [before, setBefore] = useState<AppState | null>(null);
+  if (jobs.length && !before) setBefore(state);
+  if (!jobs.length && before) setBefore(null);
   // Links like /invoices/new?example=1 open the paste box with one of the messy examples filled in.
   const exampleParam = useSearchParams().get("example"); // null when absent: Number(null) would wrongly be 0
   const example = exampleParam === null ? undefined : MESSY_EXAMPLES[Number(exampleParam)];
@@ -154,7 +167,24 @@ export function UploadFlow() {
     if (shrunk) setNotice([...notes, `${shrunk} large photo${shrunk === 1 ? " was" : "s were"} made smaller on this device so it can be read. Nothing was uploaded.`].join(" "));
   }
 
-  function remove(id: string) { setJobs((js) => js.filter((j) => j.id !== id)); }
+  /** Taking a row off the list can be undone from the toast: nothing is lost by a slip of the thumb. */
+  function remove(id: string) {
+    const at = jobs.findIndex((j) => j.id === id);
+    const gone = jobs[at];
+    setJobs((js) => js.filter((j) => j.id !== id));
+    if (gone && gone.state !== "done") notify({ message: `Removed ${gone.name}`, actionLabel: "Undo", restore: () => setJobs((js) => (js.some((j) => j.id === gone.id) ? js : [...js.slice(0, at), gone, ...js.slice(at)])) });
+  }
+
+  /** After a failure: run the same file or text again, without adding it a second time. */
+  function retry(job: Job) {
+    const source = job.file ?? (job.blob instanceof File ? job.blob : undefined);
+    if (!source && job.text === undefined) return;
+    claimed.current.delete(job.id);
+    const again: Job = { ...job, file: source, state: "ready", progress: 0, stage: "", error: undefined };
+    setJobs((js) => js.map((j) => (j.id === job.id ? again : j)));
+    begin();
+    process(again).finally(end);
+  }
 
   /** Extract → (optional human review) → store. The File reference is dropped as soon as processing finishes or needs review. */
   async function process(job: Job, override?: ExtractedInvoice, csvText?: string) {
@@ -170,6 +200,7 @@ export function UploadFlow() {
           if (a.status === "confirm") { patch(job.id, { state: "mapping", progress: 0, stage: "", csv: a, file: undefined }); return; }
           fileText = a.text;
         }
+        const xmlText = job.file && /\.xml$/i.test(job.name) ? await job.file.text() : undefined; // structured e-invoice: read exactly, never sent to an AI reader
         const fileData = job.file && /\.(pdf|eml|png|jpe?g|webp)$/i.test(job.name) ? await job.file.arrayBuffer() : undefined;
         patch(job.id, { progress: STAGES[1].at, stage: STAGES[1].label });
         const isPdf = fileData && job.name.toLowerCase().endsWith(".pdf");
@@ -196,13 +227,13 @@ export function UploadFlow() {
               body: JSON.stringify({ content: contentToSend, fileType: fileTypeToSend, isBase64 }),
             });
             if (aiRes.ok) extracted = await aiRes.json();
-          } catch {}
+          } catch { /* the local AI reader is optional: the built-in reader below runs instead */ }
         }
         if (!extracted) {
           // Photos and scans report how far the text reader has got, so the bar moves instead of sitting still.
           const onOcr = (e: Event) => { const d = (e as CustomEvent<{ fraction: number; stage: string }>).detail; patch(job.id, { progress: Math.round(12 + d.fraction * 33), stage: d.stage }); };
           window.addEventListener("overbill:ocr-progress", onOcr);
-          try { extracted = await extractInvoice(job.text !== undefined ? { kind: "text", text: job.text } : { kind: "file", name: job.name, type: job.type ?? "", size: job.size ?? 0, text: fileText, data: fileData }, { defaultCurrency: state.settings.currency }); } finally { window.removeEventListener("overbill:ocr-progress", onOcr); }
+          try { extracted = await extractInvoice(job.text !== undefined ? { kind: "text", text: job.text } : { kind: "file", name: job.name, type: job.type ?? "", size: job.size ?? 0, text: fileText ?? xmlText, data: fileData }, { defaultCurrency: state.settings.currency }); } finally { window.removeEventListener("overbill:ocr-progress", onOcr); }
         }
         extracted = applyVendorMemory(extracted, getSnapshotState());
         // A medical bill is always confirmed by the person first: a misread figure here costs the most.
@@ -232,6 +263,8 @@ export function UploadFlow() {
     const t = text.trim();
     if (!t) return;
     if (t.length > MAX_TEXT_CHARS) { setNotice(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`); return; }
+    // No digit at all means no amounts to check. Say what to add instead of running a check that cannot work.
+    if (!/\d/.test(t)) { setNotice("There are no amounts in that text yet. Add the vendor, one or two lines with prices and the total, or tap Try a sample bill to see the format."); return; }
     // One paste may hold several bills (divider lines, or "Vendor:" repeated): check each as its own invoice.
     const bills = splitBills(t);
     const made: Job[] = bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `Pasted bill ${n + 1} of ${bills.length}` : "Pasted invoice text", text: b, blob: new Blob([b], { type: "text/plain" }), type: "text/plain", state: "ready", progress: 0, stage: "" }));
@@ -270,9 +303,10 @@ export function UploadFlow() {
 
   return (
     <>
-      <PageHeader title="Check an invoice" description="Upload or paste a bill to check it against your history." />
+      <PageHeader title="Check an invoice" description="Upload or paste a bill. Overbill shows any overcharge to the cent, with a plain verdict and a dispute note. Nothing leaves this device." />
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
+          {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
           <ol aria-label="How it works" className="hidden grid-cols-3 gap-2 sm:grid">
             {["Add your bill", "We check it against your history", "See what we found"].map((s, n) => (
               <motion.li key={s} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.08 * n, ease: [0.23, 1, 0.32, 1] }}
@@ -282,9 +316,9 @@ export function UploadFlow() {
             ))}
           </ol>
           <Tabs value={tab} onValueChange={(v) => setTab(v as "files" | "text")}>
-            <TabsList variant="line" aria-label="Input method" className="h-11 gap-4 border-b border-line">
-              <TabsTrigger value="files" className="min-h-11 flex-none px-1 data-active:bg-transparent data-active:shadow-none dark:data-active:bg-transparent focus-visible:ring-0">Upload files</TabsTrigger>
-              <TabsTrigger value="text" className="min-h-11 flex-none px-1 data-active:bg-transparent data-active:shadow-none dark:data-active:bg-transparent focus-visible:ring-0">Paste text</TabsTrigger>
+            <TabsList variant="line" aria-label="Input method" className="h-11 gap-4">
+              <TabsTrigger value="files" className="min-h-11 flex-none px-1 after:hidden data-active:font-semibold data-active:bg-transparent data-active:shadow-none dark:data-active:bg-transparent focus-visible:ring-0">Upload files</TabsTrigger>
+              <TabsTrigger value="text" className="min-h-11 flex-none px-1 after:hidden data-active:font-semibold data-active:bg-transparent data-active:shadow-none dark:data-active:bg-transparent focus-visible:ring-0">Paste text</TabsTrigger>
             </TabsList>
           </Tabs>
 
@@ -295,9 +329,10 @@ export function UploadFlow() {
                 <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of an invoice" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
               <FileDropzone
-                onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml,.zip" inputLabel="Choose invoice files" label="Drag invoices here" status={dropStatus(jobs)}
+                onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml,.xml,.zip" inputLabel="Choose invoice files" label="Drag invoices here" status={dropStatus(jobs)}
                 hint={`PDF, photo, email, CSV or ZIP · up to ${MAX_FILES} files`}
               />
+              <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Overbill checks the arithmetic and patterns on a bill or EOB. It is not legal, tax or medical-coding advice. Files are read on this device.</p>
               <details className="rounded-lg bg-muted/60 px-3 py-2 text-sm" data-testid="email-tip">
                 <summary className="min-h-9 cursor-pointer font-medium">Tip: check a whole year of bills in seconds</summary>
                 <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
@@ -317,7 +352,7 @@ export function UploadFlow() {
               <PastePreview text={text} />
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>Try a messy one:</span>{MESSY_EXAMPLES.map((x) => <button key={x.label} type="button" onClick={() => setText(x.text)} className="inline-flex min-h-9 cursor-pointer items-center rounded-full bg-muted px-3 font-medium text-foreground hover:bg-accent">{x.label}</button>)}</div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <button type="button" onClick={downloadCsvTemplate} className="mr-4 cursor-pointer text-sm font-medium text-primary hover:underline">Download CSV template</button><button type="button" onClick={() => setText(SAMPLE_TEXT)} className="cursor-pointer text-sm font-medium text-primary hover:underline">Insert a sample invoice</button>
+                <button type="button" onClick={downloadCsvTemplate} className="mr-4 cursor-pointer text-sm font-medium text-primary hover:underline">Download CSV template</button><button type="button" onClick={() => setText(SAMPLE_TEXT)} className="cursor-pointer text-sm font-medium text-primary hover:underline">Try a sample bill</button>
                 <Button variant="primary" disabled={!text.trim() || busy} onClick={addText}>Check pasted invoice</Button>
               </div>
             </Card>
@@ -338,7 +373,7 @@ export function UploadFlow() {
             <Card>
               <SectionHeader title={`${jobs.length} item${jobs.length === 1 ? "" : "s"}`} description="Files are read on this device and never sent to a server." />
               <ul className="divide-y divide-line">
-                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onConfirm={(e) => process(j, e)} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
+                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onRetry={() => retry(j)} onConfirm={(e) => process(j, e)} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
               </ul>
               {ready.length > 0 && (
                 <div className="flex justify-end border-t border-line p-4"><Button variant="primary" disabled={busy} onClick={runAll}>{busy ? <LoaderCircle className="ig-spin size-4" aria-hidden /> : null}Read and check {ready.length} invoice{ready.length === 1 ? "" : "s"}</Button></div>
@@ -369,13 +404,27 @@ function ResultChip({ id }: { id: string }) {
   const a = audits[id];
   const c = a ? effectiveClassification(state, a, audits) : null;
   const invoice = state.invoices.find((i) => i.id === id);
-  useEffect(() => { if (c === "CLEAR" && !invoice?.isCredit && !invoice?.medical && !(invoice && isSimulated(invoice))) celebrate({ kind: "clear", message: "Done. Nothing flagged (not a guarantee)" }); }, [c, invoice]);
+  useEffect(() => { if (c === "CLEAR" && !invoice?.isCredit && !invoice?.medical && !(invoice && isSimulated(invoice))) celebrate({ kind: "clear", message: "All read. Nothing flagged (not a guarantee)" }); }, [c, invoice]);
+  // Real catches only: open findings with money or a payee question, once per bill, never for demo or credit notes.
+  const caught = useRef(new Set<string>());
+  useEffect(() => {
+    if (!a || !invoice || invoice.isCredit || isSimulated(invoice) || caught.current.has(id)) return;
+    const m = catchMoment(a.findings.filter((f) => isOpen(state, f)), (x) => formatMoney(x, invoice.currency));
+    if (!m) return;
+    caught.current.add(id);
+    celebrate({ kind: m.severe ? "alert" : "catch", message: m.message });
+  }, [a, invoice, id, state]);
   if (!a || !c) return null;
+  // The biggest open overcharge on this bill, one tap from a copied dispute message.
+  const top = invoice && !invoice.isCredit && !isSimulated(invoice)
+    ? a.findings.filter((f) => !f.informational && isOpen(state, f) && D(f.amountAtRisk).gt(0)).sort((x, y) => D(y.amountAtRisk).comparedTo(D(x.amountAtRisk)))[0]
+    : undefined;
   return (
     <div className="flex flex-wrap items-center gap-3">
       {invoice?.isCredit ? <Pill tone="info">Credit note</Pill> : invoice && isSimulated(invoice) ? <Pill tone="bad">Simulated: not your bill</Pill> : <ClassBadge value={c} size="sm" />}
       <span className="text-sm text-muted-foreground">{invoice?.isCredit ? "Tracked separately, not audited or payable" : invoice && isSimulated(invoice) ? "Your file was not read. This is a demo example, not an audit." : a.findings.some((f) => !f.informational) ? `${a.findings.filter((f) => !f.informational).length} finding${a.findings.filter((f) => !f.informational).length === 1 ? "" : "s"}` : a.findings.length ? "Nothing flagged. One check could not run (see the notice)" : "Nothing flagged by our checks (not a guarantee)"}</span>
       <Link href={`/invoices/${id}`} className="inline-flex min-h-11 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">{a.findings.length ? "See what we found" : "Open invoice"}</Link>
+      {top && invoice && <button type="button" data-testid="push-back-top" onClick={() => { void pushBack(invoice, top, state.user.name); }} className="num inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-primary/40 px-3 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"><Check className="size-4" aria-hidden />Push back {formatMoney(top.amountAtRisk, invoice.currency)}</button>}
       {invoice && !invoice.isCredit && !isSimulated(invoice) && <ScanSweep inv={invoice} findings={a.findings.filter((f) => isOpen(state, f))} />}
     </div>
   );
@@ -386,16 +435,21 @@ function ScanProgress({ job }: { job: Job }) {
   const reduce = useReducedMotion();
   const isImage = job.type?.startsWith("image/");
   const steps = [
+    "Document received",
     isImage ? "Enhancing image clarity" : "Reading your document",
     "Extracting line items",
     `Running ${RULES.length} checks`,
   ];
-  const active = job.state === "review" ? 2 : job.progress < 40 ? 0 : job.progress < 70 ? 1 : 2;
+  // "Document received" is real and already done, so the tracker starts at 1 of 4 and the pipeline fills the rest.
+  const active = job.state === "review" ? 2 : job.progress < 40 ? 1 : job.progress < 70 ? 2 : 3;
+  const shown = job.state === "review" ? blendedPct(active, steps.length, 0) : blendedPct(1, steps.length, job.progress / 100);
+  const cheer = encouragement(active, steps.length);
   return (
     <div className="mt-3" role="group" aria-label={`Progress for ${job.name}`}>
+      <p className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground"><Owl size={32} mood="scan" />{job.state === "review" ? "Almost there. Check these for me?" : "Hoo's counting? Your owl is checking every line."}</p>
       <ol className="space-y-1.5">
         {steps.map((label, i) => {
-          const done = i < active || (job.state === "review" && i <= active);
+          const done = i < active;
           const now = i === active && job.state === "running";
           return (
             <li key={label} aria-current={now ? "step" : undefined} className={cn("flex items-center gap-2.5 text-sm transition-colors", now ? "text-foreground" : done ? "text-muted-foreground" : "text-muted-foreground/70")}>
@@ -405,13 +459,13 @@ function ScanProgress({ job }: { job: Job }) {
           );
         })}
       </ol>
-      <div role="progressbar" aria-label={`Progress for ${job.name}`} aria-valuenow={job.progress} aria-valuemin={0} aria-valuemax={100} className="relative mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
-        <motion.div className="relative h-full overflow-hidden rounded-full bg-primary" initial={false} animate={{ width: `${job.progress}%` }} transition={SPRING}>
+      <div role="progressbar" aria-label={`Progress for ${job.name}`} aria-valuenow={shown} aria-valuetext={`${active} of ${steps.length} steps done, ${shown}%`} aria-valuemin={0} aria-valuemax={100} className="relative mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+        <motion.div className="relative h-full overflow-hidden rounded-full bg-primary" initial={false} animate={{ width: `${shown}%` }} transition={SPRING}>
           {!reduce && job.state === "running" && <span aria-hidden className="shimmer-x absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent" />}
         </motion.div>
       </div>
       <p className="sr-only" aria-live="polite">{job.stage}</p>
-      <p className="num mt-1 text-right text-xs text-muted-foreground">{job.progress}%</p>
+      <p className="num mt-1 flex justify-between text-xs text-muted-foreground"><span>Step {Math.min(active + 1, steps.length)} of {steps.length} · {cheer.text}</span><span>{shown}%</span></p>
     </div>
   );
 }
@@ -451,7 +505,7 @@ function Attachment({ job }: { job: Job }) {
   );
 }
 
-function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boolean; onRemove: () => void; onConfirm: (e: ExtractedInvoice) => void; onMap: (m: CsvMap) => void }) {
+function JobRow({ job, busy, onRemove, onRetry, onConfirm, onMap }: { job: Job; busy: boolean; onRemove: () => void; onRetry: () => void; onConfirm: (e: ExtractedInvoice) => void; onMap: (m: CsvMap) => void }) {
   return (
     <motion.li layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }} className="px-5 py-4 max-sm:px-3" data-state={job.state}>
       <div className="flex items-start gap-3">
@@ -463,7 +517,7 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
           </div>
           {job.state === "ready" && <p className="text-sm text-muted-foreground">Ready to check</p>}
           {(job.state === "invalid" || job.state === "failed") && <p role="alert" className="mt-1 flex items-start gap-1.5 text-sm text-bad"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{job.error}</p>}
-          {job.state === "failed" && <p className="mt-1.5 text-sm text-muted-foreground">You can still add this bill without any AI or extra software: paste its text (use the Paste text tab above) or upload it as a CSV.</p>}
+          {job.state === "failed" && <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1"><Button size="sm" className="min-h-11" disabled={busy} onClick={onRetry}><RefreshCw className="size-3.5" aria-hidden />Try again</Button><p className="min-w-0 flex-1 basis-56 text-sm text-muted-foreground">Or add this bill without any AI or extra software: paste its text (use the Paste text tab above) or upload it as a CSV.</p></div>}
           {(job.state === "running" || job.state === "review") && (
             <ScanProgress job={job} />
           )}
@@ -479,6 +533,23 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
 }
 
 const LABELS: Record<FieldKey, string> = { vendorName: "vendor", number: "invoice number", date: "invoice date", dueDate: "due date", currency: "currency", total: "total" };
+
+function LineConfidence({ row, line, onFix }: { row: { description: string; quantity: string; unitPrice: string; total: string }; line: number; onFix: (k: "quantity" | "unitPrice" | "total", value: string) => void }) {
+  const c = checkLine(row);
+  const names = { quantity: "quantity", unitPrice: "unit price", total: "line total" } as const;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs">
+      <span className={cn("font-medium", c.confidence === "high" ? "text-ok" : c.confidence === "medium" ? "text-muted-foreground" : "text-warn")}>{c.confidence === "high" ? "High" : c.confidence === "medium" ? "Medium" : "Low"} confidence</span>
+      <span className="text-muted-foreground">{c.reason}</span>
+      {c.fixes.map((f) => <button key={f.field} type="button" aria-label={`Line ${line}: set ${names[f.field]} to ${f.value}`} onClick={() => onFix(f.field, f.value)} className="min-h-9 cursor-pointer font-medium text-primary hover:underline">Set {names[f.field]} to {f.value}</button>)}
+    </div>
+  );
+}
+
+function TagChip({ tag }: { tag: FieldTag | undefined }) {
+  if (!tag) return null;
+  return <span data-tag={tag} className={cn("rounded-full px-1.5 py-px text-[10px] font-semibold", tag === "verified" ? "bg-ok-bg text-ok" : tag === "vendor-overcharge" ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn")}>{TAG_LABEL[tag]}</span>;
+}
 
 function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: ExtractedInvoice) => void }) {
   const knownVendors = useAppState().vendors.map((x) => x.name);
@@ -496,7 +567,28 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const cleanRows = rows.map((l) => ({ ...l, quantity: num(l.quantity), unitPrice: num(l.unitPrice), total: num(l.total) }));
   const sumOf = (kind: "item" | "fee") => cleanRows.filter((l) => l.kind === kind).reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2);
   const figures = recalc && rowsOk ? { subtotal: sumOf("item"), fees: sumOf("fee") } : {};
-  const editRow = (i: number, k: "description" | "quantity" | "unitPrice" | "total", value: string) => { setEdited(true); setRows(rows.map((l, n) => (n === i ? { ...l, [k]: value } : l))); };
+  const [confirmedKeys, setConfirmedKeys] = useState<ReadonlySet<string>>(new Set());
+  const refs = useRef<Record<string, HTMLInputElement | null>>({});
+  const editRow = (i: number, k: "description" | "quantity" | "unitPrice" | "total", value: string) => {
+    setEdited(true); setRows(rows.map((l, n) => (n === i ? { ...l, [k]: value } : l)));
+    if (k !== "description") setConfirmedKeys((c) => { const n = new Set(c); n.delete(fieldKey(i, k)); return n; });
+  };
+  const foot = useMemo(() => crossFoot({ lines: rows, subtotal: e.subtotal }), [rows, e.subtotal]);
+  const tagOf = (key: string): FieldTag | undefined => (confirmedKeys.has(key) && foot.tags[key] && foot.tags[key] !== "verified" && foot.tags[key] !== "vendor-overcharge" ? "verified" : foot.tags[key]);
+  const order = rows.flatMap((_, i) => (["quantity", "unitPrice", "total"] as const).map((f) => fieldKey(i, f)));
+  const uncertain = new Set(order.filter((k) => { const t = tagOf(k); return t === "check-decimal" || t === "wrapped-line"; }));
+  const applyFix = (r: Repair) => {
+    setEdited(true); setConfirmedKeys(new Set());
+    if (r.why === "merge" && r.line !== null) setRows(rows.flatMap((l, n) => (n === r.line! - 1 ? [] : n === r.line ? [{ ...l, description: `${rows[n - 1].description} ${l.description}`.trim() }] : [l])));
+    else if (r.line !== null && r.field !== "subtotal") editRow(r.line, r.field, r.to);
+  };
+  const onFieldKey = (key: string) => (ev: React.KeyboardEvent<HTMLInputElement>) => {
+    if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.nativeEvent.isComposing) return;
+    const go = (k: string | null) => { if (k) { ev.preventDefault(); refs.current[k]?.focus(); refs.current[k]?.select(); } return k !== null; };
+    // Tab only jumps from a figure that is itself uncertain, so ordinary tabbing through the rest of the form is never taken over.
+    if (ev.key === "Tab" && uncertain.has(key)) { go(nextUncertain(order, uncertain, key, ev.shiftKey ? -1 : 1)); return; }
+    if (ev.key === "Enter" && uncertain.has(key)) { ev.preventDefault(); setConfirmedKeys(new Set([...confirmedKeys, key])); const rest = new Set(uncertain); rest.delete(key); go(nextUncertain(order, rest, key, 1, true)); }
+  };
   const rec = reconcile({ ...e, ...figures, lines: rowsOk ? cleanRows : e.lines }, amountOrRaw(v.total));
   // Credit notes are kept as positive amounts, but people write them as "-100", so the sign is accepted and dropped there.
   const totalClean = amountOrRaw(e.isCredit ? v.total.trim().replace(/^[-\u2212]\s*/, "") : v.total);
@@ -513,24 +605,30 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   return (
     <form className="mt-4 border-t border-border pt-4" onSubmit={(ev) => { ev.preventDefault(); if (valid && !done) { setDone(true); onConfirm(finish()); } }}>
       <p className="mb-4 flex items-start gap-3 rounded-xl bg-warn-bg p-3 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />Some invoice details couldn’t be extracted confidently. Review the highlighted fields.</p>
-      {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-sky-600/10 px-3 py-2 text-sm font-medium text-sky-800 ring-1 ring-sky-600/30 dark:text-sky-200"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
+      {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-foreground ring-1 ring-primary/30"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
       {(e.notes?.length ?? 0) > 0 && <ul className="mb-3 list-disc space-y-1 pl-9 text-xs text-muted-foreground">{e.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
       <p className="mb-3 text-xs text-muted-foreground">Read from your bill: {(Object.keys(LABELS) as FieldKey[]).filter((k) => !flagged(k) && v[k]).map((k) => LABELS[k]).join(", ") || "nothing with certainty"}. Guessed or unclear: {e.lowConfidence.map((k) => LABELS[k]).join(", ") || "none"}. Not found: {(Object.keys(LABELS) as FieldKey[]).filter((k) => !flagged(k) && !v[k]).map((k) => LABELS[k]).join(", ") || "none"}.</p>
       {e.lines.length > 0 && (
         <section aria-labelledby="read-h" className="mb-5 text-sm">
           <h3 id="read-h" className="text-base font-semibold">What Overbill read</h3>
           <p className="mt-0.5 text-sm text-muted-foreground">{rows.length} line{rows.length === 1 ? "" : "s"}{e.notes ? ", partly guessed" : ""}. Fix anything that was misread.</p>
+          {uncertain.size > 0 && <p className="mt-1 text-xs text-muted-foreground" data-testid="field-nav-hint">{uncertain.size} figure{uncertain.size === 1 ? "" : "s"} to check. Tab jumps to the next one, Enter confirms it.</p>}
+          {foot.diagnoses.filter((d) => d.line === null).map((d, n) => <p key={n} data-testid="cross-foot" className="mt-1 text-xs text-warn">{d.message}</p>)}
           <ul className="mt-3 grid gap-3">{rows.map((l, i) => (
-            <li key={i} className="rounded-xl bg-muted/60 p-3">
+            <li key={i} className="rounded-xl bg-muted/60 p-4">
               <div className="flex items-end gap-1">
                 <label className="min-w-0 flex-1"><span className="mb-1 block text-xs text-muted-foreground">Item {i + 1}</span><input aria-label={`Line ${i + 1} description`} className={fieldClass} maxLength={MAX_DESC_CHARS} value={l.description} onChange={(ev) => editRow(i, "description", ev.target.value)} /></label>
                 <button type="button" aria-label={`Remove line ${i + 1}`} onClick={() => { setEdited(true); setRows(rows.filter((_, n) => n !== i)); }} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-bad"><X className="size-4" aria-hidden /></button>
               </div>
               <div className="mt-2 grid grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 [&_input]:px-2.5">
                 {([["quantity", "Qty"], ["unitPrice", "Unit price"], ["total", "Line total"]] as const).map(([k, name]) => (
-                  <label key={k} className="min-w-0"><span className="mb-1 block text-xs text-muted-foreground">{name}</span><input aria-label={`Line ${i + 1} ${k === "unitPrice" ? "unit price" : k}`} inputMode="decimal" className={cn(fieldClass, "num text-right")} value={l[k]} onChange={(ev) => editRow(i, k, ev.target.value)} /></label>
+                  <label key={k} className="min-w-0"><span className="mb-1 flex items-center justify-between gap-1 text-xs text-muted-foreground">{name}<TagChip tag={tagOf(fieldKey(i, k))} /></span><input ref={(el) => { refs.current[fieldKey(i, k)] = el; }} data-field={fieldKey(i, k)} aria-label={`Line ${i + 1} ${k === "unitPrice" ? "unit price" : k}`} inputMode="decimal" className={cn(fieldClass, "num text-right", uncertain.has(fieldKey(i, k)) && "ring-2 ring-warn-line")} value={l[k]} onKeyDown={onFieldKey(fieldKey(i, k))} onChange={(ev) => editRow(i, k, ev.target.value)} /></label>
                 ))}
               </div>
+              <LineConfidence row={l} onFix={(k, value) => editRow(i, k, value)} line={i + 1} />
+              {foot.diagnoses.filter((d) => d.line === i).map((d, n) => (
+                <p key={n} data-testid="cross-foot" className={cn("mt-1.5 text-xs", d.kind === "ocr_glitch" || d.kind === "wrapped_line" ? "text-warn" : "text-bad")}>{d.message}{d.repair && <button type="button" onClick={() => applyFix(d.repair!)} className="ml-2 min-h-9 cursor-pointer font-semibold text-primary hover:underline">{d.repair.why === "merge" ? "Merge lines" : `Fix to ${d.repair.to}`}</button>}</p>
+              ))}
             </li>
           ))}</ul>
           {edited && <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={recalc} onChange={(ev) => setRecalc(ev.target.checked)} />Recalculate subtotal and fees from these lines (leave off to check the bill&apos;s own figures)</label>}

@@ -9,6 +9,22 @@ import type { Invoice, MedicalBill } from "./types";
 const inv = { vendorName: "City Clinic", number: "B-100", date: "2026-11-01", dueDate: "2026-12-01", total: "250.00", currency: "EUR" } as Pick<Invoice, "vendorName" | "number" | "date" | "dueDate" | "total" | "currency">;
 const med = (over: Partial<MedicalBill> = {}): MedicalBill => ({ deadlines: [], ...over });
 
+describe("itemised bill and insurer line comparison", () => {
+  it("compares billed charges with the typed allowed amount to the exact cent", () => {
+    const bill = { currency: "EUR", lineItems: [{ id: "l1", description: "Clinic visit", quantity: "1", unitPrice: "125.50", total: "125.50", kind: "item" }] } as Pick<Invoice, "lineItems" | "currency">;
+    const result = compareStatementLines(bill, med({ eobLines: [{ id: "e1", label: "Clinic visit", patientOwes: "30.00", allowed: "100.25" }] }))!;
+    expect(result.rows[0].allowedAmount).toBe("100.25");
+    expect(result.rows[0].aboveAllowed).toBe("25.25");
+    expect(result.rows[0].note).toMatch(/25.25 above the allowed amount/);
+    expect(result.rows[0].note).toMatch(/does not account for payments or coverage/);
+  });
+  it("prompts about repeated facility fees without claiming they are wrong", () => {
+    const notes = codeChecks({ lineItems: ["1", "2"].map((id) => ({ id, description: "Facility fee", quantity: "1", unitPrice: "80.00", total: "80.00", kind: "fee" as const })) });
+    expect(notes.some((n) => /facility-related fee appears 2 times/.test(n.text))).toBe(true);
+    expect(notes.find((n) => n.id.startsWith("facility-fee-"))?.text).toMatch(/can be correct/);
+  });
+});
+
 describe("insurer statement gap", () => {
   it("flags a higher bill without calling it an error, and shows the arithmetic inputs", () => {
     const g = insurerGap(inv, med({ patientResponsibility: "100.00" }), "2026-11-28")!;

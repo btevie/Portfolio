@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { LockKeyhole } from "lucide-react";
+import { triggerHaptic } from "@/lib/haptics";
 import { actions, flushSave, getSnapshotState, setRepository } from "@/lib/data/store";
 import { localRepository } from "@/lib/data/repository";
-import { announceUnlocked, eraseVault, flushSeal, idleMinutes, lastSealFailed, isLocked, lockVault, subscribeLock, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
+import { announceUnlocked, eraseVault, flushSeal, hiddenLockSeconds, idleMinutes, lastSealFailed, isLocked, lockVault, subscribeLock, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
 import { notify } from "@/lib/toast";
 import { Button, fieldClass, Modal } from "@/components/ui";
 
@@ -33,8 +34,8 @@ function useAutoLock(active: boolean) {
     // Health data (medical bills present) locks sooner.
     const arm = () => { clearTimeout(idle); idle = setTimeout(() => void lockNow(), (getSnapshotState().invoices.some((i) => i.medical) ? Math.min(idleMinutes(), 2) : idleMinutes()) * 60_000); };
     const onVisibility = () => {
-      if (document.hidden) { hiddenAt = Date.now(); void flushSeal(); }
-      else if (hiddenAt && Date.now() - hiddenAt > 60_000) void lockNow();
+      if (document.hidden) { hiddenAt = Date.now(); void flushSeal(); if (hiddenLockSeconds() === 0) void lockNow(); }
+      else if (hiddenAt && Date.now() - hiddenAt > Math.max(1, hiddenLockSeconds()) * 1000) void lockNow();
       else arm();
     };
     const events = ["pointerdown", "keydown", "touchstart", "scroll"] as const;
@@ -68,7 +69,7 @@ function UnlockScreen() {
       if (gen !== erased.current) { lockVault(); setBusy(false); return; }
       if (!actions.restore(json)) { lockVault(); throw new Error("The unlocked data could not be read."); }
       setPass("");
-      announceUnlocked();
+      triggerHaptic("heavy"); announceUnlocked();
     } catch (err) {
       const n = fails + 1;
       setFails(n); setWait(Math.min(2 ** n, 30)); // each wrong try waits longer

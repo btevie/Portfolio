@@ -1,6 +1,9 @@
 "use client";
 
 import { PriorityList } from "@/components/priority-list";
+import { privacyModeOn, redactForShare } from "@/security/share-redact";
+import { TimingOptimizer } from "@/components/ap/timing-optimizer";
+import { driftScan, isDriftHeld } from "@/lib/ap/payee-drift";
 import { payTiming } from "@/lib/quant/pay-timing";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import Link from "next/link";
@@ -25,6 +28,7 @@ import { isSimulated } from "@/lib/evidence";
 import { cn } from "@/lib/cn";
 import type { Currency, Invoice } from "@/lib/types";
 import { Button, EmptyState, LinkButton } from "@/components/ui";
+import { ContinueFromData } from "@/components/continue-on";
 
 
 /** The earlier copies among unpaid bills that were sent again: listed so each can be checked, but only one is owed. */
@@ -62,10 +66,12 @@ export function PayRun() {
   const { state, audits } = useAudited();
   const { ready, hold } = useMemo(() => {
     const unpaid = state.invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    const drifts = driftScan(unpaid, state.vendors, state.ap);
     const rows = unpaid.map((invoice) => {
       const a = audits[invoice.id];
+      const drift = isDriftHeld(drifts[invoice.id]) ? drifts[invoice.id] : null; // changed bank details: never "clear to pay" until the person has checked them with the vendor
       const open = a ? a.findings.filter((f) => isOpen(state, f, audits)) : [];
-      return { invoice, open, exposure: invoiceExposure(open, invoice.total), wait: invoice.medical ? (needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical()) ? missingShort(state.medicalBills?.[invoice.id] ?? emptyMedical()) : []) : [], cls: !a || (invoice.medical && needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical())) ? "REVIEW_NEEDED" as const : effectiveClassification(state, a, audits) }; // a medical bill stays on hold until the person ticks both checks (or chooses to pay anyway) // no audit yet: hold it, never treat an unchecked invoice as clear
+      return { invoice, open, drift, exposure: invoiceExposure(open, invoice.total), wait: invoice.medical ? (needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical()) ? missingShort(state.medicalBills?.[invoice.id] ?? emptyMedical()) : []) : [], cls: drift || !a || (invoice.medical && needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical())) ? "REVIEW_NEEDED" as const : effectiveClassification(state, a, audits) }; // a medical bill stays on hold until the person ticks both checks (or chooses to pay anyway) // no audit yet: hold it, never treat an unchecked invoice as clear
     });
     return { ready: rows.filter((r) => r.cls === "CLEAR"), hold: rows.filter((r) => r.cls !== "CLEAR") };
   }, [state, audits]);
@@ -89,8 +95,8 @@ export function PayRun() {
   /** What to hold, and why, for whoever pays the bills. Amounts are possible, not confirmed. */
   function exportHold() {
     const head = ["vendor", "invoice_number", "due_date", "currency", "invoice_total", "possible_overcharge_not_confirmed", "why_held"];
-    const lines = hold.map(({ invoice: i, open, exposure, wait }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, balanceDue(i), exposure.toFixed(2), [...(wait.length ? [`Medical bill, not ticked yet: ${wait.join("; ")}`] : []), ...open.map((f) => f.title)].join(" | ") || "Audit not available yet"]));
-    downloadBlob([safeCsvRow(head), ...lines].join("\n"), `overbill-hold-list-${today()}.csv`);
+    const lines = hold.map(({ invoice: i, open, exposure, wait, drift }) => safeCsvRow([i.vendorName, i.number, i.dueDate, i.currency, balanceDue(i), exposure.toFixed(2), [...(drift ? [drift.headline] : []), ...(wait.length ? [`Medical bill, not ticked yet: ${wait.join("; ")}`] : []), ...open.map((f) => f.title)].join(" | ") || "Audit not available yet"]));
+    { const csv = [safeCsvRow(head), ...lines].join("\n"); downloadBlob(privacyModeOn() ? redactForShare(csv, state) : csv, `overbill-hold-list-${today()}.csv`); }
   }
 
   const readySection = (
@@ -104,7 +110,7 @@ export function PayRun() {
             </div>
           )}
         </div>
-        {ready.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">Nothing is clear to pay yet.</p> : (
+        {ready.length === 0 ? <div className="mt-1"><p className="text-sm text-muted-foreground">Nothing is clear to pay yet.</p><ContinueFromData ctx={{ skip: ["/pay-run"] }} bare className="mt-2" title="While you wait" /></div> : (
           <ul className="space-y-2">
             {ready.map(({ invoice: i }, k) => {
               const due = dueText(i.dueDate);
@@ -137,7 +143,7 @@ export function PayRun() {
       <header className="mb-4 sm:mb-6">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Bills to pay</h1>
         <p className="mt-1 text-sm text-muted-foreground">Before you pay this batch: what is clear, and what to hold.</p>
-        <div className="mt-1 flex flex-wrap gap-x-5 text-sm"><Link href="/payments" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check a bank statement for double payments</Link>
+        <div className="mt-1 flex flex-wrap gap-x-5 text-sm"><Link href="/payments" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check a bank statement for double payments</Link><Link href="/close" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Month-end close checklist</Link>
         <button type="button" onClick={exportCalendar} className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary hover:underline">Add due dates to your calendar (.ics)</button></div>
       </header>
 
@@ -159,12 +165,12 @@ export function PayRun() {
             <button type="button" onClick={exportHold} className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-medium text-primary hover:underline sm:min-h-9"><Download className="size-3.5" aria-hidden />Hold list (CSV)</button>
           </div>
           <ul className="space-y-2">
-            {hold.map(({ invoice: i, open, exposure, wait }, k) => {
+            {hold.map(({ invoice: i, open, exposure, wait, drift }, k) => {
               const due = dueText(i.dueDate);
               return (
                 <motion.li key={i.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(k, 8) * 0.03, duration: 0.25 }}>
                   <Link href={`/invoices/${i.id}`} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border transition-transform active:scale-[0.98]">
-                    <div className="min-w-0"><p className="truncate text-sm font-semibold">{i.vendorName} <span className="num font-normal text-muted-foreground">{i.number}</span></p><p className="truncate text-xs text-muted-foreground">{wait.length ? `Medical bill, waiting on you: ${wait.join(" and ")}` : open[0]?.title ?? (i.medical ? "Medical bill: checked by you, with open findings" : i.number)}</p><p className={cn("text-xs font-medium", due.late ? "text-bad" : "text-muted-foreground")}>{due.text}</p></div>
+                    <div className="min-w-0"><p className="truncate text-sm font-semibold">{i.vendorName} <span className="num font-normal text-muted-foreground">{i.number}</span></p><p className={cn("truncate text-xs", drift ? "font-medium text-bad" : "text-muted-foreground")}>{drift ? drift.headline : wait.length ? `Medical bill, waiting on you: ${wait.join(" and ")}` : open[0]?.title ?? (i.medical ? "Medical bill: checked by you, with open findings" : i.number)}</p><p className={cn("text-xs font-medium", due.late ? "text-bad" : "text-muted-foreground")}>{due.text}</p></div>
                     <div className="shrink-0 text-right"><p className="num text-sm font-semibold">{formatMoney(balanceDue(i), i.currency)}</p>{i.paidAmount && <p className="num text-xs text-muted-foreground">{formatMoney(i.paidAmount, i.currency)} already paid</p>}{exposure.gt(0) && <p className="num text-xs font-medium text-warn">{formatMoney(exposure, i.currency)} possible overcharge</p>}{(() => { const y = open.map((f) => annualImpact(f, i, state.invoices)).reduce<ReturnType<typeof D>>((t, v) => (v ? t.plus(v) : t), D(0)); return y.gt(0) ? <p className="num text-xs text-muted-foreground">= {formatMoney(y, i.currency)}/yr if uncorrected</p> : null; })()}</div>
                   </Link>
                 </motion.li>
@@ -174,6 +180,7 @@ export function PayRun() {
         </section>
       )}
 
+      <TimingOptimizer invoices={[...ready, ...hold].map((r) => r.invoice)} />
       <PayTiming invoices={ready.map((r) => r.invoice)} />
 
       {ready.length > 0 && readySection}

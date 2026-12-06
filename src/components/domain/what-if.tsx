@@ -58,7 +58,7 @@ function Sandbox({ inv }: { inv: Invoice }) {
         {input("Tax rate % (all lines)", edits.taxRate ?? "", inv.taxRate ?? "as billed", (v) => { setMessage(""); setEdits((e) => ({ ...e, taxRate: v })); })}
         {input("Discount", edits.discounts ?? "", inv.discounts, (v) => { setMessage(""); setEdits((e) => ({ ...e, discounts: v })); })}
       </div>
-      <div role="status" className="rounded-xl bg-muted/60 p-3">
+      <div role="status" className="rounded-xl bg-muted/60 p-4">
         {r.error ? <p className="text-bad">{r.error}</p> : <>
           <p>Total <strong>{m(r.invoice.total)}</strong> ({c(r.deltaCents)}). Tax {m(r.invoice.taxAmount)}.</p>
           {(r.discountDeltaCents !== 0 || r.taxRateDeltaCents !== 0) && <p className="text-xs">Discount alone: {c(r.discountDeltaCents)}. Tax rate alone: {c(r.taxRateDeltaCents)}.</p>}

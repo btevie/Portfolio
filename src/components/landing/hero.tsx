@@ -6,15 +6,16 @@ import { ArrowRight, Play } from "lucide-react";
 import { PhoneMock } from "@/components/landing/phone";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Modal } from "@/components/ui";
+import { Owl } from "@/components/ui/owl";
 
 const LINES = [["Catch", "the"], ["overcharge"], ["before", "you", "pay", "it."]];
-const STEPS = ["Add your bill: upload a file or paste the text.", "Overbill checks it against that vendor's own history.", "You decide: pay it, or send a dispute note."];
+const STEPS = ["Add a bill: upload a file or paste the text.", "Overbill flags overcharged lines and shows the exact-cent proof.", "Pay it, or send the ready-made dispute note."];
 
 export function Hero() {
   const reduce = useReducedMotion();
   const [how, setHow] = useState(false);
   return (
-    <div className="relative min-h-screen overflow-hidden bg-background text-foreground [font-family:var(--font-display),system-ui,sans-serif]">
+    <div className="relative min-h-dvh overflow-hidden bg-background text-foreground [font-family:var(--font-display),system-ui,sans-serif]">
       {/* Desktop: the colour panel sits on the right, with the hand and phone straddling its left edge */}
       <div aria-hidden className="absolute top-[30px] right-0 bottom-0 hidden w-[34%] rounded-t-[2.5rem] bg-[#12402f] lg:block">
       </div>
@@ -25,11 +26,11 @@ export function Hero() {
       </div>
       <PhoneMock variant="desktop" />
 
-      <div className="relative z-10 flex flex-col px-5 lg:min-h-screen pt-5 pb-8 sm:px-10 lg:w-[58%] lg:px-14 lg:pt-8 lg:pb-0">
+      <div className="relative z-10 flex flex-col px-5 lg:min-h-dvh pt-5 pb-8 sm:px-10 lg:w-[58%] lg:px-14 lg:pt-8 lg:pb-0">
         <motion.header initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-14">
           <Link href="/" className="flex min-h-11 items-center gap-2.5" aria-label="Overbill home">
-            <img src="/logo.jpg" alt="" width={36} height={36} className="size-9 rounded-lg object-cover" />
+            <img src="/owl.png" alt="" width={36} height={36} className="size-9 object-contain" />
             <span className="text-2xl font-semibold tracking-tight max-[359px]:hidden">Overbill</span>
           </Link>
           <nav aria-label="Site" className="hidden items-center gap-10 text-[17px] font-medium text-muted-foreground lg:flex">
@@ -54,15 +55,16 @@ export function Hero() {
             ))}
           </h1>
           </div>
-          <motion.p initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.85 }} className="mt-5 max-w-[34ch] text-lg leading-relaxed text-muted-foreground sm:mt-6 sm:text-xl">
-            Upload a bill and Overbill checks it against that vendor’s history. Duplicates, price rises and maths errors show up in seconds.
+          <motion.p initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.85 }} className="mt-5 max-w-[40ch] text-lg leading-relaxed text-muted-foreground sm:mt-6 sm:text-xl">
+            Overbill finds the overcharged line on your bill, shows the exact-cent proof, gives a plain-English verdict and drafts your dispute note. Free, no sign-up, and your bills never leave this device.
           </motion.p>
 
           <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 }} className="mt-7 grid gap-3 sm:mt-9 sm:flex sm:flex-wrap">
-            <Link href="/invoices/new" className="group inline-flex h-14 items-center justify-center gap-2 rounded-full bg-primary px-7 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover active:scale-[0.97]">
-              Check an invoice<ArrowRight className="size-5 transition-transform group-hover:translate-x-1" aria-hidden />
+            <Link href="/demo?to=top" className="inline-flex h-14 items-center justify-center gap-2 rounded-full bg-primary px-7 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover active:scale-[0.97]"><Owl size={28} mood="scan" />See an overcharge caught</Link>
+            <Link href="/invoices/new" className="group inline-flex h-14 items-center justify-center gap-2 rounded-full border bg-card px-6 text-base font-semibold text-foreground transition-colors hover:bg-muted active:scale-[0.97]">
+              Check my bill<ArrowRight className="size-5 transition-transform group-hover:translate-x-1" aria-hidden />
             </Link>
-            <Link href="/demo" className="inline-flex h-12 items-center justify-center rounded-full px-4 text-base font-semibold text-primary hover:underline sm:h-14">Try sample data</Link>
+            <p className="text-sm text-muted-foreground sm:basis-full">One tap: a sample bill with a real-style overcharge, the proof to the cent, and the dispute note.</p>
             <button type="button" onClick={() => setHow(true)} className="inline-flex h-14 cursor-pointer items-center justify-center gap-2 rounded-full border bg-card px-6 text-base font-semibold text-foreground transition-colors hover:bg-muted active:scale-[0.97]">
               <Play className="size-5" aria-hidden />How it works
             </button>

@@ -40,7 +40,7 @@ export function caseFigures(r: RecoveryRecord): CaseFigures {
 
 export type EventInput =
   | { kind: "contacted"; date: ISODate; text: string; followUpDate?: ISODate }
-  | { kind: "reply"; date: ISODate; text: string; followUpDate?: ISODate }
+  | { kind: "reply"; date: ISODate; text: string; followUpDate?: ISODate; rejected?: boolean }
   | { kind: "counter"; date: ISODate; amount: string; text: string; followUpDate?: ISODate }
   | { kind: "promise"; date?: ISODate; amount: string; text?: string; reference?: string }
   | { kind: "applied" | "received"; date: ISODate; amount: string; text?: string; reference?: string }
@@ -127,7 +127,7 @@ export function applyEvent(r: RecoveryRecord, e: EventInput, asOf: ISODate): Rec
     next.followUpDate = e.followUpDate || addDays(e.date, 7);
     next.nextStep = "Follow up if the vendor hasn't replied";
   } else if (e.kind === "reply") {
-    events.push(ev("vendor_response", e.text.trim(), { date: e.date }));
+    events.push(ev("vendor_response", e.text.trim(), { date: e.date, ...(e.rejected ? { outcome: "rejected" as const } : {}) }));
     if (early) move("vendor_responded");
     next.followUpDate = e.followUpDate || undefined;
     next.nextStep = undefined;
@@ -196,6 +196,17 @@ export function nextAction(r: RecoveryRecord, asOf: ISODate): NextAction | null 
       return f.promised ? { label: "Record when the credit is applied or the refund arrives", due, overdueDays: late, tone: late > 0 ? "bad" : "info" } : { label: "Record any promised refund or credit, or dismiss if it was fine", due, overdueDays: late, tone: "warn" };
     case "credit_issued": return withDue(`Check it arrives${due ? ` by ${due}` : ""}: ${f.outstanding.toFixed(2)} still to come`, `Overdue: ${f.outstanding.toFixed(2)} promised for ${due}, not yet recorded as received`);
     case "recovered": return null;
+  }
+}
+
+/** The update most people record next for a case in this state, pre-selected so they only change it for an exception. */
+export function suggestedUpdate(status: RecoveryRecord["status"], promised: boolean): "contacted" | "reply" | "promise" | "received" | null {
+  switch (status) {
+    case "flagged": return "contacted";
+    case "disputed": return "reply";
+    case "vendor_responded": return promised ? "received" : "promise";
+    case "credit_issued": return "received";
+    default: return null;
   }
 }
 

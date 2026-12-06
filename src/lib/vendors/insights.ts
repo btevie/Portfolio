@@ -113,7 +113,7 @@ function verdictFor(i: { pct: number | null; limit: number; components: ChangeCo
   const body =
     lead === "rate" ? "The unit price is different from earlier invoices. That fits a rate change — check whether you were notified or agreed to it. It isn't an error unless it breaks your agreement."
     : lead === "volume" ? (variable ? "Driven by usage or quantity, not by a different unit price. Normal for usage-based billing." : "Driven by quantity or new items, not by a different unit price. Check the plan or seat count is what you expect.")
-    : lead === "mismatch" ? "Mainly a printed line total that doesn't equal quantity × unit price. This is a detected anomaly to verify, not a confirmed error."
+    : lead === "mismatch" ? "Mainly a printed line total that does not equal quantity × unit price. This is a detected anomaly to verify, not a confirmed error."
     : lead === "fees" ? "Mainly a new or higher fee. The fee may be allowed by your agreement — worth asking what it covers."
     : lead === "taxRate" ? "Mainly a different tax rate than earlier invoices. Check the VAT treatment on the invoice."
     : "Part of the total isn't explained by the invoice lines.";

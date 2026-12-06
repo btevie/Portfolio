@@ -3,18 +3,24 @@ import { requestPaid } from "@/components/pay-guard";
 import { isTypingTarget } from "@/lib/keys";
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
-import { formatMoney } from "@/lib/audit/money";
+import { D, formatMoney } from "@/lib/audit/money";
+import { fxView } from "@/lib/fx-lock";
 import { balanceDue, converted, earlierRead, readField } from "@/lib/bill-ops";
 import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
 import { downloadBlob } from "@/lib/download";
 import { evidenceBundleHtml } from "@/lib/evidence-bundle";
+import { buildBundleManifest } from "@/security/manifest";
+import { citationLines, citationsFor } from "@/lib/citations";
+import { liveFindings, longitudinalSignals } from "@/lib/longitudinal";
+import { localISODate } from "@/lib/parse-guards";
+import { auditAll } from "@/lib/data/selectors";
 import { CURRENCIES } from "@/lib/currencies";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Button, Disclosure, fieldClass } from "@/components/ui";
 
 /** Pay part of a bill and keep the rest held. */
 export function PartialPayment({ inv, exposure }: { inv: Invoice; exposure: string }) {
-  const clear = (Number(inv.total) - Number(exposure)).toFixed(2);
+  const clear = D(inv.total).minus(D(exposure)).toFixed(2);
   const [v, setV] = useState(Number(exposure) > 0 && Number(clear) > 0 ? clear : "");
   const [error, setError] = useState("");
   if (inv.paymentStatus === "paid") return null;
@@ -37,13 +43,19 @@ export function PartialPayment({ inv, exposure }: { inv: Invoice; exposure: stri
 
 export function EvidenceDownload({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
   const state = useAppState();
+  const [hide, setHide] = useState(false);
   if (!findings.length) return null;
   return (
-    <Button className="mb-4" onClick={() => {
+    <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+    <Button onClick={() => {
       const ids = new Set(findings.map((f) => f.id));
-      const html = evidenceBundleHtml({ invoice: inv, findings, history: state.invoices, reasons: state.decisionReasons, cases: state.recovery.filter((r) => r.invoiceId === inv.id || (r.findingId && ids.has(r.findingId))) });
-      downloadBlob(new Blob([html], { type: "text/html" }), `overbill-evidence-${inv.number.replace(/[^\p{L}\p{N}-]+/gu, "_") || "invoice"}.html`);
+      const html = evidenceBundleHtml({ invoice: inv, findings, history: state.invoices, reasons: state.decisionReasons, decisions: state.decisions, allFindings: auditAll(state)[inv.id]?.findings, signals: longitudinalSignals(state, localISODate(), liveFindings(state, auditAll(state))).filter((s) => s.invoiceIds.includes(inv.id)), cases: state.recovery.filter((r) => r.invoiceId === inv.id || (r.findingId && ids.has(r.findingId))) }, new Date(), { redact: hide, state, sources: Object.fromEntries(findings.map((f) => [f.id, citationLines(citationsFor(f, inv, { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices }))])) });
+      const name = `overbill-evidence-${hide ? "redacted-" : ""}${inv.number.replace(/[^\p{L}\p{N}-]+/gu, "_") || "invoice"}.html`;
+      downloadBlob(new Blob([html], { type: "text/html" }), name);
+      void buildBundleManifest([{ name, content: html }]).then((m) => downloadBlob(new Blob([JSON.stringify(m, null, 2)], { type: "application/json" }), `${name}.manifest.json`));
     }}><FileText className="size-4" aria-hidden />Download evidence summary</Button>
+    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hide} onChange={(e) => setHide(e.target.checked)} />Hide names and numbers</label>
+    </div>
   );
 }
 
@@ -103,13 +115,18 @@ export function PinnedRate({ inv }: { inv: Invoice }) {
   const [to, setTo] = useState(inv.fx?.to ?? (preferred !== inv.currency ? preferred : ""));
   const [rate, setRate] = useState(inv.fx?.rate ?? "");
   const [date, setDate] = useState(inv.fx?.date ?? inv.date);
+  const [nowRate, setNowRate] = useState(inv.fx?.nowRate ?? "");
+  const [nowDate, setNowDate] = useState(inv.fx?.nowDate ?? "");
   const [error, setError] = useState("");
   return (
     <Disclosure className="mb-4" title="Pinned exchange rate" subtitle={inv.fx ? `${formatMoney(converted(inv.total, inv.fx), inv.fx.to)} at ${inv.fx.rate}, ${inv.fx.date}` : "Fix a converted figure for this bill"}>
-      <form className="grid gap-2 text-sm sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); setError(actions.pinRate(inv.id, { to, rate: rate.trim().replace(",", "."), date }) ?? ""); }}>
+      <form className="grid gap-2 text-sm sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); const nr = nowRate.trim().replace(",", "."); setError(actions.pinRate(inv.id, { to, rate: rate.trim().replace(",", "."), date, ...(nr ? { nowRate: nr, nowDate: nowDate || localISODate() } : {}) }) ?? ""); }}>
         <label className="grid gap-1">Convert to<select className={fieldClass} value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose</option>{CURRENCIES.filter((c) => c !== inv.currency).map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
         <label className="grid gap-1">1 {inv.currency} equals<input inputMode="decimal" className={fieldClass} value={rate} onChange={(e) => setRate(e.target.value)} /></label>
         <label className="grid gap-1">Rate date<input type="date" className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label className="grid gap-1">Current rate (optional)<input inputMode="decimal" className={fieldClass} value={nowRate} onChange={(e) => setNowRate(e.target.value)} /></label>
+        <label className="grid gap-1">Current rate date<input type="date" className={fieldClass} value={nowDate} onChange={(e) => setNowDate(e.target.value)} /></label>
+        {inv.fx?.nowRate && (() => { const v = fxView(inv.total, inv.fx, inv.date); return <p className="num text-xs sm:col-span-3">On the bill date: {formatMoney(v.atBill, v.to)}. Now: {v.now ? formatMoney(v.now, v.to) : "-"}{v.change ? ` (${D(v.change).gte(0) ? "+" : ""}${v.change})` : ""}.{v.refStale ? " The reference rate is more than a week from the bill date." : ""}</p>; })()}
         <div className="flex flex-wrap gap-2 sm:col-span-3"><Button type="submit">Pin rate</Button>{inv.fx && <Button onClick={() => actions.pinRate(inv.id, null)}>Remove</Button>}</div>
         <p className="text-xs text-muted-foreground sm:col-span-3">You enter the rate. It is shown beside this bill only; totals never add currencies together.</p>
         {error && <p role="alert" className="text-bad sm:col-span-3">{error}</p>}

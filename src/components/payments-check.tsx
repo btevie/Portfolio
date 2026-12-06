@@ -12,11 +12,12 @@ import {
   applyCorrections, CONVENTION_LABEL, findDuplicatePayments, parseStatement, STRENGTH_LABEL,
   type DuplicatePayment, type ParsedStatement, type SignConvention,
 } from "@/lib/payments/match";
-import { headerNames, presetFor, rememberConvention, rememberedConvention, savePreset, type StatementColumns, type StatementPreset } from "@/lib/payments/presets";
+import { guessColumns, headerNames, presetFor, rememberConvention, rememberedConvention, savePreset, type StatementColumns, type StatementPreset } from "@/lib/payments/presets";
 import { findSubscriptions } from "@/lib/payments/subscriptions";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Button, fieldClass, Pill } from "@/components/ui";
+import { ContinueFromData } from "@/components/continue-on";
 import { Textarea } from "@/components/ui/textarea";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 
@@ -29,7 +30,7 @@ const COLUMN_FIELDS = [["date", "Date", true], ["description", "Description", tr
 function ColumnPreset({ text, preset, onSaved }: { text: string; preset?: StatementPreset; onSaved: () => void }) {
   const heads = headerNames(text);
   const [name, setName] = useState(preset?.name ?? "");
-  const [cols, setCols] = useState<Partial<StatementColumns>>(preset?.columns ?? {});
+  const [cols, setCols] = useState<Partial<StatementColumns>>(() => preset?.columns ?? guessColumns(heads));
   if (heads.length < 3) return null;
   return (
     <details className="mt-3 rounded-xl bg-card p-4 ring-1 ring-border">
@@ -182,7 +183,7 @@ export function PaymentsCheck() {
           )}
 
           {shown.length === 0 ? (
-            <div className="flex items-start gap-2 rounded-xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line"><CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /><p className="text-sm font-medium">No possible double payments found. That only covers payments that name a vendor or invoice number we have on file, so it isn’t proof nothing was paid twice.</p></div>
+            <div className="space-y-3"><div className="flex items-start gap-2 rounded-xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line"><CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /><p className="text-sm font-medium">No possible double payments found. That only covers payments that name a vendor or invoice number we have on file, so it isn’t proof nothing was paid twice.</p></div><ContinueFromData ctx={{ skip: ["/payments"] }} className="max-w-none" /></div>
           ) : shown.map((d) => (
             <article key={d.id} className="rounded-xl bg-card p-4 ring-1 ring-border">
               <div className="flex flex-wrap items-center gap-2"><Pill tone={TONE[d.strength]}>{STRENGTH_LABEL[d.strength]}</Pill><span className="text-xs text-muted-foreground">Suggestion, not confirmed</span></div>

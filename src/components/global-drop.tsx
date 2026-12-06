@@ -61,7 +61,7 @@ export function GlobalDrop() {
     <>
     {offer && (
       <div role="region" aria-label="Pasted content" data-no-print onKeyDown={(e) => { if (e.key === "Escape") setOffer(null); }}
-        className="fixed inset-x-3 top-16 z-[65] mx-auto flex max-w-md flex-wrap items-center gap-2 rounded-xl bg-card p-3 text-sm shadow-lg ring-1 ring-border">
+        className="fixed inset-x-3 top-16 z-[65] mx-auto flex max-w-md flex-wrap items-center gap-2 rounded-xl bg-card p-4 text-sm shadow-lg ring-1 ring-border">
         <p role="status" className="min-w-0 flex-1 basis-40"><strong className="font-semibold">{offer.label}.</strong> <span className="text-muted-foreground">It stays on this device.</span></p>
         <button type="button" onClick={() => { const o = offer; setOffer(null); deliver({ files: o.files, text: o.text }); router.push("/invoices/new"); }} className="min-h-11 cursor-pointer rounded-full bg-primary px-4 font-semibold text-primary-foreground">Check this now</button>
         <button type="button" onClick={() => setOffer(null)} className="min-h-11 cursor-pointer rounded-full px-3 font-medium text-muted-foreground hover:bg-muted">Not now</button>

@@ -3,12 +3,13 @@
  * Overbill UI kit: thin, task-shaped wrappers over the shadcn/ui primitives in this folder.
  * Every screen imports from here so buttons, surfaces, status labels, forms and dialogs stay consistent.
  */
+import { Owl } from "@/components/ui/owl";
 import { InfoTip } from "@/components/ui/info-tip";
-import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, ChevronDown, ShieldAlert, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, type LucideIcon } from "lucide-react";
+import { OverchargeFlag as ShieldAlert } from "@/components/ui/domain-icons";
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useSpring } from "framer-motion";
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
@@ -48,7 +49,7 @@ const EASE = [0.23, 1, 0.32, 1] as const;
 export const SPRING = { type: "spring", stiffness: 380, damping: 30 } as const;
 /** shadcn Card. It does not animate in: content should be there the moment the screen is. */
 export function Card({ className, children, interactive, ...p }: React.HTMLAttributes<HTMLDivElement> & { /** Use on cards that are clickable. */ interactive?: boolean }) {
-  return <ShCard className={cn("gap-0 py-0", interactive && "cursor-pointer transition-colors hover:border-primary/40 active:bg-muted/50", className)} {...p}>{children}</ShCard>;
+  return <ShCard className={cn("gap-0 py-0", interactive && "squish cursor-pointer hover:bg-muted/40 active:bg-muted/60", className)} {...p}>{children}</ShCard>;
 }
 
 /** Number that rolls to its value with a spring (useSpring) on mount and on every change. Tabular digits keep it from jittering; reduced motion jumps straight to the value. */
@@ -97,28 +98,58 @@ export function MotionRow({ className, children, onClick, href }: { i?: number; 
     router.push(href);
   };
   return (
-    <tr onClick={href ? open : onClick} onAuxClick={href ? (e) => { if (e.button === 1) open(e); } : undefined} className={className}>{children}</tr>
+    <tr data-nav-row tabIndex={-1} onClick={href ? open : onClick} onAuxClick={href ? (e) => { if (e.button === 1) open(e); } : undefined} className={className}>{children}</tr>
   );
 }
 export function MotionBlock({ className, children }: { i?: number; className?: string; children: ReactNode }) {
   return <div className={className}>{children}</div>;
 }
 export function MotionItem({ className, children }: { i?: number; className?: string; children: ReactNode }) {
-  return <li className={className}>{children}</li>;
+  return <li data-nav-row tabIndex={-1} className={className}>{children}</li>;
 }
 
 /** Filter tabs with a sliding active pill (shared layout animation). */
-export function PillTabs<T extends string>({ value, onChange, items, label, id }: { value: T; onChange: (v: T) => void; items: { value: T; label: string; count?: number }[]; label: string; id: string }) {
+export function PillTabs<T extends string>({ value, onChange, items, label, id }: { value: T; onChange: (v: T) => void; items: { value: T; label: string; count?: number; icon?: LucideIcon }[]; label: string; id: string }) {
+  const mobileTabsRef = useRef<HTMLDivElement>(null);
+  const activeMobileTabRef = useRef<HTMLButtonElement>(null);
+  const [mobileEdges, setMobileEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const node = mobileTabsRef.current;
+    if (!node) return;
+    const updateEdges = () => setMobileEdges({ left: node.scrollLeft > 1, right: node.scrollLeft + node.clientWidth < node.scrollWidth - 1 });
+    node.addEventListener("scroll", updateEdges, { passive: true });
+    const resize = new ResizeObserver(updateEdges);
+    resize.observe(node);
+    updateEdges();
+    return () => { node.removeEventListener("scroll", updateEdges); resize.disconnect(); };
+  }, [items.length]);
+  useEffect(() => {
+    activeMobileTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [value]);
   return (
     <>
-    <SelectMenu label={label} className="mb-3 sm:hidden" value={value} onChange={(v) => onChange(v as T)} options={items.map((it) => ({ value: it.value, label: `${it.label}${it.count !== undefined ? ` (${it.count})` : ""}` }))} />
-    <div role="group" aria-label={label} className="hidden gap-5 overflow-x-auto border-b border-line sm:flex">
+    <div className="relative mb-4 sm:hidden">
+    <div ref={mobileTabsRef} role="group" aria-label={label} className="-m-1 flex gap-2 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {items.map((it) => {
         const active = it.value === value;
         return (
-          <button key={it.value} type="button" aria-pressed={active} onClick={() => onChange(it.value)}
-            className={cn("relative inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-sm text-sm font-medium outline-none transition-colors focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background", active ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
-            <span>{it.label}</span>
+          <button key={it.value} ref={active ? activeMobileTabRef : undefined} type="button" data-haptic="medium" aria-pressed={active} onClick={() => onChange(it.value)}
+            className={cn("inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-selected text-background" : "bg-card text-muted-foreground ring-1 ring-border")}>
+            {it.icon && <it.icon className="size-4" aria-hidden />}{it.label}{it.count !== undefined && <span className="num text-xs opacity-70">{it.count}</span>}
+          </button>
+        );
+      })}
+    </div>
+    {mobileEdges.left && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-background to-transparent" />}
+    {mobileEdges.right && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-background to-transparent" />}
+    </div>
+    <div role="group" aria-label={label} className="hidden gap-2 overflow-x-auto border-b border-line sm:flex">
+      {items.map((it) => {
+        const active = it.value === value;
+        return (
+          <button key={it.value} type="button" data-haptic="medium" aria-pressed={active} onClick={() => onChange(it.value)}
+            className={cn("squish relative inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3 text-sm hover:bg-muted/60 font-medium outline-none transition-colors focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background", active ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
+            {it.icon && <it.icon className="size-4" aria-hidden />}<span>{it.label}</span>
             {it.count !== undefined && <span className="num text-xs text-subtle">{it.count}</span>}
             {active && <motion.span layoutId={`pill-${id}`} className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-selected" transition={SPRING} />}
           </button>
@@ -129,11 +160,11 @@ export function PillTabs<T extends string>({ value, onChange, items, label, id }
   );
 }
 
-export function SectionHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+export function SectionHeader({ title, description, action, icon: Icon }: { title: string; description?: string; action?: ReactNode; icon?: LucideIcon }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-border/50 px-4 py-4 sm:px-6">
+    <div className="flex items-start justify-between gap-4 border-b border-border/60 px-6 py-5 sm:px-8">
       <div>
-        <h2 className="flex items-center gap-1 text-sm font-semibold tracking-tight">{title}{description && <InfoTip label={title}>{description}</InfoTip>}</h2>
+        <h2 className="flex items-center gap-2 font-heading text-base font-semibold tracking-tight">{Icon && <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-primary"><Icon className="size-5" /></span>}{title}{description && <InfoTip label={title}>{description}</InfoTip>}</h2>
       </div>
       {action}
     </div>
@@ -153,11 +184,11 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: Re
   );
 }
 
-export function EmptyState({ icon: Icon, title, children, action, compact }: { icon: LucideIcon; title: string; children: ReactNode; action?: ReactNode; compact?: boolean }) {
+export function EmptyState({ title, children, action, compact }: { icon: LucideIcon; title: string; children: ReactNode; action?: ReactNode; compact?: boolean }) {
   return (
-    <Empty className={cn("mx-auto max-w-[420px]", compact ? "py-6" : "py-12")}>
+    <Empty className={cn("mx-auto max-w-[420px]", compact ? "py-8" : "py-14")}>
       <EmptyHeader>
-        <EmptyMedia variant="icon"><Icon aria-hidden /></EmptyMedia>
+        <EmptyMedia className="mb-3"><Owl size={72} mood="idle" /></EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{children}</EmptyDescription>
       </EmptyHeader>
@@ -189,7 +220,7 @@ export function ClassBadge({ value, size = "md" }: { value: Classification; size
 
 export function Pill({ children, tone = "neutral", className, title }: { children: ReactNode; tone?: "neutral" | "ok" | "warn" | "bad" | "primary" | "info"; className?: string; title?: string }) {
   return (
-    <Badge variant="outline" title={title} className={cn("h-auto gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
+    <Badge variant="outline" title={title} className={cn("h-auto gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
       tone === "neutral" && "bg-muted text-muted-foreground",
       tone === "ok" && "border-ok-line bg-ok-bg text-ok",
       tone === "warn" && "border-warn-line bg-warn-bg text-warn",
@@ -260,19 +291,20 @@ export function Reveal({ children, className }: { children: ReactNode; className
 }
 
 /** Expanding section: a real button (aria-expanded) + Framer height/opacity reveal. */
-export function Disclosure({ title, subtitle, aside, defaultOpen = false, children, className }: { title: ReactNode; subtitle?: ReactNode; aside?: ReactNode; defaultOpen?: boolean; children: ReactNode; className?: string }) {
-  const [open, setOpen] = useState(defaultOpen);
+export function Disclosure({ title, subtitle, aside, defaultOpen = false, keepMounted = false, open: controlledOpen, onOpenChange, children, className }: { title: ReactNode; subtitle?: ReactNode; aside?: ReactNode; defaultOpen?: boolean; keepMounted?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode; className?: string }) {
+  const [localOpen, setLocalOpen] = useState(defaultOpen);
+  const open = controlledOpen ?? localOpen;
+  const toggle = () => controlledOpen === undefined ? setLocalOpen((o) => !o) : onOpenChange?.(!open);
   const id = useId();
   return (
     <section className={cn("overflow-hidden rounded-xl bg-card", className)}>
-      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
-        className="flex min-h-14 w-full cursor-pointer items-start justify-between gap-3 px-4 pt-3 pb-3 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5">
+      <button type="button" data-haptic="medium" aria-expanded={open} aria-controls={id} onClick={toggle}
+        className="flex min-h-14 w-full cursor-pointer items-start justify-between gap-3 px-5 pt-4 pb-4 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5">
         <span><span className="block text-sm font-semibold">{title}</span>{subtitle && <span className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</span>}</span>
-        <span className="flex shrink-0 items-center gap-3 self-center">{aside}<ChevronDown className={cn("size-4 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden strokeWidth={1.75} /></span>
+        <span className="flex shrink-0 items-center gap-3 self-center">{aside}<ChevronDown className={cn("size-4 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden /></span>
       </button>
-      <AnimatePresence initial={false}>
-        {open && <Reveal><div id={id} className="border-t p-4 sm:p-5">{children}</div></Reveal>}
-      </AnimatePresence>
+      {keepMounted ? <motion.div id={id} initial={false} animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }} transition={SPRING} style={{ overflow: "hidden" }} aria-hidden={!open} inert={!open}><div className="border-t p-4 sm:p-5">{children}</div></motion.div>
+        : <AnimatePresence initial={false}>{open && <Reveal><div id={id} className="border-t p-4 sm:p-5">{children}</div></Reveal>}</AnimatePresence>}
     </section>
   );
 }

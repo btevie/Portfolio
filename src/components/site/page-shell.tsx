@@ -17,10 +17,10 @@ export function SiteFooter() {
 /** Shared frame for the public pages: slim header, readable column, footer links. */
 export function PageShell({ title, intro, children }: { title: string; intro?: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-white text-foreground dark:bg-background [font-family:var(--font-display),system-ui,sans-serif]">
+    <div className="flex min-h-dvh flex-col bg-white text-foreground dark:bg-background [font-family:var(--font-display),system-ui,sans-serif]">
       <header className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 px-5 py-5">
         <Link href="/" className="flex min-h-11 items-center gap-2.5" aria-label="Overbill home">
-          <img src="/logo.jpg" alt="" width={36} height={36} decoding="async" className="size-9 rounded-lg object-cover" />
+          <img src="/owl.png" alt="" width={36} height={36} decoding="async" className="size-9 object-contain" />
           <span className="text-xl font-semibold tracking-tight">Overbill</span>
         </Link>
         <div className="flex items-center gap-1.5">

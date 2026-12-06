@@ -36,7 +36,7 @@ export const datesRule: Rule = (inv, ctx) => {
     out.push(makeFinding(inv, {
       ruleId: "dates", key: "invalid",
       classification: "LIKELY_ERROR", severity: "medium",
-      title: "An invoice date isn't a valid calendar date",
+      title: "Invoice date is not a valid calendar date",
       explanation: `Invoice date "${inv.date}" or due date "${inv.dueDate}" could not be read as a real date.`,
       expected: "A valid date (YYYY-MM-DD)", actual: `${inv.date} / ${inv.dueDate}`, difference: "—",
       evidence: [`Invoice date: ${inv.date}`, `Due date: ${inv.dueDate}`],

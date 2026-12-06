@@ -2,8 +2,10 @@
 import { isTypingTarget } from "@/lib/keys";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, Sigma, type LucideIcon } from "lucide-react";
-import { setQuantMode } from "@/components/quant/quant-panel";
+import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
+import { openAuditProof } from "@/components/quant/quant-panel";
+import { openFrontier3 } from "@/components/quant/frontier3-open";
+import { openFrontier4 } from "@/components/quant/frontier4-open";
 import { actions, useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
 import { requestPaid } from "@/components/pay-guard";
@@ -46,6 +48,7 @@ export function CommandPalette() {
       { id: "p-ven", label: "Vendors", icon: Store, run: go("/vendors") },
       { id: "p-rec", label: "Disputes", icon: PiggyBank, run: go("/disputes") },
       { id: "p-pay", label: "Bills to pay", icon: Wallet, run: go("/pay-run") },
+      { id: "p-close", label: "Month-end close", icon: Wallet, run: go("/close") },
       { id: "p-tri", label: "Review queue (triage)", icon: Wallet, run: go("/triage") },
       { id: "p-set", label: "Settings", icon: Settings, run: go("/settings") },
       { id: "p-acc", label: "Export findings for your accountant", hint: "Data", icon: FileSpreadsheet, run: go("/data") },
@@ -56,9 +59,14 @@ export function CommandPalette() {
     const invoices: Item[] = bills.map((i) => ({ id: `i-${i.id}`, label: `${i.vendorName} ${i.number}`.trim(), hint: "Invoice", icon: FileText, run: go(`/invoices/${i.id}`) }));
     const pay: Item[] = bills.filter((i) => i.paymentStatus !== "paid").map((i) => ({ id: `m-${i.id}`, label: `Mark paid: ${i.vendorName} ${i.number}`.trim(), hint: "Action", icon: CheckCheck, run: () => requestPaid(i.id) }));
     const cases: Item[] = state.recovery.filter((r) => r.status !== "dismissed").map((r) => ({ id: `c-${r.id}`, label: `Dispute: ${r.vendorName} ${r.title}`, hint: "Dispute", icon: PiggyBank, run: go(`/disputes?case=${encodeURIComponent(r.id)}`) }));
-    // Frontier diagnostics live on a bill: turn forensic mode on, then open the first one worth a look.
+    // Technical proof is always running; these commands open it on a bill.
     const target = bills.find((i) => i.paymentStatus !== "paid") ?? bills[0];
-    if (target) pages.push({ id: "p-quant", label: "Forensic audit mode: frontier diagnostics", hint: "Quant", icon: Sigma, run: () => { setQuantMode(true); if (!/^\/invoices\/(?!new)[^/]+$/.test(window.location.pathname)) router.push(`/invoices/${target.id}`); } });
+    const forensic = () => { openAuditProof(); router.push(`/invoices/${target!.id}?proof=1`); };
+    if (target) pages.push(
+      { id: "p-quant", label: "Open audit proof for this bill", hint: "Audit", icon: FileText, run: forensic },
+      { id: "p-quant3", label: "Open detailed line-pattern checks", hint: "Audit", icon: FileText, run: () => { openFrontier3(); forensic(); } },
+      { id: "p-quant4", label: "Open long-term billing checks", hint: "Audit", icon: FileText, run: () => { openFrontier4(); forensic(); } },
+    );
     return [...pages, ...vendors, ...pay, ...cases, ...invoices];
   }, [state.vendors, state.invoices, state.recovery, router]);
 

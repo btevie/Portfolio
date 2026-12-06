@@ -51,7 +51,7 @@ export const taxRule: Rule = (inv, ctx) => {
     out.push(makeFinding(inv, {
       ruleId: "tax", key: "amount",
       classification: "LIKELY_ERROR", severity: diff.abs().gte(scaled(20, inv.currency)) ? "high" : "medium",
-      title: "Tax amount doesn't match the stated rate",
+      title: "Tax charged differs from the stated rate",
       explanation: `Applying the stated tax rate${groups.size > 1 ? "s" : ""} to the taxable amount gives ${m(expected)}, but the invoice charges ${m(inv.taxAmount)}.`,
       expected: m(expected), actual: m(inv.taxAmount), difference: formatMoney(diff, inv.currency),
       evidence: parts,

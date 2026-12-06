@@ -113,7 +113,7 @@ export function SelectMenu({ id, label, value, options, onChange, searchable = f
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }}
         className={cn("flex w-full cursor-pointer items-center justify-between gap-2 text-left text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-          compact ? "h-9 rounded-full border-0 bg-muted px-3.5" : "h-11 rounded-xl border border-input bg-transparent px-3")}>
+          compact ? "h-11 rounded-full border-0 bg-muted px-4" : "h-11 rounded-xl border border-input bg-transparent px-3")}>
         <span className="min-w-0 truncate">{current?.label ?? value}</span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
       </button>

@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { zodResponseFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import Papa from "papaparse";
+import { D } from "../../audit/money";
 import type { ExtractedInvoice } from "../types";
 import { looseAmount } from "../loose";
 import { ollamaFetch } from "../ollama-fetch";
@@ -124,11 +125,11 @@ ${GUARD_SYSTEM_RULES}`,
   // Calculate exact subtotal (non-fee items) and fees in TypeScript so Overbill's arithmetic engine never flags a false mismatch
   const itemSum = validLines
     .filter((l) => l.kind !== "fee")
-    .reduce((sum, l) => sum + Number(l.total), 0);
+    .reduce((sum, l) => sum.plus(D(l.total)), D(0));
   const feeSum = validLines
     .filter((l) => l.kind === "fee")
-    .reduce((sum, l) => sum + Number(l.total), 0);
-  const totalSum = itemSum + feeSum;
+    .reduce((sum, l) => sum.plus(D(l.total)), D(0));
+  const totalSum = itemSum.plus(feeSum);
 
   return {
     vendorName: parsed.vendorName || "Unknown Vendor",
@@ -142,7 +143,7 @@ ${GUARD_SYSTEM_RULES}`,
     discounts: amt(parsed.discounts).toFixed(2),
     fees: feeSum.toFixed(2),
     taxAmount: amt(parsed.taxAmount).toFixed(2),
-    total: (amt(parsed.total) || totalSum).toFixed(2),
+    total: (amt(parsed.total) ? D(amt(parsed.total)) : totalSum).toFixed(2),
     // A language model can misread a figure, so the person confirms every field before the audit runs.
     lowConfidence: ["vendorName", "number", "date", "dueDate", "total"],
     notes: ["Read by the local AI model on this computer (Ollama). It can misread figures, so check every field against the bill.", ...parsed.notes.map((n) => cleanAiText(n, 300))],

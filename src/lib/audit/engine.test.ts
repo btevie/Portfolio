@@ -298,7 +298,7 @@ describe("missing subtotal", () => {
     const inv = base();
     const line = { ...inv.lineItems[0], kind: "item" as const, quantity: "1", unitPrice: "10.00", total: "10.00", taxRate: "0" };
     expect(run({ ...inv, lineItems: [line], total: "10.00" })).toHaveLength(0);
-    expect(run({ ...inv, lineItems: [line], total: "15.00" }).some((x) => x.title.includes("Total doesn't equal"))).toBe(true);
+    expect(run({ ...inv, lineItems: [line], total: "15.00" }).some((x) => x.title.includes("Total differs from"))).toBe(true);
   });
 });
 

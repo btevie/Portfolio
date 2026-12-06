@@ -50,7 +50,7 @@ export function UserMenu({ size = 40, align = "right" }: { size?: number; align?
       <AnimatePresence>
         {open && (
           <motion.div role="menu" aria-label="Your profile" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }} transition={{ type: "spring", stiffness: 420, damping: 30 }}
-            className={`fixed top-[calc(4.75rem+env(safe-area-inset-top))] z-50 max-h-[calc(100dvh-6rem)] w-72 overflow-y-auto lg:top-[4.25rem] ${align === "left" ? "left-3 origin-top-left" : "right-3 origin-top-right lg:right-6"} rounded-xl border bg-popover p-2 text-popover-foreground shadow-xl`}>
+            className={`fixed top-[calc(4.75rem+env(safe-area-inset-top))] z-50 max-h-[calc(100dvh-6rem)] w-72 overflow-y-auto lg:top-[4.25rem] ${align === "left" ? "left-3 origin-top-left" : "right-3 origin-top-right lg:right-6"} rounded-xl border bg-popover p-3 text-popover-foreground shadow-xl`}>
             <div className="flex items-center gap-3 px-3 py-3">
               <Avatar name={user.name} email={user.email} picture={user.picture} size={44} />
               <div data-private className="min-w-0"><p className="truncate text-sm font-semibold">{user.name || "Your profile"}</p><p className="truncate text-xs text-muted-foreground">{user.email || "No email yet"}</p></div>

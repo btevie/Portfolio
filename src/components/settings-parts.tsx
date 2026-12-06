@@ -80,7 +80,7 @@ export function Segmented<T extends string>({ name, label, value, options, onCha
   const current = options.find((o) => o.id === value);
   return (
     <div>
-      <div role="radiogroup" aria-label={label} className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+      <div role="radiogroup" aria-label={label} className={cn("grid gap-1 rounded-lg bg-muted p-1", options.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
         {options.map((o) => {
           const active = o.id === value;
           return (

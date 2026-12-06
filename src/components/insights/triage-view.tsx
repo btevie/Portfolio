@@ -10,8 +10,10 @@ import { actions } from "@/lib/data/store";
 import { fmtDate } from "@/lib/format";
 import { triageQueue } from "@/lib/insights/triage";
 import type { Invoice } from "@/lib/types";
-import { DisputeKitEditor } from "@/components/dispute-kit";
+import dynamic from "next/dynamic";
+const DisputeKitEditor = dynamic(() => import("@/components/dispute-kit").then((m) => m.DisputeKitEditor));
 import { Button, Card, EmptyState, Field, fieldClass, LinkButton, Modal, PageHeader } from "@/components/ui";
+import { ContinueFromData } from "@/components/continue-on";
 
 export function TriageView() {
   const { state, audits } = useAudited();
@@ -47,7 +49,7 @@ export function TriageView() {
     <>
       <PageHeader title="Triage" description="A approve · D dispute · S snooze 7 days · E edit. Approving records your decision; it pays nothing." />
       <p role="status" className="mb-3 min-h-11 text-sm">{last && <>{last.text}. <button type="button" className="min-h-11 font-semibold text-primary hover:underline" onClick={() => { actions.setTriage(last.id, null); setLast(null); }}>Undo</button></>}</p>
-      {!inv ? <Card><EmptyState icon={Inbox} title="Inbox zero" action={<LinkButton href="/pay-run">Go to Pay run</LinkButton>}>Nothing is waiting for a decision.</EmptyState></Card> : (
+      {!inv ? <Card><EmptyState icon={Inbox} title="Inbox zero" action={<div className="flex w-full flex-col items-center gap-3"><LinkButton href="/pay-run">Go to Pay run</LinkButton><ContinueFromData ctx={{ skip: ["/triage", "/pay-run"] }} bare /></div>}>Nothing is waiting for a decision.</EmptyState></Card> : (
         <Card className="p-5" data-testid="triage-card">
           <p className="num text-xs text-muted-foreground">{queue.length} waiting</p>
           <h2 className="text-xl font-semibold"><Link href={`/invoices/${inv.id}`} className="hover:underline">{inv.vendorName} · {inv.number}</Link></h2>

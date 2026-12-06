@@ -27,17 +27,31 @@ function get(): Worker | null {
   } catch { broken = true; return null; }
 }
 
-function call<T>(msg: object, transfer: Transferable[] = []): Promise<T> | null {
+/** How long one parse may run before the worker is destroyed. A parse that never returns must not hold the page, or the next file, hostage. */
+export const PARSE_TIMEOUT_MS = 20_000;
+export class ParseTimeout extends Error { constructor() { super("Reading this file took too long, so it was stopped."); } }
+
+function call<T>(msg: object, transfer: Transferable[] = [], timeoutMs = PARSE_TIMEOUT_MS): Promise<T> | null {
   const w = get();
   if (!w) return null;
   const id = nextId++;
-  return new Promise<T>((ok, fail) => { pending.set(id, { ok: ok as (v: never) => void, fail }); w.postMessage({ id, ...msg }, transfer); });
+  return new Promise<T>((ok, fail) => {
+    // Watchdog: on expiry the worker is terminated and forgotten (the next call starts a fresh one) and every waiting call is released.
+    const timer = setTimeout(() => {
+      if (!pending.has(id)) return;
+      w.terminate(); if (worker === w) worker = null;
+      for (const p of pending.values()) p.fail(new ParseTimeout());
+      pending.clear();
+    }, timeoutMs);
+    pending.set(id, { ok: ((v: never) => { clearTimeout(timer); ok(v as T); }) as (v: never) => void, fail: (e) => { clearTimeout(timer); fail(e); } });
+    w.postMessage({ id, ...msg }, transfer);
+  });
 }
 
 export async function parseEmlOffThread(data: ArrayBuffer): Promise<EmlContent> {
   // A copy goes to the worker so the caller's buffer survives (a PDF attachment may be needed afterwards).
   const copy = data.slice(0);
-  try { const r = call<EmlContent>({ kind: "eml", data: copy }, [copy]); if (r) return await r; } catch { /* fall back below */ }
+  try { const r = call<EmlContent>({ kind: "eml", data: copy }, [copy]); if (r) return await r; } catch (e) { if (e instanceof ParseTimeout) throw e; /* a crash, not a hang: fall back below */ }
   return parseEml(data);
 }
 

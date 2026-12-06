@@ -1,0 +1,184 @@
+"use client";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { BadgeCheck, ShieldCheck, Trash2 } from "lucide-react";
+import { SlideView } from "@/components/ui/slide-view";
+import { Button, Card, Field, fieldClass, PageHeader, Pill, PillTabs, SectionHeader } from "@/components/ui";
+import { formatMoney } from "@/lib/audit/money";
+import { fmtDate } from "@/lib/format";
+import { confirmedCases, confirmedOn } from "@/lib/recon/hold";
+import { parseStatement } from "@/lib/recon/reconcile";
+import { reconActions } from "@/lib/recon/store";
+import type { ReconFinding, ReconKind } from "@/lib/recon";
+import type { Currency } from "@/lib/types";
+import { useRecon } from "./use-recon";
+
+type Tab = "findings" | "quotes" | "statements" | "holds";
+const m = (v: string, c: string) => formatMoney(v, c as Currency);
+const AMT = /^\d{1,9}(\.\d{1,6})?$/;
+const KIND: Record<ReconKind, string> = {
+  quote_rate_drift: "Quote price", quote_qty_drift: "Quote quantity", orphan_charge: "Orphan charge", statement_amount: "Statement amount", payment_mismatch: "Payment", credit_mismatch: "Credit",
+  late_fee_in_dispute: "Late fee in dispute", wash_credit: "Wash credit", unit_scale: "Unit scale", compressed_window: "Short window", cutoff_shift: "Early cutoff", rate_reapplied: "Rate re-applied",
+};
+
+/** Exact cents recovered, per currency, with the fee spelled out as zero. */
+export function RecoverySnapshotCard() {
+  const { snapshot } = useRecon();
+  return (
+    <section aria-label="Recovery snapshot" data-testid="snapshot" className="rounded-xl bg-card p-4 ring-1 ring-border sm:p-5">
+      <p className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold"><span className="flex items-center gap-2"><BadgeCheck className="size-4 text-ok" aria-hidden />Recovery snapshot</span><Pill tone="ok">0% platform fee</Pill></p>
+      {snapshot.rows.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Nothing recovered yet. When a vendor refunds or credits you, the exact amount shows here and you keep all of it.</p> : (
+        <ul className="mt-2 space-y-2">{snapshot.rows.map((r) => (
+          <li key={r.currency} data-testid="snapshot-row">
+            <p className="num font-heading text-3xl font-semibold text-ok">{m(r.resolved, r.currency)}</p>
+            <p className="text-xs text-muted-foreground"><span className="num">{m(r.received, r.currency)}</span> received · <span className="num">{m(r.applied, r.currency)}</span> credited · {r.cases} case{r.cases === 1 ? "" : "s"} · fee <span className="num">{m(snapshot.fee, r.currency)}</span> · you keep 100%{Number(r.outstanding) > 0 ? ` · ${m(r.outstanding, r.currency)} still promised or claimed` : ""}</p>
+          </li>))}</ul>
+      )}
+      {snapshot.protectedUnits > 0 && <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-4" aria-hidden />{snapshot.activeHolds} rate hold{snapshot.activeHolds === 1 ? "" : "s"} watching{snapshot.breaches ? `, ${snapshot.breaches} breach${snapshot.breaches === 1 ? "" : "es"}` : ""}.</p>}
+    </section>
+  );
+}
+
+function FindingRow({ f, dismissed }: { f: ReconFinding; dismissed: boolean }) {
+  return (
+    <li className="space-y-1 py-3" data-testid="recon-finding" data-kind={f.kind}>
+      <div className="flex flex-wrap items-center gap-2 text-sm"><Pill tone={f.severity === "high" ? "bad" : f.severity === "medium" ? "warn" : "neutral"}>{f.severity}</Pill><Pill>{KIND[f.kind]}</Pill><strong>{f.title}</strong>
+        {Number(f.amount) > 0 && <span className="num ml-auto font-semibold">{m(f.amount, f.currency)}</span>}</div>
+      <p className="text-sm text-muted-foreground">{f.detail}</p>
+      <details className="text-xs text-muted-foreground"><summary className="min-h-9 cursor-pointer">Evidence and what could explain it</summary>
+        <ul className="mt-1 list-disc pl-5">{f.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul><p className="mt-1">{f.uncertainty}</p></details>
+      <div className="flex flex-wrap gap-3 text-sm">
+        {f.invoiceId && <Link className="inline-flex min-h-9 items-center font-medium text-primary hover:underline" href={`/invoices/${f.invoiceId}`}>Open the bill</Link>}
+        <button type="button" className="min-h-9 cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => (dismissed ? reconActions.restore(f.id) : reconActions.dismiss(f.id))}>{dismissed ? "Show again" : "Dismiss"}</button>
+      </div>
+    </li>
+  );
+}
+
+function Findings() {
+  const { findings, store } = useRecon();
+  const [kind, setKind] = useState<ReconKind | "all">("all"), [showGone, setShowGone] = useState(false);
+  const gone = new Set(store.dismissed);
+  const open = findings.filter((f) => !gone.has(f.id) && (kind === "all" || f.kind === kind)), hidden = findings.filter((f) => gone.has(f.id));
+  const kinds = [...new Set(findings.map((f) => f.kind))];
+  const totals = useMemo(() => { const t = new Map<string, number>(); for (const f of findings.filter((x) => !gone.has(x.id))) t.set(f.currency, (t.get(f.currency) ?? 0) + Math.round(Number(f.amount) * 100)); return [...t]; }, [findings]); // eslint-disable-line react-hooks/exhaustive-deps -- `gone` follows the store
+  return (
+    <Card>
+      <SectionHeader title="Findings" description="Reconciliation, dispute-period fees, wash credits, unit slips, short windows and re-applied rates. Anomalies to check, not verdicts." action={totals.length ? <span className="num text-sm font-semibold" title="Money in question across open findings. Some findings can overlap.">In question: {totals.map(([c, v]) => m((v / 100).toFixed(2), c)).join(" · ")}</span> : undefined} />
+      <div className="flex flex-wrap gap-2 px-4 pt-3 sm:px-6">
+        {(["all", ...kinds] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`min-h-9 cursor-pointer rounded-full border px-3 text-xs font-medium ${kind === k ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground hover:bg-muted"}`}>{k === "all" ? "All" : KIND[k]}</button>)}
+      </div>
+      <ul className="divide-y divide-line px-4 sm:px-6" data-testid="recon-list">
+        {open.length === 0 && <li className="py-6 text-sm text-muted-foreground">Nothing to check. Add a quote or a statement to compare your bills with, and the checks on dates, units and fees run by themselves.</li>}
+        {open.map((f) => <FindingRow key={f.id} f={f} dismissed={false} />)}
+      </ul>
+      {hidden.length > 0 && <div className="border-t border-border/50 px-4 py-2 sm:px-6"><button type="button" className="min-h-9 cursor-pointer text-sm text-muted-foreground" onClick={() => setShowGone(!showGone)}>{showGone ? "Hide" : "Show"} {hidden.length} dismissed</button>
+        {showGone && <ul className="divide-y divide-line">{hidden.map((f) => <FindingRow key={f.id} f={f} dismissed />)}</ul>}</div>}
+    </Card>
+  );
+}
+
+function VendorSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const { state } = useRecon();
+  return <select id={id} className={fieldClass} value={value} onChange={(e) => onChange(e.target.value)}><option value="">Pick a vendor</option>{state.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>;
+}
+
+function Quotes() {
+  const { store, state } = useRecon();
+  const [v, setV] = useState({ vendorId: "", label: "", match: "", unitPrice: "", qty: "", unit: "", validTo: "" }), [msg, setMsg] = useState("");
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
+  function add(e: React.FormEvent) {
+    e.preventDefault(); const price = v.unitPrice.replace(",", "."), qty = v.qty.replace(",", ".");
+    if (!v.vendorId) return setMsg("Pick the vendor."); if (!v.match.trim()) return setMsg("Enter the word the bill line uses, such as hosting.");
+    if (!AMT.test(price) || Number(price) <= 0) return setMsg("Enter the quoted unit price, such as 100.00."); if (qty && (!AMT.test(qty) || Number(qty) <= 0)) return setMsg("Quantity must be a plain number.");
+    reconActions.addQuote({ vendorId: v.vendorId, label: v.label.trim(), match: v.match.trim(), unitPrice: price, currency: state.settings.currency as string, ...(qty ? { qty } : {}), ...(v.unit.trim() ? { unit: v.unit.trim() } : {}), ...(v.validTo ? { validTo: v.validTo } : {}) });
+    setV({ ...v, label: "", match: "", unitPrice: "", qty: "", unit: "" }); setMsg("Quote saved.");
+  }
+  return (
+    <Card>
+      <SectionHeader title="Quotes and contract baselines" description="What was agreed before billing. Each bill is compared on unit price and quantity; the overrun is split exactly between the two. Your saved contract rates are already checked by the main audit." />
+      <ul className="divide-y divide-line px-4 sm:px-6">{store.quotes.map((q) => <li key={q.id} className="flex items-center justify-between gap-3 py-2 text-sm"><span><strong>{state.vendors.find((x) => x.id === q.vendorId)?.name ?? "Vendor"}</strong> · {q.label || q.match} · {m(q.unitPrice, q.currency)}{q.qty ? ` x ${q.qty}` : ""}{q.validTo ? ` until ${fmtDate(q.validTo)}` : ""}</span>
+        <button type="button" aria-label="Remove quote" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted" onClick={() => reconActions.removeQuote(q.id)}><Trash2 className="size-4" aria-hidden /></button></li>)}</ul>
+      <form onSubmit={add} noValidate className="grid gap-4 border-t border-border/50 p-4 sm:grid-cols-3 sm:p-6">
+        <Field label="Vendor" htmlFor="qt-v"><VendorSelect id="qt-v" value={v.vendorId} onChange={(x) => setV({ ...v, vendorId: x })} /></Field>
+        <Field label="Quote name (optional)" htmlFor="qt-l"><input id="qt-l" className={fieldClass} maxLength={80} value={v.label} onChange={set("label")} /></Field>
+        <Field label="Word on the bill line" htmlFor="qt-m"><input id="qt-m" className={fieldClass} maxLength={80} value={v.match} onChange={set("match")} /></Field>
+        <Field label="Quoted unit price" htmlFor="qt-p"><input id="qt-p" inputMode="decimal" className={fieldClass} value={v.unitPrice} onChange={set("unitPrice")} /></Field>
+        <Field label="Agreed quantity (optional)" htmlFor="qt-q"><input id="qt-q" inputMode="decimal" className={fieldClass} value={v.qty} onChange={set("qty")} /></Field>
+        <Field label="Valid until (optional)" htmlFor="qt-t"><input id="qt-t" type="date" className={fieldClass} value={v.validTo} onChange={set("validTo")} /></Field>
+        <div className="flex items-center gap-3 sm:col-span-3"><Button type="submit" variant="primary">Save quote</Button><span role="status" className="text-sm text-muted-foreground">{msg}</span></div>
+      </form>
+    </Card>
+  );
+}
+
+function Statements() {
+  const { store, state } = useRecon();
+  const [v, setV] = useState({ vendorId: "", label: "", text: "" }), [msg, setMsg] = useState("");
+  function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!v.vendorId) return setMsg("Pick the vendor."); const r = parseStatement(v.text); if (r.error) return setMsg(r.error);
+    reconActions.addStatement({ vendorId: v.vendorId, label: v.label.trim() || "Statement", currency: state.settings.currency as string, lines: r.lines }); setV({ ...v, text: "", label: "" }); setMsg(`Saved ${r.lines.length} lines.`);
+  }
+  return (
+    <Card>
+      <SectionHeader title="Vendor statements" description="Paste the lines of a statement or settlement record. Overbill matches them to your bills by reference, then by exact amount and date." />
+      <ul className="divide-y divide-line px-4 sm:px-6">{store.statements.map((s) => <li key={s.id} className="flex items-center justify-between gap-3 py-2 text-sm"><span><strong>{state.vendors.find((x) => x.id === s.vendorId)?.name ?? "Vendor"}</strong> · {s.label} · {s.lines.length} lines</span>
+        <button type="button" aria-label="Remove statement" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted" onClick={() => reconActions.removeStatement(s.id)}><Trash2 className="size-4" aria-hidden /></button></li>)}</ul>
+      <form onSubmit={add} noValidate className="grid gap-4 border-t border-border/50 p-4 sm:grid-cols-2 sm:p-6">
+        <Field label="Vendor" htmlFor="st-v"><VendorSelect id="st-v" value={v.vendorId} onChange={(x) => setV({ ...v, vendorId: x })} /></Field>
+        <Field label="Name (optional)" htmlFor="st-l"><input id="st-l" className={fieldClass} maxLength={80} value={v.label} onChange={(e) => setV({ ...v, label: e.target.value })} /></Field>
+        <div className="sm:col-span-2"><Field label="Lines: date, reference, description, amount" htmlFor="st-t" hint="A negative amount is a payment or a credit."><textarea id="st-t" rows={6} className={`${fieldClass} h-auto py-2 font-mono`} placeholder={"2026-10-05, INV-1001, Hosting October, 120.00\n2026-10-09, , Payment received, -120.00"} value={v.text} onChange={(e) => setV({ ...v, text: e.target.value })} /></Field></div>
+        <div className="flex items-center gap-3 sm:col-span-2"><Button type="submit" variant="primary">Save statement</Button><span role="status" className="text-sm text-muted-foreground">{msg}</span></div>
+      </form>
+    </Card>
+  );
+}
+
+function Holds() {
+  const { state, holds } = useRecon();
+  const cases = confirmedCases(state.recovery);
+  const [v, setV] = useState({ caseId: "", match: "", agreed: "", high: "" }), [msg, setMsg] = useState("");
+  function add(e: React.FormEvent) {
+    e.preventDefault(); const c = cases.find((x) => x.id === v.caseId), a = v.agreed.replace(",", "."), h = v.high.replace(",", ".");
+    if (!c) return setMsg("Pick a recovered case."); if (!v.match.trim()) return setMsg("Enter the word the bill line uses."); if (!AMT.test(a) || Number(a) <= 0) return setMsg("Enter the unit price you got back."); if (h && !AMT.test(h)) return setMsg("The reversed price must be a plain amount.");
+    reconActions.addHold({ vendorId: c.vendorId, vendorName: c.vendorName, match: v.match.trim(), agreedUnit: a, currency: c.currency, start: confirmedOn(c), caseId: c.id, ...(h ? { highUnit: h } : {}) });
+    setV({ caseId: "", match: "", agreed: "", high: "" }); setMsg("Watching the next 90 days of bills.");
+  }
+  return (
+    <Card>
+      <SectionHeader title="90-day rate hold" description="After a vendor rolls a price back or credits you, every bill for the next 90 days is checked. If the higher rate returns, you get an alert with the exact amount." />
+      <ul className="divide-y divide-line px-4 sm:px-6">
+        {holds.length === 0 && <li className="py-4 text-sm text-muted-foreground">No holds yet. {cases.length ? "Start one below." : "A hold can start once a dispute has money recovered or credited."}</li>}
+        {holds.map((h) => (
+          <li key={h.hold.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm" data-testid="hold">
+            <span><strong>{h.hold.vendorName}</strong> · {h.hold.match} · {m(h.hold.agreedUnit, h.hold.currency)} a unit <span className="text-xs text-muted-foreground">since {fmtDate(h.hold.start)}</span></span>
+            <span className="flex items-center gap-2"><Pill tone={h.state === "breached" ? "bad" : h.state === "clear" ? "ok" : "neutral"}>{h.state === "breached" ? `${h.breaches.length} breach${h.breaches.length === 1 ? "" : "es"}` : h.state === "clear" ? "Held for 90 days" : h.state === "empty" ? "Ended, no bill seen" : h.state === "waiting" ? "Waiting for a bill" : `${h.daysLeft} days left`}</Pill>
+              <button type="button" aria-label="Remove hold" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted" onClick={() => reconActions.removeHold(h.hold.id)}><Trash2 className="size-4" aria-hidden /></button></span>
+          </li>))}
+      </ul>
+      {cases.length > 0 && (
+        <form onSubmit={add} noValidate className="grid gap-4 border-t border-border/50 p-4 sm:grid-cols-2 sm:p-6">
+          <Field label="Recovered case" htmlFor="rh-c"><select id="rh-c" className={fieldClass} value={v.caseId} onChange={(e) => setV({ ...v, caseId: e.target.value })}><option value="">Pick a case</option>{cases.map((c) => <option key={c.id} value={c.id}>{c.vendorName} · {c.title}</option>)}</select></Field>
+          <Field label="Word on the bill line" htmlFor="rh-m"><input id="rh-m" className={fieldClass} maxLength={80} value={v.match} onChange={(e) => setV({ ...v, match: e.target.value })} /></Field>
+          <Field label="Unit price you got back" htmlFor="rh-a"><input id="rh-a" inputMode="decimal" className={fieldClass} value={v.agreed} onChange={(e) => setV({ ...v, agreed: e.target.value })} /></Field>
+          <Field label="The higher price that was reversed (optional)" htmlFor="rh-h"><input id="rh-h" inputMode="decimal" className={fieldClass} value={v.high} onChange={(e) => setV({ ...v, high: e.target.value })} /></Field>
+          <div className="flex items-center gap-3 sm:col-span-2"><Button type="submit" variant="primary">Start watching</Button><span role="status" className="text-sm text-muted-foreground">{msg}</span></div>
+        </form>)}
+    </Card>
+  );
+}
+
+export function ReconHub() {
+  const [tab, setTab] = useState<Tab>("findings");
+  const { findings, store } = useRecon();
+  const open = findings.filter((f) => !store.dismissed.includes(f.id)).length;
+  return (
+    <>
+      <PageHeader title="Reconcile and guard" description="Bills against quotes and statements, fees charged during a dispute, credits that hide rate rises, unit slips, short payment windows, and 90 days of rate-hold watch. Stays in this browser." />
+      <div className="mb-4"><RecoverySnapshotCard /></div>
+      <div className="mb-4"><PillTabs id="recon" label="Reconcile views" value={tab} onChange={setTab} items={[{ value: "findings", label: "Findings", count: open }, { value: "quotes", label: "Quotes" }, { value: "statements", label: "Statements" }, { value: "holds", label: "Rate holds" }]} /></div>
+      <SlideView value={tab} order={["findings", "quotes", "statements", "holds"] as const}>{tab === "findings" && <Findings />}{tab === "quotes" && <Quotes />}{tab === "statements" && <Statements />}{tab === "holds" && <Holds />}</SlideView>
+    </>
+  );
+}

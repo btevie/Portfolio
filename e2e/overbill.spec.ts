@@ -41,19 +41,11 @@ test("1. dashboard loads with actionable figures", async ({ page }) => {
   await expect(page.getByText("Demo data.")).toBeVisible();
   await expect(page.getByTestId("plain-summary")).toContainText("5 invoices need a look");
   await expect(page.getByTestId("plain-summary")).toContainText("Not confirmed yet");
-  // on a laptop the outlook is open beside the to-do list
+  // the outlook and detail panels now live on Money > Outlook, so Home stays light
+  await expect(page.getByRole("heading", { name: "Spending outlook" })).toBeHidden();
+  await page.goto("/money?tab=outlook");
   await expect(page.getByRole("heading", { name: "Spending outlook" })).toBeVisible();
   await expect(page.getByText("Next 6 months (estimate)").first()).toBeVisible();
-  // the detail panels under it are dropdowns
-  const changes = page.getByRole("button", { name: /Vendor price changes/ });
-  await expect(changes).toHaveAttribute("aria-expanded", "false");
-  await changes.click();
-  await expect(page.getByRole("columnheader", { name: "Usual" })).toBeVisible();
-  // on a phone it stays tucked away until asked for
-  await page.setViewportSize({ width: 375, height: 800 });
-  await expect(page.getByText("Vendor price changes")).toBeHidden();
-  await page.getByRole("button", { name: /^More/ }).click();
-  await page.getByRole("button", { name: /Spending outlook/ }).click();
   await expect(page.getByText("Vendor price changes")).toBeVisible();
 });
 
@@ -101,7 +93,7 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
   await expect(page.getByText("Exact duplicate of an invoice you already have")).toBeVisible();
 
   await pasteAndCheck(page, bill({ vendor: "Stackly Software", number: "STK-1", lines: ["Team plan – seats | 12 | 9.50 | 114.00"], subtotal: "114.00", tax: "23.94", total: "150.04" }));
-  await expect(page.getByText("Total doesn't equal subtotal − discounts + tax + fees")).toBeVisible();
+  await expect(page.getByText("Total differs from subtotal − discounts + tax + fees")).toBeVisible();
   await expect(page.getByText("Likely error").first()).toBeVisible();
 
   await pasteAndCheck(page, bill({ vendor: "Brightline Telecom", number: "BT-88200", lines: ["Business fibre 500/500 | 1 | 58.80 | 58.80", "Static IP address | 1 | 5.00 | 5.00 | fee", "Network administration fee | 1 | 7.50 | 7.50 | fee"], subtotal: "58.80", tax: "13.89", total: "85.19" }));
@@ -113,7 +105,7 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
 
 test("5. seeded arithmetic discrepancy is detected", async ({ page }) => {
   await page.goto("/invoices/inv-stackly-4");
-  await expect(page.getByText(/Line total doesn't match quantity × price/)).toBeVisible();
+  await expect(page.getByText(/Line total differs from quantity × price/)).toBeVisible();
   await openDetails(page);
   await expect(page.getByRole("tabpanel").getByText("€114.00").first()).toBeVisible();
   await expect(page.getByRole("tabpanel").getByText("€124.00").first()).toBeVisible();
@@ -306,7 +298,7 @@ test("14. demo data can be cleared and reset", async ({ page }) => {
   await page.goto("/dashboard");
   await expect(page.getByRole("region", { name: "Key figures" })).toContainText("€478.56");
   await page.goto("/invoices/inv-stackly-4");
-  await expect(page.getByText(/Line total doesn't match/)).toBeVisible();
+  await expect(page.getByText(/Line total differs/)).toBeVisible();
 });
 
 test("pasted text and CSV are parsed for real; missing fields trigger a review step", async ({ page }) => {
@@ -554,6 +546,21 @@ test("a file that is not a backup is refused and nothing changes", async ({ page
   await expect(page.getByText(/Right now: 34 invoices/)).toBeVisible();
 });
 
+test("one tap on the sample opens a real audit: exact amount first, next steps below the findings", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "See an overcharge caught" }).first().click();
+  await expect(page).toHaveURL(/\/invoices\/inv-/);
+  const amount = page.getByTestId("verdict-amount");
+  await expect(amount).toContainText(/\d[\d.,]*\d/);
+  expect(await amount.evaluate((el) => getComputedStyle(el).fontVariantNumeric)).toContain("tabular-nums");
+  const steps = page.getByTestId("next-steps");
+  await expect(steps.getByRole("button", { name: /Ask for .* back|Draft a question/ })).toBeVisible();
+  await expect(steps.getByRole("link", { name: "Protect it with the lock" })).toBeVisible();
+  const findings = await page.locator("#findings-h").boundingBox();
+  const next = await steps.boundingBox();
+  expect(next!.y).toBeGreaterThan(findings!.y);
+});
+
 test("sample data link loads the dashboard", async ({ page }) => {
   await page.goto("/demo");
   await expect(page).toHaveURL(/\/dashboard/);
@@ -701,7 +708,7 @@ test("the Get started checklist appears after the first sign up, not before, and
   await page.getByRole("dialog").getByRole("button", { name: "Use sample data" }).click();
   const gs = page.getByRole("region", { name: "Get started" });
   await expect(gs).toBeVisible({ timeout: 20_000 });
-  await expect(gs).toContainText("0 of 3");
+  await expect(gs).toContainText("1 of 4");
   await expect(gs.getByRole("link", { name: "Check one of your own invoices" })).toBeVisible();
   await gs.getByRole("button", { name: "Hide get started" }).click();
   await expect(gs).toHaveCount(0);

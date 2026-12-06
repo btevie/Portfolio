@@ -13,13 +13,15 @@ import { PrivacyToggle } from "@/components/privacy-mode";
 import { QuickStrip } from "@/components/pins";
 import { CommandPalette } from "@/components/command-palette";
 import { haptic } from "@/lib/celebrate";
+import { HapticsBridge } from "@/components/haptics-bridge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Greeting } from "@/components/greeting";
 import type { SampleKind } from "@/lib/data/seed";
 import { TopBar } from "@/components/top-bar";
 import { NotificationBell } from "@/components/notification-bell";
 import { UserMenu } from "@/components/user-menu";
-import { FileText, LayoutDashboard, PiggyBank, Settings, ShieldCheck, Upload } from "lucide-react";
+import { ShieldCheck, Upload } from "lucide-react";
+import { CuteBills, CuteChat, CuteHome, CutePurse, CuteScan, CuteSliders } from "@/components/ui/cute-icons";
 import { MotionConfig, motion } from "framer-motion";
 import { actions, hasOwnData, usePersistStatus, useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
@@ -27,7 +29,7 @@ import { Sidebar, SidebarFooter, SidebarHeader, SidebarItem, SidebarNav, Sidebar
 
 function Mark({ className }: { className?: string }) {
   return (
-    <img src="/logo.jpg" alt="" width={36} height={36} decoding="async" className={cn("rounded-lg object-cover", className)} />
+    <img src="/owl.png" alt="" width={36} height={36} decoding="async" className={cn("owl-mascot object-contain", className)} />
   );
 }
 
@@ -39,10 +41,11 @@ import { GlobalDrop } from "@/components/global-drop";
 const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
 
 const NAV = [
-  { href: "/dashboard", label: "Home", icon: LayoutDashboard, match: ["/dashboard", "/pay-run", "/todo"] },
-  { href: "/invoices", label: "Bills", icon: FileText, match: ["/invoices", "/vendors"] },
-  { href: "/disputes", label: "Disputes", icon: PiggyBank, match: ["/disputes"] },
-  { href: "/settings", label: "Settings", icon: Settings, match: ["/settings"] },
+  { href: "/invoices", label: "Bills", full: "Bill audits", icon: CuteBills, match: ["/invoices", "/vendors", "/subscriptions"] },
+  { href: "/dashboard", label: "Home", icon: CuteHome, match: ["/dashboard", "/pay-run", "/todo", "/close"] },
+  { href: "/money", label: "Money", icon: CutePurse, match: ["/money"] },
+  { href: "/disputes", label: "Disputes", icon: CuteChat, match: ["/disputes", "/reconcile"] },
+  { href: "/settings", label: "Settings", icon: CuteSliders, match: ["/settings"] },
 ];
 
 function Brand() {
@@ -74,18 +77,18 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
     <>
       <div className="px-2 pb-2">
         <Link
-          href="/invoices/new" onClick={onNavigate} data-detent title={collapsed ? "Check an invoice" : undefined}
+          href="/invoices/new" onClick={onNavigate} data-detent title={collapsed ? "Audit a bill" : undefined}
           className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border hover:bg-muted")}
         >
           <Upload className="size-4 shrink-0" aria-hidden />
-          {!collapsed && <span>Check an invoice</span>}
-          {collapsed && <span className="sr-only">Check an invoice</span>}
+          {!collapsed && <span>Audit a bill</span>}
+          {collapsed && <span className="sr-only">Audit a bill</span>}
         </Link>
       </div>
       <SidebarSection label="Menu">
-        {NAV.map(({ href, label, icon: Icon, match }) => (
+        {NAV.map(({ href, label, full, icon: Icon, match }) => (
           <SidebarItem key={href} asChild icon={<Icon className="size-[18px]" aria-hidden />} active={match.some(isActive) && path !== "/invoices/new"} label={label} onClick={onNavigate}>
-            <Link href={href}>{label}</Link>
+            <Link href={href}>{full ?? label}</Link>
           </SidebarItem>
         ))}
       </SidebarSection>
@@ -98,25 +101,25 @@ const railListeners = new Set<() => void>();
 const subscribeRail = (cb: () => void) => { railListeners.add(cb); return () => { railListeners.delete(cb); }; };
 let railFallback = false; // used when storage is blocked
 const readRail = () => { try { return localStorage.getItem(RAIL_KEY) === "1"; } catch { return railFallback; } };
-const setRailed = (v: boolean) => { railFallback = v; try { localStorage.setItem(RAIL_KEY, v ? "1" : "0"); } catch {} railListeners.forEach((l) => l()); };
+const setRailed = (v: boolean) => { railFallback = v; try { localStorage.setItem(RAIL_KEY, v ? "1" : "0"); } catch { /* storage blocked: the choice still applies until the tab closes */ } railListeners.forEach((l) => l()); };
 
 /** The sample-data notice. One line on a phone, with its controls a tap away. */
-function SampleBar({ canSwitch, canSignUp }: { canSwitch: boolean; canSignUp: boolean }) {
+function SampleBar({ canSwitch, canSignUp, hasOwnBills }: { canSwitch: boolean; canSignUp: boolean; hasOwnBills: boolean }) {
   const [open, setOpen] = useState(false);
   const pill = "inline-flex min-h-10 cursor-pointer items-center rounded-full bg-card px-4 text-xs font-semibold text-foreground pointer-coarse:min-h-11";
   return (
-    <div className="mx-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-muted py-0 pr-1 pl-3 text-xs sm:py-1 text-muted-foreground sm:mx-6 lg:mx-10 lg:mt-4" role="note" data-testid="demo-banner" data-no-print>
-      <span><strong className="text-foreground">Demo data.</strong> <span className="max-sm:sr-only">All vendors and amounts are fictional.</span></span>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="min-h-11 cursor-pointer px-2 text-xs font-semibold text-foreground underline underline-offset-2 sm:hidden">{open ? "Close" : "Options"}</button>
-      <div className={cn("flex flex-wrap items-center gap-2 max-sm:w-full max-sm:pb-1", !open && "max-sm:hidden")}>
+    <div className="mx-5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-line bg-muted py-0 pr-1 pl-2.5 text-[11px] sm:mt-0 sm:py-0.5 text-muted-foreground sm:mx-6 lg:mx-10 lg:mt-4" role="note" data-testid="demo-banner" data-no-print>
+      <span><strong className="text-foreground">Sample bills.</strong> <span className="max-sm:sr-only">{hasOwnBills ? "Fictional examples are kept separate from your bills." : "All vendors and amounts are fictional."}</span></span>
+      <button type="button" aria-expanded={open} aria-controls="sample-options" onClick={() => setOpen((o) => !o)} className="min-h-9 cursor-pointer px-2 text-[11px] font-semibold text-foreground underline underline-offset-2">{open ? "Close options" : "Options"}</button>
+      <div id="sample-options" className={cn("w-full flex-wrap items-center gap-2 pb-1 sm:w-auto sm:pb-0", open && "flex", !open && "hidden")}>
         {canSwitch && <label className="inline-flex items-center gap-1.5">Sample set
           <select className="min-h-10 rounded-full border bg-card px-3 text-foreground pointer-coarse:min-h-11" value="" onChange={(e) => { const v = e.target.value; if (v === "blank") actions.removeSample(); else if (v) actions.resetDemo(v as SampleKind); }}>
             <option value="">Switch…</option><option value="demo">Full demo</option><option value="history">Price history</option><option value="clean">Nothing wrong</option><option value="duplicate">Duplicate line</option><option value="taxerror">Tax error</option><option value="dispute">Disputed and refunded</option><option value="blank">Blank</option>
           </select>
         </label>}
         <button type="button" onClick={() => actions.removeSample()} className={pill}>Remove sample data</button>
-        {canSignUp && <Link href="/sign-up" className="inline-flex min-h-10 items-center rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground pointer-coarse:min-h-11">Sign up to save your own</Link>}
       </div>
+      {canSignUp && <Link href="/sign-up" className="inline-flex min-h-8 items-center rounded-full bg-primary px-3 text-[11px] font-semibold text-primary-foreground pointer-coarse:min-h-9">Sign up to save your own</Link>}
     </div>
   );
 }
@@ -156,11 +159,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <MotionConfig reducedMotion={motionPref}>
-      <div className="min-h-screen lg:flex">
+      <HapticsBridge />
+      <div className="min-h-dvh lg:flex">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow">Skip to content</a>
 
         {/* Desktop: collapsible 21st sidebar */}
-        <div data-no-print className="sticky top-0 hidden h-screen lg:block">
+        <div data-no-print className="sticky top-0 hidden h-dvh lg:block">
           <Sidebar aria-label="Primary" width={248} collapsed={railed} onCollapsedChange={setRailed}>
             <SidebarHeader><Brand /><span className="ml-auto flex items-center gap-1"><ThemeToggle /><SidebarToggle /></span></SidebarHeader>
             <SidebarNav><NavItems path={path} /></SidebarNav>
@@ -179,13 +183,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <BackupNudge className="mx-4 mt-2 w-fit lg:hidden" />
-          {hasSample && <SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} />}
+          {hasSample && <SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} hasOwnBills={hasOwnData(appState)} />}
           <QuickStrip path={path} />
           {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. Export a copy from Settings to keep your data.</div>}
           {persist.dropped > 0 && <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div>}
 
           <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-4 pb-32 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
-            <div key={path}>{children}</div>
+            <div key={path} className="slide-in-r">{children}</div>
           </main>
 
           <Celebration />
@@ -196,13 +200,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <GlobalDrop />
           <MilestoneWatcher />
           <nav aria-label="Main" data-typing={typing} className="fixed inset-x-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between rounded-full transition-transform duration-200 data-[typing=true]:translate-y-[200%] bg-card p-1.5 shadow-[0_10px_30px_-12px_rgb(0_0_0/0.3)] ring-1 ring-border lg:hidden">
-            {[NAV[0], NAV[1], { href: "/invoices/new", label: "Check", icon: Upload, match: ["/invoices/new"] }, NAV[2], NAV[3]].map((n) => {
+            {[NAV[0], NAV[1], { href: "/invoices/new", label: "Audit", icon: CuteScan, match: ["/invoices/new"] }, NAV[2], NAV[3]].map((n) => {
               const active = n.href === "/invoices/new" ? path === n.href : n.match.some((m) => path.startsWith(m)) && path !== "/invoices/new";
               return (
-                <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} aria-label={n.href === "/invoices/new" ? "Check a bill" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", n.href === "/invoices/new" ? "-mt-5 text-primary-foreground" : active ? "text-background" : "text-muted-foreground active:bg-muted")}>
+                <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} aria-label={n.href === "/invoices/new" ? "Audit a bill" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", n.href === "/invoices/new" ? "-mt-5 text-primary-foreground" : active ? "text-background" : "text-muted-foreground active:bg-muted")}>
                   {n.href === "/invoices/new" && <span aria-hidden className="absolute top-0 left-1/2 size-14 -translate-x-1/2 rounded-full bg-primary ring-4 ring-background" />}
                   {active && n.href !== "/invoices/new" && <motion.span layoutId="bottom-pill" className="absolute inset-0 rounded-full bg-selected" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
-                  <n.icon className="relative size-5" aria-hidden />
+                  <n.icon className="relative size-6" aria-hidden />
                   <span className="relative text-xs leading-none font-medium">{n.label}</span>
                 </Link>
               );

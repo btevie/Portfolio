@@ -1,4 +1,5 @@
 import { clipLines } from "./limits";
+import { denoiseLine, joinWrappedLines } from "./line-repair";
 import { D } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import { isCurrency } from "../currencies";
@@ -116,7 +117,10 @@ function balances(r: LooseRead): boolean {
 
 function looseReadPass(text: string, preferred: string | undefined, spaced: boolean): LooseRead {
   const notes: string[] = [];
-  const rawLines = text.split(/\r?\n/).map((l) => l.replace(/ /g, " ").trim()).filter(Boolean).slice(0, 600);
+  const cleaned = text.split(/\r?\n/).map((l) => l.replace(/ /g, " ").trim()).map((l) => denoiseLine(l).trim()).filter(Boolean).slice(0, 600);
+  const wrapped = joinWrappedLines(cleaned);
+  const rawLines = wrapped.lines;
+  if (wrapped.joined) notes.push(`${wrapped.joined} wrapped line${wrapped.joined === 1 ? " was" : "s were"} joined with the figures below. Check the descriptions.`);
 
   // ---- locale: Dutch/European evidence makes 1.250,00 and 04-05-2026 unambiguous (day-first); otherwise stay cautious ----
   const locale = detectLocale(text, /\b(EUR|USD|GBP)\b/.exec(text.toUpperCase())?.[1] ?? (/€/.test(text) ? "EUR" : undefined));
@@ -212,7 +216,13 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
     label = label.replace(/\s[x×=]\s*$/i, "");
     let total: string, quantity = qty ?? "1", unit: string | undefined;
     const vals = nums.map((a) => a.value);
-    if (vals.length >= 3 && near(D(vals[vals.length - 3]).times(vals[vals.length - 2]).toFixed(2), vals[vals.length - 1])) {
+    // "3 x 10,00  80,00" in the middle of a line: the x names quantity and price, so a total that disagrees must stay visible.
+    const [qAt, pAt] = nums.slice(-3);
+    const written = nums.length >= 3 && /^\s*[x×]\s*$/i.test(desc.slice(qAt.index + qAt.text.length, pAt.index));
+    if (written) {
+      [quantity, unit, total] = vals.slice(-3);
+      label = desc.slice(0, qAt.index);
+    } else if (vals.length >= 3 && near(D(vals[vals.length - 3]).times(vals[vals.length - 2]).toFixed(2), vals[vals.length - 1])) {
       quantity = vals[vals.length - 3]; unit = vals[vals.length - 2]; total = vals[vals.length - 1];
     } else if (vals.length === 2 && qty && near(D(qty).times(vals[0]).toFixed(2), vals[1])) {
       unit = vals[0]; total = vals[1];
@@ -255,7 +265,8 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
 
   // ---- vendor: first plain line that is not chatter, a heading or a figure ----
   if (!vendorName) {
-    const first = rawLines.slice(0, 6).find((l) => {
+    // The vendor comes from the original lines: joining a wrapped name with the figure below it would hide it behind that amount.
+    const first = cleaned.slice(0, 6).find((l) => {
       const t = l.replace(/^[#*\-\s]+/, "");
       return /\p{L}{2}/u.test(t) && t.length <= MAX_VENDOR_CHARS && !CHATTER.test(t) && !money(scrub(t), locale).some((a) => a.hasDecimals || a.hasSymbol) && !NOISE.test(t)
         && !/^(?:invoice|receipt|bill|factuur|rechnung|statement|tax invoice|order|date|datum|due)\b/i.test(t) && !/[:=]/.test(t) && t.split(/\s+/).length <= 8;

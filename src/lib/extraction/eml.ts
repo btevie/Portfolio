@@ -2,6 +2,9 @@
  * Minimal reader for a saved email (.eml): finds the readable body and any PDF attachment, so "save the email and drop it
  * here" works without any mailbox access or server. Only what invoice extraction needs is decoded.
  */
+import { checkEml, HOLD_ADVICE } from "../../security/eml-guard";
+import { extractAnchors, extractUrls, guardLinks, linkNotes, senderDomain } from "../../security/link-guard";
+
 export interface Attachment { name: string; data: ArrayBuffer }
 export interface EmlContent {
   subject: string; from: string; text: string; pdfs: Attachment[];
@@ -10,7 +13,20 @@ export interface EmlContent {
   files?: Attachment[];
   /** Rows of a billing table found in the HTML, as "description | quantity | unit price | total", followed by any totals as "Label: value". */
   billLines?: string[];
+  /** Anchors found in HTML parts (address and visible label). Never fetched or rendered. */
+  anchors?: { href: string; text: string }[];
+  /** Plain-language warnings about the message itself: suspicious links, hidden text, invisible characters. Shown beside what was read. */
+  warnings?: string[];
+  /** Reply-To and Return-Path as sent, and whether the header checks call for an out-of-band verification hold. */
+  replyTo?: string; returnPath?: string; hold?: boolean;
+  /** Pieces of the HTML the sender hid from the reader (display:none, zero font size, transparent). */
+  hiddenHtml?: number;
 }
+/** Largest saved email read at all. A bigger file is refused before any of it is decoded. */
+export const MAX_EML_BYTES = 40 * 1024 * 1024;
+/** Inline styles that hide text from a reader but not from a text extractor. */
+const HIDDEN_STYLE = /style\s*=\s*["'][^"']*(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|opacity\s*:\s*0(?![.\d])|max-height\s*:\s*0|color\s*:\s*(?:#fff(?:fff)?|white)\s*[;"'])/gi;
+const INVISIBLE_RUN = /[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 
 const latin1 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
 const toBytes = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 255);
@@ -115,7 +131,7 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
       const subs = parts.map((p) => { const sub: EmlContent = { subject: "", from: "", text: "", pdfs: [] }; walk(p, sub, depth + 1); return { sub, html: /html/i.test(splitHeaders(p).headers["content-type"] ?? "") }; });
       const pick = subs.find((s) => !s.html && s.sub.text.trim()) ?? subs.find((s) => s.sub.text.trim());
       if (pick) out.text += (out.text ? "\n" : "") + pick.sub.text;
-      for (const s of subs) { out.pdfs.push(...s.sub.pdfs); if (s.sub.files) (out.files ??= []).push(...s.sub.files); if (s.sub.billLines) out.billLines ??= s.sub.billLines; }
+      for (const s of subs) { if (s.sub.anchors) (out.anchors ??= []).push(...s.sub.anchors); if (s.sub.hiddenHtml) out.hiddenHtml = (out.hiddenHtml ?? 0) + s.sub.hiddenHtml; out.pdfs.push(...s.sub.pdfs); if (s.sub.files) (out.files ??= []).push(...s.sub.files); if (s.sub.billLines) out.billLines ??= s.sub.billLines; }
       return;
     }
     for (const p of parts) walk(p, out, depth + 1);
@@ -136,16 +152,36 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
     let decoded: string;
     try { decoded = new TextDecoder(charset).decode(bytes); } catch { decoded = latin1(bytes); }
     const text = type.includes("html") ? stripHtml(decoded) : decoded;
+    if (type.includes("html")) {
+      (out.anchors ??= []).push(...extractAnchors(decoded).slice(0, 200 - (out.anchors?.length ?? 0)));
+      out.hiddenHtml = (out.hiddenHtml ?? 0) + (decoded.slice(0, 400_000).match(HIDDEN_STYLE)?.length ?? 0);
+    }
     if (type.includes("html") && !out.billLines) { const rows = billTable(decoded); if (rows.length) out.billLines = rows; }
     if (out.text.length < MAX_TEXT) out.text += (out.text ? "\n" : "") + text.slice(0, MAX_TEXT);
   }
 }
 
 export function parseEml(buffer: ArrayBuffer): EmlContent {
+  if (buffer.byteLength > MAX_EML_BYTES) throw new Error("This email file is too large to read safely.");
   const raw = latin1(new Uint8Array(buffer));
   const { headers } = splitHeaders(raw);
-  const out: EmlContent = { subject: headers["subject"] ?? "", from: headers["from"] ?? "", text: "", pdfs: [], ...(headers["date"] ? { date: headers["date"] } : {}) };
+  const out: EmlContent = { subject: headers["subject"] ?? "", from: headers["from"] ?? "", text: "", pdfs: [], ...(headers["date"] ? { date: headers["date"] } : {}), ...(headers["reply-to"] ? { replyTo: headers["reply-to"] } : {}), ...(headers["return-path"] ? { returnPath: headers["return-path"] } : {}) };
   walk(raw, out);
+  const invisible = out.text.match(INVISIBLE_RUN)?.length ?? 0;
   out.text = out.text.replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim();
+  out.warnings = emailWarnings(out, invisible);
+  const guard = checkEml(out);
+  if (guard.risks.length) out.warnings = [...guard.risks.filter((r) => r.kind !== "hidden_characters" || !out.warnings?.length).map((r) => r.text), ...(guard.hold ? [HOLD_ADVICE] : []), ...(out.warnings ?? [])];
+  if (guard.hold) out.hold = true;
   return out;
+}
+
+/** What is wrong with the message itself, in plain words. Link findings name the host only. */
+function emailWarnings(m: EmlContent, invisible: number): string[] {
+  const known = [senderDomain(m.from)].filter((d): d is string => !!d);
+  const anchors = [...(m.anchors ?? []), ...extractUrls(m.text).map((href) => ({ href, text: "" }))];
+  const w = linkNotes(guardLinks(anchors, { knownDomains: known }));
+  if (m.hiddenHtml) w.push(`This email contains ${m.hiddenHtml} piece${m.hiddenHtml === 1 ? "" : "s"} of text hidden from the reader (invisible or zero-size). Anything read from it may not be what you saw: check every amount and the bank details against the original.`);
+  if (invisible >= 3) w.push(`This email contains ${invisible} invisible characters. They were removed, but they are sometimes used to disguise an account number or a name.`);
+  return w;
 }

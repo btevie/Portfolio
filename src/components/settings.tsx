@@ -21,10 +21,12 @@ import { setDensity, setRedact, useDensity, useRedact } from "@/lib/prefs";
 import { DENSITY_OPTIONS } from "@/components/density-toggle";
 import { FilteredExport, RestoreSnapshots } from "@/components/data-safety";
 import { DataView } from "@/components/data-view";
+import { SovereigntyCard } from "@/components/guard/sovereignty-card";
 import { LocalAiHelp } from "@/components/local-ai-help";
 import { Avatar } from "@/components/avatar";
 import { localAiStatus, setLocalAi, useLocalAi } from "@/lib/extraction/local-ai";
 import { setSound, useSound } from "@/lib/sound";
+import { setTactile, useTactile } from "@/lib/haptics";
 import { setCalm, useCalm } from "@/lib/prefs";
 import { forgetLocalFlags } from "@/lib/get-started";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
@@ -34,6 +36,7 @@ import { cn } from "@/lib/cn";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Group, menuRow, MenuRowBody, Row, Segmented, SettingsNav } from "@/components/settings-parts";
 import { DiagnosticsPanel } from "@/components/diagnostics-panel";
+import { WorkspaceGroup } from "@/components/workspace-group";
 import { PlanGroup } from "@/components/plan-group";
 import { subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
 
@@ -125,6 +128,7 @@ export function SettingsView() {
   const density = useDensity();
   const redact = useRedact();
   const sound = useSound();
+  const tactile = useTactile();
   const calm = useCalm();
   const toggleRule = (id: RuleId, on: boolean) => { actions.updateSettings({ disabledRules: on ? st.disabledRules.filter((r) => r !== id) : [...st.disabledRules, id] }); saved(`Saved: ${RULE_META.find((r) => r.id === id)?.name} ${on ? "on" : "off"}.`); };
   const setReminder = (patch: Partial<typeof st.reminders>) => { actions.updateSettings({ reminders: { ...st.reminders, ...patch } }); saved("Saved."); };
@@ -189,6 +193,8 @@ export function SettingsView() {
                 </Group>
               </>)}
 
+              {tab === "account" && <WorkspaceGroup />}
+
               {tab === "account" && (
                 <Group title="Display" description="How much room rows and cards take.">
                   <div className="p-4"><Segmented name="density" label="Table density" value={density} options={DENSITY_OPTIONS} onChange={(d) => { setDensity(d); saved(`Spacing set to ${d}.`); }} /></div>
@@ -198,6 +204,7 @@ export function SettingsView() {
               {tab === "account" && (
                 <Group title="Feel">
                   <div className="px-4"><Toggle id="sounds" label="Sounds" description="Quiet cues when you triage, record money back or clear a bill. Off by default." checked={sound} onChange={setSound} /></div>
+                  <div className="px-4"><Toggle id="tactile" label="Tactile click" description="A soft mechanical tick with taps, for screens that cannot vibrate. Off by default; Reduce motion silences it." checked={tactile} onChange={setTactile} /></div>
                   <div className="px-4"><Toggle id="calm" label="Reduce motion" description="Skips the line sweep, card slides and counting numbers." checked={calm} onChange={setCalm} /></div>
                 </Group>
               )}
@@ -210,14 +217,14 @@ export function SettingsView() {
                   </div>
                 </Group>
 
-                <Group title="Individual checks" description="Turning a check off means it never flags anything.">
+                <Group title="Your checks" description="Set up the way you want them. Turning a check off means it never flags anything.">
                   {RULE_META.map((r) => (
                     <div key={r.id} className="px-4"><Toggle id={`rule-${r.id}`} label={r.name} description={r.description} checked={!st.disabledRules.includes(r.id)} onChange={(on) => toggleRule(r.id, on)} /></div>
                   ))}
                 </Group>
 
                 {st.exceptions.length > 0 && (
-                  <Group title="Remembered as expected" description="Price changes and fees you told Overbill to expect. Flag again to bring the warning back.">
+                  <Group title="Your rules: remembered as expected" description="Price changes and fees you told Overbill to expect. These are rules you set, kept on this device. Flag again to bring the warning back.">
                     {st.exceptions.map((e) => (
                       <Row key={e.id} label={`${s.vendors.find((v) => v.id === e.vendorId)?.name ?? "Vendor"}: ${e.ruleId === "price_history" ? "price changes" : "extra fees"}`} hint={[e.reason, e.expiresOn ? `until ${e.expiresOn}` : ""].filter(Boolean).join(", ") || undefined}>
                         <Button size="sm" onClick={() => actions.removeVendorException(e.id)}>Flag again</Button>
@@ -255,6 +262,8 @@ export function SettingsView() {
                 <Group title="Screen sharing">
                   <div className="px-4"><Toggle id="redact-mode" label="Privacy mode" description="Blurs names, account and invoice numbers, emails and addresses it recognises. Check your screen before sharing: it can miss some." checked={redact} onChange={setRedact} /></div>
                 </Group>
+
+                <SovereigntyCard onErase={() => setConfirm("clear")} />
 
                 <RestoreSnapshots />
 

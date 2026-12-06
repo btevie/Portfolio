@@ -25,7 +25,7 @@ export function SettlementPanel({ r }: { r: RecoveryRecord }) {
       <div className="grid grid-cols-3 gap-2">{field(`Offer (${r.currency})`, offer, setOffer)}{field("Your hour is worth", hourly, setHourly)}{field("Tax on refund %", tax, setTax)}</div>
       {result && <>
         <ul className="mt-3 space-y-2">{result.routes.map((x) => (
-          <li key={x.id} className="rounded-lg border border-line p-2">
+          <li key={x.id} className="rounded-lg border border-line p-3">
             <p className="flex justify-between gap-2"><span className={x.id === result.best ? "font-semibold" : ""}>{x.label}{x.id === result.best ? " (best)" : ""}</span><span className="num shrink-0 font-semibold">{m(x.netCents)}</span></p>
             {x.id !== "accept" && <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>About {x.days} days, effort {m(x.effortCents)}. {x.breakEvenBps === null ? "Cannot beat the offer." : `Beats the offer above ${Math.ceil(x.breakEvenBps / 100)}% chance.`}</span>
               <label className="flex items-center gap-1">Chance %<input inputMode="numeric" className={`${fieldClass} w-16`} value={chance[x.id]} onChange={(e) => setChance({ ...chance, [x.id]: Math.min(100, Math.max(0, Number(e.target.value.replace(/\D/g, "")) || 0)) })} /></label></div>}

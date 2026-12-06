@@ -86,7 +86,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
     <div className="flex min-h-dvh flex-col bg-card px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground sm:px-5 sm:py-6 dark:bg-background [font-family:var(--font-display),system-ui,sans-serif]">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
         <Link href="/" className="flex min-h-11 items-center gap-2.5" aria-label="Overbill home">
-          <img src="/logo.jpg" alt="" width={36} height={36} className="size-9 rounded-lg object-cover" />
+          <img src="/owl.png" alt="" width={36} height={36} className="size-9 object-contain" />
           <span className="text-2xl font-semibold tracking-tight">Overbill</span>
         </Link>
         <ThemeToggle className="size-11 rounded-full" />

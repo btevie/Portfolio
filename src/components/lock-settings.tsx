@@ -5,16 +5,18 @@ import { useState, useSyncExternalStore } from "react";
 import { Download, LockKeyhole } from "lucide-react";
 import { markBackedUp } from "@/lib/backup";
 import { getSnapshotState } from "@/lib/data/store";
-import { disableVault, enableVault, enableVaultWithPasskey, idleMinutes, setIdleMinutes, subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
+import { disableVault, enableVault, enableVaultWithPasskey, hiddenLockSeconds, idleMinutes, setHiddenLockSeconds, setIdleMinutes, subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
 import { encryptBackup, MIN_PASSPHRASE, passphraseProblem } from "@/lib/vault";
 import { Button, fieldClass } from "@/components/ui";
 import { lockNow } from "@/components/lock-gate";
+import { PanicPanel } from "@/components/security-panel";
 import { passkeySupported } from "@/lib/data/passkey";
 
 /** Optional encryption at rest, auto-lock and a lock-now button. Turning it on needs a saved encrypted backup first. */
 export function LockSettings() {
   const on = useSyncExternalStore(subscribeLock, vaultEnabled, () => false);
   const minutes = useSyncExternalStore(subscribeLock, idleMinutes, () => 5);
+  const hiddenSecs = useSyncExternalStore(subscribeLock, hiddenLockSeconds, () => 60);
   const passkeys = useSyncExternalStore(subscribeLock, passkeySupported, () => false); // only the browser knows, so the server renders without it
   const [pass, setPass] = useState("");
   const [again, setAgain] = useState("");
@@ -65,8 +67,10 @@ export function LockSettings() {
               <label className="block text-sm font-medium" htmlFor="idle-min">Lock after
                 <SelectMenu id="idle-min" label="Lock after" className="mt-1.5 max-w-64" value={String(minutes)} onChange={(v) => setIdleMinutes(Number(v))} options={[1, 5, 15, 30].map((n) => ({ value: String(n), label: `${n} minute${n === 1 ? "" : "s"} of inactivity` }))} />
               </label>
-              <p className="text-xs text-muted-foreground">It also locks when this tab has been out of sight for a minute.</p>
-              <div className="flex flex-wrap gap-2"><Button variant="primary" className="min-h-11" onClick={() => void lockNow()}>Lock now</Button><Button className="min-h-11" disabled={busy} onClick={turnOff}>Turn the lock off</Button></div>
+              <label className="block text-sm font-medium" htmlFor="hidden-lock">When this tab is out of sight
+                <SelectMenu id="hidden-lock" label="When this tab is out of sight" className="mt-1.5 max-w-64" value={String(hiddenSecs)} onChange={(v) => setHiddenLockSeconds(Number(v))} options={[{ value: "0", label: "Lock at once" }, { value: "60", label: "Lock after a minute" }, { value: "300", label: "Lock after 5 minutes" }]} />
+              </label>
+              <div className="flex flex-wrap gap-2"><Button variant="primary" data-haptic="heavy" className="min-h-11" onClick={() => void lockNow()}>Lock now</Button><Button data-haptic="heavy" className="min-h-11" disabled={busy} onClick={turnOff}>Turn the lock off</Button></div>
             </div>
           ) : (
             <div className="mt-3 space-y-3">
@@ -85,6 +89,7 @@ export function LockSettings() {
           )}
           {msg && <p role="status" className={msg.ok ? "mt-2 text-sm text-ok" : "mt-2 text-sm text-bad"}>{msg.text}</p>}
         </div>
+        <PanicPanel />
       </div>
     </div>
   );

@@ -1,11 +1,17 @@
 "use client";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { triggerHaptic } from "@/lib/haptics";
+import { IbanHold } from "@/components/ui/domain-icons";
 import { formatMoney } from "@/lib/audit/money";
 import { useAudited } from "@/lib/data/hooks";
 import { auditAll, invoiceExposure, isOpen } from "@/lib/data/selectors";
 import { actions, getSnapshotState } from "@/lib/data/store";
 import type { AppState, Invoice } from "@/lib/types";
+import { checkPayeeDrift, isVerified } from "@/lib/ap/payee-drift";
 import { Button, Modal } from "@/components/ui";
+import { StakeNote } from "@/components/stake-note";
+import { payeeStake } from "@/lib/stakes";
+import { D } from "@/lib/audit/money";
 
 let pending: string | null = null;
 const listeners = new Set<() => void>();
@@ -14,12 +20,19 @@ const setPending = (id: string | null) => { pending = id; listeners.forEach((l) 
 
 const exposureOf = (state: AppState, audits: ReturnType<typeof auditAll>, inv: Invoice) => invoiceExposure((audits[inv.id]?.findings ?? []).filter((f) => isOpen(state, f, audits)), inv.total);
 
+/** Changed bank details the person has not yet checked with the vendor, or null. */
+const driftOf = (state: AppState, inv: Invoice) => {
+  if (inv.isCredit) return null;
+  const r = checkPayeeDrift(inv, state.ap?.payeeBaselines?.[inv.vendorId]);
+  return r.hold && !isVerified(state.ap, r) ? r : null;
+};
+
 /** Every "mark paid" goes through here: a clean bill is recorded at once, one with an unresolved overcharge asks first. */
 export function requestPaid(id: string) {
   const state = getSnapshotState();
   const inv = state.invoices.find((i) => i.id === id);
   if (!inv) return;
-  if (exposureOf(state, auditAll(state), inv).gt(0)) setPending(id);
+  if (exposureOf(state, auditAll(state), inv).gt(0) || driftOf(state, inv)) setPending(id);
   else actions.setInvoicePaymentStatus(id, "paid");
 }
 
@@ -27,12 +40,26 @@ export function PayGuard() {
   const id = useSyncExternalStore(subscribe, () => pending, () => null);
   const { state, audits } = useAudited();
   const inv = state.invoices.find((i) => i.id === id);
+  const drift = inv ? driftOf(state, inv) : null;
+  const exposure = inv ? exposureOf(state, audits, inv) : null!;
+  const flagged = !!drift || (!!exposure && exposure.gt(0));
+  useEffect(() => { if (flagged) triggerHaptic("warning"); }, [flagged, id]); // payee/payment details changed, or a possible overcharge: a distinct alert
   return (
-    <Modal open={!!inv} onClose={() => setPending(null)} title="This bill has a possible overcharge">
-      {inv && <p className="text-sm text-muted-foreground">{inv.vendorName}: {formatMoney(exposureOf(state, audits, inv), inv.currency)} is not resolved yet. This only records the bill as paid; Overbill pays nothing.</p>}
+    <Modal open={!!inv} onClose={() => setPending(null)} title={drift ? "Payment details changed" : exposure?.gt(0) ? "This bill has a possible overcharge" : "Record as paid?"}>
+      {inv && drift && (
+        <div role="alert" className="mb-3 rounded-lg bg-bad-bg px-3 py-2 text-sm text-bad ring-1 ring-bad-line">
+          <p className="flex items-center gap-2 font-semibold"><IbanHold className="size-4 shrink-0" aria-hidden />{drift.headline}</p>
+          <ul className="mt-1 space-y-1 text-xs">{drift.diffs.map((d) => <li key={d.field + d.actual}>{d.field === "iban" || d.field === "accountSuffix" ? "Account" : d.field === "method" ? "Method" : "Payee"}: expected {d.expected}, bill says {d.actual}. {d.note}</li>)}</ul>
+          <p className="mt-2 text-xs">Call the vendor on a number you already had (not one from this bill) before paying.</p>
+        </div>
+      )}
+      {inv && drift && (() => { const k = payeeStake(D(inv.total).times(100).round().toNumber(), inv.currency, drift.diffs.length); return k ? <StakeNote stake={k} className="mb-3" /> : null; })()}
+      {inv && exposure.gt(0) && <p className="text-sm text-muted-foreground">{inv.vendorName}: {formatMoney(exposure, inv.currency)} is not resolved yet. This only records the bill as paid; Overbill pays nothing.</p>}
+      {inv && !drift && exposure.lte(0) && <p className="text-sm text-muted-foreground">You checked the payment details with the vendor. This only records the bill as paid; Overbill pays nothing.</p>}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <Button onClick={() => setPending(null)}>Cancel</Button>
-        <Button variant="danger" onClick={() => { if (inv) actions.setInvoicePaymentStatus(inv.id, "paid"); setPending(null); }}>Pay full amount anyway</Button>
+        {drift && <Button data-haptic="heavy" onClick={() => { if (inv) actions.verifyPayee(inv.id); }}>I checked these details with the vendor</Button>}
+        <Button variant="danger" data-haptic="heavy" disabled={!!drift} onClick={() => { if (inv) actions.setInvoicePaymentStatus(inv.id, "paid"); setPending(null); }}>{drift ? "Hold: details unchecked" : "Pay full amount anyway"}</Button>
       </div>
     </Modal>
   );

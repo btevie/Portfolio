@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { keepAnchor, TYPICAL_CONTINGENCY_LABEL } from "@/lib/anchors";
+import { formatMoney } from "@/lib/audit/money";
 import { PageShell, Section } from "@/components/site/page-shell";
 
 export const metadata: Metadata = { title: "Pricing" };
@@ -8,6 +10,9 @@ const CHECKOUT = process.env.NEXT_PUBLIC_CHECKOUT_URL;
 const Buy = ({ plan }: { plan: string }) => CHECKOUT
   ? <a href={`${CHECKOUT}?plan=${plan}`} className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">Buy {plan}</a>
   : <span className="text-sm text-muted-foreground">Not on sale yet.</span>;
+
+const EXAMPLE = "100.00";
+const EX = keepAnchor(EXAMPLE);
 
 export default function Pricing() {
   return (
@@ -19,6 +24,9 @@ export default function Pricing() {
           <li>See what looks wrong and by how much</li>
           <li>Back up and export your findings, with a tamper check</li>
         </ul>
+      </Section>
+      <Section title="What you keep">
+        <p>Overbill takes 0% of what you get back. A recovery firm that works on contingency typically keeps around {TYPICAL_CONTINGENCY_LABEL}. Example: on a €{EXAMPLE} refund, you keep {formatMoney(EX.keep.toFixed(2), "EUR")} with Overbill, and about {formatMoney(EX.keepWithFirm.toFixed(2), "EUR")} with a typical firm. The Pro key is a one-time €29 either way.</p>
       </Section>
       <Section title="Pro: €29, once">
         <ul>

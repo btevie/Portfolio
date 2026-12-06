@@ -2,8 +2,8 @@ import type { EmlContent } from "../extraction/eml";
 import { parseEmlSandboxed } from "../extraction/sandbox-parser";
 import { readZip } from "./zip";
 
-const WANTED = /\.(pdf|csv|png|jpe?g|webp|eml)$/i;
-const MIME: Record<string, string> = { pdf: "application/pdf", csv: "text/csv", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", eml: "message/rfc822" };
+const WANTED = /\.(pdf|csv|xml|png|jpe?g|webp|eml)$/i;
+const MIME: Record<string, string> = { pdf: "application/pdf", csv: "text/csv", xml: "application/xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", eml: "message/rfc822" };
 const file = (name: string, data: BlobPart) => new File([data], name, { type: MIME[name.split(".").pop()!.toLowerCase()] ?? "" });
 export const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
 
@@ -30,7 +30,7 @@ export async function expandBundle(input: File[], parse: (b: ArrayBuffer) => Pro
     if (ext !== "eml" || f.size > MAX_ARCHIVE_BYTES) { out.files.push(f); return; }
     let mail: EmlContent;
     try { mail = await parse(await f.arrayBuffer()); } catch { out.files.push(f); return; } // the normal reader will say what is wrong
-    const docs = [...mail.pdfs, ...(mail.files ?? []).filter((x) => /\.csv$/i.test(x.name))];
+    const docs = [...mail.pdfs, ...(mail.files ?? []).filter((x) => /\.(csv|xml)$/i.test(x.name))];
     // Pictures are usually logos; they are only used when there is nothing else and no billing table.
     const images = (mail.files ?? []).filter((x) => /\.(png|jpe?g|webp)$/i.test(x.name) && x.data.byteLength > 30_000);
     const attached = docs.length ? docs : mail.billLines?.length ? [] : images;

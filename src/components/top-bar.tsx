@@ -3,9 +3,7 @@ import { setSearch } from "@/lib/search-intent";
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { SoundToggle } from "@/components/sound-toggle";
 import { PrivacyToggle } from "@/components/privacy-mode";
-import { DensityToggle } from "@/components/density-toggle";
 import { UserMenu } from "@/components/user-menu";
 import { BackupNudge } from "@/components/backup-nudge";
 import { NotificationBell } from "@/components/notification-bell";
@@ -33,8 +31,6 @@ export function TopBar() {
       </form>
       <BackupNudge className="min-w-0 shrink-0" />
       <div className="flex shrink-0 items-center gap-2">
-        <DensityToggle />
-        <SoundToggle />
         <PrivacyToggle />
         <NotificationBell />
         <UserMenu size={44} />

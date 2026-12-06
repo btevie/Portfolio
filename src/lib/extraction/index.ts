@@ -12,6 +12,7 @@ import { applyArithmeticRepair } from "./ocr-arithmetic";
 import { findContractEnd } from "../contract-end";
 import { lastOcrRepairs } from "./ocr-clean";
 import { reconcile } from "./reconcile";
+import { eInvoiceToExtracted, looksLikeEInvoice, parseEInvoice } from "../audit/domains/einvoice";
 import { statementToText } from "./statement";
 import { isLocalAiOn, localAiExtract, LocalAiSkipped } from "./local-ai";
 import { MAX_TEXT_CHARS, type ExtractedInvoice, type ExtractionInput } from "./types";
@@ -75,10 +76,14 @@ export function extractInvoice(input: ExtractionInput, ctx: { defaultCurrency: C
   return run;
 }
 
+/** Warnings about the email being read (suspicious links, hidden text), added to whatever that email produced. */
+let mailWarnings: string[] = [];
+
 async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
-  lastText = ""; lastAbout = null;
+  lastText = ""; lastAbout = null; mailWarnings = [];
   try {
-    const out = await extractCore(input, ctx);
+    const read = await extractCore(input, ctx);
+    const out = mailWarnings.length ? { ...read, notes: [...mailWarnings, ...(read.notes ?? [])] } : read;
     const contractEnd = out.contractEnd ?? findContractEnd(lastText);
     return contractEnd ? { ...out, contractEnd } : out;
   } catch (e) {
@@ -101,12 +106,20 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     if (input.text.length > MAX_TEXT_CHARS) throw new Error(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`);
     return { ...withCredit(canonicalizeText(input.text), (t) => parseText(t, ctx.defaultCurrency)), rawText: input.text };
   }
+  if (input.name.toLowerCase().endsWith(".xml")) {
+    // XRechnung, UBL and ZUGFeRD / Factur-X files carry exact figures: they are parsed, not read, and never sent anywhere.
+    const xml = input.text ?? "";
+    if (!looksLikeEInvoice(xml)) throw new Error("This XML is not a UBL, XRechnung or ZUGFeRD / Factur-X invoice.");
+    lastText = "";
+    return eInvoiceToExtracted(parseEInvoice(xml));
+  }
   if (input.name.toLowerCase().endsWith(".csv") && (input.text ?? "").length > MAX_INPUT_CHARS) throw new Error("This CSV is too large to read safely. Split it into smaller files.");
   if (input.name.toLowerCase().endsWith(".csv")) return withCredit(canonicalizeText(input.text ?? ""), (t) => parseCsv(t, ctx.defaultCurrency));
   if (input.name.toLowerCase().endsWith(".eml") && input.data) {
     // A saved email: use its PDF attachment if there is one, otherwise the text of the message itself.
     assertFileSize(input.data.byteLength);
     const mail = await withDeadline(parseEmlSandboxed(input.data), "email");
+    mailWarnings = mail.warnings ?? [];
     if (mail.pdfs[0]) return extractPdf(mail.pdfs[0].data, ctx.defaultCurrency);
     if (mail.billLines?.length) {
       // A billing table in the HTML: its cells are read as columns, with the labelled lines of the message around them.

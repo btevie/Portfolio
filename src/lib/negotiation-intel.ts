@@ -1,3 +1,4 @@
+import { benchmark, cardFor, ownRateEvidence, ownRateLines, pushbackLines, type RateCard } from "./audit/rateCards";
 import { forecastVendorSpend } from "./audit/forecasting";
 import { analyzeVendorForensics } from "./audit/forensics";
 import { D, formatMoney, str2 } from "./audit/money";
@@ -42,7 +43,7 @@ export interface NegotiationPlaybook {
   talkingPoints: string[];
 }
 
-export function buildNegotiationPlaybook(vendor: Vendor, invoices: Invoice[], todayIso: string, records: RecoveryRecord[] = []): NegotiationPlaybook | null {
+export function buildNegotiationPlaybook(vendor: Vendor, invoices: Invoice[], todayIso: string, records: RecoveryRecord[] = [], cards: RateCard[] = []): NegotiationPlaybook | null {
   const all = invoices
     .filter((i) => i.vendorId === vendor.id && !i.isCredit && i.extraction !== "mock")
     .sort((a, b) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0));
@@ -103,6 +104,10 @@ export function buildNegotiationPlaybook(vendor: Vendor, invoices: Invoice[], to
   if (valid.length >= 2 && forensics.anomalyLabel !== "Consistent") {
     talkingPoints.push(`Billing variance is elevated (${forensics.volatilityPct}% volatility). Request an itemized rate card or fixed monthly cap.`);
   }
+  // A rate card turns "ask for a discount" into a number: percentages from the card, applied to this vendor's own annualised spend.
+  const card = cardFor(vendor.name, vendor.category, cards);
+  talkingPoints.push(...ownRateLines(ownRateEvidence(valid, vendor.id), currency)); // your own earlier prices beat any table
+  if (card && canProject) talkingPoints.push(...pushbackLines(benchmark(card, Math.round(annualized.times(100).toNumber())), currency));
   if (talkingPoints.length === 0) {
     talkingPoints.push(valid.length < 2 ? "Only one bill so far, so there is nothing to compare it with. Add the next one to see changes." : `Pricing and billing cadence are steady across ${valid.length} bills. Keep monitoring for silent promo rollovers or unbundled fees.`);
   }

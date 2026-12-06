@@ -13,7 +13,11 @@ export function pref(key: string, apply?: (v: string) => void) {
     window.addEventListener("storage", other);
     return () => { listeners.delete(cb); window.removeEventListener("storage", other); };
   };
-  const set = (v: string) => { fallback = v; try { if (v) window.localStorage.setItem(key, v); else window.localStorage.removeItem(key); } catch { /* kept in memory */ } emit(); };
+  const set = (v: string) => { fallback = v; try { if (v) window.localStorage.setItem(key, v); else window.localStorage.removeItem(key); } catch { /* kept in memory */ } emit();
+    if (["overbill:evidence-timeline", "overbill:rate-cards", "overbill:leverage", "overbill:evidence-seals"].includes(key)) {
+      void Promise.all([import("./file-backup"), import("./data/store")]).then(([backup, store]) => backup.writeBackupFile(JSON.stringify(store.getSnapshotState()))).catch(() => { /* file backups are optional */ });
+    }
+  };
   const use = () => useSyncExternalStore(subscribe, get, () => "");
   return { get, set, use };
 }
@@ -83,3 +87,17 @@ export function quickRefs(p: Pins, exists: (r: Ref) => boolean, max = 3): (Ref &
     for (const r of list) if (out.length < max && exists(r) && !out.some((x) => same(x, r))) out.push({ ...r, pinned });
   return out;
 }
+
+const domainForensics = pref("overbill:domain-forensics");
+export const setDomainForensics = (json: string) => domainForensics.set(json);
+export const useDomainForensicsRaw = () => domainForensics.use();
+
+const timeline = pref("overbill:evidence-timeline");
+export const timelineStore = { get: timeline.get, set: timeline.set, use: timeline.use };
+const rateCards = pref("overbill:rate-cards");
+export const rateCardStore = { get: rateCards.get, set: rateCards.set, use: rateCards.use };
+const leverage = pref("overbill:leverage");
+export const leverageStore = { get: leverage.get, set: leverage.set, use: leverage.use };
+
+const seals = pref("overbill:evidence-seals");
+export const sealStore = { get: seals.get, set: seals.set, use: seals.use };

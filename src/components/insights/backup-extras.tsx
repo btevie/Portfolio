@@ -6,6 +6,10 @@ import { markBackedUp } from "@/lib/backup";
 import { openWithPasskey, passkeySupported, sealWithPasskey } from "@/lib/passkey-vault";
 import { fmtDate } from "@/lib/format";
 import { Button } from "@/components/ui";
+import { workspaceFile, readWorkspace } from "@/lib/guard/sovereignty";
+import { subActions } from "@/lib/subs/store";
+import { getMoneyState, moneyActions } from "@/lib/money/store";
+import { leverageSnapshot, restoreLeverage } from "@/lib/leverage-store";
 
 /** Passkey-sealed .overbill bundle, daily local snapshots, and muted checks. */
 export function BackupExtras() {
@@ -13,11 +17,15 @@ export function BackupExtras() {
   const [snaps, setSnaps] = useState<{ day: string; json: string }[]>([]);
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => { void mirrorSnapshots().then(setSnaps); }, []);
-  const restore = (json: string) => { const r = actions.restore(json); setMsg(r ? "Restored." : "That didn't contain valid Overbill data."); };
+  const restore = (json: string) => {
+    const ws = readWorkspace(json), r = actions.restore(ws?.state ?? json);
+    if (r && ws) { if (ws.subscriptions !== undefined && ws.subscriptions !== null) subActions.replace(ws.subscriptions); if (ws.money !== undefined) moneyActions.replace(ws.money); if (ws.leverage !== undefined) void restoreLeverage(ws.leverage); }
+    setMsg(r ? "Restored." : "That didn't contain valid Overbill data.");
+  };
 
   async function save() {
     try {
-      const sealed = await sealWithPasskey(JSON.stringify(getSnapshotState()));
+      const sealed = await sealWithPasskey(workspaceFile(getSnapshotState(), subActions.read(), getMoneyState(), leverageSnapshot()));
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([sealed], { type: "application/octet-stream" })); a.download = "backup.overbill"; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);

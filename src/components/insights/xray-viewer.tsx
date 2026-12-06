@@ -94,13 +94,13 @@ function Viewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
       <label className="block text-sm"><span className="mb-1 block text-muted-foreground">{file ? file.name : "Attach the original PDF or photo."} It stays in memory for this tab only.</span>
         <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" className="min-h-11 text-sm" onChange={(e) => attach(e.target.files?.[0])} /></label>
       {file && <div className="mt-3 grid gap-4 lg:grid-cols-2">
-        <div className="max-h-[70vh] space-y-2 overflow-auto rounded-lg border bg-muted p-2">
+        <div className="max-h-[70vh] space-y-2 overflow-auto rounded-lg border bg-muted p-3">
           {!current && <p role="status" className="p-4 text-sm">Reading the document…</p>}
           {current?.error && <p role="alert" className="p-4 text-sm text-bad">{current.error}</p>}
           {current?.doc?.pages.map((src, n) => (
             <div key={n} className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt={`Page ${n + 1} of the original bill`} className="w-full bg-white" />
+              <img loading="lazy" decoding="async" src={src} alt={`Page ${n + 1} of the original bill`} className="w-full bg-white" />
               {Object.entries(boxes).filter(([id, b]) => b.page === n + 1 && (flagFor(id) || active === id)).map(([id, b]) => (
                 <div key={id} ref={active === id ? boxRef : undefined} aria-hidden className={cn("pointer-events-none absolute rounded-sm border-2 border-warn", active === id && "bg-warn/20 ring-2 ring-warn")}
                   style={{ left: `${b.x * 100 - 0.5}%`, top: `${b.y * 100 - 0.2}%`, width: `${b.w * 100 + 1}%`, height: `${b.h * 100 + 0.4}%` }} />

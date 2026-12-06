@@ -1,0 +1,54 @@
+import { D, str2 } from "../audit/money";
+import { parseISO } from "../audit/normalize";
+import { balanceDue } from "../bill-ops";
+import { isSimulated } from "../evidence";
+import { isOpen, type Audits } from "../data/selectors";
+import type { AppState, AuditFinding, Invoice, ISODate } from "../types";
+import { driftScan, isDriftHeld } from "./payee-drift";
+
+export type CloseItemId = "unreviewed" | "disputes" | "credits" | "uncoded" | "payee" | "overdue";
+export interface CloseRow { id: string; label: string; detail: string; href: string }
+export interface CloseItem { id: CloseItemId; title: string; hint: string; count: number; rows: CloseRow[]; done: boolean }
+export interface CloseChecklist { period: string; items: CloseItem[]; openItems: number; ready: boolean; billsInPeriod: number }
+
+export const isPeriod = (p: string): boolean => /^\d{4}-(0[1-9]|1[0-2])$/.test(p);
+export const periodOf = (d: ISODate): string => d.slice(0, 7);
+export function periodEnd(p: string): ISODate {
+  const [y, m] = p.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+export function shiftPeriod(p: string, by: number): string {
+  const [y, m] = p.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
+}
+
+const OPEN_CASE = new Set(["flagged", "disputed", "vendor_responded", "credit_issued"]);
+
+/** What is still undone before a month can be closed. Pure: the same data always gives the same list. */
+export function closeChecklist(state: AppState, audits: Audits, period: string, today: ISODate): CloseChecklist {
+  const end = periodEnd(period);
+  const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i));
+  const inPeriod = bills.filter((i) => i.date.startsWith(period));
+  const label = (i: Invoice) => `${i.vendorName} ${i.number}`;
+  const openOf = (i: Invoice): AuditFinding[] => (audits[i.id]?.findings ?? []).filter((f) => isOpen(state, f, audits));
+
+  const unreviewed = inPeriod.filter((i) => !audits[i.id] || openOf(i).length > 0);
+  const disputes = state.recovery.filter((r) => OPEN_CASE.has(r.status) && r.createdAt <= end);
+  const credits = state.invoices.filter((i) => i.isCredit && i.date <= end && !isSimulated(i) && !state.credits.find((c) => c.creditId === i.id)?.relatedInvoiceId);
+  const uncoded = inPeriod.filter((i) => !state.ap?.coding?.[i.id]);
+  const drift = driftScan(inPeriod, state.vendors, state.ap);
+  const payee = inPeriod.filter((i) => isDriftHeld(drift[i.id]));
+  const overdue = bills.filter((i) => i.paymentStatus !== "paid" && parseISO(i.dueDate) !== null && i.dueDate <= end && i.date <= end && i.dueDate < today);
+
+  const mk = (id: CloseItemId, title: string, hint: string, rows: CloseRow[]): CloseItem => ({ id, title, hint, count: rows.length, rows, done: rows.length === 0 });
+  const items = [
+    mk("unreviewed", "Unreviewed bills", "Bills with a finding you have not confirmed, dismissed or resolved.", unreviewed.map((i) => ({ id: i.id, label: label(i), detail: audits[i.id] ? `${openOf(i).length} open finding${openOf(i).length === 1 ? "" : "s"}` : "Not audited yet", href: `/invoices/${i.id}` }))),
+    mk("disputes", "Open disputes", "Cases still waiting on the vendor. Not a blocker, but they belong in the close notes.", disputes.map((r) => ({ id: r.id, label: `${r.vendorName}: ${r.title}`, detail: `${str2(D(r.amount))} ${r.currency} · ${r.status.replace("_", " ")}`, href: `/disputes` }))),
+    mk("credits", "Unmatched credits", "Credit notes not linked to a bill.", credits.map((i) => ({ id: i.id, label: label(i), detail: `${str2(D(i.total))} ${i.currency}`, href: `/invoices/${i.id}` }))),
+    mk("uncoded", "Uncoded bills", "Bills with no bucket yet. Auto-code fills them from vendor history.", uncoded.map((i) => ({ id: i.id, label: label(i), detail: i.date, href: `/invoices/${i.id}` }))),
+    mk("payee", "Payment details to verify", "Bills whose bank details differ from the confirmed ones.", payee.map((i) => ({ id: i.id, label: label(i), detail: drift[i.id].headline, href: `/invoices/${i.id}` }))),
+    mk("overdue", "Overdue and unpaid", "Bills past their due date at the end of the month that are still unpaid.", overdue.map((i) => ({ id: i.id, label: label(i), detail: `${balanceDue(i)} ${i.currency} due ${i.dueDate}`, href: `/invoices/${i.id}` }))),
+  ];
+  const openItems = items.reduce((a, i) => a + i.count, 0);
+  return { period, items, openItems, ready: openItems === 0, billsInPeriod: inPeriod.length };
+}

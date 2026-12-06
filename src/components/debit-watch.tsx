@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Landmark } from "lucide-react";
+import { IbanHold } from "@/components/ui/domain-icons";
 import { debitIncreases, parseBankCsv, type DebitAlert } from "@/lib/direct-debit";
 import { formatMoney } from "@/lib/audit/money";
 import { creditPosition } from "@/lib/credits";
@@ -45,7 +45,7 @@ export function DebitWatch({ bare = false }: { /** Inside a dropdown, which alre
   return (
     <Card className={bare ? "rounded-none bg-transparent p-0 shadow-none ring-0 border-0" : "p-4"}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">{!bare && <h2 className="flex items-center gap-2 text-sm font-semibold"><Landmark className="size-4" aria-hidden />Direct-debit watch</h2>}
+        <div className="min-w-0">{!bare && <h2 className="flex items-center gap-2 text-sm font-semibold"><IbanHold className="size-4" aria-hidden />Direct-debit watch</h2>}
           <p className="mt-0.5 text-xs text-muted-foreground">Upload a bank CSV to spot automatic debits that went up. You can usually get an authorised SEPA debit refunded for 8 weeks.</p></div>
         <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-input px-3 text-sm font-medium hover:bg-muted">Choose bank CSV
           <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} /></label>

@@ -6,6 +6,7 @@ import { Bell, CalendarPlus, CheckCheck, Clock3, MessageCircle } from "lucide-re
 import { useEffect, useMemo, useRef, useState } from "react";
 import { activeReminders } from "@/lib/data/selectors";
 import { useAudited } from "@/lib/data/hooks";
+import { ContinueFromData } from "@/components/continue-on";
 import { buildIcs, upcomingDeadlines } from "@/lib/deadlines";
 import { cn } from "@/lib/cn";
 
@@ -98,7 +99,7 @@ export function NotificationBell({ className }: { className?: string }) {
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {reminders.length === 0 ? (
-                <div className="px-5 py-10 text-center"><Bell className="mx-auto size-6 text-muted-foreground" aria-hidden /><p className="mt-2 text-sm font-medium">You’re all caught up</p><p className="mt-1 text-xs text-muted-foreground">New reminders will show up here.</p></div>
+                <div className="px-5 py-10 text-center"><Bell className="mx-auto size-6 text-muted-foreground" aria-hidden /><p className="mt-2 text-sm font-medium">You’re all caught up</p><p className="mt-1 text-xs text-muted-foreground">New reminders will show up here.</p><div className="mt-3" onClick={() => setOpen(false)}><ContinueFromData bare title="Where to next" ctx={{ limit: 2 }} /></div></div>
               ) : (
                 <ul aria-label="Current reminders" className="divide-y divide-line">
                   {reminders.map((n) => {

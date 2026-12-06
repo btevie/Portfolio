@@ -1,0 +1,33 @@
+import { isOpen, type Audits } from "../data/selectors";
+import { isSimulated } from "../evidence";
+import type { AppState, ISODate, WorkpaperKind } from "../types";
+import { planTiming, type TimingOptions } from "./discount-timing";
+import { driftScan } from "./payee-drift";
+import { alreadyLogged, digestOf, type WorkpaperInput } from "./workpaper";
+
+/**
+ * The evaluations worth keeping on file for each bill in a period: what the audit rules concluded, and what the payee-drift and
+ * payment-timing checks concluded. An evaluation is returned only when it differs from the last one logged for the same bill,
+ * so pressing the button twice adds nothing.
+ */
+export function pendingEvaluations(state: AppState, audits: Audits, period: string | null, today: ISODate, opts: TimingOptions = {}): (WorkpaperInput & { kind: WorkpaperKind })[] {
+  const log = state.ap?.workpaper ?? [];
+  const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && (!period || i.date.startsWith(period)));
+  const drift = driftScan(bills, state.vendors, state.ap);
+  const out: (WorkpaperInput & { kind: WorkpaperKind })[] = [];
+  for (const inv of bills) {
+    const ref = `inv:${inv.id}`, name = `${inv.vendorName} ${inv.number}`;
+    const a = audits[inv.id];
+    if (a) {
+      const findings = a.findings.map((f) => ({ id: f.id, sev: f.severity, cls: f.classification, risk: f.amountAtRisk, open: isOpen(state, f, audits), decision: state.decisions[f.id] ?? "open" }));
+      const digest = digestOf({ c: a.classification, rules: a.rulesRun, findings });
+      if (!alreadyLogged(log, "rule_eval", ref, digest)) out.push({ kind: "rule_eval", ref, summary: `${name}: ${a.classification}, ${findings.filter((f) => f.open).length} open of ${findings.length} finding${findings.length === 1 ? "" : "s"}`, detail: { digest, classification: a.classification, rulesRun: a.rulesRun as string[], findings: findings.map((f) => `${f.id} [${f.sev}] ${f.decision}`) } });
+    }
+    const d = drift[inv.id], p = planTiming(inv, today, opts);
+    if (d || p) {
+      const digest = digestOf({ drift: d ? [d.status, d.hold, d.cleared, d.diffs.map((x) => x.field + x.actual)] : null, plan: p ? [p.action, p.payOn, p.savings, p.penaltyNow, p.disputed] : null });
+      if (!alreadyLogged(log, "quant_eval", ref, digest)) out.push({ kind: "quant_eval", ref, summary: `${name}: ${p?.action ?? "no timing"}${d?.hold ? (d.cleared ? ", payment details checked" : ", payment details differ: on hold") : ""}`, detail: { digest, ...(p ? { action: p.action, payOn: p.payOn ?? "none", payAmount: p.payAmount, savings: p.savings, penaltyNow: p.penaltyNow, disputed: p.disputed } : {}), ...(d ? { payeeStatus: d.status, payeeHold: d.hold && !d.cleared } : {}) } });
+    }
+  }
+  return out;
+}

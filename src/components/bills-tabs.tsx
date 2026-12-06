@@ -3,9 +3,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/cn";
 
-const TABS = [{ href: "/invoices", label: "Invoices" }, { href: "/vendors", label: "Vendors & trends" }];
+const TABS = [{ href: "/invoices", label: "Bills" }, { href: "/vendors", label: "Vendors & trends" }, { href: "/subscriptions", label: "Subscriptions" }];
 
-/** One "Bills" area: invoices and vendors (with price history) as two views of the same thing. */
+/** One "Bills" area: invoices first; vendors (with price history) and subscriptions as quieter views of the same bills. */
 export function BillsTabs() {
   const path = usePathname();
   return (

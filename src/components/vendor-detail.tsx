@@ -5,8 +5,14 @@ import { VendorQuant } from "@/components/quant/vendor-quant";
 import { StarButton } from "@/components/pins";
 import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
+import { VendorLeverage } from "@/components/leverage-panel";
+import { logMilestone } from "@/lib/leverage-store";
+import { PayeeGuard } from "@/components/ap/payee-guard";
 import { VendorScorecard } from "@/components/vendor-extras";
-import { VendorInsights } from "@/components/analytics-panels";
+import { OverTime, PriceHistoryBills } from "@/components/over-time";
+import dynamic from "next/dynamic";
+// Charts pull in recharts; load them only on screens that draw one.
+const VendorInsights = dynamic(() => import("@/components/analytics-panels").then((m) => m.VendorInsights), { loading: () => <div aria-hidden className="h-48 animate-pulse rounded-2xl bg-muted/60" /> });
 import { SpendDecomposition } from "@/components/quant/deep-analysis";
 import { buildNegotiationPlaybook } from "@/lib/negotiation-intel";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -74,6 +80,7 @@ export function VendorDetail({ id }: { id: string }) {
       <TabsList variant="line" className="group-data-horizontal/tabs:h-11"><TabsTrigger value="overview">Overview &amp; bills</TabsTrigger><TabsTrigger value="rules">Rules &amp; settings</TabsTrigger></TabsList>
       <TabsContent value="overview" keepMounted>
       <VendorScorecard vendor={vendor} />
+      <div className="my-4"><PayeeGuard vendor={vendor} state={state} /></div>
       <VendorInsights vendor={vendor} />
       <SpendDecomposition vendorId={vendor.id} />
       <Disclosure className="mb-4" title="More diagnostics" subtitle="Quality score, price drift and peers">
@@ -154,6 +161,7 @@ export function VendorDetail({ id }: { id: string }) {
           })()}
         </div>
       </div>
+      <div className="mt-6"><OverTime vendorId={vendor.id} /><PriceHistoryBills vendorId={vendor.id} /></div>
       </TabsContent>
       <TabsContent value="rules" keepMounted className="max-w-2xl space-y-4">
           <Disclosure title="What you expect to pay" subtitle={vendor.expectedAmount ? formatMoney(vendor.expectedAmount, expectedCur) : "Not set"}>
@@ -181,6 +189,7 @@ export function VendorDetail({ id }: { id: string }) {
           </Disclosure>
 
           <ContractCard key={vendor.id} vendor={vendor} />
+          <VendorLeverage key={`lev-${vendor.id}`} vendor={vendor} />
 
           <Disclosure title="Monitoring" subtitle={vendor.monitoring.enabled ? "On" : "Off"}>
             <div className="divide-y divide-line px-5">
@@ -202,6 +211,9 @@ function ContractCard({ vendor }: { vendor: Vendor }) {
   const [renewal, setRenewal] = useState(c?.renewalDate ?? "");
   const [notice, setNotice] = useState(c?.noticeDays !== undefined ? String(c.noticeDays) : "");
   const [cap, setCap] = useState(c?.upliftCapPct ?? "");
+  const [cancelled, setCancelled] = useState(c?.cancelledOn ?? "");
+  const [minSpend, setMinSpend] = useState(c?.minimumSpend ?? "");
+  const [grace, setGrace] = useState(c?.graceDays !== undefined ? String(c.graceDays) : "");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [quoteText, setQuoteText] = useState("");
   function extractFromQuote() {
@@ -218,8 +230,12 @@ function ContractCard({ vendor }: { vendor: Vendor }) {
     if (renewal && parseISO(renewal) === null) return setMsg({ ok: false, text: "Enter the renewal date as a real date." });
     if (notice && !/^\d{1,3}$/.test(notice)) return setMsg({ ok: false, text: "Notice period is a whole number of days, up to 999." });
     if (cap && !/^\d{1,3}(\.\d{1,2})?$/.test(cap)) return setMsg({ ok: false, text: "The price cap is a percentage such as 5 or 7.5." });
-    const next = { ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}), ...(c?.tariffs?.length ? { tariffs: c.tariffs } : {}), ...(c?.usage?.length ? { usage: c.usage } : {}) };
+    if (cancelled && parseISO(cancelled) === null) return setMsg({ ok: false, text: "Enter the day you ended the agreement as a real date." });
+    if (minSpend && !/^\d{1,9}(\.\d{1,2})?$/.test(minSpend)) return setMsg({ ok: false, text: "The minimum spend is an amount such as 500 or 250.50." });
+    if (grace && !/^\d{1,2}$/.test(grace)) return setMsg({ ok: false, text: "Grace period is a whole number of days, up to 99." });
+    const next = { ...(cancelled ? { cancelledOn: cancelled } : {}), ...(minSpend ? { minimumSpend: minSpend } : {}), ...(grace ? { graceDays: Number(grace) } : {}), ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}), ...(c?.tariffs?.length ? { tariffs: c.tariffs } : {}), ...(c?.usage?.length ? { usage: c.usage } : {}) };
     actions.updateVendor(vendor.id, { contract: Object.keys(next).length ? next : undefined });
+    if (cancelled && cancelled !== c?.cancelledOn) void logMilestone({ kind: "cancellation_logged", vendorId: vendor.id, summary: `Agreement with ${vendor.name} ended on ${cancelled}` });
     setMsg({ ok: true, text: Object.keys(next).length ? "Saved. Overbill will use these in its checks and reminders." : "Contract details cleared." });
   }
 
@@ -236,6 +252,9 @@ function ContractCard({ vendor }: { vendor: Vendor }) {
         <label className="text-sm font-medium">Renewal date<input type="date" className={`${fieldClass} mt-1.5`} value={renewal} onChange={(e) => setRenewal(e.target.value)} /></label>
         <label className="text-sm font-medium">Notice needed (days)<input inputMode="numeric" placeholder="e.g. 30" className={`${fieldClass} mt-1.5`} value={notice} onChange={(e) => setNotice(e.target.value)} /></label>
         <label className="text-sm font-medium">Price cap (%)<input inputMode="decimal" placeholder="e.g. 5" className={`${fieldClass} mt-1.5`} value={cap} onChange={(e) => setCap(e.target.value)} /></label>
+        <label className="text-sm font-medium">Agreement ended on<input type="date" className={`${fieldClass} mt-1.5`} value={cancelled} onChange={(e) => setCancelled(e.target.value)} /></label>
+        <label className="text-sm font-medium">Minimum spend per bill<input inputMode="decimal" placeholder="e.g. 500" className={`${fieldClass} mt-1.5`} value={minSpend} onChange={(e) => setMinSpend(e.target.value)} /></label>
+        <label className="text-sm font-medium">Grace after due date (days)<input inputMode="numeric" placeholder="e.g. 5" className={`${fieldClass} mt-1.5`} value={grace} onChange={(e) => setGrace(e.target.value)} /></label>
         <p className="text-xs text-muted-foreground sm:col-span-3">A price above the cap is flagged as a likely error. You get a reminder before the notice deadline so you can cancel or renegotiate. Overbill only uses what you enter here.</p>
         <div className="flex items-center gap-3 sm:col-span-3"><Button type="submit" variant="primary" size="sm">Save</Button>{msg && <p role="status" className={msg.ok ? "text-sm text-ok" : "text-sm text-bad"}>{msg.text}</p>}</div>
       </form>

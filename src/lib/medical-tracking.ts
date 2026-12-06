@@ -134,6 +134,9 @@ export interface LineRow {
   kind: "paired" | "bill_only" | "statement_only";
   billAmount?: string;
   statementAmount?: string;
+  allowedAmount?: string;
+  /** Positive when the billed charge is above the insurer-entered allowed amount. */
+  aboveAllowed?: string;
   /** Positive when the bill asks for more than the statement says the patient owes. */
   difference?: string;
   note: string;
@@ -162,8 +165,13 @@ export function compareStatementLines(inv: Pick<Invoice, "lineItems" | "currency
     if (!hit) { rows.push({ label: l.description, kind: "bill_only", billAmount: l.total, note: "Not found on the statement lines you typed. It may be on another page, or not covered." }); continue; }
     used.add(hit.id);
     const diff = D(l.total).minus(D(hit.patientOwes));
-    rows.push({ label: l.description, kind: "paired", billAmount: l.total, statementAmount: hit.patientOwes, difference: diff.toFixed(2),
-      note: diff.abs().lte("0.005") ? "Matches." : diff.gt(0) ? `The bill asks ${money(diff)} more than the statement says you owe for this line. Worth asking about.` : `The bill is ${money(diff.abs())} lower than the statement for this line. That may reflect a payment or adjustment.` });
+    const aboveAllowed = hit.allowed?.trim() ? D(l.total).minus(D(hit.allowed)).toFixed(2) : undefined;
+    const allowedNote = aboveAllowed !== undefined && D(aboveAllowed).gt(0)
+      ? ` The billed charge is ${money(aboveAllowed)} above the allowed amount; ask whether this balance may be billed to you. This comparison does not account for payments or coverage.`
+      : aboveAllowed !== undefined && D(aboveAllowed).lt(0)
+        ? ` The billed charge is ${money(D(aboveAllowed).abs())} below the allowed amount entered.` : "";
+    rows.push({ label: l.description, kind: "paired", billAmount: l.total, statementAmount: hit.patientOwes, allowedAmount: hit.allowed?.trim() || undefined, aboveAllowed, difference: diff.toFixed(2),
+      note: (diff.abs().lte("0.005") ? "Matches." : diff.gt(0) ? `The bill asks ${money(diff)} more than the statement says you owe for this line. Worth asking about.` : `The bill is ${money(diff.abs())} lower than the statement for this line. That may reflect a payment or adjustment.`) + allowedNote });
   }
   for (const e of eob) if (!used.has(e.id)) rows.push({ label: e.label, kind: "statement_only", statementAmount: e.patientOwes, note: "On the statement but not matched to a line on the bill." });
   return {
@@ -208,6 +216,16 @@ export interface CodeNote { id: string; text: string }
 export function codeChecks(inv: Pick<Invoice, "lineItems">): CodeNote[] {
   const coded = inv.lineItems.map((l) => ({ l, code: lineCode(l.description) })).filter((x): x is { l: typeof x.l; code: string } => x.code !== null);
   const notes: CodeNote[] = [];
+  const facilityFees = inv.lineItems.filter((l) => l.kind === "fee" && /facility|operating room|recovery room|emergency room|surgical center|procedure room/i.test(l.description));
+  const feeGroups = new Map<string, number>();
+  for (const l of facilityFees) {
+    const key = `${norm(l.description)}|${D(l.total).toFixed(2)}`;
+    feeGroups.set(key, (feeGroups.get(key) ?? 0) + 1);
+  }
+  for (const [key, count] of feeGroups) if (count > 1) {
+    const label = key.split("|")[0];
+    notes.push({ id: `facility-fee-${label}`, text: `The same facility-related fee appears ${count} times at the same amount. This can be correct if it covers separate services; ask what each charge covers.` });
+  }
   const codes = coded.map((x) => x.code);
   for (const [panel, info] of Object.entries(PANELS)) {
     if (!codes.includes(panel)) continue;

@@ -53,7 +53,7 @@ export function BillPatterns() {
   const [digit, setDigit] = useState<"1" | "2">("1");
   const p = all.find((x) => x.currency === cur) ?? all[0];
   if (!p) return null;
-  if (all.every((x) => x.bills < 2)) return <p className="mt-4 text-sm text-muted-foreground">Add a second bill to compare prices and spot patterns. <Link href="/invoices/new" className="font-semibold text-primary underline">Add a bill</Link></p>;
+  if (all.every((x) => x.bills < 2)) return <p className="mt-4 hidden text-sm text-muted-foreground sm:block">Add a second bill to compare prices and spot patterns. <Link href="/invoices/new" className="font-semibold text-primary underline">Add a bill</Link></p>;
   const money = (v: string) => formatMoney(v, p.currency);
   const share = Number(p.mix.total) > 0 ? Number(p.mix.recurring) / Number(p.mix.total) : 0;
   return (

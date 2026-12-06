@@ -235,7 +235,7 @@ function StatementLines({ inv, m }: { inv: Invoice; m: MedicalBill }) {
           <ul className="divide-y divide-line rounded-xl ring-1 ring-line">
             {cmp.rows.map((r, i) => (
               <li key={i} className="px-3.5 py-2.5 text-sm">
-                <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-medium">{r.label}</span><span className="num text-xs text-muted-foreground">{r.billAmount !== undefined && <>Bill {money(r.billAmount)}</>}{r.billAmount !== undefined && r.statementAmount !== undefined && ", "}{r.statementAmount !== undefined && <>Statement {money(r.statementAmount)}</>}</span></p>
+                <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="font-medium">{r.label}</span><span className="num text-xs text-muted-foreground">{r.billAmount !== undefined && <>Bill {money(r.billAmount)}</>}{r.billAmount !== undefined && r.statementAmount !== undefined && ", "}{r.statementAmount !== undefined && <>You owe {money(r.statementAmount)}</>}{r.allowedAmount !== undefined && <>, Allowed {money(r.allowedAmount)}</>}</span></p>
                 <p className={`mt-0.5 text-xs ${r.kind === "paired" && r.difference && Number(r.difference) > 0 ? "font-medium text-warn" : "text-muted-foreground"}`}>{r.note}</p>
               </li>
             ))}

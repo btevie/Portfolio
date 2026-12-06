@@ -49,10 +49,19 @@ export async function reconnectBackupFile(json: string): Promise<boolean> {
 
 export const stopBackupFile = () => kvDelete(HANDLE_KEY);
 
+let writeQueue: Promise<void> = Promise.resolve();
 /** Runs after every saved change. Silently does nothing if no file was chosen or the browser needs permission again. */
 export async function writeBackupFile(json: string): Promise<void> {
   if (vaultEnabled()) return;
-  const h = await kvGet<Handle>(HANDLE_KEY);
-  if (!h || (await h.queryPermission?.({ mode: "readwrite" })) !== "granted") return;
-  await write(h, JSON.stringify({ ...JSON.parse(json), exportedAt: new Date().toISOString() }, null, 2));
+  const task = writeQueue.then(async () => {
+    const h = await kvGet<Handle>(HANDLE_KEY);
+    if (!h || (await h.queryPermission?.({ mode: "readwrite" })) !== "granted") return;
+    const [{ readWorkspace, workspaceFile }, { subActions }, { getMoneyState }, { leverageSnapshot }] = await Promise.all([
+      import("./guard/sovereignty"), import("./subs/store"), import("./money/store"), import("./leverage-store"),
+    ]);
+    const ws = readWorkspace(json), state = ws ? JSON.parse(ws.state) : JSON.parse(json);
+    await write(h, workspaceFile(state, subActions.read(), getMoneyState(), leverageSnapshot()));
+  });
+  writeQueue = task.catch(() => {});
+  await task;
 }

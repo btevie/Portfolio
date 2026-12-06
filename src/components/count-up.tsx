@@ -18,7 +18,7 @@ export function CountUpMoney({ value, currency }: { value: string; currency: str
     if (previous.current !== null && target > previous.current) setGrew((n) => n + 1);
     previous.current = target;
     if (reduce || !Number.isFinite(target)) { from.current = target; return; }
-    const c = animate(from.current, target, { duration: 0.7, ease: [0.23, 1, 0.32, 1], onUpdate: (v) => { from.current = v; setShown(v); } });
+    const c = animate(from.current, target, { duration: 0.5, ease: [0.23, 1, 0.32, 1], onUpdate: (v) => { from.current = v; setShown(v); } });
     return () => c.stop();
   }, [target, reduce]);
   return <span key={grew} className={cn("inline-block tabular-nums", grew > 0 && "gain-pulse")} aria-label={formatMoney(value, currency)}>{formatMoney((reduce || !Number.isFinite(target) ? target : shown).toFixed(2), currency)}</span>;

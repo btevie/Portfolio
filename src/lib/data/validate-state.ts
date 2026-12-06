@@ -1,4 +1,7 @@
+import { bracketDepth, within } from "../../security/budget";
 import { isCurrency } from "../currencies";
+import { cleanAp, cleanDetails } from "../ap/validate";
+import { cleanGuard } from "../guard/validate";
 import { MAX_CREDIT_EVENTS } from "../credits";
 import { isValidDecimal, MAX_INT_DIGITS } from "../audit/money";
 import { parseISO } from "../audit/normalize";
@@ -6,6 +9,7 @@ import type { AppState, ContractRate, CreditEvent, CreditRecord, FindingDecision
 import { createSeedState } from "./seed";
 import { safeJsonParse } from "../safe-json";
 import { SNOOZE_KEY } from "../polish";
+import { validInvoiceIntegrity } from "../invoice-integrity";
 
 /**
  * localStorage is user- (and extension-, and same-origin-script-) writable, so stored state is untrusted input.
@@ -75,6 +79,9 @@ function vendor(x: unknown): x is Vendor {
       && (x.contract.noticeDays === undefined || (typeof x.contract.noticeDays === "number" && Number.isInteger(x.contract.noticeDays) && x.contract.noticeDays >= 0 && x.contract.noticeDays <= 999))
       && (x.contract.tariffs === undefined || (Array.isArray(x.contract.tariffs) && x.contract.tariffs.length <= 20 && x.contract.tariffs.every(tariff)))
       && (x.contract.usage === undefined || (Array.isArray(x.contract.usage) && x.contract.usage.length <= 500 && x.contract.usage.every((u) => isObj(u) && typeof u.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(u.month) && str(u.match, 120) && amount(u.quantity))))
+      && (x.contract.cancelledOn === undefined || (typeof x.contract.cancelledOn === "string" && parseISO(x.contract.cancelledOn) !== null))
+      && (x.contract.minimumSpend === undefined || amount(x.contract.minimumSpend))
+      && (x.contract.graceDays === undefined || (typeof x.contract.graceDays === "number" && Number.isInteger(x.contract.graceDays) && x.contract.graceDays >= 0 && x.contract.graceDays <= 90))
       && (x.contract.upliftCapPct === undefined || (typeof x.contract.upliftCapPct === "string" && /^\d{1,3}(\.\d{1,2})?$/.test(x.contract.upliftCapPct)))));
 }
 
@@ -96,9 +103,14 @@ export function cleanInvoiceExtras(i: Invoice): Invoice {
   const bad: (keyof Invoice)[] = [];
   if (i.paidAmount !== undefined && !(dec(i.paidAmount) && Number(i.paidAmount) > 0 && Number(i.paidAmount) < Number(i.total))) bad.push("paidAmount");
   const fx: unknown = i.fx;
-  if (fx !== undefined && !(isObj(fx) && isCurrency(fx.to) && dec(fx.rate) && Number(fx.rate) > 0 && str(fx.date, 12) && parseISO(fx.date) !== null)) bad.push("fx");
+  if (fx !== undefined && !(isObj(fx) && isCurrency(fx.to) && dec(fx.rate) && Number(fx.rate) > 0 && str(fx.date, 12) && parseISO(fx.date) !== null && (fx.nowRate === undefined || (dec(fx.nowRate) && Number(fx.nowRate) > 0)) && (fx.nowDate === undefined || (str(fx.nowDate, 12) && parseISO(fx.nowDate) !== null)))) bad.push("fx");
   const ed: unknown = i.edits;
   if (ed !== undefined && !(isObj(ed) && Object.keys(ed).length <= 2000 && Object.entries(ed).every(([k, v]) => k !== "__proto__" && k.length <= 200 && isObj(v) && str(v.from, 300) && str(v.to, 300) && str(v.at, 12)))) bad.push("edits");
+  if (i.excludeFromHistory !== undefined && typeof i.excludeFromHistory !== "boolean") bad.push("excludeFromHistory");
+  if (i.paidOn !== undefined && !isoDate(i.paidOn)) bad.push("paidOn");
+  if (i.recordKind !== undefined && !oneOf(i.recordKind, ["bill", "card", "statement"])) bad.push("recordKind");
+  if (i.payDetails !== undefined && cleanDetails(i.payDetails) === null) bad.push("payDetails");
+  if (i.integrity !== undefined && !validInvoiceIntegrity(i.integrity)) bad.push("integrity");
   if (!bad.length) return i;
   const out = { ...i };
   for (const k of bad) delete out[k];
@@ -184,6 +196,7 @@ export const validPicture = (v: string) => (v.length <= 400_000 && /^data:image\
 
 export function parseStoredState(raw: string): { state: AppState; dropped: number } | null {
   let x: unknown;
+  if (!within("bytes", raw.length).ok || !bracketDepth(raw).ok) return null; // a hostile backup is refused before it is parsed
   try { x = safeJsonParse(raw); } catch { return null; }
   if (!isObj(x) || x.version !== 1) return null;
   const inv = list(x.invoices, invoice, MAX_RECORDS.invoices), ven = list(x.vendors, vendor, MAX_RECORDS.vendors), rt = list(x.contractRates, rate, MAX_RECORDS.contractRates), rec = list(x.recovery, recovery, MAX_RECORDS.recovery);
@@ -293,7 +306,11 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     ? (cap as unknown as NonNullable<AppState["plan"]>) : undefined;
   if (cap !== undefined && !outOfPocket) dropped++;
 
-  return { state: { ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
+  const apClean = cleanAp(x.ap);
+  dropped += apClean.dropped;
+  const guardClean = cleanGuard(x.guard, new Set(vendorItems.map((v) => v.id)));
+  dropped += guardClean.dropped;
+  return { state: { ...(apClean.ap ? { ap: apClean.ap } : {}), ...(guardClean.guard ? { guard: guardClean.guard } : {}), ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
 }
 
 export const LIMITS = { MAX_LINES, MAX_INT_DIGITS };

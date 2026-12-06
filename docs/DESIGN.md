@@ -18,5 +18,13 @@ Supersedes Ledger and the earlier teal, Swiss and pine/ember directions.
 - **Accessibility:** native elements, visible focus, visible form labels, reduced motion respected, 44px touch targets.
 - **Sources:** chart tabs adapted from 21st.dev "Bar Chart Interactive" (paceui); attention rows from "Transaction List" (hari). UX rules from UI UX Pro Max.
 
+## Data + Quiet + Character (sticker-book)
+One system, three jobs. `src/app/globals.css` holds the tokens; this section holds the rules; `src/lib/design-tokens.test.ts` guards them.
+
+- **Data.** Every figure (money, counts, dates, percents) uses the single `.num` rule (tabular numerals). A figure never stands alone: pair it with one plain sentence saying what it means ("possible overcharge, not confirmed", "Step 2 of 4"). Money comes from the exact-cent formatters only.
+- **Quiet.** One hairline per box, one elevation scale, no heavy drops, no extra fills. Colour only through the tokens (`ok`, `warn`, `bad`, `primary`, `muted`); no raw palette classes (`sky-600`, `emerald-500`) in app components. Info and neutral notes use `primary/10` or `muted`.
+- **Character.** The owl appears at a real moment, never as wallpaper: scanning (`scan`), a catch or a warning (`alert`), money back or a case closed (`win`), an empty screen, a progress cheer. One owl per moment, 20 to 88 px, always `aria-hidden`; the words carry the meaning. Sticker feel comes from pills and soft edges, not extra decoration.
+- **Copy.** Plain English, no jargon, no blame. Engine output is "possible overcharge"; only the user promotes it to "confirmed error". "Nothing flagged" never means "safe". Failures say what happened and offer one next step.
+
 ## Previous (superseded): Minimalism & Swiss
 Inter-only, slate neutrals, navy primary, 8px radius, no gradients.

@@ -19,6 +19,9 @@ export function validateFx(i: Invoice, pin: FxPin): string | null {
   if (!isCurrency(pin.to) || pin.to === i.currency) return "Choose a currency different from the bill's.";
   if (!isValidDecimal(pin.rate) || D(pin.rate).lte(0)) return "Enter a rate above zero.";
   if (parseISO(pin.date) === null) return "Enter the date of that rate.";
+  if (pin.nowRate !== undefined && (!isValidDecimal(pin.nowRate) || D(pin.nowRate).lte(0))) return "Enter the current rate above zero, or leave it empty.";
+  if (pin.nowDate !== undefined && parseISO(pin.nowDate) === null) return "Enter the date of the current rate.";
+  if (pin.nowRate !== undefined && pin.nowDate === undefined) return "Enter the date of the current rate.";
   return null;
 }
 export const converted = (amount: string, pin: FxPin) => D(amount).times(D(pin.rate)).toFixed(2);

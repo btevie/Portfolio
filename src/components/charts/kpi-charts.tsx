@@ -20,7 +20,7 @@ export interface ChartCardProps extends Omit<React.HTMLAttributes<HTMLElement>, 
 }
 export function ChartCard({ title, subtitle, actions, className, children, ...rest }: ChartCardProps) {
   return (
-    <figure className={cn("m-0 grid content-start gap-3 rounded-xl border border-border bg-card lg:border-transparent p-4 text-ink sm:p-6", className)} {...rest}>
+    <figure className={cn("m-0 grid content-start gap-3 rounded-xl border border-border bg-card lg:border-transparent px-4 pb-4 text-ink sm:px-6 sm:pb-6 pt-3 sm:pt-4", className)} {...rest}>
       <figcaption className="flex items-start justify-between gap-3">
         <div className="grid gap-0.5">
           <h2 className="font-heading text-sm font-semibold tracking-tight text-ink">{title}</h2>
