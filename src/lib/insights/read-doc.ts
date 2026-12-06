@@ -37,8 +37,8 @@ async function readPdf(file: File): Promise<Doc> {
       const items = (await page.getTextContent()).items.flatMap((i) => {
         if (!("str" in i) || !i.str.trim()) return [];
         // The viewport applies the page origin (CropBox), rotation and user unit, so positions match the rendered image.
-        const [x0, y0] = base.convertToViewportPoint(i.transform[4], i.transform[5]), [x1] = base.convertToViewportPoint(i.transform[4] + i.width, i.transform[5]);
-        return [{ str: i.str, x: Math.min(x0, x1), y: y0, w: Math.abs(x1 - x0) }];
+        const [x0, y0] = base.convertToViewportPoint(i.transform[4], i.transform[5]), [x1] = base.convertToViewportPoint(i.transform[4] + i.width, i.transform[5] + (i.height || 0)); // the whole text rectangle: on a turned page the width runs along the other axis
+        return [{ str: i.str, x: Math.min(x0, x1), y: y0, w: Math.max(Math.abs(x1 - x0), 1) }];
       });
       const bands: (typeof items)[] = [];
       for (const it of items) { const b = bands.find((r) => Math.abs(r[0].y - it.y) < 2.5); if (b) b.push(it); else bands.push([it]); }
