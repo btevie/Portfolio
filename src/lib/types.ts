@@ -68,6 +68,8 @@ export interface Invoice {
   fx?: FxPin;
   /** Fields the person corrected by hand, keyed by field ("date", "total", "line:<id>:unitPrice"). Anything absent came from the reader. */
   edits?: Record<string, FieldEdit>;
+  /** The person left this bill out of price history (a one-off or a bad read). It is still audited and still counts for duplicate checks. */
+  excludeFromHistory?: boolean;
   /** Monotonic ordering used to break date ties (original before re-send). */
   createdAt: number;
 }

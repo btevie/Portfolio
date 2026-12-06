@@ -1,3 +1,4 @@
+import { watchlist } from "../watchlist";
 import { caseAging, caseFigures, localDay, nextAction as caseNextAction } from "../recovery";
 import { deadlineState, deadlineWhen, emptyMedical, missingShort, needsChecks } from "../medical-tracking";
 import { fmtDate } from "../format";
@@ -565,7 +566,7 @@ export function atStakeByCurrency(state: AppState, audits: Audits): { totals: Cu
 
 const fmtShortDate = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-export interface Reminder { id: string; kind: "review" | "due" | "reply" | "renewal"; text: string; href: string }
+export interface Reminder { id: string; kind: "review" | "due" | "reply" | "renewal" | "credit"; text: string; href: string }
 
 /** In-app reminders only (nothing is emailed or pushed). Each type honours its Settings toggle. */
 export function activeReminders(state: AppState, audits: Audits, now = Date.now()): Reminder[] {
@@ -620,5 +621,7 @@ export function activeReminders(state: AppState, audits: Audits, now = Date.now(
       if (quiet >= r.replyAfterDays) out.push({ id: `reply:${c.id}:${c.updatedAt}`, kind: "reply", text: `No contact with ${c.vendorName} for ${quiet} days on "${c.title}"`, href: "/disputes" });
     }
   }
+  // Due bills that already have their own reminder above are not repeated.
+  out.push(...watchlist(state, today(), new Set(r.upcomingDue ? withOpen.map((i) => i.id) : [])));
   return out;
 }

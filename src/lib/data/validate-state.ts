@@ -99,6 +99,7 @@ export function cleanInvoiceExtras(i: Invoice): Invoice {
   if (fx !== undefined && !(isObj(fx) && isCurrency(fx.to) && dec(fx.rate) && Number(fx.rate) > 0 && str(fx.date, 12) && parseISO(fx.date) !== null)) bad.push("fx");
   const ed: unknown = i.edits;
   if (ed !== undefined && !(isObj(ed) && Object.keys(ed).length <= 2000 && Object.entries(ed).every(([k, v]) => k !== "__proto__" && k.length <= 200 && isObj(v) && str(v.from, 300) && str(v.to, 300) && str(v.at, 12)))) bad.push("edits");
+  if (i.excludeFromHistory !== undefined && typeof i.excludeFromHistory !== "boolean") bad.push("excludeFromHistory");
   if (!bad.length) return i;
   const out = { ...i };
   for (const k of bad) delete out[k];

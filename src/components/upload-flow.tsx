@@ -45,6 +45,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { KNOWN_UTILITIES, suggestVendor } from "@/lib/extraction/vendor-suggest";
+import { checkLine } from "@/lib/extraction/line-repair";
 
 type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping";
 interface Job {
@@ -480,6 +481,18 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
 
 const LABELS: Record<FieldKey, string> = { vendorName: "vendor", number: "invoice number", date: "invoice date", dueDate: "due date", currency: "currency", total: "total" };
 
+function LineConfidence({ row, line, onFix }: { row: { description: string; quantity: string; unitPrice: string; total: string }; line: number; onFix: (k: "quantity" | "unitPrice" | "total", value: string) => void }) {
+  const c = checkLine(row);
+  const names = { quantity: "quantity", unitPrice: "unit price", total: "line total" } as const;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs">
+      <span className={cn("font-medium", c.confidence === "high" ? "text-ok" : c.confidence === "medium" ? "text-muted-foreground" : "text-warn")}>{c.confidence === "high" ? "High" : c.confidence === "medium" ? "Medium" : "Low"} confidence</span>
+      <span className="text-muted-foreground">{c.reason}</span>
+      {c.fixes.map((f) => <button key={f.field} type="button" aria-label={`Line ${line}: set ${names[f.field]} to ${f.value}`} onClick={() => onFix(f.field, f.value)} className="min-h-9 cursor-pointer font-medium text-primary hover:underline">Set {names[f.field]} to {f.value}</button>)}
+    </div>
+  );
+}
+
 function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: ExtractedInvoice) => void }) {
   const knownVendors = useAppState().vendors.map((x) => x.name);
   const [v, setV] = useState({ vendorName: e.vendorName, number: e.number, date: e.date, dueDate: e.dueDate, currency: e.currency, total: e.total });
@@ -531,6 +544,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
                   <label key={k} className="min-w-0"><span className="mb-1 block text-xs text-muted-foreground">{name}</span><input aria-label={`Line ${i + 1} ${k === "unitPrice" ? "unit price" : k}`} inputMode="decimal" className={cn(fieldClass, "num text-right")} value={l[k]} onChange={(ev) => editRow(i, k, ev.target.value)} /></label>
                 ))}
               </div>
+              <LineConfidence row={l} onFix={(k, value) => editRow(i, k, value)} line={i + 1} />
             </li>
           ))}</ul>
           {edited && <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={recalc} onChange={(ev) => setRecalc(ev.target.checked)} />Recalculate subtotal and fees from these lines (leave off to check the bill&apos;s own figures)</label>}

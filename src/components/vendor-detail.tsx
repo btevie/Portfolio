@@ -6,6 +6,7 @@ import { StarButton } from "@/components/pins";
 import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
 import { VendorScorecard } from "@/components/vendor-extras";
+import { OverTime, PriceHistoryBills } from "@/components/over-time";
 import { VendorInsights } from "@/components/analytics-panels";
 import { SpendDecomposition } from "@/components/quant/deep-analysis";
 import { buildNegotiationPlaybook } from "@/lib/negotiation-intel";
@@ -154,6 +155,7 @@ export function VendorDetail({ id }: { id: string }) {
           })()}
         </div>
       </div>
+      <div className="mt-6"><OverTime vendorId={vendor.id} /><PriceHistoryBills vendorId={vendor.id} /></div>
       </TabsContent>
       <TabsContent value="rules" keepMounted className="max-w-2xl space-y-4">
           <Disclosure title="What you expect to pay" subtitle={vendor.expectedAmount ? formatMoney(vendor.expectedAmount, expectedCur) : "Not set"}>
