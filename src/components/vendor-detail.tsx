@@ -1,4 +1,5 @@
 "use client";
+import { VendorRefCard } from "@/components/ref-vault";
 import { isSimulated } from "@/lib/evidence";
 import { VendorDiagnostics } from "@/components/vendor-diagnostics";
 import { VendorQuant } from "@/components/quant/vendor-quant";
@@ -73,6 +74,7 @@ export function VendorDetail({ id }: { id: string }) {
       <Tabs defaultValue="overview" className="gap-5">
       <TabsList variant="line" className="group-data-horizontal/tabs:h-11"><TabsTrigger value="overview">Overview &amp; bills</TabsTrigger><TabsTrigger value="rules">Rules &amp; settings</TabsTrigger></TabsList>
       <TabsContent value="overview" keepMounted>
+      <VendorRefCard vendorId={vendor.id} />
       <VendorScorecard vendor={vendor} />
       <VendorInsights vendor={vendor} />
       <SpendDecomposition vendorId={vendor.id} />

@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { copySensitive } from "@/lib/clipboard";
 import Link from "next/link";
 import { CalendarPlus, Check, ClipboardCopy, Lock, Share2, MailPlus, Printer } from "lucide-react";
+import { refFills, useVault } from "@/lib/ref-vault";
 import { useCan } from "@/lib/license";
 import { UpgradeCard } from "@/components/upgrade";
 import { celebrate } from "@/lib/celebrate";
@@ -40,7 +41,8 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const [scope, setScope] = useState<string>(findings.length === 1 ? findings[0].id : ALL);
   const [stage, setStage] = useState<DisputeStage>("day0");
   // What the user typed into the [blank] chips; applied to every stage so an account number is typed once.
-  const [fills, setFills] = useState<Record<string, string>>({});
+  const [typed, setFills] = useState<Record<string, string>>({});
+  const fills = { ...refFills(useVault().entries?.[inv.vendorId]), ...typed };
   const finding = findings.find((f) => f.id === scope);
   const [tone, setTone] = useState<DisputeTone>("polite");
   const [requests, setRequests] = useState<Record<string, DisputeRequest>>({});
@@ -66,7 +68,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const inScope = finding ? [finding] : findings;
 
   // Most mail apps cap the link length, so a long note is trimmed here; "Copy to clipboard" always has the full text.
-  const mailto = safeMailto(later?.subject ?? opzeg?.subject ?? kit?.subject ?? `Invoice ${inv.number}: query about charges`, text);
+  const mailto = safeMailto(applyFills(later?.subject ?? opzeg?.subject ?? kit?.subject ?? `Invoice ${inv.number}: query about charges`, fills), text);
 
   async function copyText(value: string, ok: "ok" | "evidence"): Promise<boolean> {
     try {
@@ -213,7 +215,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
             {canSend && <>
             <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
-            {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
+            {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(applyFills(kit?.subject ?? `Invoice ${inv.number}`, fills), text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
             <CopyMorph done={copied === "ok"} className="min-h-11" onClick={async () => { if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>
             </>}
             <Button className="min-h-11" onClick={() => setStep(1)}>Back</Button>

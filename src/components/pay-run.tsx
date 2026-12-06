@@ -1,5 +1,7 @@
 "use client";
 
+import { SafeToSpend } from "@/components/safe-to-spend";
+import { HygieneLink } from "@/components/hygiene-review";
 import { PriorityList } from "@/components/priority-list";
 import { payTiming } from "@/lib/quant/pay-timing";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
@@ -127,6 +129,8 @@ export function PayRun() {
       <>
         <header className="mb-4"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Bills to pay</h1></header>
         {credits.length > 0 && <p className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">You have {credits.length} credit note{credits.length === 1 ? "" : "s"} worth {totals(credits)}. They are not subtracted here. <Link href="/invoices?status=credits" className="font-medium text-primary hover:underline">Check whether each was applied or refunded</Link>.</p>}
+        <SafeToSpend />
+        <div className="mb-4"><HygieneLink /></div>
         <EmptyState icon={Wallet} title="Nothing to pay" action={<LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton>}>{state.invoices.some((i) => !i.isCredit) ? "Every bill is marked paid. New invoices you check will show up here." : "No bills have been added yet. Credit notes are tracked separately and are not payable."}</EmptyState>
       </>
     );
@@ -145,6 +149,8 @@ export function PayRun() {
         {ready.length > 0 && <div className="rounded-xl bg-ok-bg px-3.5 py-3.5 text-ok ring-1 ring-ok-line"><p className="text-xs">OK to pay</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(ready.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{ready.length} invoice{ready.length === 1 ? "" : "s"}</p></div>}
         <div className="rounded-xl bg-warn-bg px-3.5 py-3.5 text-warn ring-1 ring-warn-line"><p className="text-xs">Don’t pay yet</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(hold.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{hold.length} invoice{hold.length === 1 ? "" : "s"}</p></div>
       </section>
+
+      <SafeToSpend />
 
       {copies.length > 0 && <p role="note" data-testid="resent-note" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">These totals include {copies.length} re-sent cop{copies.length === 1 ? "y" : "ies"} of a bill ({totals(copies)}). Pay each bill once.</p>}
 
@@ -179,6 +185,7 @@ export function PayRun() {
       {ready.length > 0 && readySection}
 
       <CashFlowView />
+      <div className="my-4"><HygieneLink /></div>
       <PriorityList />
 
       {ready.length === 0 && readySection}

@@ -13,6 +13,9 @@ import type { Currency, RuleId, Sensitivity } from "@/lib/types";
 import { CURRENCIES, currencyName } from "@/lib/currencies";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { EncryptedBackup } from "@/components/encrypted-backup";
+import { RefVaultPanel } from "@/components/ref-vault";
+import { deleteRefVault } from "@/lib/ref-vault";
+import { forgetGuardPrefs } from "@/lib/guard-prefs";
 import { LockSettings } from "@/components/lock-settings";
 import { ServerSecurity } from "@/components/server-security";
 import { useUrlParam } from "@/lib/url-state";
@@ -262,6 +265,7 @@ export function SettingsView() {
 
                 <Group title="Lock">
                   <LockSettings />
+                  <RefVaultPanel />
                   <ServerSecurity />
                 </Group>
 
@@ -291,7 +295,7 @@ export function SettingsView() {
       <Modal open={confirm === "clear"} onClose={() => { setConfirm(null); setTyped(""); }} title="Delete all data?">
         <p className="text-sm text-muted-foreground">This permanently removes all invoices, vendors and recovery cases, and blanks your profile. Export first if you want a copy.</p>
         <label htmlFor="delete-word" className="mt-4 block text-sm font-medium">Type DELETE to confirm<input id="delete-word" autoComplete="off" className={`${fieldClass} mt-1.5`} value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
-        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => { setConfirm(null); setTyped(""); }}>Cancel</Button><Button variant="danger" disabled={typed.trim() !== "DELETE"} onClick={() => { void actions.clearAll().then((ok) => saved(ok ? "All data deleted." : "Data erased, but a copy from before an update could not be removed. Clear this site’s data in your browser settings.")); forgetLocalFlags(); setTyped(""); setConfirm(null); }}>Delete everything</Button></div>
+        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => { setConfirm(null); setTyped(""); }}>Cancel</Button><Button variant="danger" disabled={typed.trim() !== "DELETE"} onClick={() => { void actions.clearAll().then((ok) => saved(ok ? "All data deleted." : "Data erased, but a copy from before an update could not be removed. Clear this site’s data in your browser settings.")); forgetLocalFlags(); forgetGuardPrefs(); deleteRefVault(); setTyped(""); setConfirm(null); }}>Delete everything</Button></div>
       </Modal>
     </>
   );

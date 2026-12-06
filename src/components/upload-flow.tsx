@@ -16,6 +16,9 @@ import Link from "next/link";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { subscribe, takePending, type Dropped } from "@/lib/drop-inbox";
 import { expandBundle } from "@/lib/ingest/expand";
+import { alreadyOnFile, looksLikeEml } from "@/lib/ingest/batch";
+import type { MailLink } from "@/lib/extraction/links";
+import { saveRef, useVault } from "@/lib/ref-vault";
 import { alreadyRecorded, matchReply, replyEvent, type Mail } from "@/lib/ingest/reply-link";
 import { today } from "@/lib/data/selectors";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -46,11 +49,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { KNOWN_UTILITIES, suggestVendor } from "@/lib/extraction/vendor-suggest";
 
-type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping";
+type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping" | "duplicate";
 interface Job {
   id: string; name: string; size?: number; type?: string; file?: File; text?: string;
   /** The file as the person added it, kept in this tab only (never saved or sent) so it can be viewed and downloaded next to its result. */
   blob?: Blob;
+  links?: MailLink[];
+  /** Added alongside other items: an exact re-import is then skipped instead of saved twice. */
+  batched?: boolean; allowCopy?: boolean;
   state: JobState; progress: number; stage: string; error?: string; extracted?: ExtractedInvoice; invoiceId?: string; csv?: CsvAnalysis;
 }
 
@@ -75,8 +81,8 @@ function dropStatus(jobs: Job[]): { title: string; detail?: string } | undefined
   if (!jobs.length) return undefined;
   const n = jobs.length;
   const count = (s: Job["state"][]) => jobs.filter((j) => s.includes(j.state)).length;
-  const done = count(["done"]), working = count(["running"]), waiting = count(["ready"]), review = count(["review", "mapping"]), bad = count(["failed", "invalid"]);
-  const parts = [done && `${done} checked`, working && `${working} reading`, waiting && `${waiting} waiting`, review && `${review} need${review === 1 ? "s" : ""} your confirmation`, bad && `${bad} couldn't be read`].filter(Boolean) as string[];
+  const done = count(["done"]), working = count(["running"]), waiting = count(["ready"]), review = count(["review", "mapping"]), bad = count(["failed", "invalid"]), dup = count(["duplicate"]);
+  const parts = [done && `${done} checked`, working && `${working} reading`, waiting && `${waiting} waiting`, review && `${review} need${review === 1 ? "s" : ""} your confirmation`, bad && `${bad} couldn't be read`, dup && `${dup} already on file`].filter(Boolean) as string[];
   return { title: `${n} file${n === 1 ? "" : "s"} added`, detail: parts.join(", ") };
 }
 
@@ -122,7 +128,7 @@ export function UploadFlow() {
     return alreadyRecorded(r, event) ? "that reply is already on the timeline." : actions.recordRecoveryEvent(id, event);
   }
   const asBill = useRef(new WeakSet<File>());
-  async function unpack(list: File[]): Promise<{ files: File[]; notes: string[] }> {
+  async function unpack(list: File[]): Promise<{ files: File[]; notes: string[]; links?: Map<File, MailLink[]> }> {
     if (list.every((f) => asBill.current.has(f))) return { files: list, notes: [] };
     if (!list.some((f) => /\.(zip|eml)$/i.test(f.name))) return { files: list, notes: [] };
     const x = await expandBundle(list);
@@ -134,11 +140,12 @@ export function UploadFlow() {
       if (hit.strong) { const err = record(hit.record.id, mail); notes.push(err ? `${name}: ${err}` : `${name}: added as a reply to "${hit.record.title}" (${hit.why}).`); }
       else setSuggested((p) => [...p, { name, mail, file, id: hit.record.id, title: hit.record.title, why: hit.why }]);
     }
-    return { files, notes };
+    return { files, notes, links: x.links };
   }
 
   async function addFiles(list: FileList | File[]) {
-    const { files: incoming, notes } = await unpack(Array.from(list));
+    const { files: incoming, notes, links } = await unpack(Array.from(list));
+    const batched = incoming.length + jobs.length > 1;
     const room = MAX_FILES - jobs.length;
     if (incoming.length > room) notes.unshift(`You can check up to ${MAX_FILES} files at once; ${incoming.length - Math.max(room, 0)} were skipped.`);
     setNotice(notes.join(" "));
@@ -148,7 +155,7 @@ export function UploadFlow() {
       const f = await shrinkIfHuge(orig); // a photo over the size limit is made smaller on this device instead of refused
       if (f !== orig) shrunk++;
       const error = validateFile(f) ?? (await sniffFile(f));
-      return { id: newId(), name: f.name, size: f.size, type: f.type, file: f, blob: f, state: error ? "invalid" : "ready", progress: 0, stage: "", error: error ?? undefined } as Job;
+      return { id: newId(), links: links?.get(orig), batched, name: f.name, size: f.size, type: f.type, file: f, blob: f, state: error ? "invalid" : "ready", progress: 0, stage: "", error: error ?? undefined } as Job;
     }));
     setJobs((js) => [...js, ...next]);
     if (shrunk) setNotice([...notes, `${shrunk} large photo${shrunk === 1 ? " was" : "s were"} made smaller on this device so it can be read. Nothing was uploaded.`].join(" "));
@@ -212,7 +219,10 @@ export function UploadFlow() {
         if (extracted.lowConfidence.length) { patch(job.id, { state: "review", progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
       }
       for (const s of STAGES.slice(2)) { patch(job.id, { progress: s.at, stage: s.label }); await sleep(60); }
+      // Checked after the last wait and before saving, with no await in between, so a twin that arrived meanwhile is still caught.
       const { invoice, newVendor } = buildInvoice(extracted, getSnapshotState());
+      const twin = job.batched && !job.allowCopy ? alreadyOnFile(invoice, getSnapshotState().invoices) : undefined;
+      if (twin) { patch(job.id, { state: "duplicate", progress: 100, stage: "Already on file", invoiceId: twin.id, file: undefined, extracted }); return; }
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
       // A contract end date printed on the bill becomes the vendor's renewal date, unless the person already set one.
       if (extracted.contractEnd && extracted.contractEnd >= localISODate()) { const v = getSnapshotState().vendors.find((x) => x.id === invoice.vendorId); if (v && !v.contract?.renewalDate) actions.updateVendor(v.id, { contract: { ...v.contract, renewalDate: extracted.contractEnd } }); }
@@ -228,13 +238,17 @@ export function UploadFlow() {
     try { for (const j of jobs.filter((x) => x.state === "ready")) await process(j); } finally { end(); }
   }
 
+  /** The source of an email, pasted as text, is read like a dropped .eml file. */
+  function addEml(source: string) { intake.current({ files: [new File([source], "pasted-email.eml", { type: "message/rfc822" })], text: "" }); }
+
   function addText() {
     const t = text.trim();
     if (!t) return;
     if (t.length > MAX_TEXT_CHARS) { setNotice(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`); return; }
+    if (looksLikeEml(t)) { setText(""); addEml(t); return; }
     // One paste may hold several bills (divider lines, or "Vendor:" repeated): check each as its own invoice.
     const bills = splitBills(t);
-    const made: Job[] = bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `Pasted bill ${n + 1} of ${bills.length}` : "Pasted invoice text", text: b, blob: new Blob([b], { type: "text/plain" }), type: "text/plain", state: "ready", progress: 0, stage: "" }));
+    const made: Job[] = bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `Pasted bill ${n + 1} of ${bills.length}` : "Pasted invoice text", batched: bills.length + jobs.length > 1, text: b, blob: new Blob([b], { type: "text/plain" }), type: "text/plain", state: "ready", progress: 0, stage: "" }));
     setJobs((js) => [...js, ...made]);
     setText("");
     begin();
@@ -251,7 +265,8 @@ export function UploadFlow() {
     const t = d.text.trim();
     if (!t) return;
     if (t.length > MAX_TEXT_CHARS) { setNotice(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`); return; }
-    const job: Job = { id: newId(), name: "Pasted invoice text", text: t, state: "ready", progress: 0, stage: "" };
+    if (looksLikeEml(t)) { addEml(t); return; }
+    const job: Job = { id: newId(), batched: jobs.length > 0, name: "Pasted invoice text", text: t, state: "ready", progress: 0, stage: "" };
     setJobs((js) => [...js, job]);
     begin();
     process(job).finally(end);
@@ -338,7 +353,7 @@ export function UploadFlow() {
             <Card>
               <SectionHeader title={`${jobs.length} item${jobs.length === 1 ? "" : "s"}`} description="Files are read on this device and never sent to a server." />
               <ul className="divide-y divide-line">
-                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onConfirm={(e) => process(j, e)} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
+                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onAnyway={() => { const e = j.extracted; if (e) void process({ ...j, allowCopy: true }, e); }} onRemove={() => remove(j.id)} onConfirm={(e) => process(j, e)} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
               </ul>
               {ready.length > 0 && (
                 <div className="flex justify-end border-t border-line p-4"><Button variant="primary" disabled={busy} onClick={runAll}>{busy ? <LoaderCircle className="ig-spin size-4" aria-hidden /> : null}Read and check {ready.length} invoice{ready.length === 1 ? "" : "s"}</Button></div>
@@ -451,7 +466,7 @@ function Attachment({ job }: { job: Job }) {
   );
 }
 
-function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boolean; onRemove: () => void; onConfirm: (e: ExtractedInvoice) => void; onMap: (m: CsvMap) => void }) {
+function JobRow({ job, busy, onRemove, onConfirm, onMap, onAnyway }: { onAnyway: () => void; job: Job; busy: boolean; onRemove: () => void; onConfirm: (e: ExtractedInvoice) => void; onMap: (m: CsvMap) => void }) {
   return (
     <motion.li layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }} className="px-5 py-4 max-sm:px-3" data-state={job.state}>
       <div className="flex items-start gap-3">
@@ -470,11 +485,27 @@ function JobRow({ job, busy, onRemove, onConfirm, onMap }: { job: Job; busy: boo
           {job.state === "mapping" && job.csv && <MappingForm a={job.csv} onMap={onMap} />}
           {job.state === "review" && job.extracted && <div className="max-sm:-ml-[3.25rem]"><SourceCheck blob={job.blob} name={job.name} extracted={job.extracted} /><ReviewForm e={job.extracted} onConfirm={onConfirm} /></div>}
           {job.state === "done" && job.invoiceId && <div className="mt-1.5"><ResultChip id={job.invoiceId} /></div>}
+          {job.state === "duplicate" && <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm"><Pill tone="info">Already on file</Pill><Link href={`/invoices/${job.invoiceId}`} className="font-medium text-primary hover:underline">Open the saved bill</Link><Button size="sm" onClick={onAnyway}>Add anyway and check as a duplicate</Button></div>}
+          {job.links && <JobLinks links={job.links} invoiceId={job.invoiceId} />}
           {job.state !== "invalid" && <Attachment job={job} />}
           {job.state === "done" && <p className="mt-1 text-xs text-muted-foreground">The file itself is not saved: only the extracted fields are kept (unencrypted, this browser). View or download it here before you close this page.</p>}
         </div>
       </div>
     </motion.li>
+  );
+}
+
+function JobLinks({ links, invoiceId }: { links: MailLink[]; invoiceId?: string }) {
+  const vault = useVault();
+  const vendorId = useAppState().invoices.find((i) => i.id === invoiceId)?.vendorId;
+  const [msg, setMsg] = useState("");
+  return (
+    <ul aria-label="Links found in the email" className="mt-2 space-y-1 text-xs">
+      {links.map((l) => <li key={l.url} className="flex flex-wrap items-center gap-2"><span>{l.kind === "cancel" ? "Cancellation link" : "Account portal"}:</span><a href={l.url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline">{new URL(l.url).host}</a>
+        {vendorId && vault.entries && <button type="button" className="min-h-9 cursor-pointer font-medium text-primary hover:underline" onClick={() => saveRef(vendorId, l.kind === "cancel" ? { cancelUrl: l.url } : { portalUrl: l.url }).then(() => setMsg("Saved to the vault."), (e: Error) => setMsg(e.message))}>Save to vault</button>}</li>)}
+      <li className="text-muted-foreground">Check the address before you sign in: email senders can be faked.{vendorId && !vault.entries ? " Unlock the vault on the vendor’s page to save these." : ""}</li>
+      <li role="status" className="text-ok empty:hidden">{msg}</li>
+    </ul>
   );
 }
 

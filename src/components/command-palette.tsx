@@ -45,6 +45,7 @@ export function CommandPalette() {
       { id: "p-inv", label: "Invoices", icon: FileText, run: go("/invoices") },
       { id: "p-ven", label: "Vendors", icon: Store, run: go("/vendors") },
       { id: "p-rec", label: "Disputes", icon: PiggyBank, run: go("/disputes") },
+      { id: "p-hygiene", label: "Autopay and rule review", icon: Wallet, run: go("/hygiene") },
       { id: "p-pay", label: "Bills to pay", icon: Wallet, run: go("/pay-run") },
       { id: "p-tri", label: "Review queue (triage)", icon: Wallet, run: go("/triage") },
       { id: "p-set", label: "Settings", icon: Settings, run: go("/settings") },

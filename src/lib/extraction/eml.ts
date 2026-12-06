@@ -2,6 +2,7 @@
  * Minimal reader for a saved email (.eml): finds the readable body and any PDF attachment, so "save the email and drop it
  * here" works without any mailbox access or server. Only what invoice extraction needs is decoded.
  */
+import { extractLinks, mergeLinks, type MailLink } from "./links";
 export interface Attachment { name: string; data: ArrayBuffer }
 export interface EmlContent {
   subject: string; from: string; text: string; pdfs: Attachment[];
@@ -10,6 +11,7 @@ export interface EmlContent {
   files?: Attachment[];
   /** Rows of a billing table found in the HTML, as "description | quantity | unit price | total", followed by any totals as "Label: value". */
   billLines?: string[];
+  links?: MailLink[];
 }
 
 const latin1 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
@@ -115,7 +117,7 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
       const subs = parts.map((p) => { const sub: EmlContent = { subject: "", from: "", text: "", pdfs: [] }; walk(p, sub, depth + 1); return { sub, html: /html/i.test(splitHeaders(p).headers["content-type"] ?? "") }; });
       const pick = subs.find((s) => !s.html && s.sub.text.trim()) ?? subs.find((s) => s.sub.text.trim());
       if (pick) out.text += (out.text ? "\n" : "") + pick.sub.text;
-      for (const s of subs) { out.pdfs.push(...s.sub.pdfs); if (s.sub.files) (out.files ??= []).push(...s.sub.files); if (s.sub.billLines) out.billLines ??= s.sub.billLines; }
+      for (const s of subs) { if (s.sub.links) out.links = mergeLinks([...(out.links ?? []), ...s.sub.links]); out.pdfs.push(...s.sub.pdfs); if (s.sub.files) (out.files ??= []).push(...s.sub.files); if (s.sub.billLines) out.billLines ??= s.sub.billLines; }
       return;
     }
     for (const p of parts) walk(p, out, depth + 1);
@@ -137,6 +139,8 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
     try { decoded = new TextDecoder(charset).decode(bytes); } catch { decoded = latin1(bytes); }
     const text = type.includes("html") ? stripHtml(decoded) : decoded;
     if (type.includes("html") && !out.billLines) { const rows = billTable(decoded); if (rows.length) out.billLines = rows; }
+    const links = extractLinks(decoded, type.includes("html"));
+    if (links.length) out.links = mergeLinks([...(out.links ?? []), ...links]);
     if (out.text.length < MAX_TEXT) out.text += (out.text ? "\n" : "") + text.slice(0, MAX_TEXT);
   }
 }

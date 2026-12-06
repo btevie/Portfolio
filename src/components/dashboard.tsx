@@ -5,6 +5,8 @@ import { TrendsPanel } from "@/components/analytics-panels";
 import { TriageButton } from "@/components/triage-deck";
 import { AuditHealthCard } from "@/components/audit-health";
 import { CountUpMoney } from "@/components/count-up";
+import { SafeToSpendCard } from "@/components/safe-to-spend";
+import { HygieneLink } from "@/components/hygiene-review";
 import { DebitWatch } from "@/components/debit-watch";
 import { ContractCountdown } from "@/components/contract-countdown";
 import Link from "next/link";
@@ -390,6 +392,7 @@ export function Dashboard() {
           <TrendsPanel part="forecast" />
         </section>
       </div>
+      <div className="grid min-w-0 grid-cols-2 gap-x-8"><SafeToSpendCard /><HygieneLink /></div>
       <RadarBanner />
       {reminders}
       <AuditHealthCard />
@@ -406,9 +409,11 @@ export function Dashboard() {
       <h1 className="sr-only">Home</h1>
       {figures}
       <NextActions actions={actions} compact />
+      <SafeToSpendCard />
       {reminders}
       <Disclosure title="More" subtitle="Shortcuts, audit health, spending and forecasts">
         <div className="grid min-w-0 grid-cols-1 gap-3">
+          <HygieneLink />
           <Shortcuts />
           <AuditHealthCard />
           {spending}
