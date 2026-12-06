@@ -2,8 +2,10 @@
 import { saveChain } from "../state-ledger";
 import { useSyncExternalStore } from "react";
 import type {
-  InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
+  InvoiceLineItem, SourceBox, TaxCategory, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
 } from "../types";
+import { validBox } from "../insights/boxes";
+import { addRule, applyVendorRules, type RuleDraft } from "../vendor-rules";
 import { newId } from "../ids";
 import { logEvent } from "../diagnostics";
 import { writeViews } from "../saved-views";
@@ -17,7 +19,7 @@ import { hydrateBig, isKnownRaw, localRepository, needsHydration, onBigDataChang
 import { parseStoredState } from "./validate-state";
 import { clearSnapshot, migrate, readSnapshot } from "./snapshot";
 import { onSaveStatus, saveBroken } from "./save-status";
-import { clearHistory, record, step } from "./history";
+import { clearHistory, rebase, record, step } from "./history";
 import { listRolling, takeRolling } from "./rolling-snapshots";
 import { vaultEnabled } from "./vault-session";
 import { notify } from "../toast";
@@ -82,6 +84,7 @@ if (typeof window !== "undefined") {
 
 /** The state an offered Undo would replace. Any later change makes that Undo stale: using it would wipe the newer change. */
 let undoable: AppState | null = null;
+let undoTag: object | null = null; // which Undo toast the pending change belongs to
 /** Counts erases, so a slow read started before one cannot bring the data back. */
 let erases = 0;
 
@@ -122,7 +125,8 @@ function withUndo(label: string, fn: () => void) {
   const after = current();
   if (after === before) return;
   undoable = after;
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("overbill:undo", { detail: { label, restore: () => { if (current() === after) undoLast(true); } } }));
+  const tag = undoTag = {};
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("overbill:undo", { detail: { label, restore: () => { if (undoTag === tag && undoable !== null && current() === undoable) undoLast(true); } } }));
 }
 /** Make a change reversible with undo / redo. Nested calls count as one change, under the outermost name. */
 let depth = 0;
@@ -199,7 +203,7 @@ export const actions = {
     update((s) => ({
       ...s,
       vendors: [...s.vendors, ...newVendors.filter((v) => !s.vendors.some((x) => x.id === v.id))],
-      invoices: [...s.invoices, ...invoices],
+      invoices: [...s.invoices, ...invoices.map((i) => applyVendorRules(i, s.vendorRules))],
     }));
     });
   },
@@ -225,6 +229,7 @@ export const actions = {
         invoices: s.invoices.map((i) => (i.vendorId === dropId ? { ...i, vendorId: keepId, vendorName: keep.name } : i)),
         recovery: s.recovery.map((r) => (r.vendorId === dropId ? { ...r, vendorId: keepId, vendorName: keep.name } : r)),
         contractRates: s.contractRates.map((c) => (c.vendorId === dropId ? { ...c, vendorId: keepId } : c)),
+        ...(s.vendorRules ? { vendorRules: s.vendorRules.map((r) => (r.vendorId === dropId ? { ...r, vendorId: keepId } : r)) } : {}),
         settings: { ...s.settings, exceptions: s.settings.exceptions.map((e) => (e.vendorId === dropId ? { ...e, vendorId: keepId } : e)) },
       };
     }));
@@ -382,6 +387,34 @@ export const actions = {
   /** Several fields corrected at once, for example from the document viewer. The audit re-runs on the new figures. */
   updateInvoice(id: string, patch: Partial<Pick<Invoice, "number" | "date" | "dueDate" | "total" | "lineItems" | "subtotal" | "taxAmount">>) {
     withUndo("Bill corrected", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? { ...i, ...patch } : i)) })));
+  },
+  /** Positions found on the imported document. Not a change by the person, so it is not on the undo list. */
+  setLineBoxes(invoiceId: string, boxes: Record<string, SourceBox>) {
+    const inv = current().invoices.find((i) => i.id === invoiceId);
+    if (!inv) return;
+    const fresh = inv.lineItems.filter((l) => validBox(boxes[l.id]) && JSON.stringify(l.box) !== JSON.stringify(boxes[l.id]));
+    if (!fresh.length) return;
+    // Boxes are background enrichment: the same change goes into every remembered state, so a correction made meanwhile can still be undone.
+    const cache = new WeakMap<Invoice[], Invoice[]>();
+    const withBoxes = (s: AppState): AppState => {
+      let invoices = cache.get(s.invoices);
+      if (!invoices) cache.set(s.invoices, (invoices = s.invoices.map((i) => (i.id === invoiceId ? { ...i, lineItems: i.lineItems.map((l) => (validBox(boxes[l.id]) ? { ...l, box: boxes[l.id] } : l)) } : i))));
+      return { ...s, invoices };
+    };
+    const keepUndo = undoable !== null && undoable === current();
+    undoable = null; // the change below is not a new edit, so it must not read as one
+    rebase(withBoxes);
+    update(withBoxes);
+    if (keepUndo) undoable = current();
+  },
+  setLineTax(invoiceId: string, lineId: string, taxCategory: TaxCategory | undefined) {
+    withUndo(taxCategory ? "Tax tag saved" : "Tax tag removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, lineItems: i.lineItems.map((l) => { if (l.id !== lineId) return l; const { taxCategory: _t, ...rest } = l; void _t; return taxCategory ? { ...rest, taxCategory } : rest; }) } : i)) })));
+  },
+  saveVendorRule(rule: RuleDraft) {
+    withUndo("Vendor rule saved", () => update((s) => ({ ...s, vendorRules: addRule(s.vendorRules, { ...rule, id: uid("vr"), createdAt: today() }) })));
+  },
+  removeVendorRule(id: string) {
+    withUndo("Vendor rule removed", () => update((s) => ({ ...s, vendorRules: (s.vendorRules ?? []).filter((r) => r.id !== id) })));
   },
   setLineAction(invoiceId: string, lineId: string, action: InvoiceLineItem["action"]) {
     withUndo(action ? `Line marked ${action}` : "Line mark removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, lineItems: i.lineItems.map((l) => (l.id === lineId ? { ...l, action } : l)) } : i)) })));
@@ -662,7 +695,7 @@ export const actions = {
   /** Clear the sample set but keep the profile and settings. */
   startEmpty() {
     keepCopy("Before clearing data");
-    withUndo("Data cleared", () => update((s) => ({ ...s, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} })));
+    withUndo("Data cleared", () => update((s) => ({ ...s, vendorRules: undefined, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} })));
   },
   /** Remove every invoice, vendor and record, and blank the profile. Preferences (currency, sensitivity, toggles) are kept. */
   /** Resolves false if an older copy could not be removed. */

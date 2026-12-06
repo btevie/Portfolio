@@ -1,4 +1,7 @@
 "use client";
+import { isViewable, keepForSession } from "@/lib/insights/session-files";
+import { locateInFile } from "@/lib/insights/read-doc";
+import type { SourceBox } from "@/lib/types";
 import { SourceCheck } from "@/components/source-check";
 import { ScanSweep } from "@/components/scan-sweep";
 import { isOpen } from "@/lib/data/selectors";
@@ -27,7 +30,7 @@ import { effectiveClassification } from "@/lib/data/selectors";
 import { isSimulated } from "@/lib/evidence";
 import { isValidDecimal } from "@/lib/audit/money";
 import { amountOrRaw, localISODate } from "@/lib/parse-guards";
-import { parseISO } from "@/lib/audit/normalize";
+import { normalizeVendor, parseISO } from "@/lib/audit/normalize";
 import { CURRENCIES, currencyName, isCurrency } from "@/lib/currencies";
 import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
 import { buildInvoice } from "@/lib/extraction/build";
@@ -213,9 +216,19 @@ export function UploadFlow() {
       }
       for (const s of STAGES.slice(2)) { patch(job.id, { progress: s.at, stage: s.label }); await sleep(60); }
       const { invoice, newVendor } = buildInvoice(extracted, getSnapshotState());
-      actions.addInvoices([invoice], newVendor ? [newVendor] : []);
+      // Keep the original in this tab's memory and note where each line sits on it. Failing only means no highlights.
+      const original = job.blob && isViewable(job.name) ? new File([job.blob], job.name, { type: job.type }) : null;
+      const locating = original ? locateInFile(original, invoice).catch(() => ({})) : null;
+      // A quick read is saved with the bill, so undoing the import still works. A slow one (a photo) is filled in afterwards.
+      const boxes: Record<string, SourceBox> | null = locating ? await Promise.race([locating, sleep(4000).then(() => null)]) : null;
+      // The wait above lets another bill from the same new vendor land first: join that vendor instead of creating a second record.
+      const sameVendor = newVendor ? getSnapshotState().vendors.find((v) => normalizeVendor(v.name) === normalizeVendor(newVendor.name)) : undefined;
+      const joined = sameVendor ? { ...invoice, vendorId: sameVendor.id, vendorName: sameVendor.name } : invoice;
+      actions.addInvoices([boxes ? { ...joined, lineItems: joined.lineItems.map((l) => (boxes[l.id] ? { ...l, box: boxes[l.id] } : l)) } : joined], newVendor && !sameVendor ? [newVendor] : []);
+      if (original) keepForSession(invoice.id, original);
+      if (locating && !boxes) void locating.then((late) => actions.setLineBoxes(invoice.id, late));
       // A contract end date printed on the bill becomes the vendor's renewal date, unless the person already set one.
-      if (extracted.contractEnd && extracted.contractEnd >= localISODate()) { const v = getSnapshotState().vendors.find((x) => x.id === invoice.vendorId); if (v && !v.contract?.renewalDate) actions.updateVendor(v.id, { contract: { ...v.contract, renewalDate: extracted.contractEnd } }); }
+      if (extracted.contractEnd && extracted.contractEnd >= localISODate()) { const v = getSnapshotState().vendors.find((x) => x.id === joined.vendorId); if (v && !v.contract?.renewalDate) actions.updateVendor(v.id, { contract: { ...v.contract, renewalDate: extracted.contractEnd } }); }
       patch(job.id, { state: "done", progress: 100, stage: "Done", invoiceId: invoice.id, file: undefined, extracted: undefined });
     } catch (e) {
       haptic([40, 60, 40]); // a short double buzz: this one did not work

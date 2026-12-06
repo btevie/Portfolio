@@ -3,6 +3,10 @@ import { Scenarios } from "@/components/insights/scenarios";
 import { Waterfall } from "@/components/quant/waterfall";
 import { LineActions } from "@/components/quant/line-actions";
 import { CapCheck } from "@/components/quant/cap-check";
+import { EvidencePeek } from "@/components/insights/evidence-peek";
+import { focusEvidence } from "@/lib/insights/evidence-focus";
+import { LineTaxSelect } from "@/components/tax-select";
+import { VendorRuleSuggestions } from "@/components/vendor-rules";
 import { XrayViewer } from "@/components/insights/xray-viewer";
 import { FindingExtras } from "@/components/insights/finding-extras";
 import { ScanSweep } from "@/components/scan-sweep";
@@ -47,7 +51,7 @@ import { SnoozeControl } from "@/components/snooze";
 import { BillDiff, CostBar, ReceiptPreview } from "@/components/bill-visuals";
 import { CorrectFigures, EarlierReadNotice, EvidenceDownload, FindingKeys, PartialPayment, PinnedRate } from "@/components/bill-tools";
 import { MedicalTracker } from "@/components/medical-tracker";
-import { buildDisputeKit } from "@/lib/dispute-kit";
+import { buildDisputeKit, relatedLines } from "@/lib/dispute-kit";
 import { CreditTracker, LinkedCredits } from "@/components/credit-tracker";
 import { Button, Card, ClassBadge, Disclosure, EmptyState, LinkButton, Modal, MotionBlock, PageHeader, Reveal, Pill, SectionHeader, SeverityPill, SPRING } from "@/components/ui";
 
@@ -115,8 +119,8 @@ export function InvoiceDetail({ id }: { id: string }) {
                 {(allLines ? inv.lineItems : inv.lineItems.slice(0, LINE_WINDOW)).map((l) => {
                   const flagged = findingsForLine(l, audit.findings).length > 0;
                   return (
-                    <tr key={l.id} className={cn(flagged && "bg-warn-bg/60 shadow-[inset_3px_0_0_var(--color-warn)]")}>
-                      <td className="px-5 py-2.5">{l.description}{l.kind === "fee" && <Pill className="ml-2">Fee</Pill>}{flagged && <span className="sr-only"> (flagged)</span>}</td>
+                    <tr key={l.id} tabIndex={0} onMouseEnter={() => focusEvidence(inv.id, [l.id], "hover")} onMouseLeave={() => focusEvidence(inv.id, [], "leave")} onFocus={() => focusEvidence(inv.id, [l.id], "hover")} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) focusEvidence(inv.id, [], "leave"); }} onClick={(e) => { if (!(e.target as HTMLElement).closest("select,button,a,input")) focusEvidence(inv.id, [l.id], "select"); }} className={cn("outline-none focus-visible:ring-2 focus-visible:ring-ring", flagged && "bg-warn-bg/60 shadow-[inset_3px_0_0_var(--color-warn)]")}>
+                      <td className="px-5 py-2.5">{l.description}{l.kind === "fee" && <Pill className="ml-2">Fee</Pill>}{flagged && <span className="sr-only"> (flagged)</span>}{!simulated && <LineTaxSelect inv={inv} line={l} />}</td>
                       <td data-label="Qty" className="num px-3 py-2.5 text-right">{l.quantity}</td><td data-label="Unit price" className="num px-3 py-2.5 text-right">{m(l.unitPrice)}</td><td data-label="Total" className="num px-5 py-2.5 text-right">{m(l.total)}</td>
                     </tr>
                   );
@@ -221,6 +225,7 @@ export function InvoiceDetail({ id }: { id: string }) {
           <div className="space-y-4 sm:space-y-6">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><div data-finding={simulated ? undefined : f.id} tabIndex={-1} className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"><FindingCard f={f} inv={inv} simulated={simulated} onNote={() => setNoteFor([f])} /></div></MotionBlock>)}</div>
         )}
       </section>
+      {!simulated && <div className="mb-4 empty:hidden"><VendorRuleSuggestions vendorId={inv.vendorId} /></div>}
       <LinkedCredits bill={inv} />
       <details className="mb-4" data-testid="more-details" open={quant || moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
         <summary className="flex min-h-12 cursor-pointer items-center rounded-xl bg-card px-4 text-sm font-semibold">More details<span className="ml-2 font-normal text-muted-foreground">totals, proof, tools</span></summary>
@@ -248,6 +253,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!simulated && <PinnedRate key={`fx-${inv.id}-${inv.fx?.rate ?? ""}`} inv={inv} />}
       {quant && !simulated && <Card className="mb-4 p-4"><MathTelemetry inv={inv} /></Card>}
       {details}
+      {!simulated && <VendorRuleSuggestions vendorId={inv.vendorId} />}
       </TabsContent>
       <TabsContent value="notes" keepMounted className="space-y-4">
       {inv.medical && !isSimulated(inv) && <MedicalTracker inv={inv} />}
@@ -259,6 +265,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       </Tabs>
       )}
 
+      {!simulated && <EvidencePeek inv={inv} />}
       <Modal open={noteFor !== null} onClose={() => setNoteFor(null)} title="Dispute or clarification note" wide>
         {noteFor?.some((f) => state.recovery.some((r) => r.findingId === f.id)) && <p className="mb-3 text-sm text-muted-foreground">Tracked in <Link href="/disputes" className="font-medium text-primary hover:underline">Disputes</Link> as flagged. Nothing has been sent.</p>}
         {noteFor && <DisputeKitEditor key={noteFor.map((f) => f.id).join()} inv={inv} findings={noteFor} onDone={() => setNoteFor(null)} />}
@@ -397,6 +404,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
 
   return (
     <Card interactive className={cn("overflow-hidden rounded-xl", dismissed && !f.informational && "opacity-70")}>
+      <div onMouseEnter={() => focusEvidence(inv.id, relatedLines(inv, f).map((l) => l.id), "hover")} onMouseLeave={() => focusEvidence(inv.id, [], "leave")} onClick={(e) => { const ids = relatedLines(inv, f).map((l) => l.id); if (ids.length && !(e.target as HTMLElement).closest("a,input,select,textarea")) focusEvidence(inv.id, ids, "select"); }}>
       <div className="p-3 sm:p-4">
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
           {simulated && <Pill tone="bad">Simulated, not your bill</Pill>}<ClassBadge value={f.classification} size="sm" /><SeverityPill value={f.severity} /><ForensicPill f={f} />{(() => { const b = findingBasis(f); return <span title={b.detail}><Pill tone={b.kind === "estimate" ? "warn" : "info"}>{b.label}</Pill></span>; })()}
@@ -477,6 +485,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
           </div></>)}
         </div></Reveal>
       )}</AnimatePresence>
+      </div>
     </Card>
   );
 }

@@ -1,7 +1,7 @@
 import { D, formatMoney } from "./audit/money";
 import { RULE_META } from "./audit/engine";
 import { fmtDate } from "./format";
-import type { AuditFinding, FindingDecision, Invoice, InvoiceLineItem } from "./types";
+import type { AuditFinding, FindingDecision, Invoice, InvoiceLineItem, SourceBox } from "./types";
 
 /**
  * A dispute kit for ONE finding: the message, the invoice and line it is about, the calculation, and the evidence.
@@ -31,7 +31,9 @@ export function availableRequests(f: AuditFinding): DisputeRequest[] {
   return D(f.amountAtRisk).gt(0) ? ["explain", "correct", "refund"] : ["explain", "correct"];
 }
 
-export interface KitLine { description: string; quantity: string; unitPrice: string; total: string; kind: "item" | "fee" }
+export interface KitLine { description: string; quantity: string; unitPrice: string; total: string; kind: "item" | "fee"; id: string; box?: SourceBox }
+/** A cut-out of the original document, as a PNG data URL. */
+export interface Snippet { lineId: string; src: string }
 
 /** The invoice lines a finding is about. Invoice-level findings (duplicates, subtotal, dates) have none. */
 export function relatedLines(invoice: Invoice, f: AuditFinding): InvoiceLineItem[] {
@@ -114,7 +116,7 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
   const confirmed = decision === "confirmed";
   const money = (v: string) => formatMoney(v, invoice.currency);
   const amountAtStake = D(f.amountAtRisk).gt(0) ? money(f.amountAtRisk) : null;
-  const lines = relatedLines(invoice, f).map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: money(l.unitPrice), total: money(l.total), kind: l.kind }));
+  const lines = relatedLines(invoice, f).map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: money(l.unitPrice), total: money(l.total), kind: l.kind, id: l.id, ...(l.box ? { box: l.box } : {}) }));
   const subject = `${confirmed ? "Query on" : "Clarification requested for"} invoice ${invoice.number} (${fmtDate(invoice.date)})`;
   const lineRef = lines.length === 1 ? `, line "${lines[0].description}"` : "";
   const hasCompare = f.expected && f.actual && f.difference && f.difference !== "—";
@@ -190,19 +192,23 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
  * A printable one-finding dispute pack: the message (as edited), then the invoice, line, calculation and evidence on one page.
  * Standalone HTML to open and print or save as PDF. It states plainly that the finding is automated and unconfirmed.
  */
-export function disputePackHtml(invoice: Invoice, finding: AuditFinding, kit: DisputeKit, message: string, now = new Date()): string {
+export function disputePackHtml(invoice: Invoice, finding: AuditFinding, kit: DisputeKit, message: string, now = new Date(), snippets: Snippet[] = []): string {
   const date = now.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const rows = (pairs: [string, string][]) => pairs.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
   const lines = kit.lines.length
     ? `<table><thead><tr><th>Line</th><th class="n">Qty</th><th class="n">Unit price</th><th class="n">Total</th></tr></thead><tbody>${kit.lines.map((l) => `<tr><td>${esc(l.description)}${l.kind === "fee" ? " (fee)" : ""}</td><td class="n">${esc(l.quantity)}</td><td class="n">${esc(l.unitPrice)}</td><td class="n">${esc(l.total)}</td></tr>`).join("")}</tbody></table>`
     : `<p>This finding concerns the whole invoice rather than a single line.</p>`;
+  const shots = kit.lines.filter((l) => l.box).map((l) => {
+    const src = snippets.find((s) => s.lineId === l.id && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s.src))?.src;
+    return `<figure><figcaption>${esc(l.description)}: page ${l.box!.page}, ${Math.round(l.box!.y * 100)}% from the top</figcaption>${src ? `<img src="${src}" alt="Excerpt of the original invoice">` : ""}</figure>`;
+  }).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-hashes' 'sha256-MguIPR6qNR8D3B+eAlK+bIRTZe8t3wkOY4B/56Me9FU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dispute pack: invoice ${esc(invoice.number)}</title>
 <style>
 *{box-sizing:border-box}body{font:14px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;color:#0b1220;margin:0;padding:32px;max-width:780px;margin-inline:auto}
 h1{font-size:22px;margin:0}h2{font-size:15px;margin:26px 0 8px;border-bottom:1px solid #e2e8f0;padding-bottom:4px}.sub{color:#475569;margin:2px 0 18px}
 pre{white-space:pre-wrap;font:inherit;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin:0}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top}th{color:#475569;font-weight:600;width:34%}thead th{width:auto}.n{text-align:right;font-variant-numeric:tabular-nums}
-ul{margin:0;padding-left:20px}.note{color:#64748b;font-size:12px;margin-top:22px}button{font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#15803d;color:#fff;cursor:pointer;margin-bottom:18px}
+ul{margin:0;padding-left:20px}figure{margin:0 0 12px;break-inside:avoid}figcaption{color:#475569;font-size:12px}img{max-width:100%;border:1px solid #e2e8f0;border-radius:6px}.note{color:#64748b;font-size:12px;margin-top:22px}button{font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#15803d;color:#fff;cursor:pointer;margin-bottom:18px}
 @media print{button{display:none}body{padding:0}}
 </style></head><body>
 <button onclick="window.print()">Print or save as PDF</button>
@@ -211,6 +217,7 @@ ul{margin:0;padding-left:20px}.note{color:#64748b;font-size:12px;margin-top:22px
 <h2>Message</h2><pre>${esc(message)}</pre>
 <h2>Invoice</h2><table><tbody>${rows(kit.invoiceFacts)}</tbody></table>
 <h2>${kit.lines.length ? "Line in question" : "Scope"}</h2>${lines}
+${shots ? `<h2>On the original document</h2>${shots}` : ""}
 <h2>Calculation (${esc(kit.rule)} check)</h2><table><tbody>${rows(kit.calculation)}</tbody></table><p>${esc(kit.why)}</p>
 <h2>Evidence (amounts in ${esc(invoice.currency)})</h2><ul>${kit.evidence.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>
 <p class="note">This pack comes from an automated check (${esc(finding.confidence)} confidence) and is ${kit.confirmed ? "confirmed by the sender" : "<strong>not a confirmed error</strong>"}. ${esc(kit.uncertainty)} Overbill prepared this document but did not send it.</p>

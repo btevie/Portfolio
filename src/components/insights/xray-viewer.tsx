@@ -3,56 +3,16 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/audit/money";
 import { sessionFile, keepForSession } from "@/lib/insights/session-files";
-import { matchLines, type Box, type Row } from "@/lib/insights/xray";
+import { readDoc, type Doc } from "@/lib/insights/read-doc";
+import { locateLines, storedBoxes } from "@/lib/insights/boxes";
+import { onEvidenceFocus } from "@/lib/insights/evidence-focus";
+import { actions } from "@/lib/data/store";
+import type { SourceBox } from "@/lib/types";
 import { MAX_FILE_BYTES } from "@/lib/extraction/types";
 import { sniffFile, validateFile } from "@/lib/extraction/validate";
-import { groupIntoLines } from "@/lib/extraction/pdf-layout";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { relatedLines } from "@/lib/dispute-kit";
 import { Disclosure } from "@/components/ui";
-
-interface Doc { pages: string[]; rows: Row[] }
-
-async function readPdf(file: File): Promise<Doc> {
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), useSystemFonts: false });
-  const doc = await task.promise;
-  const out: Doc = { pages: [], rows: [] };
-  try {
-    for (let p = 1; p <= Math.min(doc.numPages, 5); p++) {
-      const page = await doc.getPage(p);
-      const view = page.getViewport({ scale: 1.5 });
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.ceil(view.width); canvas.height = Math.ceil(view.height);
-      await page.render({ canvas, viewport: view }).promise;
-      out.pages.push(canvas.toDataURL("image/png"));
-      const base = page.getViewport({ scale: 1 });
-      const items = (await page.getTextContent()).items.flatMap((i) => ("str" in i && i.str.trim() ? [{ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width }] : []));
-      const bands: (typeof items)[] = [];
-      for (const it of items) { const b = bands.find((r) => Math.abs(r[0].y - it.y) < 2.5); if (b) b.push(it); else bands.push([it]); }
-      for (const b of bands.sort((a, c) => c[0].y - a[0].y)) {
-        const x = Math.min(...b.map((i) => i.x)), end = Math.max(...b.map((i) => i.x + i.w));
-        out.rows.push({ text: groupIntoLines(b).join(" "), box: { page: p, x: x / base.width, y: (base.height - b[0].y - 11) / base.height, w: (end - x) / base.width, h: 15 / base.height } });
-      }
-    }
-    return out;
-  } finally { void task.destroy(); }
-}
-
-async function readImage(file: File): Promise<Doc> {
-  const url = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
-  const img = new Image(); img.src = url; await img.decode();
-  const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("eng", 1, { workerPath: "/ocr/worker.min.js", corePath: "/ocr/core", langPath: "/ocr/lang", gzip: true, workerBlobURL: false });
-  try {
-    const { data } = await worker.recognize(file, {}, { blocks: true });
-    const rows = (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines)).map((l) => ({
-      text: l.text, box: { page: 1, x: l.bbox.x0 / img.width, y: l.bbox.y0 / img.height, w: (l.bbox.x1 - l.bbox.x0) / img.width, h: (l.bbox.y1 - l.bbox.y0) / img.height },
-    }));
-    return { pages: [url], rows };
-  } finally { await worker.terminate(); }
-}
 
 /** The original bill beside the parsed lines; hovering or focusing a line outlines it on the document. */
 export function XrayViewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
@@ -71,15 +31,17 @@ function Viewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
   useEffect(() => {
     if (!file) return;
     let alive = true;
-    (/\.pdf$/i.test(file.name) ? readPdf(file) : readImage(file))
-      .then((d) => { if (alive) setDoc({ file, doc: d }); })
+    readDoc(file)
+      .then((d) => { if (!alive) return; setDoc({ file, doc: d }); actions.setLineBoxes(inv.id, locateLines(d.rows, inv.lineItems)); })
       .catch(() => { if (alive) setDoc({ file, error: "Couldn't display that file." }); });
     return () => { alive = false; };
-  }, [file]);
-  useEffect(() => { boxRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [active]);
+  }, [file]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [focused, setFocused] = useState<string[]>([]);
+  useEffect(() => onEvidenceFocus((f) => setFocused(f?.invoiceId === inv.id ? f.lineIds : [])), [inv.id]);
+  useEffect(() => { boxRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [active, focused, doc]); // `doc` too: a line chosen before the document finished reading is scrolled to once it is ready
 
   const current = doc && doc.file === file ? doc : null;
-  const boxes: Record<string, Box> = current?.doc ? matchLines(current.doc.rows, inv.lineItems) : {};
+  const boxes: Record<string, SourceBox> = current?.doc ? { ...storedBoxes(inv), ...locateLines(current.doc.rows, inv.lineItems) } : {};
   const flagFor = (lineId: string) => findings.find((f) => relatedLines(inv, f).some((l) => l.id === lineId) || f.id.endsWith(lineId));
 
   async function attach(f: File | undefined) {
@@ -101,8 +63,8 @@ function Viewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
             <div key={n} className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={src} alt={`Page ${n + 1} of the original bill`} className="w-full bg-white" />
-              {Object.entries(boxes).filter(([id, b]) => b.page === n + 1 && (flagFor(id) || active === id)).map(([id, b]) => (
-                <div key={id} ref={active === id ? boxRef : undefined} aria-hidden className={cn("pointer-events-none absolute rounded-sm border-2 border-warn", active === id && "bg-warn/20 ring-2 ring-warn")}
+              {Object.entries(boxes).filter(([id, b]) => b.page === n + 1 && (flagFor(id) || active === id || focused.includes(id))).map(([id, b]) => (
+                <div key={id} ref={active === id || focused[0] === id ? boxRef : undefined} aria-hidden className={cn("pointer-events-none absolute rounded-sm border-2 border-warn", (active === id || focused.includes(id)) && "bg-warn/20 ring-2 ring-warn")}
                   style={{ left: `${b.x * 100 - 0.5}%`, top: `${b.y * 100 - 0.2}%`, width: `${b.w * 100 + 1}%`, height: `${b.h * 100 + 0.4}%` }} />
               ))}
             </div>

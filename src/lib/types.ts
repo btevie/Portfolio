@@ -26,7 +26,23 @@ export interface InvoiceLineItem {
   taxRate?: string;
   /** Your own call on this line. */
   action?: "pay" | "hold" | "dispute";
+  /** Where the line sits on the imported document. Coordinates only; the document itself is never stored. */
+  box?: SourceBox;
+  /** Your tax / deductibility tag for this line. Overrides the vendor's. */
+  taxCategory?: TaxCategory;
 }
+
+/** Position as fractions of the page (0–1, from the top left), so it survives any zoom. */
+export interface SourceBox { page: number; x: number; y: number; w: number; h: number }
+
+export type TaxCategory = "reclaimable_vat" | "business" | "medical_fsa" | "personal";
+
+/** A rule you saved for one vendor from your own repeated corrections. Applied to bills added afterwards. */
+export type VendorRule = { id: string; vendorId: string; createdAt: ISODate } & (
+  | { kind: "line_action"; match: string; value: "pay" | "hold" | "dispute" }
+  | { kind: "line_tax"; match: string; value: TaxCategory }
+  | { kind: "tax_rate"; value: string }
+);
 
 export type PaymentStatus = "unpaid" | "paid" | "overdue";
 
@@ -96,6 +112,8 @@ export interface Vendor {
   /** Currency of `expectedAmount`; keeps comparisons within the same currency. */
   expectedCurrency?: Currency;
   monitoring: { enabled: boolean; notify: boolean };
+  /** Default tax / deductibility tag for this vendor's lines. */
+  taxCategory?: TaxCategory;
   /** What you agreed with this vendor. All optional: Overbill only uses what you enter. */
   contract?: VendorContract;
 }
@@ -401,6 +419,8 @@ export interface AppState {
   credits: CreditRecord[];
   decisions: Record<string, FindingDecision>;
   triage?: Record<string, TriageEntry>;
+  /** Rules saved from repeated corrections. Absent in data saved by older versions. */
+  vendorRules?: VendorRule[];
   plan?: OutOfPocketPlan;
   /** Why the user dismissed or confirmed a finding, keyed by finding id. Absent in data saved by older versions. */
   decisionReasons?: Record<string, string>;

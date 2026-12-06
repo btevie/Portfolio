@@ -1,7 +1,7 @@
 "use client";
 
 import { downloadBlob, openBlobInTab } from "@/lib/download";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { copySensitive } from "@/lib/clipboard";
 import Link from "next/link";
@@ -17,9 +17,11 @@ import { draftNote } from "@/lib/dispute";
 import { followUpCalendar } from "@/lib/calendar";
 import { shareFile, shareText, useCanShare } from "@/lib/share";
 import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegReason } from "@/lib/opzegbrief";
-import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, safeMailto, TONE_LABEL, type DisputeRequest, type DisputeTone } from "@/lib/dispute-kit";
+import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, safeMailto, TONE_LABEL, type DisputeRequest, type DisputeTone, type Snippet } from "@/lib/dispute-kit";
 import { cn } from "@/lib/cn";
-import type { AuditFinding, Invoice } from "@/lib/types";
+import type { AuditFinding, Invoice, SourceBox } from "@/lib/types";
+import { sessionFile } from "@/lib/insights/session-files";
+import { cropSnippet } from "@/lib/insights/read-doc";
 import { Textarea } from "@/components/ui/textarea";
 import { unfilledBlanks } from "@/components/unfilled";
 import { applyFills, STAGES, stageLetter, type DisputeStage } from "@/lib/dispute-stages";
@@ -94,9 +96,23 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
     downloadBlob(ics, `overbill-follow-up-${inv.number.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.ics`, "text/calendar");
   }
 
+  // Cut out ahead of the click: opening a tab after waiting would be blocked as a pop-up.
+  const [snippets, setSnippets] = useState<Snippet[]>([]);
+  const wanted = JSON.stringify(kit?.lines.flatMap((l) => (l.box ? [[l.id, l.box]] : [])) ?? []);
+  useEffect(() => {
+    const file = sessionFile(inv.id);
+    let live = true;
+    void (async () => {
+      const out: Snippet[] = [];
+      if (file) for (const [lineId, box] of JSON.parse(wanted) as [string, SourceBox][]) { const src = await cropSnippet(file, box); if (src) out.push({ lineId, src }); }
+      if (live) setSnippets(out);
+    })().catch(() => {});
+    return () => { live = false; };
+  }, [inv.id, wanted]);
+
   function printPack() {
     if (!finding || !kit) return;
-    openBlobInTab(disputePackHtml(inv, finding, kit, text));
+    openBlobInTab(disputePackHtml(inv, finding, kit, text, new Date(), snippets));
   }
 
   function logDisputed() {

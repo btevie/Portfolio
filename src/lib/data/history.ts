@@ -13,6 +13,12 @@ let future: Entry[] = [];
 
 export function clearHistory() { past = []; future = []; }
 
+/** Applies a change that is not the person's own (such as background enrichment) to every remembered state, so Undo and Redo still line up with the data. */
+export function rebase(map: (s: AppState) => AppState) {
+  const move = (e: Entry): Entry => ({ ...e, before: map(e.before), after: map(e.after) });
+  past = past.map(move); future = future.map(move);
+}
+
 export function record(label: string, before: AppState, after: AppState) {
   const keys = ([...new Set([...Object.keys(before), ...Object.keys(after)])] as (keyof AppState)[]).filter((k) => before[k] !== after[k]);
   if (!keys.length) return;

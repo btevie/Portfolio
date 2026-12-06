@@ -1,8 +1,11 @@
 import { isCurrency } from "../currencies";
+import { isTaxCategory } from "../tax-categories";
+import { validBox } from "../insights/boxes";
+import { MAX_VENDOR_RULES, validVendorRule } from "../vendor-rules";
 import { MAX_CREDIT_EVENTS } from "../credits";
 import { isValidDecimal, MAX_INT_DIGITS } from "../audit/money";
 import { parseISO } from "../audit/normalize";
-import type { AppState, ContractRate, CreditEvent, CreditRecord, FindingDecision, Invoice, InvoiceLineItem, MedicalBill, MedicalPlan, MedicalVisitStatement, RecoveryRecord, UserSettings, Vendor } from "../types";
+import type { AppState, ContractRate, CreditEvent, CreditRecord, FindingDecision, Invoice, InvoiceLineItem, MedicalBill, MedicalPlan, MedicalVisitStatement, RecoveryRecord, UserSettings, Vendor, VendorRule } from "../types";
 import { createSeedState } from "./seed";
 import { safeJsonParse } from "../safe-json";
 import { SNOOZE_KEY } from "../polish";
@@ -93,6 +96,14 @@ const isoDate = (x: unknown): x is string => str(x, 40) && parseISO(x) !== null;
 
 /** Optional bill fields added later: a malformed one is removed, the bill itself is kept. */
 export function cleanInvoiceExtras(i: Invoice): Invoice {
+  if (i.lineItems.some((l) => (l.box !== undefined && !validBox(l.box)) || (l.taxCategory !== undefined && !isTaxCategory(l.taxCategory)))) {
+    i = { ...i, lineItems: i.lineItems.map((l) => {
+      const out = { ...l };
+      if (out.box !== undefined && !validBox(out.box)) delete out.box;
+      if (out.taxCategory !== undefined && !isTaxCategory(out.taxCategory)) delete out.taxCategory;
+      return out;
+    }) };
+  }
   const bad: (keyof Invoice)[] = [];
   if (i.paidAmount !== undefined && !(dec(i.paidAmount) && Number(i.paidAmount) > 0 && Number(i.paidAmount) < Number(i.total))) bad.push("paidAmount");
   const fx: unknown = i.fx;
@@ -201,6 +212,7 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     : v);
   // An invoice whose vendor record is missing (dropped as invalid, or lost from a hand-edited backup) would still count in
   // totals but vanish from every vendor screen. Rebuild a plain vendor from the invoice so nothing is silently hidden.
+  for (let k = 0; k < vendorItems.length; k++) if (vendorItems[k].taxCategory !== undefined && !isTaxCategory(vendorItems[k].taxCategory)) { const { taxCategory: _t, ...rest } = vendorItems[k]; void _t; vendorItems[k] = rest; }
   const knownVendors = new Set(vendorItems.map((v) => v.id));
   for (const i of inv.items) {
     if (knownVendors.has(i.vendorId) || vendorItems.length >= MAX_RECORDS.vendors) continue;
@@ -293,7 +305,10 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     ? (cap as unknown as NonNullable<AppState["plan"]>) : undefined;
   if (cap !== undefined && !outOfPocket) dropped++;
 
-  return { state: { ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
+  const vendorRules = Array.isArray(x.vendorRules) ? x.vendorRules.filter((r): r is VendorRule => validVendorRule(r) && knownVendors.has(r.vendorId)).slice(0, MAX_VENDOR_RULES) : [];
+  if (Array.isArray(x.vendorRules)) dropped += x.vendorRules.filter((r) => !validVendorRule(r)).length;
+
+  return { state: { ...(vendorRules.length ? { vendorRules } : {}), ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
 }
 
 export const LIMITS = { MAX_LINES, MAX_INT_DIGITS };

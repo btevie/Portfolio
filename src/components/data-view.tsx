@@ -1,4 +1,5 @@
 "use client";
+import { buildJournal, journalCsv } from "@/lib/ledger";
 import { withBom } from "@/lib/download";
 import { readSnapshot, type Snapshot } from "@/lib/data/snapshot";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
@@ -76,6 +77,13 @@ export function DataView({ embedded }: { embedded?: boolean }) {
     setMsg({ ok: true, text: "Encrypted backup downloaded. Keep the passphrase safe: without it the file cannot be opened." });
   }
 
+  function exportJournal() {
+    const { lines, entries, skipped } = buildJournal(s, auditAll(s), { includeMedical });
+    if (!entries) { setMsg({ ok: false, text: `Nothing to export yet.${skipped.length ? ` ${skipped.length} item(s) were held back, for example: ${skipped[0].reason}.` : ""}` }); return; }
+    download("overbill-journal.csv", journalCsv(lines), "text/csv");
+    setMsg({ ok: true, text: `Exported ${entries} balanced entr${entries === 1 ? "y" : "ies"}.${skipped.length ? ` ${skipped.length} held back (open findings, medical or possible double refunds).` : ""}` });
+  }
+
   async function accountantPack() {
     const { csv: plain, rows, medicalLeftOut } = findingsCsv(s, auditAll(s), { includeMedical });
     const csv = withBom(plain); // hash exactly the bytes that are saved
@@ -124,6 +132,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
     { icon: Download, title: "Download a backup", text: "One file with your invoices, vendors, recovery cases and settings.", action: <Button variant="primary" onClick={backup}>Download backup</Button> },
     { icon: Lock, title: "Download an encrypted backup", text: "Locked with a passphrase you choose, in your browser. Overbill cannot recover a forgotten passphrase.", action: (
       <div className="flex w-full flex-col gap-2 sm:w-64"><label htmlFor="bk-pass" className="sr-only">Passphrase for the encrypted backup</label><input id="bk-pass" type="password" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder={`Passphrase (${MIN_PASSPHRASE}+ characters)`} className="h-11 rounded-xl border bg-card px-3 text-sm" /><Button onClick={backupEncrypted}>Download encrypted backup</Button></div>) },
+    { icon: FileSpreadsheet, title: "Export accounting journal", text: "Balanced debit and credit rows for bills with nothing left to check, credit notes and refunds you recorded as received, split by tax category. Medical bills follow the \"Include medical bills\" tick. Check the accounts with your bookkeeper.", action: <Button onClick={exportJournal}>Download journal CSV</Button> },
     { icon: FileSpreadsheet, title: "Export findings for your accountant", text: "A CSV of every finding with its figures and your decisions, plus a manifest with the file's hash. Findings are possible problems, not confirmed errors. Medical bills are left out unless you tick the box.", action: <div className="flex flex-col gap-2"><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={includeMedical} onChange={(e) => setIncludeMedical(e.target.checked)} />Include medical bills (health information)</label><Button onClick={accountantPack}>Export findings (CSV)</Button></div> },
     ...(canFileBackup ? [{ icon: Download, title: "Keep a backup file up to date", text: autoFile ? `Saving to ${autoFile.name} after every change${autoFile.ready ? "." : ", but your browser needs your permission again."}` : "Pick a file once and Overbill rewrites it after every change, so clearing browser data cannot erase your invoices. The file is not encrypted: keep it somewhere private. Not available while the app lock is on.", action: autoFile ? <div className="flex flex-wrap gap-2">{!autoFile.ready && <Button variant="primary" onClick={autoBackupReconnect}>Allow again</Button>}<Button onClick={autoBackupOff}>Turn off</Button></div> : <Button variant="primary" onClick={autoBackupOn}>Choose backup file</Button> }] : []),
     { icon: Upload, title: "Restore from a backup", text: "Replaces what is here with the file you choose.", action: <Button onClick={() => file.current?.click()}>Choose backup file</Button> },

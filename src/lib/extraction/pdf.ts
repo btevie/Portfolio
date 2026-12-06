@@ -10,17 +10,19 @@ export class PdfPageLimitError extends Error {}
 const MAX_PDF_PAGES = 5; // hard ceiling is 100; bills longer than 5 pages are refused so no line item is silently skipped
 
 /** pdf.js settings that switch off everything a hostile PDF could use: scripts, eval-compiled fonts, XFA forms, link and action handling, remote fetching. */
-const SAFE_PDF_OPTIONS = { isEvalSupported: false, enableXfa: false, enableScripting: false, disableAutoFetch: true, disableStream: true, stopAtErrors: false, useWorkerFetch: false, maxImageSize: 16_000_000, useSystemFonts: false } as const;
+export const SAFE_PDF_OPTIONS = { isEvalSupported: false, enableXfa: false, enableScripting: false, disableAutoFetch: true, disableStream: true, stopAtErrors: false, useWorkerFetch: false, maxImageSize: 16_000_000, useSystemFonts: false } as const;
 
 /**
  * Reads the text layer of a PDF entirely in the browser (pdf.js, same-origin worker). Nothing is uploaded.
  * Returns text in the form `parseText` understands. Scanned PDFs have no text layer and throw NoTextLayerError.
  */
 export async function pdfToText(data: ArrayBuffer): Promise<string> {
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+  // Outside a browser (the inbox watcher) pdf.js needs its legacy build, which finds its own worker.
+  const node = typeof window === "undefined";
+  const pdfjs = node ? ((await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as typeof import("pdfjs-dist")) : await import("pdfjs-dist");
+  if (!node) pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   // pdf.js hands the bytes to its worker, which takes ownership. Give it a copy so the caller's buffer survives for scan recovery.
-  const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), ...SAFE_PDF_OPTIONS });
+  const task = pdfjs.getDocument({ data: new Uint8Array(data.slice(0)), ...SAFE_PDF_OPTIONS, ...(node ? { verbosity: 0 } : {}) });
   const doc = await task.promise;
   try {
     if (doc.numPages > MAX_PDF_PAGES) throw new PdfPageLimitError(`This PDF has more than ${MAX_PDF_PAGES} pages. Export it as a CSV or paste the invoice text so no line items are missed.`);

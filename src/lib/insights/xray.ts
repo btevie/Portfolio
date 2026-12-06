@@ -1,8 +1,7 @@
 import { normalizeDescription } from "../audit/normalize";
-import type { InvoiceLineItem } from "../types";
+import type { InvoiceLineItem, SourceBox } from "../types";
 
-/** Position as fractions of the page (0–1), so it survives any zoom. */
-export interface Box { page: number; x: number; y: number; w: number; h: number }
+export type Box = SourceBox;
 export interface Row { text: string; box: Box }
 
 /** Matches each invoice line to the row of the document that holds its description (and preferably its amount). Each row is used once, so repeated lines get separate boxes. */

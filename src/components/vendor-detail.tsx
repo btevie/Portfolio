@@ -5,6 +5,8 @@ import { VendorQuant } from "@/components/quant/vendor-quant";
 import { StarButton } from "@/components/pins";
 import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
+import { SavedVendorRules, VendorRuleSuggestions } from "@/components/vendor-rules";
+import { isTaxCategory, TAX_CATEGORIES } from "@/lib/tax-categories";
 import { VendorScorecard } from "@/components/vendor-extras";
 import { VendorInsights } from "@/components/analytics-panels";
 import { SpendDecomposition } from "@/components/quant/deep-analysis";
@@ -73,6 +75,7 @@ export function VendorDetail({ id }: { id: string }) {
       <Tabs defaultValue="overview" className="gap-5">
       <TabsList variant="line" className="group-data-horizontal/tabs:h-11"><TabsTrigger value="overview">Overview &amp; bills</TabsTrigger><TabsTrigger value="rules">Rules &amp; settings</TabsTrigger></TabsList>
       <TabsContent value="overview" keepMounted>
+      <div className="mb-4 empty:hidden"><VendorRuleSuggestions vendorId={vendor.id} /></div>
       <VendorScorecard vendor={vendor} />
       <VendorInsights vendor={vendor} />
       <SpendDecomposition vendorId={vendor.id} />
@@ -182,11 +185,14 @@ export function VendorDetail({ id }: { id: string }) {
 
           <ContractCard key={vendor.id} vendor={vendor} />
 
+          <SavedVendorRules vendorId={vendor.id} />
+
           <Disclosure title="Monitoring" subtitle={vendor.monitoring.enabled ? "On" : "Off"}>
             <div className="divide-y divide-line px-5">
               <Toggle id="mon-enabled" label="Monitor this vendor" description="Include price changes in Home trend alerts. Existing invoice findings stay visible." checked={vendor.monitoring.enabled} onChange={(v) => actions.updateVendor(vendor.id, { monitoring: { ...vendor.monitoring, enabled: v } })} />
               <Toggle id="mon-notify" label="Notify me of anomalies" description="Show this vendor’s review and due-date reminders in the notification bell." checked={vendor.monitoring.notify} onChange={(v) => actions.updateVendor(vendor.id, { monitoring: { ...vendor.monitoring, notify: v } })} />
               <Toggle id="mon-variable" label="Usage-based billing" description="Charges vary; thresholds are widened 3×." checked={vendor.billing === "variable"} onChange={(v) => actions.updateVendor(vendor.id, { billing: v ? "variable" : "fixed" })} />
+              <div className="py-3"><label htmlFor="mon-tax" className="mb-1.5 block text-sm font-medium">Tax category</label><select id="mon-tax" className={fieldClass} value={vendor.taxCategory ?? ""} onChange={(e) => actions.updateVendor(vendor.id, { taxCategory: isTaxCategory(e.target.value) ? e.target.value : undefined })}><option value="">Not set</option>{TAX_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></div>
               <div className="py-3"><label htmlFor="mon-cat" className="mb-1.5 block text-sm font-medium">Category</label><SelectMenu id="mon-cat" label="Category" value={vendorCategory(vendor, s.invoices)} onChange={(v) => actions.updateVendor(vendor.id, { category: v as VendorCategory })} options={CATEGORIES.map((c) => ({ value: c, label: c }))} /></div>
             </div>
           </Disclosure>
