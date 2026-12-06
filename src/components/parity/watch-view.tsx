@@ -70,7 +70,7 @@ export function WatchView() {
 
 function PromoForm() {
   const state = useAppState();
-  const empty = { vendorId: "", match: "", promoPrice: "", standardPrice: "", ends: "", currency: state.settings.currency };
+  const empty = { vendorId: "", match: "", promoPrice: "", standardPrice: "", ends: "", currency: "" }; // blank means the current settings currency, resolved when used so it follows the saved settings after they load
   const [v, setV] = useState(empty);
   const [msg, setMsg] = useState("");
   const set = (k: keyof typeof empty) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
@@ -78,7 +78,7 @@ function PromoForm() {
     e.preventDefault();
     const vendor = state.vendors.find((x) => x.id === v.vendorId);
     if (!vendor) return setMsg("Pick a vendor.");
-    const t = promoTariff(v);
+    const t = promoTariff({ ...v, currency: v.currency.trim() || state.settings.currency });
     if (typeof t === "string") return setMsg(t);
     const tariffs = vendor.contract?.tariffs ?? [];
     // Bill checks use the first rule that matches a line, so the promo replaces a rule with the same wording and otherwise goes ahead of any overlapping one.
@@ -90,7 +90,7 @@ function PromoForm() {
     actions.updateVendor(vendor.id, { contract: { ...vendor.contract, tariffs: next } });
     setV(empty); setMsg("Promo saved.");
   }
-  const input = (k: keyof typeof empty, label: string, type = "text") => <label className="text-sm font-medium">{label}<input type={type} maxLength={120} className={`${fieldClass} mt-1`} value={v[k]} onChange={set(k)} /></label>;
+  const input = (k: keyof typeof empty, label: string, type = "text") => <label className="text-sm font-medium">{label}<input type={type} maxLength={120} className={`${fieldClass} mt-1`} value={v[k] || (k === "currency" ? state.settings.currency : "")} onChange={set(k)} /></label>;
   return (
     <div className="border-t border-line p-3">
       <Disclosure title="Add a promo or introductory rate" subtitle="From your contract or welcome letter. Bill checks use it too">
