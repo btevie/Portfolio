@@ -158,17 +158,25 @@ const sideAad = (name: string) => new TextEncoder().encode(`${FORMAT}|side|${nam
 export async function sealSide(name: string, json: string): Promise<void> {
   const k = key;
   if (k === null) throw new Error("locked");
-  const { iv, data } = await cryptoClient.encrypt(k, json, sideAad(name));
-  if (key !== k) throw new Error("locked");
-  window.localStorage.setItem(SIDE_PREFIX + name, JSON.stringify({ iv: b64(iv), data: b64(data) }));
+  // One write at a time, in the order they were asked for, so an older edit can never land after a newer one.
+  const run = sideChain.then(async () => {
+    const { iv, data } = await cryptoClient.encrypt(k, json, sideAad(name));
+    if (key !== k) throw new Error("locked");
+    window.localStorage.setItem(SIDE_PREFIX + name, JSON.stringify({ iv: b64(iv), data: b64(data) }));
+  });
+  sideChain = run.then(() => {}, () => {});
+  return run;
 }
+let sideChain: Promise<void> = Promise.resolve();
 /** null when nothing is stored; throws if the entry is damaged or the lock is on. */
 export async function openSide(name: string): Promise<string | null> {
   const k = key, raw = window.localStorage.getItem(SIDE_PREFIX + name);
   if (k === null) throw new Error("locked");
   if (raw === null) return null;
   const x = safeJsonParse(raw) as { iv: string; data: string };
-  return cryptoClient.decrypt(k, unb64(x.iv), unb64(x.data), sideAad(name));
+  const plain = await cryptoClient.decrypt(k, unb64(x.iv), unb64(x.data), sideAad(name));
+  if (key !== k) throw new Error("locked"); // the lock closed while this was decrypting: never hand plaintext back
+  return plain;
 }
 const sideNames = (): string[] => { try { return Object.keys(window.localStorage).filter((k) => k.startsWith(SIDE_PREFIX)).map((k) => k.slice(SIDE_PREFIX.length)); } catch { return []; } };
 
@@ -213,10 +221,17 @@ export async function disableVault(currentJson: string): Promise<void> {
     } catch { throw new Error("Your data could not be saved without the lock, so the lock is still on. Download a backup, free up some space and try again."); }
     markLoaded(); // this tab already holds what was just written, so its later saves must not wait for a load
   }
-  for (const name of sideNames()) {
-    try { const j = await openSide(name); if (j !== null) { window.localStorage.setItem(name, j); window.localStorage.removeItem(SIDE_PREFIX + name); } }
-    catch { throw new Error("Your data could not be saved without the lock, so the lock is still on. Download a backup, free up some space and try again."); }
+  await sideChain; // writes still in flight must land before the entries are read back
+  const converted: [string, string][] = [], written: [string, string | null][] = [];
+  try {
+    for (const name of sideNames()) { const j = await openSide(name); if (j !== null) converted.push([name, j]); }
+    for (const [name, j] of converted) { written.push([name, window.localStorage.getItem(name)]); window.localStorage.setItem(name, j); }
+  } catch {
+    // Keep the encrypted entries and undo the readable copies: the lock is still on, so nothing may be left readable.
+    for (const [name, prev] of written) { try { if (prev === null) window.localStorage.removeItem(name); else window.localStorage.setItem(name, prev); } catch { /* ignore */ } }
+    throw new Error("Your data could not be saved without the lock, so the lock is still on. Download a backup, free up some space and try again.");
   }
+  for (const [name] of converted) window.localStorage.removeItem(SIDE_PREFIX + name);
   window.localStorage.removeItem(SEALED_KEY);
   reportSave(true);
   void kvDelete(SEALED_IDB).catch(() => {});

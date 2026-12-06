@@ -37,7 +37,7 @@ export interface Hike { prior: number; current: number; startDate: ISODate; cycl
 export interface Sub {
   key: string; source: "bills" | "manual"; name: string; currency: string; cadence: Cadence; amount: number;
   /** Cost per month and per year at the latest amount. */
-  monthly: number; yearly: number; nextDate: ISODate; daysUntil: number; category: BillCategory | "manual";
+  monthly: number; yearly: number; nextDate: ISODate; /** The date the rhythm is counted from, so a 31st survives a short month. */ anchor?: ISODate; daysUntil: number; category: BillCategory | "manual";
   series: { date: ISODate; amount: number }[];
   /** Latest amount against the previous one, and against the first one saved. Null when there is only one bill. */
   lastChangePct: number | null; sinceFirstPct: number | null;
@@ -116,13 +116,14 @@ function nth(ms: number, cadence: Cadence, n: number): number {
 }
 const step = (ms: number, cadence: Cadence) => nth(ms, cadence, 1);
 
-/** First renewal on the rhythm that is not before `asOf`. */
-export function rollForward(from: ISODate, cadence: Cadence, asOf: ISODate): ISODate {
+/** First renewal on the rhythm that is not before `asOf`; `minN` skips occurrences up to that index (1 = the one after the anchor). */
+export function rollForward(from: ISODate, cadence: Cadence, asOf: ISODate, minN = 0): ISODate {
   const d = parseISO(from);
   const now = parseISO(asOf);
   if (d === null || now === null) return from;
-  let n = 0;
-  while (n < 600 && nth(d, cadence, n) < now) n++;
+  const days = cadence === "weekly" ? 7 : cadence === "monthly" ? 31 : cadence === "quarterly" ? 92 : 366;
+  let n = Math.max(minN, Math.floor((now - d) / (days * DAY)) - 1); // never past the answer, so the search below is short
+  while (nth(d, cadence, n) < now) n++;
   return iso(nth(d, cadence, n));
 }
 
@@ -152,7 +153,7 @@ export function detectSubs(invoices: Invoice[], vendors: Vendor[], asOf: ISODate
     const prev = series.length > 1 ? series[series.length - 2].amount : null;
     out.push({
       key, source: "bills", name: last.vendorName, currency: last.currency, cadence, amount, monthly: r2(amount * PER_MONTH[cadence]), yearly: r2(amount * PER_MONTH[cadence] * 12),
-      nextDate: rollForward(iso(step(parseISO(last.date)!, cadence)), cadence, asOf), daysUntil: 0, category, series,
+      nextDate: rollForward(last.date, cadence, asOf, 1), anchor: last.date, daysUntil: 0, category, series,
       lastChangePct: prev === null ? null : pct(amount, prev), sinceFirstPct: series.length > 1 ? pct(amount, series[0].amount) : null,
       confidence, invoiceId: last.id, vendorId: last.vendorId, rail: railOf(last), railLabel: railLabelOf(last, railOf(last)), hike: hikeOf(series),
       noticeDays: DEFAULT_NOTICE[cadence], noticeAssumed: true, cutoffDate: "",
@@ -168,7 +169,7 @@ export function allSubs(invoices: Invoice[], vendors: Vendor[], store: SubStore,
   const detected = detectSubs(invoices, vendors, asOf).filter((s) => !manualKeys.has(s.name.trim().toLowerCase()));
   const manual: Sub[] = store.manual.map((m) => ({
     key: `m:${m.id}`, source: "manual", name: m.name, currency: m.currency, cadence: m.cadence, amount: m.amount, monthly: r2(m.amount * PER_MONTH[m.cadence]), yearly: r2(m.amount * PER_MONTH[m.cadence] * 12),
-    nextDate: rollForward(m.nextDate, m.cadence, asOf), daysUntil: 0, category: "manual", series: [{ date: m.nextDate, amount: m.amount }], lastChangePct: null, sinceFirstPct: null,
+    nextDate: rollForward(m.nextDate, m.cadence, asOf), anchor: m.nextDate, daysUntil: 0, category: "manual", series: [{ date: m.nextDate, amount: m.amount }], lastChangePct: null, sinceFirstPct: null,
     confidence: "high", trialEnds: m.trialEnds, note: m.note, cancelUrl: m.cancelUrl, rail: m.rail, railLabel: m.rail === "SEPA / Direct Debit" ? "SEPA" : m.rail,
     noticeDays: m.noticeDays ?? DEFAULT_NOTICE[m.cadence], noticeAssumed: m.noticeDays === undefined, cutoffDate: "",
   }));
@@ -178,7 +179,7 @@ export function allSubs(invoices: Invoice[], vendors: Vendor[], store: SubStore,
     const set = store.notice[s.key];
     const noticeDays = set ?? s.noticeDays;
     const since = store.since[s.key];
-    const late = since && store.marks[s.key] === "cancelled" ? s.series.filter((p) => p.date > since) : [];
+    const late = since && store.marks[s.key] === "cancelled" ? (s.source === "bills" ? s.series.filter((p) => p.date > since) : []) : [];
     const zombie = late.length ? { count: late.length, amount: fromCents(late.reduce((a, p) => a + cents(p.amount), 0)), since } : undefined;
     return { ...s, noticeDays, noticeAssumed: set === undefined && s.noticeAssumed, cutoffDate: addDaysIso(s.nextDate, -noticeDays), ...(zombie ? { zombie } : {}), mark: store.marks[s.key], usage: store.usage?.[s.key], daysUntil: n === null ? 0 : Math.round((n - now) / DAY), ...(t !== null ? { trialDaysLeft: Math.round((t - now) / DAY) } : {}) };
   }).sort((a, b) => a.daysUntil - b.daysUntil);
@@ -201,7 +202,7 @@ export function summarize(subs: Sub[], currency: string, soonDays = 14): SubSumm
   const hikeYearly = sum(hikes, (s) => hikeDelta(s).perYear);
   const toCancelYearly = sum(mine.filter((s) => s.mark === "cancel"), (s) => s.yearly);
   return {
-    hikeYearly, recoverableYearly: r2(hikeYearly + toCancelYearly), retroExcess: sum(live, (s) => s.hike?.excess ?? 0),
+    hikeYearly, recoverableYearly: r2(sum(hikes.filter((s) => s.mark !== "cancel"), (s) => hikeDelta(s).perYear) + toCancelYearly), retroExcess: sum(live, (s) => s.hike?.excess ?? 0),
     zombies: mine.filter((s) => s.zombie), next: [...live].filter((s) => s.daysUntil >= 0).sort((a, b) => a.daysUntil - b.daysUntil)[0],
     currency, active: live.length, monthly: sum(live, (s) => s.monthly), yearly: sum(live, (s) => s.yearly),
     hikes: hikes.sort((a, b) => (b.hike?.pct ?? 0) - (a.hike?.pct ?? 0) || a.key.localeCompare(b.key)),
@@ -219,9 +220,11 @@ export function upcomingRenewals(subs: Sub[], asOf: ISODate, days = 60): { date:
   const out: { date: ISODate; sub: Sub }[] = [];
   for (const s of subs) {
     if (s.mark === "cancelled") continue;
-    const anchor = parseISO(s.nextDate);
+    const anchor = parseISO(s.anchor ?? s.nextDate);
     if (anchor === null) continue;
-    for (let i = 0; i < 60 && nth(anchor, s.cadence, i) <= end; i++) out.push({ date: iso(nth(anchor, s.cadence, i)), sub: s });
+    const from = parseISO(s.nextDate) ?? anchor; // renewals start at the next one, not at the bill the rhythm was counted from
+    let n = 0; while (n < 5000 && nth(anchor, s.cadence, n) < from) n++;
+    for (let i = n; i < n + 60 && nth(anchor, s.cadence, i) <= end; i++) out.push({ date: iso(nth(anchor, s.cadence, i)), sub: s });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -252,7 +255,7 @@ function renewalsBetween(subs: Sub[], start: number, end: number): { date: ISODa
   const out: { date: ISODate; sub: Sub }[] = [];
   for (const s of subs) {
     if (s.mark === "cancelled") continue;
-    const anchor = parseISO(s.nextDate);
+    const anchor = parseISO(s.anchor ?? s.nextDate);
     if (anchor === null) continue;
     for (let n = -80; n <= 80; n++) { const d = nth(anchor, s.cadence, n); if (d >= start && d < end) out.push({ date: iso(d), sub: s }); }
   }
@@ -266,7 +269,7 @@ export const renewalsInMonth = (subs: Sub[], year: number, month: number) => ren
 export function cutoffsInMonth(subs: Sub[], year: number, month: number): { date: ISODate; sub: Sub; renews: ISODate }[] {
   const start = Date.UTC(year, month, 1), end = Date.UTC(year, month + 1, 1);
   const out: { date: ISODate; sub: Sub; renews: ISODate }[] = [];
-  for (const r of renewalsBetween(subs, start, end + 40 * DAY)) {
+  for (const r of renewalsBetween(subs, start, end + (Math.max(0, ...subs.map((s) => s.noticeDays)) + 1) * DAY)) {
     const d = addDaysIso(r.date, -r.sub.noticeDays);
     if (d >= iso(start) && d < iso(end)) out.push({ date: d, sub: r.sub, renews: r.date });
   }

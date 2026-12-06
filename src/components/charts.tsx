@@ -18,7 +18,7 @@ export function Sparkline({ values: given, tone = "neutral", className }: { valu
   const stroke = tone === "bad" ? "var(--color-bad)" : tone === "warn" ? "var(--color-warn)" : tone === "ok" ? "var(--color-ok)" : "var(--muted-foreground)";
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className={cn("h-6 w-[72px]", className)} role="img" aria-label={`Trend over ${values.length} invoices`}>
-      <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={stroke} stopOpacity="0.32" /><stop offset="100%" stopColor={stroke} stopOpacity="0" /></linearGradient></defs>
+      <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={stroke} stopOpacity="0.16" /><stop offset="100%" stopColor={stroke} stopOpacity="0.16" /></linearGradient></defs>
       {band && <rect x="0" width={w} y={h - 2 - ((band[1] - min) / span) * (h - 4)} height={((band[1] - band[0]) / span) * (h - 4)} fill="var(--muted-foreground)" fillOpacity="0.14" />}
       <polyline points={`0,${h} ${pts} ${w},${h}`} fill={`url(#${gid})`} stroke="none" />
       <polyline points={pts} fill="none" stroke={stroke} strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
@@ -83,7 +83,7 @@ export function LineChart({ points: given, average, currency, ariaLabel }: { poi
   return (
     <div ref={box} className="relative w-full" onPointerMove={(e) => nearest(e.clientX)} onPointerLeave={() => setHover(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full touch-pan-y" role="img" aria-label={ariaLabel}>
-        <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--chart-1)" stopOpacity="0.34" /><stop offset="100%" stopColor="var(--chart-1)" stopOpacity="0" /></linearGradient></defs>
+        <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--chart-1)" stopOpacity="0.16" /><stop offset="100%" stopColor="var(--chart-1)" stopOpacity="0.16" /></linearGradient></defs>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeOpacity="0.7" strokeDasharray="1 4" />

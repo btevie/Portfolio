@@ -1,4 +1,4 @@
-import { isValidDecimal } from "../audit/money";
+import { D, isValidDecimal } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import type { Deal, GuardState, Rail, TierSpec } from "../types";
 
@@ -24,7 +24,9 @@ function tier(x: unknown): TierSpec | undefined {
 function deal(x: unknown, vendorIds: Set<string>): Deal | null {
   if (!isObj(x) || !id(x.id) || !id(x.vendorId) || !vendorIds.has(x.vendorId) || !str(x.vendorName, 200) || !/^[A-Z]{3}$/.test(String(x.currency))) return null;
   if (x.kind !== "discount" && x.kind !== "fee_waiver" && x.kind !== "credit") return null;
-  if (!day(x.promisedOn) || !dec(x.amount)) return null;
+  if (!day(x.promisedOn) || !dec(x.amount) || !D(x.amount).gt(0)) return null;
+  if (x.kind === "discount" && (!dec(x.referenceTotal) || !D(x.referenceTotal).gt(0))) return null;
+  if (x.kind === "fee_waiver" && !(str(x.feeMatch, 80) && x.feeMatch)) return null;
   const d: Deal = { id: x.id, vendorId: x.vendorId, vendorName: x.vendorName, currency: x.currency as string, kind: x.kind, promisedOn: x.promisedOn, amount: x.amount };
   if (dec(x.referenceTotal)) d.referenceTotal = x.referenceTotal;
   if (str(x.feeMatch, 80) && x.feeMatch) d.feeMatch = x.feeMatch;

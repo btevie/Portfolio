@@ -16,7 +16,7 @@ export const OWL_MOODS = [
 export type OwlMood = (typeof OWL_MOODS)[number]["id"];
 
 export const ACCENTS = [
-  { id: "lavender", label: "Lavender", swatch: "#b4a5ff" },
+  { id: "lavender", label: "Lavender", swatch: "#f4a9c0" },
   { id: "blush", label: "Blush", swatch: "#f2a3b3" },
   { id: "mint", label: "Mint", swatch: "#8fd3b0" },
   { id: "butter", label: "Butter", swatch: "#f0d37a" },

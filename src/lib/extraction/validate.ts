@@ -42,7 +42,7 @@ export function checkSignature(name: string, head: Uint8Array): string | null {
     case "jpg": case "jpeg": return startsWith(head, [0xff, 0xd8, 0xff]) ? null : bad;
     case "webp": return startsWith(head, ascii("RIFF")) && startsWith(head, ascii("WEBP"), 8) ? null : bad;
     case "csv": case "eml": return head.includes(0) ? bad : null; // text must not contain NUL bytes
-    case "xml": return head.includes(0) || !/^(?:\uFEFF)?\s*</.test(new TextDecoder().decode(head.slice(0, 64))) ? bad : null; // text that opens with a tag
+    case "xml": return head.includes(0) || !/^(?:\uFEFF)?\s*(?:<|$)/.test(new TextDecoder().decode(head)) ? bad : null; // text that opens with a tag
     default: return bad;
   }
 }

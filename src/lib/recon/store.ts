@@ -27,7 +27,7 @@ export function cleanRecon(raw: unknown): ReconStore {
     if (lines.length) statements.push({ id: S(s.id, 40), vendorId: S(s.vendorId, 60), label: S(s.label, 80), currency: c, lines }); }
   const holds: RateHold[] = [];
   for (const h of arr(o.holds, 100)) { const c = CUR(h.currency); if (S(h.id, 40) && S(h.vendorId, 60) && S(h.match, 80) && AMT(h.agreedUnit) && ISO(h.start) && c)
-    holds.push({ id: S(h.id, 40), vendorId: S(h.vendorId, 60), vendorName: S(h.vendorName, 80), match: S(h.match, 80), agreedUnit: h.agreedUnit, currency: c, start: h.start, ...(AMT(h.highUnit) ? { highUnit: h.highUnit } : {}), ...(S(h.caseId, 40) ? { caseId: S(h.caseId, 40) } : {}) }); }
+    holds.push({ id: S(h.id, 40), vendorId: S(h.vendorId, 60), vendorName: S(h.vendorName, 80), match: S(h.match, 80), agreedUnit: h.agreedUnit, currency: c, start: h.start, ...(AMT(h.highUnit) ? { highUnit: h.highUnit } : {}), ...(S(h.caseId, 40) ? { caseId: S(h.caseId, 40) } : {}), ...(typeof h.days === "number" && h.days >= 1 && h.days <= 730 ? { days: Math.floor(h.days) } : {}) }); }
   return { quotes, statements, holds, dismissed: (Array.isArray(o.dismissed) ? o.dismissed : []).filter((x): x is string => typeof x === "string").slice(0, 3000).map((x) => x.slice(0, 160)) };
 }
 

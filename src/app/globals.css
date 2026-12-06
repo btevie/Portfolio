@@ -69,10 +69,10 @@
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   /* One elevation scale: a hairline edge plus a short, low shadow. No heavy drops. */
-  --shadow-sm: 0 2px 6px -2px rgb(111 91 214 / 0.14);
-  --shadow-md: 0 0 0 1px rgb(15 23 42 / 0.05), 0 4px 10px -4px rgb(15 23 42 / 0.12);
-  --shadow-lg: 0 0 0 1px rgb(15 23 42 / 0.06), 0 8px 20px -8px rgb(15 23 42 / 0.16);
-  --shadow-xl: 0 0 0 1px rgb(15 23 42 / 0.06), 0 12px 28px -10px rgb(15 23 42 / 0.18);
+  --shadow-sm: 0 2px 6px -2px rgb(192 74 118 / 0.14);
+  --shadow-md: 0 0 0 1px rgb(160 70 100 / 0.05), 0 4px 10px -4px rgb(160 70 100 / 0.12);
+  --shadow-lg: 0 0 0 1px rgb(160 70 100 / 0.06), 0 8px 20px -8px rgb(160 70 100 / 0.16);
+  --shadow-xl: 0 0 0 1px rgb(160 70 100 / 0.06), 0 12px 28px -10px rgb(160 70 100 / 0.18);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-xl: calc(var(--radius) * 1.1);
   --radius-2xl: calc(var(--radius) * 1.4);
@@ -82,40 +82,40 @@
 
 :root {
   color-scheme: dark;
-  --selected: #ece8ff;
-  --stripe-a: #b4a5ff;
-  --stripe-b: #9c8cf0;
-  --background: #14121f;
-  --foreground: #f1eefc;
-  --card: #1d1a2d;
-  --card-foreground: #f1eefc;
-  --popover: #262238;
-  --popover-foreground: #f1eefc;
-  --primary: #b4a5ff;
-  --primary-foreground: #1e1450;
-  --secondary: #2a2640;
-  --secondary-foreground: #f1eefc;
-  --muted: #2a2640;
-  --muted-foreground: #b9b3d1;
-  --accent: #332e4f;
-  --accent-foreground: #f1eefc;
+  --selected: #ffe6ee;
+  --stripe-a: #f4a9c0;
+  --stripe-b: #e88fac;
+  --background: #1f1519;
+  --foreground: #fbeff2;
+  --card: #2a1d23;
+  --card-foreground: #fbeff2;
+  --popover: #33242b;
+  --popover-foreground: #fbeff2;
+  --primary: #f4a9c0;
+  --primary-foreground: #4a1226;
+  --secondary: #3b2931;
+  --secondary-foreground: #fbeff2;
+  --muted: #3b2931;
+  --muted-foreground: #dbbdc8;
+  --accent: #4a343d;
+  --accent-foreground: #fbeff2;
   --destructive: oklch(0.75 0.13 32);
-  --border: #2f2a47;
-  --input: #6f6890;
-  --ring: #b4a5ff;
-  --chart-1: #b4a5ff;
+  --border: #4a3540;
+  --input: #8c6b79;
+  --ring: #f4a9c0;
+  --chart-1: #f4a9c0;
   --chart-2: #8b959c;
   --chart-3: #efd48a;
   --chart-4: #67bcdc;
   --chart-5: #3a4145;
-  --sidebar: #110f1b;
-  --sidebar-foreground: #f1eefc;
-  --sidebar-primary: #b4a5ff;
-  --sidebar-primary-foreground: #1e1450;
-  --sidebar-accent: #2a2640;
-  --sidebar-accent-foreground: #f1eefc;
-  --sidebar-border: #2a2640;
-  --sidebar-ring: #b4a5ff;
+  --sidebar: #190f13;
+  --sidebar-foreground: #fbeff2;
+  --sidebar-primary: #f4a9c0;
+  --sidebar-primary-foreground: #4a1226;
+  --sidebar-accent: #3b2931;
+  --sidebar-accent-foreground: #fbeff2;
+  --sidebar-border: #3b2931;
+  --sidebar-ring: #f4a9c0;
   --ok: oklch(0.86 0.12 135);
   --ok-bg: oklch(0.29 0.05 135);
   --ok-line: oklch(0.43 0.08 135);
@@ -130,46 +130,46 @@
   --hero-muted: #65531f;
   --hero-clear: #d4e6b0;
   --radius: 1.5rem;
-  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.04), 0 10px 24px -10px rgb(0 0 0 / 0.55);
+  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.04), 0 10px 24px -10px rgb(30 10 18 / 0.55);
 }
 
 /* Light is the default; dark only when the person picks it. */
 :root[data-theme="light"] {
   color-scheme: light;
-  --selected: #4a4170;
-  --stripe-a: #6f5bd6;
-  --stripe-b: #8572e6;
-  --background: #f8f6ff;
-  --foreground: #2f2a44;
-  --card: #fffefe;
-  --card-foreground: #2f2a44;
+  --selected: #6b3346;
+  --stripe-a: #c04a76;
+  --stripe-b: #d4688f;
+  --background: #fff6f4;
+  --foreground: #4a2f3a;
+  --card: #fffcf9;
+  --card-foreground: #4a2f3a;
   --popover: #ffffff;
-  --popover-foreground: #2f2a44;
-  --primary: #6f5bd6;
+  --popover-foreground: #4a2f3a;
+  --primary: #c04a76;
   --primary-foreground: #ffffff;
-  --secondary: #f0ecfb;
-  --secondary-foreground: #2f2a44;
-  --muted: #f0ecfb;
-  --muted-foreground: #615b7a;
-  --accent: #e4dcfa;
-  --accent-foreground: #2f2a44;
+  --secondary: #fdecee;
+  --secondary-foreground: #4a2f3a;
+  --muted: #fdecee;
+  --muted-foreground: #7a5a66;
+  --accent: #fadce3;
+  --accent-foreground: #4a2f3a;
   --destructive: oklch(0.55 0.15 30);
-  --border: #e6e0f5;
-  --input: #9088ad;
-  --ring: #6f5bd6;
-  --chart-1: #6f5bd6;
+  --border: #f3dce0;
+  --input: #b08595;
+  --ring: #c04a76;
+  --chart-1: #c04a76;
   --chart-2: #6b7680;
   --chart-3: #e2ad55;
   --chart-4: #5aa7c9;
-  --chart-5: #cfd6d3;
-  --sidebar: #fcfbff;
-  --sidebar-foreground: #2f2a44;
-  --sidebar-primary: #6f5bd6;
+  --chart-5: #e9d9d3;
+  --sidebar: #fff9f7;
+  --sidebar-foreground: #4a2f3a;
+  --sidebar-primary: #c04a76;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ece7fb;
-  --sidebar-accent-foreground: #2f2a44;
-  --sidebar-border: #e6e0f5;
-  --sidebar-ring: #6f5bd6;
+  --sidebar-accent: #fbe3e8;
+  --sidebar-accent-foreground: #4a2f3a;
+  --sidebar-border: #f3dce0;
+  --sidebar-ring: #c04a76;
   --ok: oklch(0.5 0.1 142);
   --ok-bg: oklch(0.96 0.05 125);
   --ok-line: oklch(0.86 0.09 125);
@@ -185,7 +185,7 @@
   --hero-muted: #6e5a22;
   --hero-clear: #e4f1c4;
   --radius: 1.5rem;
-  --shadow-pop: 0 0 0 1px rgb(15 23 42 / 0.04), 0 10px 24px -10px rgb(15 23 42 / 0.2);
+  --shadow-pop: 0 0 0 1px rgb(160 70 100 / 0.04), 0 10px 24px -10px rgb(160 70 100 / 0.2);
 }
 
 @layer base {
@@ -246,10 +246,10 @@
 }
 
 /* Soft raised surfaces: a faint top highlight and a long, gentle shadow */
-.soft { background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 6px 16px -10px rgb(15 23 42 / 0.14); }
-.soft-pill { background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 3px 8px -5px rgb(15 23 42 / 0.16); }
-html:not([data-theme="light"]) .soft { box-shadow: 0 0 0 1px var(--border), 0 8px 20px -12px rgb(2 6 23 / 0.7); } /* shadows are tinted toward the slate background, never pure black */
-html:not([data-theme="light"]) .soft-pill { box-shadow: 0 0 0 1px var(--border), 0 4px 10px -6px rgb(2 6 23 / 0.6); }
+.soft { background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 6px 16px -10px rgb(160 70 100 / 0.14); }
+.soft-pill { background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 3px 8px -5px rgb(160 70 100 / 0.16); }
+html:not([data-theme="light"]) .soft { box-shadow: 0 0 0 1px var(--border), 0 8px 20px -12px rgb(30 10 18 / 0.7); } /* shadows are tinted toward the slate background, never pure black */
+html:not([data-theme="light"]) .soft-pill { box-shadow: 0 0 0 1px var(--border), 0 4px 10px -6px rgb(30 10 18 / 0.6); }
 
 /* Hatched fill: the "not there yet" part of a bar */
 .hatch { background-image: repeating-linear-gradient(135deg, color-mix(in oklch, var(--foreground) 24%, transparent) 0 1.5px, transparent 1.5px 6px); }
@@ -274,7 +274,7 @@ html { scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transpar
 
 /* Scan beam: a soft emerald light sweeping a document while it is read */
 @keyframes scan-beam { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
-.scan-beam { animation: scan-beam 1.6s cubic-bezier(.4,0,.2,1) infinite; background: linear-gradient(to bottom, transparent, color-mix(in oklch, var(--primary) 38%, transparent) 50%, transparent); }
+.scan-beam { animation: scan-beam 1.6s cubic-bezier(.4,0,.2,1) infinite; border-bottom: 2px solid color-mix(in oklch, var(--primary) 60%, transparent); }
 @keyframes shimmer-x { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 .shimmer-x { animation: shimmer-x 1.8s ease-in-out infinite; }
 
@@ -289,8 +289,8 @@ html { scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transpar
 /* Sliding views: full-width, directional. The outgoing view stays mounted and leaves by 100% while the incoming one arrives from the other side, over it, with scale and a shadow for depth. 300ms on the spring-like ease-out. Clipped only while a slide runs. Reduced motion (system or Calm) never mounts the outgoing view. */
 .slide-stage { overflow-x: clip; isolation: isolate; }
 .slide-layer { will-change: transform; backface-visibility: hidden; }
-@keyframes slide-in-r { from { transform: translate3d(8%, 0, 0) scale(0.995); box-shadow: -8px 0 20px -10px rgb(0 0 0 / 0.08); } to { transform: none; box-shadow: 0 0 0 transparent; } }
-@keyframes slide-in-l { from { transform: translate3d(-8%, 0, 0) scale(0.995); box-shadow: 8px 0 20px -10px rgb(0 0 0 / 0.08); } to { transform: none; box-shadow: 0 0 0 transparent; } }
+@keyframes slide-in-r { from { transform: translate3d(8%, 0, 0) scale(0.995); box-shadow: -8px 0 20px -10px rgb(30 10 18 / 0.08); } to { transform: none; box-shadow: 0 0 0 transparent; } }
+@keyframes slide-in-l { from { transform: translate3d(-8%, 0, 0) scale(0.995); box-shadow: 8px 0 20px -10px rgb(30 10 18 / 0.08); } to { transform: none; box-shadow: 0 0 0 transparent; } }
 @keyframes slide-out-l { from { transform: none; opacity: 1; } to { transform: translate3d(-8%, 0, 0) scale(0.995); opacity: 0.85; } }
 @keyframes slide-out-r { from { transform: none; opacity: 1; } to { transform: translate3d(8%, 0, 0) scale(0.995); opacity: 0.85; } }
 .slide-in-r { animation: slide-in-r var(--dur-3) var(--ease-out); position: relative; z-index: 1; background: var(--color-background, transparent); }
@@ -411,8 +411,8 @@ html { scroll-padding-top: calc(5rem + env(safe-area-inset-top)); scroll-padding
 
 
 /* Kawaii sticker-book layer. Plump corners, a cream highlight and a thin "sticker" lip under each card. Colour never carries meaning here: emerald stays for savings, amber/red for real problems. */
-:root[data-theme="light"] [data-slot="card"] { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(15 23 42 / 0.05); }
-:root:not([data-theme="light"]) [data-slot="card"] { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.25); }
+:root[data-theme="light"] [data-slot="card"] { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(160 70 100 / 0.05); }
+:root:not([data-theme="light"]) [data-slot="card"] { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(30 10 18 / 0.25); }
 :root { --blush: #fbe6e1; --mint: #dcebdf; --cream: #fffdf8; }
 
 /* Squish: a soft bounce on press for cards and chips that are tappable. Same detent as buttons, so the spring stays one family. */
@@ -463,10 +463,10 @@ a:hover > .owl-mascot { animation-duration: 1.2s; }
 .bar-gradient { background-color: var(--primary); } /* the selected month: one flat colour */
 
 /* Clean and premium: a quiet pastel wash behind everything, hairline cards with a soft layered shadow, glassy floating nav, gently lit primary buttons, tidy type. */
-:root { --shadow-card: 0 1px 1px rgb(60 50 110 / 0.04), 0 6px 18px -8px rgb(60 50 110 / 0.14); }
+:root { --shadow-card: 0 1px 1px rgb(160 70 100 / 0.04), 0 6px 18px -8px rgb(160 70 100 / 0.14); }
 /* Cards: one visible lavender edge on every box, plus a soft shadow. Rings are kept where a box already has one. */
-:root { --card-edge: #cfc4ee; --hairline: #e9e3f8; --card-spacing-lg: 1.5rem; }
-:root:not([data-theme="light"]) { --card-edge: #46406e; --hairline: #2c2848; }
+:root { --card-edge: #f0ccd5; --hairline: #f8e5e8; --card-spacing-lg: 1.5rem; }
+:root:not([data-theme="light"]) { --card-edge: #6e4b5a; --hairline: #3e2b34; }
 [data-slot="card"], section.rounded-3xl, section.rounded-2xl.bg-card, section.rounded-xl.bg-card, details.rounded-xl.bg-card { border: 1px solid var(--card-edge); }
 [data-slot="card"] { box-shadow: var(--shadow-card); --card-spacing: 1.5rem; }
 section[class*="ring-"] { border: 1px solid var(--tw-ring-color, var(--card-edge)); }
@@ -480,11 +480,11 @@ h1, h2, h3, .font-heading { letter-spacing: -0.012em; }
 hr, .divide-y > :not(:first-child) { border-color: color-mix(in oklch, var(--border) 35%, transparent); }
 /* Fewer lines: section rules inside cards and the pill outlines on filter chips fade to a whisper. */
 [data-slot="card"] :is(.border-t, .border-b) { border-color: color-mix(in oklch, var(--border) 35%, transparent); }
-.soft-pill, .soft { box-shadow: 0 1px 2px rgb(15 23 42 / 0.06); }
-html:not([data-theme="light"]) :is(.soft, .soft-pill) { box-shadow: 0 1px 2px rgb(2 6 23 / 0.4); }
+.soft-pill, .soft { box-shadow: 0 1px 2px rgb(160 70 100 / 0.06); }
+html:not([data-theme="light"]) :is(.soft, .soft-pill) { box-shadow: 0 1px 2px rgb(30 10 18 / 0.4); }
 :focus-visible { outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) { [data-slot="card"] { transition: box-shadow var(--dur-2) var(--ease-out), translate var(--dur-3) var(--ease-spring); } }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) { :root:not([data-calm]) :is(a[data-slot="card"], [data-slot="card"][class*="cursor-pointer"]):hover { translate: 0 -2px; box-shadow: 0 2px 2px rgb(60 50 110 / 0.05), 0 14px 28px -12px rgb(60 50 110 / 0.2); } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { :root:not([data-calm]) :is(a[data-slot="card"], [data-slot="card"][class*="cursor-pointer"]):hover { translate: 0 -2px; box-shadow: 0 2px 2px rgb(160 70 100 / 0.05), 0 14px 28px -12px rgb(160 70 100 / 0.2); } }
 
 /* Extra cute: pills are little stickers, buttons squish, cards get a soft sparkle when opened. */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { :root:not([data-calm]) [data-slot="button"]:not(:disabled):hover { translate: 0 -1px; } }
@@ -517,13 +517,7 @@ button:not([data-slot="button"]).rounded-full:is(.py-1, .py-1\.5) { padding-bloc
 /* ---- Ledger paper, safe margins and one motion grammar (visual-identity pass) ---- */
 /* Motion grammar: three durations, two curves. Fast = colour/focus, base = lift/shadow, slow = slide/sheet. Press = spring (--ease-spring); everything else eases out. Reduced motion and Calm remove all travel. */
 :root { --dur-1: 150ms; --dur-2: 250ms; --dur-3: 300ms; --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.25 0 0 0 0 0.4 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-  --grain-opacity: 0.05; }
-:root:not([data-theme="light"]) { --grain-opacity: 0.035; }
-/* Paper: a barely-there fibre grain on the page and on cards (a static tile, no repaint cost). Colour stays under it, so contrast is unchanged. */
-body { background-image: var(--grain); background-size: 160px 160px; background-blend-mode: soft-light; }
-[data-slot="card"]:not(.bg-transparent) { background-image: var(--grain); background-size: 160px 160px; background-blend-mode: soft-light; }
-@media print { body, [data-slot="card"] { background-image: none; } }
+  }
 /* Ledger rule: section titles inside a card sit on a hairline, like a ruled line in a ledger. */
 [data-slot="card-header"] { row-gap: 0.25rem; }
 :is(h2, h3) { text-wrap: balance; }
@@ -551,7 +545,7 @@ a, [role="tab"], summary, input, select, textarea { transition: color var(--dur-
 @media (hover: hover) { .divide-y > :is(li, a):hover:has(:is(a, button)), a.divide-y-row:hover { background-color: color-mix(in oklch, var(--muted) 45%, transparent); } }
 .divide-y > :is(li, a) { transition: background-color 0.15s; }
 .divide-y > :is(li, a):active:has(:is(a, button)) { background-color: color-mix(in oklch, var(--muted) 70%, transparent); }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) { :root:not([data-theme="light"]):not([data-calm]) :is(a[data-slot="card"], [data-slot="card"][class*="cursor-pointer"]):hover { box-shadow: 0 14px 28px -12px rgb(0 0 0 / 0.55); } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { :root:not([data-theme="light"]):not([data-calm]) :is(a[data-slot="card"], [data-slot="card"][class*="cursor-pointer"]):hover { box-shadow: 0 14px 28px -12px rgb(30 10 18 / 0.55); } }
 .recharts-bar-rectangle path, .recharts-rectangle { transition: opacity 0.15s, filter 0.15s; }
 @media (hover: hover) { .recharts-bar-rectangle:hover path { filter: brightness(1.06); } }
 :root[data-calm] :is(.divide-y > :is(li, a), .recharts-bar-rectangle path) { transition: none; }

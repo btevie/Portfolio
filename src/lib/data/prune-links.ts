@@ -25,11 +25,11 @@ export function pruneLinks(s: AppState, gone: Gone, invoicesLeft: number): AppSt
     signoffs: invoicesLeft === 0 ? undefined : s.ap.signoffs,
     workpaper: s.ap.workpaper && rechainWorkpaper(s.ap.workpaper, (e) => {
       const [kind, id = ""] = [e.ref.split(":")[0], e.ref.slice(e.ref.indexOf(":") + 1)];
-      return (kind === "inv" && inv(id)) || (kind === "vendor" && ven(id)) || (invoicesLeft === 0 && (kind === "period" || kind === "file"));
+      return (kind === "inv" && inv(id)) || (kind === "finding" && inv(id.split(":")[0])) || (kind === "vendor" && ven(id)) || (invoicesLeft === 0 && (kind === "period" || kind === "file"));
     }),
   });
-  const deals = s.guard?.deals?.filter((d) => !ven(d.vendorId));
-  const guard = s.guard && strip({ ...s.guard, deals: deals?.length ? deals : undefined, rails: without(s.guard.rails, (k) => [...gone.vendors].some((v) => k.includes(v))) });
+  const deals = s.guard?.deals?.filter((d) => !ven(d.vendorId)).map((d) => (d.ack !== undefined && inv(d.ack) ? { ...d, ack: undefined } : d));
+  const guard = s.guard && strip({ ...s.guard, deals: deals?.length ? deals : undefined, rails: without(s.guard.rails, (k) => gone.vendors.has(k.split(":")[0])) });
   const plan = s.plan && { ...s.plan, vendorIds: s.plan.vendorIds.filter((v) => !ven(v)) };
   return strip({
     ...s,

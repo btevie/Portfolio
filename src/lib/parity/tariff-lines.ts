@@ -24,10 +24,12 @@ export function tariffLines(
   for (const [t, lines] of groups) {
     const all = lines.reduce((a, l) => a.plus(qty(l)), D(0));
     const charge = round2(expectedCharge(t, all.toString(), date));
-    let left = charge;
+    let cum = D(0), given = D(0);
     lines.forEach((l, n) => {
-      const q = qty(l), share = n === lines.length - 1 ? left : round2(charge.times(q).div(all));
-      left = left.minus(share);
+      // Shares come from rounded cumulative amounts, so they always add up to the charge and none can go negative.
+      const q = qty(l); cum = cum.plus(q);
+      const share = n === lines.length - 1 ? charge.minus(given) : round2(charge.times(cum).div(all)).minus(given);
+      given = given.plus(share);
       out[l.id] = { quantity: q.toString(), unitPrice: share.div(q).toDecimalPlaces(6).toString(), total: str2(share) };
     });
   }

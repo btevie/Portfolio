@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import type { Celebration } from "@/lib/celebrate";
 
 const rnd = (i: number) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
-const COLORS = ["#8f7ae8", "#b9a8f5", "#f3d77a", "#c9e48a", "#ffb4c8"];
+const COLORS = ["#e88fac", "#f7c4d4", "#f3d77a", "#c9e48a", "#ffb4c8"];
 const GLYPHS = ["♥", "✦", "●", "★", "♥"];
 
 function Burst({ big }: { big: boolean }) {
@@ -49,7 +49,7 @@ export function Celebration() {
         <AnimatePresence>
           {c?.message && (
             <motion.p key={c.id} initial={{ opacity: 0, y: -16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ type: "spring", stiffness: 420, damping: 26 }}
-              className={cn("inline-flex items-center gap-2 rounded-full border bg-card px-4 py-2.5 text-sm font-semibold shadow-lg shadow-black/30", c.kind === "alert" ? "border-bad-line text-bad" : "border-ok-line text-ok")}>
+              className={cn("inline-flex items-center gap-2 rounded-full border bg-card px-4 py-2.5 text-sm font-semibold shadow-lg shadow-primary/20", c.kind === "alert" ? "border-bad-line text-bad" : "border-ok-line text-ok")}>
               {c.kind === "win" || c.kind === "catch" ? <Owl size={28} mood="win" /> : c.kind === "alert" ? <Owl size={28} mood="alert" /> : <ShieldCheck className="size-4" aria-hidden />}<span className="num">{c.message}</span>
             </motion.p>
           )}

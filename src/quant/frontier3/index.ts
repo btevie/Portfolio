@@ -48,9 +48,10 @@ export function feeCascade(inv: Invoice, state: AppState) {
     ...series.flatMap((i) => i.lineItems.filter((l) => l.kind === "fee" && toCents(l.total) > 0).map((l) => ({ date: i.date, mark: toCents(l.total) }))),
     ...state.recovery.filter((r) => r.vendorId === inv.vendorId && r.currency === inv.currency && r.status !== "dismissed")
       .map((r) => ({ date: r.createdAt, mark: toCents(r.amount) })),
-  ].filter((e) => e.date >= series[0].date && e.date <= inv.date).sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_EVENTS);
-  const start = Date.parse(series[0].date), end = (Date.parse(inv.date) - start) / DAY + 1;
-  const events: Event[] = raw.map((e) => ({ t: (Date.parse(e.date) - start) / DAY, mark: e.mark }));
+  ].filter((e) => e.date >= series[0].date && e.date <= inv.date).sort((a, b) => a.date.localeCompare(b.date));
+  // When the history is cut to the latest events, observation starts at the first kept event, so the cut-off part is not read as a quiet period.
+  const kept = raw.slice(-MAX_EVENTS), start = Date.parse(raw.length > MAX_EVENTS ? kept[0].date : series[0].date), end = (Date.parse(inv.date) - start) / DAY + 1;
+  const events: Event[] = kept.map((e) => ({ t: (Date.parse(e.date) - start) / DAY, mark: e.mark }));
   return { count: events.length, fit: fitHawkes(events, end) };
 }
 
@@ -66,8 +67,8 @@ export function jointTail(inv: Invoice, all: Invoice[]) {
 /** The unit-price history of the line seen on the most bills of this vendor (this bill's lines only), oldest first. */
 export function pricedLine(inv: Invoice, all: Invoice[]) {
   const s = vendorSeries(inv, all).slice(-60);
-  const keys = inv.lineItems.filter((l) => l.kind === "item" && toCents(l.unitPrice) > 0).map((l) => normalizeDescription(l.description));
-  const priced = (key: string) => s.flatMap((i) => { const l = i.lineItems.find((x) => x.kind === "item" && normalizeDescription(x.description) === key); return l && toCents(l.unitPrice) > 0 ? [Number(l.unitPrice)] : []; });
+  const keys = inv.lineItems.filter((l) => l.kind === "item" && Number(l.unitPrice) > 0).map((l) => normalizeDescription(l.description));
+  const priced = (key: string) => s.flatMap((i) => { const l = i.lineItems.find((x) => x.kind === "item" && Number(x.unitPrice) > 0 && normalizeDescription(x.description) === key); return l ? [Number(l.unitPrice)] : []; });
   return keys.map((key) => ({ key, prices: priced(key) })).sort((a, b) => b.prices.length - a.prices.length)[0];
 }
 

@@ -6,6 +6,10 @@ import { safeJsonParse } from "@/lib/safe-json";
 import { timingSafeEqualStrings } from "@/lib/crypto/constant-time";
 import { CLOUD_REFUSAL, DEFAULT_MODEL, NOT_INSTALLED, isCloudModel, isInstalled, modelName, readTags, runsRemotely, type OllamaTag } from "@/lib/extraction/model-name";
 import { MAX_TEXT_CHARS } from "@/lib/extraction/types";
+import { makeLimiter } from "@/lib/rate-window";
+
+/** The local AI reader is slow and heavy: 20 bills a minute is far more than a person sends, and stops a runaway loop. */
+const allow = makeLimiter(20, 60_000);
 
 /**
  * Local-only AI reading. It calls an Ollama model on this same computer. If the app is ever served from somewhere else
@@ -68,6 +72,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   if (!isLocal(req) || !tokenOk(req)) return refuse();
+  const rate = allow();
+  if (!rate.ok) return NextResponse.json({ error: "Too many requests. Try again shortly." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
   if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return NextResponse.json({ error: "Unsupported content type." }, { status: 415 });
   // Refuse a huge body before reading it: req.json() would buffer all of it first.
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return NextResponse.json({ error: "That request is too large for the AI reader." }, { status: 413 });

@@ -25,7 +25,7 @@ export function pendingEvaluations(state: AppState, audits: Audits, period: stri
     }
     const d = drift[inv.id], p = planTiming(inv, today, opts);
     if (d || p) {
-      const digest = digestOf({ drift: d ? [d.status, d.hold, d.cleared, d.diffs.map((x) => x.field + x.actual)] : null, plan: p ? [p.action, p.payOn, p.savings, p.penaltyNow, p.disputed] : null });
+      const digest = digestOf({ drift: d ? [d.status, d.hold, d.cleared, d.diffs.map((x) => x.field + x.actual), d.sig] : null, plan: p ? [p.action, p.payOn, p.payAmount, p.savings, p.penaltyNow, p.disputed] : null });
       if (!alreadyLogged(log, "quant_eval", ref, digest)) out.push({ kind: "quant_eval", ref, summary: `${name}: ${p?.action ?? "no timing"}${d?.hold ? (d.cleared ? ", payment details checked" : ", payment details differ: on hold") : ""}`, detail: { digest, ...(p ? { action: p.action, payOn: p.payOn ?? "none", payAmount: p.payAmount, savings: p.savings, penaltyNow: p.penaltyNow, disputed: p.disputed } : {}), ...(d ? { payeeStatus: d.status, payeeHold: d.hold && !d.cleared } : {}) } });
     }
   }

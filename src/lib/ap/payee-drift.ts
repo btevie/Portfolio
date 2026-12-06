@@ -16,6 +16,7 @@ const suffixOf = (iban: string) => normalizeIban(iban).slice(-4);
 const text = (inv: Invoice) => [inv.number, ...inv.lineItems.map((l) => l.description)].join(" \n ");
 
 /** Payment instructions on a bill: what the person typed wins, then what the bill's own text says. Only what is there is returned. */
+const sameEnding = (a: string, b: string) => { const n = Math.min(a.length, b.length); return a.slice(-n) === b.slice(-n); }; // endings of different lengths are compared where both are known
 export function readPayDetails(inv: Invoice): PayDetails {
   const t = text(inv);
   const typed = inv.payDetails ?? {};
@@ -64,7 +65,7 @@ export function checkPayeeDrift(inv: Invoice, baseline: PayeeBaseline | undefine
     if (baseline.iban && actual.iban) {
       const c = ibanChangedVsHistory(actual.iban, [baseline.iban]);
       if (c.changed) diffs.push({ field: "iban", expected: mask(normalizeIban(baseline.iban)), actual: mask(normalizeIban(actual.iban)), severity: "high", note: c.lookAlike ? `Differs in ${c.diffPositions.length} character${c.diffPositions.length === 1 ? "" : "s"}: a likely look-alike swap.` : "A different account from the one you confirmed." });
-    } else if (baseline.accountSuffix && actual.accountSuffix && baseline.accountSuffix !== actual.accountSuffix) {
+    } else if (baseline.accountSuffix && actual.accountSuffix && !sameEnding(baseline.accountSuffix, actual.accountSuffix)) {
       diffs.push({ field: "accountSuffix", expected: `…${baseline.accountSuffix}`, actual: `…${actual.accountSuffix}`, severity: "high", note: "The account ending changed." });
     }
     if (baseline.method && actual.method && baseline.method !== actual.method) diffs.push({ field: "method", expected: METHOD_LABEL[baseline.method], actual: METHOD_LABEL[actual.method], severity: "medium", note: "The vendor now asks to be paid another way." });

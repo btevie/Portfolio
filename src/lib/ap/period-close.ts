@@ -33,7 +33,7 @@ export function closeChecklist(state: AppState, audits: Audits, period: string, 
   const openOf = (i: Invoice): AuditFinding[] => (audits[i.id]?.findings ?? []).filter((f) => isOpen(state, f, audits));
 
   const unreviewed = inPeriod.filter((i) => !audits[i.id] || openOf(i).length > 0);
-  const disputes = state.recovery.filter((r) => OPEN_CASE.has(r.status) && r.createdAt <= end);
+  const disputes = state.recovery.filter((r) => OPEN_CASE.has(r.status) && String(r.createdAt).slice(0, 10) <= end);
   const credits = state.invoices.filter((i) => i.isCredit && i.date <= end && !isSimulated(i) && !state.credits.find((c) => c.creditId === i.id)?.relatedInvoiceId);
   const uncoded = inPeriod.filter((i) => !state.ap?.coding?.[i.id]);
   const drift = driftScan(inPeriod, state.vendors, state.ap);
@@ -50,5 +50,5 @@ export function closeChecklist(state: AppState, audits: Audits, period: string, 
     mk("overdue", "Overdue and unpaid", "Bills past their due date at the end of the month that are still unpaid.", overdue.map((i) => ({ id: i.id, label: label(i), detail: `${balanceDue(i)} ${i.currency} due ${i.dueDate}`, href: `/invoices/${i.id}` }))),
   ];
   const openItems = items.reduce((a, i) => a + i.count, 0);
-  return { period, items, openItems, ready: openItems === 0, billsInPeriod: inPeriod.length };
+  return { period, items, openItems, ready: items.every((i) => i.id === "disputes" || i.done), billsInPeriod: inPeriod.length };
 }

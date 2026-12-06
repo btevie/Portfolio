@@ -60,7 +60,7 @@ export function PiggyBank({ compact = false }: { compact?: boolean }) {
         <ul aria-label="What you have built up" className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-2 sm:justify-start">
           {tiles.map((t, i) => (
             <motion.li key={t.label} initial={calm ? false : { opacity: 0, y: 10, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...SPRING, delay: calm ? 0 : i * 0.07 }} className="flex w-16 flex-col items-center text-center">
-              <span className="num grid size-11 place-items-center rounded-full font-heading text-lg font-bold text-[oklch(0.3_0.06_80)] shadow-[0_6px_14px_-6px_rgb(120_80_10/0.45)]" style={{ background: "radial-gradient(circle at 32% 26%, color-mix(in oklch, var(--chart-3) 45%, white), var(--chart-3) 70%)" }}>{t.value}</span>
+              <span className="num grid size-11 place-items-center rounded-full font-heading text-lg font-bold text-[oklch(0.3_0.06_80)] shadow-[0_6px_14px_-6px_rgb(120_80_10/0.45)]" style={{ background: "var(--chart-3)" }}>{t.value}</span>
               <span className="mt-1 text-[10px] leading-tight text-muted-foreground">{t.label}</span>
             </motion.li>
           ))}

@@ -15,7 +15,8 @@ const PHONE = /\+\d[\d ()-]{7,}\d/g;
 export function redactForShare(text: string, state?: AppState): string {
   let out = text.normalize("NFKC");
   for (const iban of findIbans(out)) {
-    const spaced = new RegExp(iban.split("").join(" ?"), "gi");
+    // The detector also reads accounts split by dashes, dots or invisible characters, so the replacement accepts the same separators.
+    const spaced = new RegExp(iban.split("").join("[\\s\\-.\u200b-\u200f\u2060\ufeff]*"), "gi");
     out = out.replace(spaced, maskIban(iban));
   }
   out = out.replace(EMAIL, "••••@••••").replace(PHONE, "+•• ••••");

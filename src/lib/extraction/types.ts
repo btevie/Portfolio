@@ -10,6 +10,8 @@ export interface ExtractedInvoice {
   currency: Currency;
   lines: Omit<InvoiceLineItem, "id">[];
   subtotal: string;
+  /** True when `subtotal` was added up from the lines rather than read off the bill, so it is no independent evidence. */
+  subtotalCalculated?: boolean;
   discounts: string;
   fees: string;
   taxAmount: string;

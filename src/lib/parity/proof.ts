@@ -35,8 +35,9 @@ export function buildProof(inv: Invoice, findings: AuditFinding[]): Proof {
   const subtotal = subtotalMissing ? itemSum : D(inv.subtotal);
   const base = (subtotalIsNet ? itemSum : subtotal).plus(D(inv.fees)).minus(D(inv.discounts));
   const totals: MathCheck[] = [];
-  if (!subtotalMissing) totals.push(subtotalIsNet ? check("Subtotal", "item lines − tax included (printed before tax)", itemSum.minus(D(inv.taxAmount)), inv.subtotal, tol.times(3)) : check("Subtotal", "sum of item lines", itemSum, inv.subtotal, tol));
-  totals.push(check("Fees", "sum of fee lines", of("fee"), inv.fees, tol));
+  const hasItems = inv.lineItems.some((l) => l.kind === "item"), hasFees = inv.lineItems.some((l) => l.kind === "fee");
+  if (!subtotalMissing && hasItems) totals.push(subtotalIsNet ? check("Subtotal", "item lines − tax included (printed before tax)", itemSum.minus(D(inv.taxAmount)), inv.subtotal, tol.times(3)) : check("Subtotal", "sum of item lines", itemSum, inv.subtotal, tol));
+  if (hasFees || D(inv.fees).eq(0)) totals.push(check("Fees", "sum of fee lines", of("fee"), inv.fees, tol)); // fees stated without fee lines have nothing to be added up from
   // With neither a subtotal nor lines there is nothing to add up: the total check is unavailable, not failed.
   if (hasBreakdown || !subtotalMissing) totals.push(check("Total", inclusive ? "subtotal + fees − discounts (tax included)" : "subtotal + fees − discounts + tax", inclusive ? base : base.plus(D(inv.taxAmount)), inv.total, tol));
   const all = [...lines.map((l) => l.check), ...totals];

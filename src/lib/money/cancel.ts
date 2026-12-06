@@ -90,9 +90,12 @@ export function zombieCharges(cancels: Cancellation[], invoices: Invoice[], manu
 
 /** Message asking for money back for charges taken after cancellation. */
 export function zombieRefundMessage(z: ZombieCharge[], c: Cancellation, sender?: string): string {
-  const total = z.reduce((s, x) => s.plus(D(x.amount)), D(0));
+  const totals = new Map<string, ReturnType<typeof D>>();
+  for (const x of z) totals.set(x.currency, (totals.get(x.currency) ?? D(0)).plus(D(x.amount)));
+  if (!totals.size) totals.set(c.currency, D(0));
+  const asked = [...totals].map(([cur, t]) => formatMoney(t.toFixed(2), cur as Currency)).join(" and ");
   return [`Subject: Charge after cancellation of ${c.name}`, "", "Hello,", "",
     `I cancelled ${c.name} on ${c.cancelledOn}${c.noticeDays ? ` with ${c.noticeDays} days' notice` : ""}. Since then these charges were taken:`,
     ...z.map((x) => `- ${x.date}: ${formatMoney(x.amount, x.currency as Currency)}`), "",
-    `Please refund ${formatMoney(total.toFixed(2), c.currency as Currency)} and confirm in writing that nothing more will be charged.`, "", "Thank you,", sender?.trim() || "[your name]"].join("\n");
+    `Please refund ${asked} and confirm in writing that nothing more will be charged.`, "", "Thank you,", sender?.trim() || "[your name]"].join("\n");
 }

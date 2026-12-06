@@ -32,7 +32,7 @@ export function billingSpectrum(inv: Invoice, all: Invoice[]) {
   for (const b of bills) { const v = spend.get(b.vendorId) ?? { name: b.vendorName, by: new Map() }; v.by.set(b.date.slice(0, 7), (v.by.get(b.date.slice(0, 7)) ?? 0) + toCents(b.total)); spend.set(b.vendorId, v); }
   const vendors = [...spend.values()].sort((a, b) => sum([...b.by.values()]) - sum([...a.by.values()]) || a.name.localeCompare(b.name)).slice(0, MAX_VENDORS);
   const months = monthsBetween(bills.map((b) => b.date).sort()[0].slice(0, 7), inv.date.slice(0, 7));
-  const levels = months.map((m) => vendors.map((v) => v.by.get(m) ?? 0)), X = levels.slice(1).map((r, t) => r.map((x, j) => x - levels[t][j]));
+  const levels = months.slice(0, -1).map((m) => vendors.map((v) => v.by.get(m) ?? 0)), X = levels.slice(1).map((r, t) => r.map((x, j) => x - levels[t][j]));
   const out = X.length >= 6 ? analyzeSpectrum(X) : null;
   if (!out) return { periods: X.length, vendors: vendors.length, out: null, names: [] as string[] };
   const names = out.spikes ? out.kept.map((k, i) => ({ name: vendors[k].name, w: out.loadings[i] })).sort((a, b) => Math.abs(b.w) - Math.abs(a.w)).slice(0, 3).map((e) => e.name) : [];
@@ -72,7 +72,7 @@ export function holdPolicy(inv: Invoice, state: AppState, open: AuditFinding[], 
   const figures = rec && caseFigures(rec), share = figures && !figures.claimed.isZero() ? Math.max(0, Math.min(1, 1 - figures.resolved.div(figures.claimed).toNumber())) : 1;
   const level = share <= 0 ? 0 : Math.max(1, Math.ceil(share * LEVELS - 1e-9));
   const elapsedDays = (rec && escalationFor(rec, today)?.daysSinceSent) || 0, elapsed = Math.floor(elapsedDays / 7);
-  const weeks = Math.min(52, elapsed + Math.max(1, Math.round(plan.horizon.weeks)));
+  const weeks = elapsed + Math.min(52, Math.max(1, Math.round(plan.horizon.weeks))); // the cap is on the weeks still left, not on elapsed plus left
   const coop = cooperation(state, inv.vendorId), params = { ...ASSUMED, claimCents, weeks };
   return { expired: false as const, claimCents, level, elapsedDays, weeks, coop, source: plan.horizon.source, ...solve(params, { week: elapsed, level, coop: coop.level }) };
 }

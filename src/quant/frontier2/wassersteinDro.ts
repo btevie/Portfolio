@@ -9,7 +9,8 @@ export interface Dro { empirical: number; worst: number; primal: number; lambda:
 /** Money above `threshold`, for values in [0, cap]. */
 export const hinge = (threshold: number, cap: number): Loss => ({ value: (x) => Math.max(0, x - threshold), kinks: [threshold], lo: 0, hi: cap });
 
-export function worstCase(sample: number[], loss: Loss, epsilon: number): Dro {
+export function worstCase(observed: number[], loss: Loss, epsilon: number): Dro {
+  const sample = observed.map((x) => Math.min(Math.max(x, loss.lo), loss.hi)); // the loss is only defined on [lo, hi]
   const N = sample.length;
   // Between kinks the inner objective is linear, so its supremum sits on one of these points.
   const points = (x: number) => [x, loss.lo, loss.hi, ...loss.kinks.filter((k) => k > loss.lo && k < loss.hi)];

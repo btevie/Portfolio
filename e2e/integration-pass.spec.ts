@@ -9,11 +9,10 @@ test("a flagged bill shows one takeaway whose citation jumps to the source line"
   const card = page.getByTestId("primary-signal");
   await expect(card).toBeVisible({ timeout: 20_000 });
   const chip = card.getByTestId("citations").locator("button").first();
-  if (await chip.count()) {
-    await chip.click();
-    await expect(page.locator(".cited")).toHaveCount(1);
-    await expect(page.getByRole("tab", { name: "Line items" })).toHaveAttribute("aria-selected", "true");
-  }
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(page.locator(".cited")).toHaveCount(1);
+  await expect(page.getByRole("tab", { name: "Line items" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("vendors page shows the coverage map with a mark and word for every cell", async ({ page }) => {

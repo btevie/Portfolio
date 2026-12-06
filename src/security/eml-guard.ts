@@ -9,7 +9,7 @@ export type EmlRiskKind = "reply_to_mismatch" | "return_path_mismatch" | "lookal
 export interface EmlRisk { kind: EmlRiskKind; severity: "high" | "medium"; text: string }
 export interface EmlRiskResult { risks: EmlRisk[]; hold: boolean }
 
-const MULTI_PART_TLD = new Set(["co.uk", "org.uk", "ac.uk", "gov.uk", "com.au", "net.au", "org.au", "co.nz", "co.jp", "com.br", "co.za", "com.mx", "co.in"]);
+const MULTI_PART_TLD = new Set(["co.uk", "org.uk", "ac.uk", "gov.uk", "com.au", "net.au", "org.au", "co.nz", "co.jp", "com.br", "co.za", "com.mx", "co.in", "co.id", "or.id", "ac.id", "go.id", "web.id", "my.id", "com.sg", "com.my", "com.hk", "com.tw", "com.cn", "net.cn", "org.cn", "com.tr", "com.ar", "com.co", "com.pe", "com.ua", "com.ph", "com.vn", "co.kr", "or.kr", "co.th", "co.il", "com.pk", "com.ng", "co.ke", "com.eg", "com.sa", "ne.jp", "or.jp", "ac.jp", "gov.au", "edu.au", "me.uk", "ltd.uk", "plc.uk"]); // not the full public-suffix list: the common two-part suffixes
 
 /** Address in `Name <a@b.c>` or bare form; the domain lowercased, without a trailing dot. Null when none can be read. */
 export function addressOf(header: string | undefined): { address: string; domain: string } | null {

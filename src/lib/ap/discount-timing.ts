@@ -33,9 +33,11 @@ export function parseTerms(inv: Invoice): Terms {
       if (s) out.discount = { pct: num(s[1]), days: Number(s[2]), netDays: Number(s[3]), source: raw.trim().slice(0, 120) };
       else { const m = DISCOUNT.exec(raw); if (m) out.discount = { pct: num(m[1]), days: Number(m[2]), netDays: null, source: raw.trim().slice(0, 120) }; }
     }
-    if (!out.lateFee && LATE_KW.test(raw) && !DISCOUNT.test(raw)) {
-      const src = raw.trim().slice(0, 120), pct = PCT.exec(raw), flat = FLAT.exec(raw);
-      if (pct) out.lateFee = MONTH.test(raw) ? { kind: "pct_per_month", pct: num(pct[1]), source: src } : DAY.test(raw) ? { kind: "pct_per_day", pct: num(pct[1]), source: src } : { kind: "pct_once", pct: num(pct[1]), source: src };
+    // A line can carry both terms ("2% within 10 days; late fee 1.5% per month"): read the late-fee clause on its own.
+    for (const clause of raw.split(/[;|]|\.(?=\s)/)) {
+      if (out.lateFee || !LATE_KW.test(clause) || DISCOUNT.test(clause)) continue;
+      const src = clause.trim().slice(0, 120), pct = PCT.exec(clause), flat = FLAT.exec(clause);
+      if (pct) out.lateFee = MONTH.test(clause) ? { kind: "pct_per_month", pct: num(pct[1]), source: src } : DAY.test(clause) ? { kind: "pct_per_day", pct: num(pct[1]), source: src } : { kind: "pct_once", pct: num(pct[1]), source: src };
       else if (flat) out.lateFee = { kind: "flat", amount: num(flat[1] ?? flat[2]), source: src };
     }
   }
@@ -100,7 +102,7 @@ export function planTiming(inv: Invoice, today: ISODate, opts: TimingOptions = {
   const due = parseISO(inv.dueDate) !== null ? inv.dueDate : null;
   const daysPastDue = due ? daysBetween(due, today) : 0;
   const penaltyNow = lateFeeAt(terms.lateFee, payable, daysPastDue);
-  const penaltyIfLate = lateFeeAt(terms.lateFee, payable, Math.max(daysPastDue, 0) + 30);
+  const penaltyIfLate = lateFeeAt(terms.lateFee, payable, Math.max(daysPastDue, 30));
 
   let discountEnds: ISODate | null = null, savings = D(0), apr: Decimal | null = null, open = false;
   const t = terms.discount;
@@ -119,7 +121,7 @@ export function planTiming(inv: Invoice, today: ISODate, opts: TimingOptions = {
     reasons.push(`${str2(disputed)} is held or disputed: pay only the undisputed ${str2(payable)} until it is settled.`);
     if (open && savings.gt(0)) reasons.push(`The ${t!.pct}% discount would be ${str2(savings)} on the undisputed part, if the vendor allows a part payment (ends ${discountEnds}).`);
     if (D(penaltyNow).gt(0)) reasons.push(`A late charge of ${penaltyNow} may already apply. Say in writing that the rest is disputed.`);
-    return { ...base, action: "Hold disputed amount", payOn: payable.gt(0) ? (due && due > today ? due : today) : null, payAmount: str2(payable), savings: open ? str2(savings) : "0.00", reasons };
+    return { ...base, action: "Hold disputed amount", payOn: payable.gt(0) ? (due && due > today ? due : today) : null, payAmount: str2(payable), savings: "0.00", reasons }; // the discount is only conditional here, so no saving is promised
   }
 
   if (open && savings.gt(0)) {

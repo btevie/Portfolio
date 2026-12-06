@@ -43,6 +43,8 @@ export interface TierResult {
 
 const HORIZON = 24;
 const num = (v: string | undefined): Decimal | null => (v && isValidDecimal(v) && D(v).gt(0) ? D(v) : null);
+/** Like `num`, but a stated zero is a real observation (a free price, an allowance of nothing), not a missing one. */
+const numz = (v: string | undefined): Decimal | null => (v !== undefined && v !== "" && isValidDecimal(v) && D(v).gte(0) ? D(v) : null);
 /** Words that rank a plan name. A name outside the list has no rank: it is flagged when it changes, never ranked. */
 const RANK: [RegExp, number][] = [
   [/\b(free|basic|lite|light|starter|essential|mini|economy)\b/i, 1],
@@ -68,8 +70,8 @@ function averaged(base: Decimal, pricePromo: Decimal, priceAfter: Decimal, promo
 
 export function evaluateTier(i: TierInput): TierResult {
   const base = D(i.baseMonthly), now = D(i.newMonthly);
-  const promo = i.promoMonths && i.promoMonths > 0 && i.promoMonths < HORIZON ? Math.floor(i.promoMonths) : 0;
-  const after = promo ? (num(i.standardMonthly) ?? base) : now;
+  const promo = i.promoMonths && i.promoMonths > 0 && i.promoMonths <= 120 ? Math.floor(i.promoMonths) : 0;
+  const after = promo ? (numz(i.standardMonthly) ?? base) : now;
   const flags: TierFlag[] = [];
   let value = D(1); // share of the old service still delivered; lowest of the measured ratios
 
@@ -80,7 +82,7 @@ export function evaluateTier(i: TierInput): TierResult {
     value = Decimal.min(value, r);
     flags.push({ kind: "speed", severity: "downgrade", text: `Speed drops ${pctDown(r)}%, from ${bSpeed} to ${oSpeed} Mbps.` });
   }
-  const bAllow = b.unlimited ? null : num(b.allowance), oAllow = o.unlimited ? null : num(o.allowance);
+  const bAllow = b.unlimited ? null : num(b.allowance), oAllow = o.unlimited ? null : numz(o.allowance);
   if (b.unlimited && !o.unlimited && (oAllow || o.allowance !== undefined)) {
     flags.push({ kind: "allowance", severity: "downgrade", text: `"Unlimited" becomes a cap${oAllow ? ` of ${oAllow}` : ""}. The old plan had no cap.` });
     if (oAllow) value = Decimal.min(value, D(0));
@@ -96,7 +98,7 @@ export function evaluateTier(i: TierInput): TierResult {
   if (promo) {
     const cliff = after.minus(now);
     flags.push({ kind: "promo", severity: "caution", text: cliff.gt(0)
-      ? `The price lasts ${promo} month${promo === 1 ? "" : "s"}, then rises by ${str2(cliff)} a month${num(i.standardMonthly) ? "" : " (back to the old price; the real price after the promo is unknown)"}.`
+      ? `The price lasts ${promo} month${promo === 1 ? "" : "s"}, then rises by ${str2(cliff)} a month${numz(i.standardMonthly) ? "" : " (back to the old price; the real price after the promo is unknown)"}.`
       : `The price lasts ${promo} month${promo === 1 ? "" : "s"}.` });
   }
   if (now.gt(base)) flags.push({ kind: "price_up", severity: "caution", text: `The new price is higher than the old one by ${str2(now.minus(base))} a month.` });

@@ -461,7 +461,7 @@ function ScanProgress({ job }: { job: Job }) {
       </ol>
       <div role="progressbar" aria-label={`Progress for ${job.name}`} aria-valuenow={shown} aria-valuetext={`${active} of ${steps.length} steps done, ${shown}%`} aria-valuemin={0} aria-valuemax={100} className="relative mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
         <motion.div className="relative h-full overflow-hidden rounded-full bg-primary" initial={false} animate={{ width: `${shown}%` }} transition={SPRING}>
-          {!reduce && job.state === "running" && <span aria-hidden className="shimmer-x absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent" />}
+          {!reduce && job.state === "running" && <span aria-hidden className="shimmer-x absolute inset-y-0 w-1/4 bg-white/30" />}
         </motion.div>
       </div>
       <p className="sr-only" aria-live="polite">{job.stage}</p>

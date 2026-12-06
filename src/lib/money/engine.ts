@@ -54,17 +54,24 @@ export function goalProgress(g: Goal) {
 export type PayCadence = "weekly" | "biweekly" | "monthly";
 export interface Payday { next: ISODate; cadence: PayCadence }
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-const monthStep = (ms: number) => {
-  const x = new Date(ms), r = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 1));
+/** `n` calendar months after `ms`, keeping the original day of the month and clamping it only for months that are too short. */
+const monthsAfter = (ms: number, n: number) => {
+  const x = new Date(ms), r = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + n, 1));
   r.setUTCDate(Math.min(x.getUTCDate(), new Date(Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + 1, 0)).getUTCDate()));
   return r.getTime();
 };
 /** The first payday strictly after `asOf`. On payday itself the money is already in the balance, so the cycle that matters runs to the next one. */
 export function nextPayday(p: Payday, asOf: ISODate): ISODate | null {
-  let d = parseISO(p.next); const now = parseISO(asOf);
-  if (d === null || now === null) return null;
-  for (let i = 0; i < 800 && d <= now; i++) d = p.cadence === "weekly" ? d + 7 * 86_400_000 : p.cadence === "biweekly" ? d + 14 * 86_400_000 : monthStep(d);
-  return iso(d);
+  const d0 = parseISO(p.next), now = parseISO(asOf);
+  if (d0 === null || now === null) return null;
+  if (d0 > now) return iso(d0);
+  if (p.cadence === "monthly") {
+    let n = Math.max(1, Math.floor((now - d0) / (31 * 86_400_000))); // never past the answer: a month is at most 31 days
+    while (monthsAfter(d0, n) <= now) n++;
+    return iso(monthsAfter(d0, n));
+  }
+  const step = (p.cadence === "weekly" ? 7 : 14) * 86_400_000;
+  return iso(d0 + (Math.floor((now - d0) / step) + 1) * step);
 }
 /** Without a payday the window runs to the first of next month. */
 export function monthEnd(asOf: ISODate): ISODate {
@@ -97,11 +104,14 @@ export function safeToSpend(inp: SafeInput): SafeToSpend {
     .filter((i) => !i.isCredit && i.extraction !== "mock" && i.paymentStatus !== "paid" && i.currency === currency && parseISO(i.dueDate) !== null && i.dueDate <= pd && owed(i).gt(0))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
     .map((i) => ({ id: i.id, label: i.vendorName, date: i.dueDate, amount: str2(owed(i)) }));
-  const billVendors = new Set(bills.map((b) => inp.invoices.find((i) => i.id === b.id)?.vendorId));
+  const billDues = new Map<string, string[]>();
+  for (const b of bills) { const v = inp.invoices.find((i) => i.id === b.id)?.vendorId; if (v) billDues.set(v, [...(billDues.get(v) ?? []), b.date]); }
+  // The same charge only when the unpaid bill falls within about a billing period of the renewal; an older overdue bill does not stand in for a later renewal.
+  const sameCharge = (vendorId: string, date: string) => (billDues.get(vendorId) ?? []).some((d) => Math.abs(daysBetween(parseISO(d) ?? 0, parseISO(date) ?? 0)) <= 15);
 
   // Renewals up to payday. A plan detected from bills is skipped while that vendor already has an unpaid bill counted above, so one charge is never taken twice.
   const subs: Outflow[] = upcomingRenewals(inp.subs.filter((s) => s.currency === currency && s.mark !== "cancelled"), asOf, days)
-    .filter((r) => r.date <= pd && !(r.sub.source === "bills" && r.sub.vendorId && billVendors.has(r.sub.vendorId)))
+    .filter((r) => r.date <= pd && !(r.sub.source === "bills" && r.sub.vendorId && sameCharge(r.sub.vendorId, r.date)))
     .map((r) => ({ id: `${r.sub.key}@${r.date}`, label: r.sub.name, date: r.date, amount: str2(D(r.sub.amount)) }));
 
   let reserve = D(0);

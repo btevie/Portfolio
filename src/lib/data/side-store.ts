@@ -13,7 +13,7 @@ export function sideStore(key: string, apply: (json: string | null) => void) {
     void Promise.all([import("../file-backup"), import("./store")]).then(([backup, store]) => backup.writeBackupFile(JSON.stringify(store.getSnapshotState()))).catch(() => { /* file backups are optional */ });
   };
   const plain = (): string | null => { try { return window.localStorage.getItem(key); } catch { return null; } };
-  const unseal = () => { void openSide(key).then((j) => { if (j !== null) apply(j); }, () => { /* damaged entry: the store stays empty rather than guessing */ }); };
+  const unseal = () => { void openSide(key).then((j) => { if (j !== null && isUnlocked()) apply(j); }, () => { /* damaged entry: the store stays empty rather than guessing */ }); };
   const sync = () => {
     if (!vaultEnabled()) { apply(plain()); return; }
     if (!isUnlocked()) { apply(null); return; }
@@ -23,6 +23,7 @@ export function sideStore(key: string, apply: (json: string | null) => void) {
   };
   if (typeof window !== "undefined") {
     subscribeLock(sync);
+    if (vaultEnabled() && isUnlocked()) sync(); // a store created after the lock opened has no lock transition to wait for
     window.addEventListener("storage", (e) => {
       if (e.key === key && !vaultEnabled()) apply(e.newValue);
       else if (e.key === SIDE_PREFIX + key && vaultEnabled() && isUnlocked()) unseal();

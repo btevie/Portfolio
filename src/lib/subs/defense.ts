@@ -33,7 +33,7 @@ export interface Kit { title: string; steps: string[]; letter: string; windowDay
 const GUARD_RAIL: Record<NonNullable<Sub["rail"]>, GuardRail> = { Card: "card", "SEPA / Direct Debit": "direct_debit", PayPal: "paypal", "App Store": "apple" };
 /** Stop-renewal steps and a written notice for how the plan is paid. Delegates to the guard module's rail guides, so there is one source of truth. Not legal advice: terms differ. */
 export function revocationKit(s: Sub, sender: string, asOf: ISODate): Kit {
-  const rail: GuardRail = s.rail ? GUARD_RAIL[s.rail] : "other";
+  const rail: GuardRail = s.rail === "App Store" && /google/i.test(`${s.railLabel ?? ""} ${s.name}`) ? "google" : s.rail ? GUARD_RAIL[s.rail] : "other";
   const g = railGuide(rail, s.name, s.currency);
   return {
     title: rail === "direct_debit" ? `${schemeFor(s.currency) === "sepa" ? "SEPA" : "Direct-debit"} revocation kit` : "Stop-renewal kit", steps: [...g.cancel, ...g.revoke], windowDays: g.windowDays, chargeback: g.chargeback,

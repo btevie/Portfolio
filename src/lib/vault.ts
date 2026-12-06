@@ -41,7 +41,7 @@ export async function encryptBackup(json: string, passphrase: string): Promise<s
 export async function decryptBackup(file: string, passphrase: string): Promise<string> {
   let parsed: { format?: string; version?: number; iterations?: number; salt?: string; iv?: string; data?: string };
   try { parsed = parseJsonStrict(file) as typeof parsed; } catch { throw new Error("This isn't an Overbill encrypted backup."); }
-  if (parsed.format !== MAGIC || !parsed.salt || !parsed.iv || !parsed.data) throw new Error("This isn't an Overbill encrypted backup.");
+  if (!parsed || typeof parsed !== "object" || parsed.format !== MAGIC || typeof parsed.salt !== "string" || typeof parsed.iv !== "string" || typeof parsed.data !== "string" || !parsed.salt || !parsed.iv || !parsed.data) throw new Error("This isn't an Overbill encrypted backup.");
   // As in earlier versions: a missing or out-of-range count means the default, and a huge count in a hostile file is never honoured.
   const version = parsed.version ?? 1;
   if (version !== 1 && version !== VERSION) throw new Error("This backup was made by a newer version of Overbill.");

@@ -40,7 +40,7 @@ export function cleanMoney(raw: unknown): MoneyStore {
   for (const m of arr(o.manual, 2000).map(rec)) { const c = CUR(m.currency); if (STR(m.id, 40) && ISO(m.date) && STR(m.merchant, 80) && AMT(m.amount) && D(m.amount).gt(0) && c) manual.push({ id: STR(m.id, 40), date: m.date, merchant: STR(m.merchant, 80), amount: m.amount, currency: c, ...(isCategory(m.category) ? { category: m.category } : {}) }); }
   const splits: MoneyStore["splits"] = {};
   for (const [k, v] of Object.entries(rec(o.splits)).slice(0, 2000)) {
-    const parts = arr(v, 12).map(rec).filter((p) => isCategory(p.category) && AMT(p.amount)).map((p) => ({ category: p.category as SplitPart["category"], amount: p.amount as string, ...(STR(p.person, 40) ? { person: STR(p.person, 40) } : {}) }));
+    const parts = arr(v, 50).map(rec).filter((p) => isCategory(p.category) && AMT(p.amount)).map((p) => ({ category: p.category as SplitPart["category"], amount: p.amount as string, ...(STR(p.person, 40) ? { person: STR(p.person, 40) } : {}) }));
     if (parts.length >= 2) splits[k.slice(0, 80)] = parts;
   }
   const cancellations: Cancellation[] = [];
@@ -49,7 +49,7 @@ export function cleanMoney(raw: unknown): MoneyStore {
   const negotiations: Negotiation[] = [];
   for (const n of arr(o.negotiations, 500).map(rec)) { const cur = CUR(n.currency); if (STR(n.id, 40) && STR(n.vendor, 80) && NEG_CATEGORIES.some((c) => c.id === n.category) && AMT(n.oldMonthly) && AMT(n.newMonthly) && cur && ISO(n.at)) negotiations.push({ id: STR(n.id, 40), vendor: STR(n.vendor, 80), category: n.category as Negotiation["category"], currency: cur, oldMonthly: n.oldMonthly, newMonthly: n.newMonthly, at: n.at }); }
   const swept: Record<string, string> = {};
-  for (const [k, v] of Object.entries(rec(o.swept)).slice(0, 5000)) if (AMT(v)) swept[k.slice(0, 80)] = v;
+  for (const [k, v] of Object.entries(rec(o.swept)).slice(0, 5000)) if (AMT(v)) swept[k.slice(0, 140)] = v;
   return { accounts, payday, goals, budgets, rules, manual, splits, cancellations, dismissed: arr(o.dismissed, 2000).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 80)), negotiations, swept };
 }
 

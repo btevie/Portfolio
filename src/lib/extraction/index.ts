@@ -93,7 +93,8 @@ async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Curren
     try {
       const ai = await localAiExtract(text);
       // Keep what the on-device read already established: a credit note stays a credit note.
-      return isCreditDocument(lastAbout ?? text) ? { ...ai, isCredit: true } : ai;
+      const kept = isCreditDocument(lastAbout ?? text) ? { ...ai, isCredit: true } : ai;
+      return mailWarnings.length ? { ...kept, notes: [...mailWarnings, ...(kept.notes ?? [])] } : kept;
     } catch (err) { throw err instanceof LocalAiSkipped ? err : e; }
   }
 }

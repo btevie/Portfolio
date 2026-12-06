@@ -141,7 +141,8 @@ describe("adapters", () => {
     const all = () => state.invoices.map((i) => [pathShape(i, state.invoices), conformalBand(i, state.invoices), stressBound(i, state.invoices), lineLeakage(i, state.invoices), kernelShift(i, state), sensitivity(i, state.invoices)]);
     const first = JSON.stringify(all());
     expect(JSON.stringify(all())).toBe(first);
-    expect(first).not.toContain("NaN");
+    const finite = (v: unknown): boolean => (typeof v === "number" ? Number.isFinite(v) : v && typeof v === "object" ? Object.values(v).every(finite) : true);
+    expect(all().every(finite)).toBe(true); // JSON turns NaN and Infinity into null, so check the numbers themselves
     expect(JSON.stringify(state)).toBe(before);
   });
 });

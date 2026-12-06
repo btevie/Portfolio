@@ -60,7 +60,10 @@ const units = (inv: Invoice): Map<string, Unit> => {
 function creditOn(inv: Invoice, all: Invoice[]): number {
   const neg = inv.lineItems.reduce((a, l) => (D(l.total).lt(0) ? a + cents(D(l.total).abs()) : a), 0);
   const disc = cents(inv.discounts || "0");
-  const notes = all.filter((c) => c.isCredit && c.extraction !== "mock" && c.vendorId === inv.vendorId && c.currency === inv.currency && dayDiff(inv.date, c.date) >= -3 && dayDiff(inv.date, c.date) <= 14).reduce((a, c) => a + cents(c.total), 0);
+  const peers = all.filter((b) => !b.isCredit && b.extraction !== "mock" && b.vendorId === inv.vendorId && b.currency === inv.currency);
+  // Each credit note belongs to the one bill it sits closest to, so a single note is never counted as a credit on two bills.
+  const owner = (c: Invoice) => peers.filter((b) => dayDiff(b.date, c.date) >= -3 && dayDiff(b.date, c.date) <= 14).sort((a, b) => Math.abs(dayDiff(a.date, c.date)) - Math.abs(dayDiff(b.date, c.date)) || a.date.localeCompare(b.date) || a.id.localeCompare(b.id))[0];
+  const notes = all.filter((c) => c.isCredit && c.extraction !== "mock" && c.vendorId === inv.vendorId && c.currency === inv.currency && owner(c)?.id === inv.id).reduce((a, c) => a + cents(c.total), 0);
   return Math.max(neg, disc) + notes;
 }
 

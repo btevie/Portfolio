@@ -65,25 +65,29 @@ export function reconcileStatement(st: Statement, invoices: Invoice[]): ReconFin
   const out: ReconFinding[] = [];
   const mine = realBills(invoices).filter((i) => i.vendorId === st.vendorId && i.currency === st.currency);
   const creditNotes = invoices.filter((i) => i.isCredit && i.extraction !== "mock" && i.vendorId === st.vendorId && i.currency === st.currency);
-  const vendor = mine[0] ?? creditNotes[0], head = vendor ? { id: "", vendorId: st.vendorId, vendorName: vendor.vendorName, date: "", currency: st.currency } : null;
+  const vendor = mine[0] ?? creditNotes[0], head = { id: "", vendorId: st.vendorId, vendorName: vendor?.vendorName ?? "", date: "", currency: st.currency };
   const byRef = (ref: string, list: Invoice[]) => { const k = normalizeInvoiceNumber(ref); return k ? list.find((i) => normalizeInvoiceNumber(i.number) === k) : undefined; };
   const claimed = new Set<string>();
   const src = (l: StatementLine) => `Statement "${st.label}": ${l.date} ${l.ref || "no reference"} ${l.description} ${l.kind === "charge" ? "" : "-"}${money(l.amount, st.currency)}`;
-  const o = (inv: Invoice | null, b: Parameters<typeof make>[1], date?: ISODate) => { const f = make(inv ?? (head ? { ...head } : null), b); if (date && !f.date) f.date = date; out.push(f); };
+  const o = (inv: Invoice | null, b: Parameters<typeof make>[1], date?: ISODate) => { const f = make(inv ?? { ...head }, b); if (date && !f.date) f.date = date; out.push(f); };
   const dates = st.lines.map((l) => l.date).sort(), from = dates[0], to = dates[dates.length - 1];
 
-  const matchedInv = new Map<string, Invoice>();
+  const matchedInv = new Map<string, Invoice>(), chargedOn = new Map<string, { sum: number; n: number; line: StatementLine }>();
   // Lines that carry a reference go first, so a line without one can never take the bill another line names.
   const charges = st.lines.filter((x) => x.kind === "charge").sort((a, b) => Number(!!byRef(b.ref, mine)) - Number(!!byRef(a.ref, mine)));
   for (const l of charges) {
     let inv = byRef(l.ref, mine);
-    if (!inv) inv = mine.find((i) => !claimed.has(i.id) && cents(i.total) === cents(l.amount) && Math.abs(dayDiff(i.date, l.date)) <= 7);
+    if (!inv && !normalizeInvoiceNumber(l.ref)) inv = mine.find((i) => !claimed.has(i.id) && cents(i.total) === cents(l.amount) && Math.abs(dayDiff(i.date, l.date)) <= 7);
     if (!inv) { o(null, { key: `${st.id}:${l.id}`, kind: "orphan_charge", severity: cents(l.amount) >= 5000 ? "high" : "medium", title: `Statement charge with no bill: ${l.description || l.ref}`, detail: `The statement lists ${money(l.amount, st.currency)} on ${l.date} that matches none of your saved bills.`,
       expected: "A bill for this charge", actual: money(l.amount, st.currency), amount: fromCents(cents(l.amount)), evidence: [src(l)], uncertainty: "The bill may simply not be saved here yet." }, l.date); continue; }
     claimed.add(inv.id); matchedInv.set(inv.id, inv);
-    const diff = cents(l.amount) - cents(inv.total);
-    if (diff !== 0) o(inv, { key: `${st.id}:${l.id}`, kind: "statement_amount", severity: Math.abs(diff) >= 5000 ? "high" : "medium", title: `Statement and bill disagree on ${inv.number}`, detail: `The statement charges ${money(l.amount, st.currency)}, the bill says ${money(inv.total, st.currency)}: ${diff > 0 ? "the statement is higher by" : "the statement is lower by"} ${money(fromCents(Math.abs(diff)), st.currency)}.`,
-      expected: money(inv.total, st.currency), actual: money(l.amount, st.currency), amount: diff > 0 ? fromCents(diff) : "0.00", evidence: [src(l), `Bill ${inv.number}: ${money(inv.total, st.currency)}`], uncertainty: "Tax, rounding or a re-issued bill could explain a small gap." });
+    const tally = chargedOn.get(inv.id); if (tally) { tally.sum += cents(l.amount); tally.n++; } else chargedOn.set(inv.id, { sum: cents(l.amount), n: 1, line: l });
+  }
+  // A bill charged more than once is compared on what the statement took in total, so a repeated 120.00 is not hidden by each row matching alone.
+  for (const [invId, { sum, n, line: l }] of chargedOn) {
+    const inv = matchedInv.get(invId)!, diff = sum - cents(inv.total);
+    if (diff !== 0) o(inv, { key: `${st.id}:${l.id}`, kind: "statement_amount", severity: Math.abs(diff) >= 5000 ? "high" : "medium", title: `Statement and bill disagree on ${inv.number}`, detail: `The statement charges ${money(fromCents(sum), st.currency)}${n > 1 ? ` (${n} charges)` : ""}, the bill says ${money(inv.total, st.currency)}: ${diff > 0 ? "the statement is higher by" : "the statement is lower by"} ${money(fromCents(Math.abs(diff)), st.currency)}.`,
+      expected: money(inv.total, st.currency), actual: money(fromCents(sum), st.currency), amount: diff > 0 ? fromCents(diff) : "0.00", evidence: [src(l), `Bill ${inv.number}: ${money(inv.total, st.currency)}`], uncertainty: "Tax, rounding or a re-issued bill could explain a small gap." });
   }
   // Payments per bill, matched by reference.
   const paid = new Map<string, number>();
@@ -100,13 +104,16 @@ export function reconcileStatement(st: Statement, invoices: Invoice[]): ReconFin
       expected: "Paid", actual: "Unpaid", amount: "0.00", evidence: [`Payments on statement: ${money(fromCents(got), st.currency)}`], uncertainty: "You may have paid it and not marked it." });
   }
   // Credits both ways.
-  const usedNotes = new Set<string>();
+  const usedNotes = new Set<string>(), appliedTo = new Map<string, { note: Invoice; sum: number; line: StatementLine }>();
   for (const l of st.lines.filter((x) => x.kind === "credit")) {
     const note = byRef(l.ref, creditNotes) ?? creditNotes.find((c) => !usedNotes.has(c.id) && cents(c.total) === cents(l.amount) && Math.abs(dayDiff(c.date, l.date)) <= 14);
     if (!note) { o(null, { key: `${st.id}:${l.id}`, kind: "credit_mismatch", severity: "low", title: `Credit on the statement with no credit note: ${l.description || l.ref}`, detail: `${money(l.amount, st.currency)} was credited on ${l.date}. Save the credit note so it can be tracked.`, expected: "A credit note", actual: money(l.amount, st.currency), amount: "0.00", evidence: [src(l)], uncertainty: "It may be a payment adjustment rather than a credit note." }); continue; }
     usedNotes.add(note.id);
-    if (cents(note.total) !== cents(l.amount)) o(note, { key: `${st.id}:${l.id}`, kind: "credit_mismatch", severity: "medium", title: `Credit applied for a different amount: ${note.number}`, detail: `The credit note says ${money(note.total, st.currency)}; the statement applied ${money(l.amount, st.currency)}. ${cents(l.amount) < cents(note.total) ? `${money(fromCents(cents(note.total) - cents(l.amount)), st.currency)} is still owed to you.` : "The statement gave more than the note."}`,
-      expected: money(note.total, st.currency), actual: money(l.amount, st.currency), amount: cents(l.amount) < cents(note.total) ? fromCents(cents(note.total) - cents(l.amount)) : "0.00", evidence: [src(l)], uncertainty: "Part of the credit may already have been used on an earlier statement." });
+    const got = appliedTo.get(note.id); if (got) got.sum += cents(l.amount); else appliedTo.set(note.id, { note, sum: cents(l.amount), line: l });
+  }
+  for (const { note, sum, line: l } of appliedTo.values()) {
+    if (sum !== cents(note.total)) o(note, { key: `${st.id}:${l.id}`, kind: "credit_mismatch", severity: "medium", title: `Credit applied for a different amount: ${note.number}`, detail: `The credit note says ${money(note.total, st.currency)}; the statement applied ${money(fromCents(sum), st.currency)}. ${sum < cents(note.total) ? `${money(fromCents(cents(note.total) - sum), st.currency)} is still owed to you.` : "The statement gave more than the note."}`,
+      expected: money(note.total, st.currency), actual: money(fromCents(sum), st.currency), amount: sum < cents(note.total) ? fromCents(cents(note.total) - sum) : "0.00", evidence: [src(l)], uncertainty: "Part of the credit may already have been used on an earlier statement." });
   }
   for (const c of creditNotes) if (!usedNotes.has(c.id) && from && c.date >= from && c.date <= addDays(to, 0))
     o(c, { key: `${st.id}:${c.id}:unapplied`, kind: "credit_mismatch", severity: "high", title: `Credit note not on the statement: ${c.number}`, detail: `A ${money(c.total, st.currency)} credit note dated ${c.date} falls inside this statement period but was not applied.`, expected: `-${money(c.total, st.currency)}`, actual: "Not shown", amount: fromCents(cents(c.total)),

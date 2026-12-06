@@ -60,6 +60,7 @@ export function crossFoot(input: { lines: CrossFootLine[]; subtotal?: string }, 
   // When the item totals already add up to the stated subtotal, the printed line totals are corroborated: a mismatch is then in qty or price, or the vendor's.
   const totalsCorroborated = subtotal !== null && balancedGap(itemSum.minus(subtotal));
   const wrapped = new Set<number>();
+  let incomplete = false; // a missing figure means the equation was never checked, so it cannot certify the invoice
 
   lines.forEach((l, i) => {
     const next = lines[i + 1];
@@ -76,7 +77,7 @@ export function crossFoot(input: { lines: CrossFootLine[]; subtotal?: string }, 
   lines.forEach((l, i) => {
     if (wrapped.has(i)) return;
     const q = num(l.quantity, locale), u = num(l.unitPrice, locale), t = num(l.total, locale);
-    if (!q || !u || !t) { for (const f of ["quantity", "unitPrice", "total"] as const) if (num(l[f], locale) === null) tags[fieldKey(i, f)] = "check-decimal"; return; }
+    if (!q || !u || !t) { incomplete = true; for (const f of ["quantity", "unitPrice", "total"] as const) if (num(l[f], locale) === null) tags[fieldKey(i, f)] = "check-decimal"; return; }
     const disc = num(l.discount, locale) ?? D(0), tax = num(l.tax, locale) ?? D(0);
     const gap = lineGap(q, u, t, disc, tax);
     const keys = (["quantity", "unitPrice", "total"] as const).map((f) => fieldKey(i, f));
@@ -144,7 +145,7 @@ export function crossFoot(input: { lines: CrossFootLine[]; subtotal?: string }, 
       }
     }
   }
-  return { tags, diagnoses, balanced: diagnoses.length === 0, repairs };
+  return { tags, diagnoses, balanced: diagnoses.length === 0 && !incomplete, repairs };
 }
 
 /** Applies one repair to an extracted invoice. Returns a new object. */
@@ -159,7 +160,7 @@ export function applyRepair(e: ExtractedInvoice, r: Repair): ExtractedInvoice {
 }
 
 /** Runs the solver on an extracted invoice. */
-export const crossFootInvoice = (e: ExtractedInvoice, locale?: NumberLocale) => crossFoot({ lines: e.lines, subtotal: e.subtotal }, locale);
+export const crossFootInvoice = (e: ExtractedInvoice, locale?: NumberLocale) => crossFoot({ lines: e.lines, subtotal: e.subtotalCalculated ? undefined : e.subtotal }, locale);
 
 /** Tab/Enter navigation across fields: the next uncertain key after `current` in `dir`, or null. Wraps around only when `wrap` is set. */
 export function nextUncertain(order: string[], uncertain: ReadonlySet<string>, current: string, dir: 1 | -1 = 1, wrap = false): string | null {
