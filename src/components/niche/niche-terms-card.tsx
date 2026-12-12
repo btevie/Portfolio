@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { actions } from "@/lib/data/store";
 import { NICHE_PACKS, type NichePackId, type NicheTerms } from "@/lib/niche/types";
-import { cleanNicheTerms } from "@/lib/niche/validate";
+import { cleanNicheTermsReport } from "@/lib/niche/validate";
 import type { Vendor } from "@/lib/types";
 import { Button, Disclosure, fieldClass } from "@/components/ui";
 
@@ -36,7 +36,8 @@ export function NicheTermsCard({ vendor }: { vendor: Vendor }) {
         charter: { ...(f.blockRate ? { blockHourRate: f.blockRate } : {}), ...(f.included ? { included: list(f.included) } : {}), ...(f.passThrough ? { passThrough: list(f.passThrough) } : {}), ...(f.markup ? { markupCapPct: f.markup } : {}) } },
       hospitality: { ...(f.country ? { country: f.country } : {}), ...(n?.hospitality?.vatRates ? { vatRates: n.hospitality.vatRates } : {}) },
     };
-    const clean = cleanNicheTerms(raw);
+    const { terms: clean, dropped } = cleanNicheTermsReport(raw);
+    if (dropped.length) return setMsg({ ok: false, text: `Not saved: ${dropped.join(", ")} ${dropped.length === 1 ? "was" : "were"} not valid. Amounts are plain numbers like 150 or 4200.50; the country is two letters.` });
     const typed = [f.prepaidBalance, f.prepaidUnits, f.freeDays, f.tiers, f.blockRate, f.included, f.passThrough, f.markup, f.country].some(Boolean);
     if (typed && !clean) return setMsg({ ok: false, text: "Some values were not valid numbers or codes. Amounts are plain numbers like 150 or 4200.50; the country is two letters." });
     actions.setNicheTerms(vendor.id, clean ?? null);

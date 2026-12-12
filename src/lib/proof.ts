@@ -70,3 +70,23 @@ export function proofFor(f: AuditFinding, inv: Pick<Invoice, "currency" | "taxRa
     ],
   };
 }
+
+/** "Expected … vs. Billed … = Variance …" for one finding. Without two plain amounts there is nothing to subtract, so no variance is claimed. */
+export function varianceLine(f: AuditFinding, inv: Pick<Invoice, "currency">): string {
+  const actual = amountOf(f.actual), expected = amountOf(f.expected);
+  const head = `Expected ${f.expected} vs. Billed ${f.actual}`;
+  return actual === null || expected === null ? head : `${head} = Variance ${signed(actual.minus(expected), inv.currency)}`;
+}
+
+/** The whole working as plain text, one fact per line, for pasting into an email or a note. */
+export function proofText(f: AuditFinding, inv: Pick<Invoice, "currency" | "taxRate" | "lineItems" | "vendorName" | "number">): string {
+  const p = proofFor(f, inv);
+  return [
+    `${inv.vendorName} ${inv.number}: ${f.title}`,
+    varianceLine(f, inv),
+    ...p.rows.filter((r) => r.role === "result").map((r) => `${r.label}: ${r.value}`),
+    p.atStakeNote,
+    ...(p.reconciles === false ? ["Warning: the stated difference does not match this subtraction."] : []),
+    p.basis,
+  ].join("\n");
+}

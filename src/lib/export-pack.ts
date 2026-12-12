@@ -6,6 +6,7 @@ import { extractionInfo, isSimulated } from "./evidence";
 import { RULE_META } from "./audit/engine";
 import { safeCsvRow } from "./csv-safe";
 import { DOSSIER_META, exactTotals, type TotalInput } from "./dossier-footer";
+import { projectColumns, resolveProfile, type Destination } from "./export-profiles";
 import { matcher, maskText, privateTerms } from "./redact";
 import type { AppState } from "./types";
 
@@ -15,11 +16,13 @@ export const RULESET_VERSION = "2026.11";
 const HEAD = ["vendor", "invoice_number", "invoice_date", "currency", "invoice_total", "rule", "finding", "expected", "invoice_says", "difference", "possible_overcharge_not_confirmed", "your_decision", "your_reason", "figures_came_from", "evidence"];
 
 /** One row per finding. Simulated (invented) invoices are left out. Amounts stay per row and per currency: nothing is summed. */
-export function findingsCsv(state: AppState, audits: Audits, opts: { includeMedical?: boolean; redact?: boolean } = {}): { csv: string; rows: number; medicalLeftOut: number; redacted: boolean; flagged: TotalInput[] } {
+export function findingsCsv(state: AppState, audits: Audits, opts: { includeMedical?: boolean; redact?: boolean; /** Where the file is going: caps what it may carry. */ destination?: Destination } = {}): { csv: string; rows: number; medicalLeftOut: number; redacted: boolean; flagged: TotalInput[] } {
+  const prof = resolveProfile(opts.destination, opts);
+  opts = { ...opts, redact: prof.redact, includeMedical: prof.includeMedical };
   const res = opts.redact ? matcher(privateTerms(state)) : null;
   const hide = (t: string) => (res ? maskText(t, res) : t);
   const flagged: TotalInput[] = [];
-  const lines = [safeCsvRow(HEAD)];
+  const lines = [safeCsvRow(projectColumns(HEAD, HEAD, prof.columns))];
   let medicalLeftOut = 0;
   for (const inv of state.invoices) {
     if (inv.isCredit || isSimulated(inv)) continue;
@@ -28,11 +31,11 @@ export function findingsCsv(state: AppState, audits: Audits, opts: { includeMedi
     for (const f of audits[inv.id]?.findings ?? []) {
       const decision = state.decisions[f.id] ?? (isOpen(state, f, audits) ? "open" : isOpen(state, f) ? "dismissed (same fee dismissed earlier)" : "resolved in recovery");
       flagged.push({ label: "Flagged (can overlap, not confirmed)", currency: inv.currency, amount: f.amountAtRisk });
-      lines.push(safeCsvRow([
+      lines.push(safeCsvRow(projectColumns(HEAD, [
         hide(inv.vendorName), hide(inv.number), inv.date, inv.currency, inv.total,
         RULE_META.find((r) => r.id === f.ruleId)?.name ?? f.ruleId, hide(f.title), hide(f.expected), hide(f.actual), f.difference, f.amountAtRisk,
         decision, hide(state.decisionReasons?.[f.id] ?? ""), extractionInfo(inv).short, hide(f.evidence.join(" | ")),
-      ]));
+      ], prof.columns)));
     }
   }
   return { csv: lines.join("\n") + "\n", rows: lines.length - 1, medicalLeftOut, redacted: Boolean(res), flagged };

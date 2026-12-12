@@ -81,3 +81,46 @@ describe("cross-checking the XML against the page", () => {
     expect(xcheckNotes({ status: "no-text", items: [] })[0]).toMatch(/no readable page text/);
   });
 });
+
+describe("VAT number, bank check digits and reverse charge", () => {
+  const base = parseEInvoice(withExtras({ tax: "DE 811 128 135" }));
+  const pg = (extra: string) => `${page()}\n${extra}`;
+  const find = (c: ReturnType<typeof crossCheckEInvoice>, f: string) => c.items.find((i) => i.field === f);
+  it("matches a VAT number printed on the page and flags a different one", () => {
+    expect(find(crossCheckEInvoice(base, pg("USt-IdNr. DE 811 128 135")), "vat_id")?.status).toBe("match");
+    expect(find(crossCheckEInvoice(base, pg("USt-IdNr. DE 123 456 789")), "vat_id")).toMatchObject({ status: "mismatch", visible: "DE123456789" });
+  });
+  it("says nothing about the VAT number when the page does not show one", () => {
+    expect(find(crossCheckEInvoice(base, page()), "vat_id")).toBeUndefined();
+  });
+  it("flags a malformed number and a number from another country than the seller", () => {
+    expect(find(crossCheckEInvoice({ ...base, sellerTaxId: "DE12" }, page()), "vat_id")?.status).toBe("mismatch");
+    expect(find(crossCheckEInvoice({ ...base, sellerTaxId: "NL123456789B01", sellerCountry: "DE" }, page()), "vat_id")?.note).toMatch(/belongs to NL/);
+  });
+  it("flags an XML bank account whose check digits are wrong", () => {
+    const bad = { ...base, payment: { ...base.payment, iban: "DE89370400440532013001" } };
+    expect(crossCheckEInvoice(bad, page({ iban: "DE89370400440532013001" })).items.some((i) => i.field === "iban" && i.status === "mismatch" && /check digits/.test(i.note))).toBe(true);
+  });
+  it("catches reverse charge on one side only", () => {
+    const rev = { ...base, vat: [{ category: "AE", rate: "0", taxable: "100.00", tax: "0.00" }] };
+    expect(find(crossCheckEInvoice(rev, page()), "reverse_charge")?.status).toBe("mismatch");
+    expect(find(crossCheckEInvoice(rev, pg("Reverse charge, article 196")), "reverse_charge")?.status).toBe("match");
+    expect(find(crossCheckEInvoice(base, pg("Reverse charge applies")), "reverse_charge")).toMatchObject({ status: "mismatch", xml: "VAT 19.00" });
+    expect(find(crossCheckEInvoice(base, page()), "reverse_charge")).toBeUndefined();
+  });
+  it("reports the new fields in plain words", () => {
+    const c = crossCheckEInvoice(base, pg("USt-IdNr. DE 811 128 135"));
+    expect(xcheckNotes(c)[0]).toMatch(/VAT number/);
+  });
+});
+
+describe("false-positive guards", () => {
+  const base = parseEInvoice(withExtras({ tax: "DE 811 128 135" }));
+  it("does not read a word like ITEM12345678 as a VAT number", () => {
+    expect(crossCheckEInvoice(base, `${page()}\nVAT included for ITEM 12345678`).items.find((i) => i.field === "vat_id")).toBeUndefined();
+  });
+  it("does not treat an intra-community supply (K) as a reverse charge", () => {
+    const k = { ...base, vat: [{ category: "K", rate: "0", taxable: "100.00", tax: "0.00" }] };
+    expect(crossCheckEInvoice(k, page()).items.find((i) => i.field === "reverse_charge")).toBeUndefined();
+  });
+});

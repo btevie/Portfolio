@@ -11,10 +11,40 @@ const LIMIT_KEY = "overbill:approval-limit";
 const readLimit = () => { try { return localStorage.getItem(LIMIT_KEY) ?? ""; } catch { return ""; } };
 const n = (v: number, d = 2) => v.toFixed(d);
 
+/* Plain heading first; the method name stays underneath for CPAs and auditors who want to cite it. */
+const PLAIN: Record<string, string> = {
+  "Billing regimes (DPMM clusters, orphan probability)": "Does this bill fit a known pattern?",
+  "Billing shape drift (Wasserstein W₂)": "Has the billing pattern shifted?",
+  "Cheeger conductance h(G)": "How tangled are the fees?",
+  "Dispute timing (optimal stopping)": "Best time to dispute",
+  "Fee loops (Hodge decomposition)": "Fees that charge each other",
+  "Fisher-Rao distance": "How far this bill is from usual",
+  "Hawkes branching multiplier": "Do charges trigger more charges?",
+  "HJB optimal action and value (Vt)": "Recommended next action",
+  "Hurst persistence (H) of the unit price": "Is the unit price drifting?",
+  "Lévy lead-lag area": "Which charge moves first?",
+  "Marchenko–Pastur spike count (λk > λ+)": "Unusual patterns across lines",
+  "Net transfer entropy (ΔTE, base → fees)": "Do base charges drive the fees?",
+  "Particle-filter hidden creep rate": "Estimated hidden price creep",
+  "Recent batch shift (kernel MMD)": "Recent bills vs. earlier bills",
+  "Regime-adaptive conformal interval": "Expected range for this bill",
+  "Risk Delta / Gamma": "How sensitive the total is to price changes",
+  "RPCA sparse overcharge support": "Lines that stand out from the rest",
+  "Schrödinger off-martingale leakage": "Unexplained drift in line totals",
+  "Sequential evidence (e-value wealth)": "Strength of evidence over time",
+  "Shape of the history (persistent homology)": "Shape of the billing history",
+  "Signature MMD": "Month-to-month path comparison",
+  "Stackelberg equilibrium demand (s*)": "Likely vendor response to a dispute",
+  "Stein discrepancy and Cornish–Fisher tail VaR": "Worst-case size of an unusual bill",
+  "Upper tail dependence (λU)": "Do big charges arrive together?",
+  "Wasserstein-DRO worst-case exposure": "Worst-case exposure per bill",
+};
+
 export function Block({ title, value, flag, children }: { title: string; value: string; flag?: string; children: React.ReactNode }) {
+  const plain = PLAIN[title];
   return (
     <section className="space-y-1 py-3 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">{title}</h4>{flag && <Pill tone="warn">{flag}</Pill>}</div>
+      <div className="flex flex-wrap items-start justify-between gap-2"><h4 className="min-w-0 text-sm font-semibold">{plain ?? title}{plain && <span className="block text-xs font-normal text-muted-foreground">{title}</span>}</h4>{flag && <Pill tone="warn">{flag}</Pill>}</div>
       <p className="num text-sm font-medium">{value}</p>
       <div className="text-xs text-muted-foreground">{children}</div>
     </section>

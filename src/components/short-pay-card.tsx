@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { D, formatMoney } from "@/lib/audit/money";
+import { netOpen } from "@/lib/ledger/net-open";
 import { useAppState } from "@/lib/data/store";
 import { caseFigures } from "@/lib/recovery";
 import { buildShortPay } from "@/lib/short-pay";
@@ -13,7 +14,7 @@ const AMT = /^\d{1,9}(\.\d{1,6})?$/;
 
 /** Pay this bill short by an overcharge you are still disputing, with the itemised explanation to send the vendor. Plans only: nothing is saved or marked paid. */
 export function ShortPayCard({ inv }: { inv: Invoice }) {
-  const { recovery } = useAppState();
+  const state = useAppState(), { recovery } = state;
   const open = useMemo(() => recovery.filter((r) => r.source !== "demo" && r.vendorId === inv.vendorId && r.currency === inv.currency && caseFigures(r).outstanding.gt(0)), [recovery, inv.vendorId, inv.currency]);
   const [shown, setShown] = useState(false);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
@@ -27,6 +28,7 @@ export function ShortPayCard({ inv }: { inv: Invoice }) {
   // A half-typed or unreadable credit must not be left out silently: the advice would then deduct less than the person meant.
   const manualBad = Boolean(ref.trim() || amt.trim()) && !(ref.trim() && AMT.test(amt));
   const plan = credits.length && !manualBad ? buildShortPay(inv, credits, { paidOn: todayISO() }) : null;
+  const after = plan && !("error" in plan) ? netOpen(state, inv, [plan]) : null;
   if (inv.isCredit || inv.paymentStatus === "paid" || D(inv.total).lte(0)) return null;
   if (!shown) return <div><Button size="sm" variant="secondary" onClick={() => setShown(true)}>Pay short by a disputed overcharge</Button></div>;
 
@@ -44,6 +46,7 @@ export function ShortPayCard({ inv }: { inv: Invoice }) {
       {plan && ("error" in plan ? <p role="alert" className="text-sm text-bad">{plan.error}</p> : (
         <div className="space-y-2">
           <p className="num text-sm font-medium" data-testid="short-pay-equation">{plan.equation}</p>
+          {after && <p className="num text-xs text-muted-foreground" data-testid="short-pay-open">Open balance on this bill after the deduction: {m(after.open)}. {after.notes.join(" ")}</p>}
           <pre className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">{plan.remittance}</pre>
           <Button size="sm" variant="primary" onClick={() => void navigator.clipboard.writeText(plan.remittance).then(() => notify({ message: "Remittance advice copied.", tone: "ok" }))}>Copy remittance advice</Button>
         </div>

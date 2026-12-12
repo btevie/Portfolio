@@ -26,7 +26,7 @@ export async function expandBundle(input: File[], parseOrOpts: ExpandOptions | (
   const o: ExpandOptions = typeof parseOrOpts === "function" ? { parse: parseOrOpts } : parseOrOpts;
   const parse = o.parse ?? parseEmlSandboxed;
   const out: Expanded = { files: [], texts: [], statements: [], mails: [], notes: [], rejected: [] };
-  let total = Math.min(input.length, 100), done = 0;
+  let total = Math.min(input.length, 100), done = 0, started = 0;
   const take = (c: Converted) => { out.files.push(...c.files); out.texts.push(...c.texts); out.statements.push(...c.statements); out.notes.push(...c.notes); out.rejected.push(...c.rejected); };
   async function one(f: File, fromZip: boolean) {
     if (o.signal?.aborted) return;
@@ -36,6 +36,7 @@ export async function expandBundle(input: File[], parseOrOpts: ExpandOptions | (
       if (!g.ok) { out.paused = g.reason; out.notes.push(g.message); out.rejected.push({ name: f.name, reason: `${f.name}: not opened (${g.reason === "memory" ? "low memory" : "storage full"}). Add it again later.` }); done++; return; }
       if (g.note && !out.notes.includes(g.note)) out.notes.push(g.note);
     }
+    started++;
     o.onProgress?.({ done, total, name: f.name });
     // One file that cannot even be looked at (deleted, unreadable, a reader that throws) is listed with its reason; the others carry on.
     try { await open(f, fromZip); } catch (e) { out.rejected.push({ name: f.name, reason: `${f.name}: ${e instanceof Error && e.message ? e.message : "could not be read."}` }); } finally { done++; o.onProgress?.({ done, total, name: f.name }); await tick(); }
@@ -49,8 +50,10 @@ export async function expandBundle(input: File[], parseOrOpts: ExpandOptions | (
         const z = await readZip(zipBuf, WANTED);
         total += z.files.length;
         // Each entry is dropped as soon as it is read, so a big archive never holds every file at once.
+        const before = started;
         for (const e of z.files) { const data = e.data; e.data = new Uint8Array(0); await one(makeFile(e.name, data as BlobPart), true); }
-        out.notes.push(`${f.name}: ${z.files.length} file${z.files.length === 1 ? "" : "s"} unpacked on this device.`, ...z.skipped.slice(0, 5));
+        const opened = started - before;
+        out.notes.push(`${f.name}: ${opened === z.files.length ? `${opened} file${opened === 1 ? "" : "s"}` : `${opened} of ${z.files.length} files`} unpacked on this device.`, ...z.skipped.slice(0, 5));
       } catch (e) { out.rejected.push({ name: f.name, reason: `${f.name}: ${e instanceof Error ? e.message : "could not be opened."}` }); }
       finally { releaseBuffer(zipBuf); }
       return;

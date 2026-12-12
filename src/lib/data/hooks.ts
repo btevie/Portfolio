@@ -13,17 +13,18 @@ export const TWO_STAGE_FROM = 150;
 const fastCache = new WeakMap<object, Audits>(), inflight = new WeakMap<object, Promise<Audits>>();
 const fastFor = (state: AppState) => { let a = fastCache.get(state); if (!a) fastCache.set(state, (a = auditAllFast(state))); return a; };
 // The newest full result. While a new one is being worked out, bills that have not changed keep their full findings, so totals do not dip and bounce back.
-let last: { invoices: Map<string, object>; audits: Audits } | null = null;
+let last: { invoices: Map<string, object>; audits: Audits; settings: object; vendors: object; rates: object; medical: object | undefined } | null = null;
 function whilePending(state: AppState): Audits {
   const fast = fastFor(state);
-  if (!last) return fast;
+  // The findings depend on settings, vendors, rates and medical bills too: a change to any of them makes the old per-bill findings stale.
+  if (!last || last.settings !== state.settings || last.vendors !== state.vendors || last.rates !== state.contractRates || last.medical !== state.medicalBills) return fast;
   const out: Audits = { ...fast };
   for (const i of state.invoices) if (last.invoices.get(i.id) === i && last.audits[i.id]) out[i.id] = last.audits[i.id];
   return out;
 }
 function deepFor(state: AppState): Promise<Audits> {
   let p = inflight.get(state);
-  if (!p) inflight.set(state, (p = auditStateOffThread(state).then((audits) => { primeAudit(state, audits); last = { invoices: new Map(state.invoices.map((i) => [i.id, i])), audits }; return audits; })));
+  if (!p) inflight.set(state, (p = auditStateOffThread(state).then((audits) => { primeAudit(state, audits); last = { invoices: new Map(state.invoices.map((i) => [i.id, i])), audits, settings: state.settings, vendors: state.vendors, rates: state.contractRates, medical: state.medicalBills }; return audits; })));
   return p;
 }
 

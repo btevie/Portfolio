@@ -25,7 +25,7 @@ import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegRe
 import { buildBundleManifest } from "@/security/manifest";
 import { CiteChips } from "@/components/citations";
 import { applyPhrases, useWorkspace } from "@/lib/workspace";
-import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, safeMailto, TONE_LABEL, type DisputeRequest, type DisputeTone } from "@/lib/dispute-kit";
+import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, draftCheckNote, disputeGate, kitSummaryText, REQUEST_LABEL, safeMailto, TONE_LABEL, type DisputeRequest, type DisputeTone } from "@/lib/dispute-kit";
 import { cn } from "@/lib/cn";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Textarea } from "@/components/ui/textarea";
@@ -71,7 +71,13 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const generated = later ? later.body : opzeg ? opzegbriefText(opzeg) : kit ? applyPhrases(kit.message, ws) : draftNote(inv, findings, state.decisions, sender, tone);
   const text = applyFills(edits[key] ?? generated, fills);
   const dirty = edits[key] !== undefined && edits[key] !== generated;
+  // Every amount, date and code in the note must be on the bill or in the checks. The person is told, and decides; nothing is changed for them.
+  const figureNote = useMemo(() => (finding && kit && !later && !opzeg ? draftCheckNote(inv, finding, kit, text, { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices }) : null), [finding, kit, later, opzeg, inv, text, state.contractRates, state.vendors, state.invoices]);
 
+  // The same note held to the ledger too: a claim your own records contradict (unpaid when it is paid, a credit that is not there) is stopped until you have looked at it.
+  const gate = useMemo(() => (finding && kit && !later && !opzeg ? disputeGate(inv, finding, kit, text, state, { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices }) : null), [finding, kit, later, opzeg, inv, text, state]);
+  const [ackText, setAckText] = useState<string | null>(null);
+  const held = !!gate && !gate.allowed && ackText !== text;
   const [copied, setCopied] = useState<"idle" | "ok" | "fail" | "evidence">("idle");
   const [logged, setLogged] = useState(false);
   const [armCancel, setArmCancel] = useState(false); // a second tap is needed before edited wording is thrown away
@@ -217,6 +223,9 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       {finding && !later && !opzeg && !(ws.opener || ws.closer || ws.signoff) && <p className="mb-2 text-xs text-muted-foreground">Want it to sound like you? <Link href="/settings?tab=account" className="font-medium text-primary hover:underline">Save your own opening and closing lines</Link>, kept on this device.</p>}
       <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">(edited)</span>}</label>
       <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={finding ? 13 : 16} className="text-sm leading-relaxed" />
+      {figureNote && <p role="alert" data-testid="figure-check" className="mt-2 text-sm text-bad">{figureNote}</p>}
+      {gate && gate.contradictions.length > 0 && <div role="alert" data-testid="ledger-gate" className="mt-2 rounded-lg border border-bad/30 bg-bad-bg px-3 py-2 text-sm text-bad"><p className="font-medium">Your records disagree with this note.</p><ul className="mt-1 list-disc pl-5">{gate.contradictions.map((c, i) => <li key={i}>{c.claim} {c.ledger}</li>)}</ul></div>}
+      {gate && !gate.allowed && <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-primary" checked={ackText === text} onChange={(e) => setAckText(e.target.checked ? text : null)} /><span>I checked this note against my records and it is right.</span></label>}
       <BlankChips text={edits[key] ?? generated} fills={fills} onFill={(b, v) => setFills((f) => ({ ...f, [b]: v }))} />
       {dirty && <button type="button" onClick={() => setEdits((m) => { const { [key]: _drop, ...rest } = m; void _drop; return rest; })} className="mt-1 min-h-9 cursor-pointer text-xs font-medium text-primary hover:underline">Reset to the suggested wording</button>}
       <div className="mt-2 flex flex-wrap items-center gap-3"><CopyMorph size="sm" done={copied === "ok"} onClick={() => copyText(text, "ok")}>Copy message</CopyMorph></div>
@@ -264,10 +273,10 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
             {canSend && <>
             <label className="w-full text-xs text-muted-foreground">Their email address (optional, it’s usually printed on the bill)<input type="email" autoComplete="off" value={to} onChange={(e) => setTo(e.target.value)} placeholder="billing@…" className="mt-1 h-11 w-full rounded-xl border bg-card px-3 text-sm text-foreground" /></label>
-            <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
+            <a href={held ? undefined : mailto} aria-disabled={held || undefined} onClick={(e) => { if (held) { e.preventDefault(); return; } logDisputed(); }} className={cn("inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground", held && "pointer-events-none opacity-50")}><MailPlus className="size-4" aria-hidden />Open in Mail</a>
             <MoreOptions label="Share or copy instead">
             {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
-            <CopyMorph done={copied === "ok"} className="min-h-11" onClick={async () => { if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>
+            <CopyMorph done={copied === "ok"} className={cn("min-h-11", held && "pointer-events-none opacity-50")} onClick={async () => { if (held) return; if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>
             </MoreOptions>
             </>}
             <Button className="min-h-11" onClick={() => setStep(1)}>Back</Button>

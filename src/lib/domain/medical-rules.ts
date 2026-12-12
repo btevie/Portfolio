@@ -1,4 +1,5 @@
 import { D, Decimal, formatMoney, str2 } from "../audit/money";
+import { toMinor } from "../engine/minor";
 import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../audit/normalize";
 import { makeFinding, lineTaxFactor, withTax } from "../audit/rules/util";
 import type { AuditContext, Rule } from "../audit/types";
@@ -31,7 +32,7 @@ export function balanceBilling(inv: Pick<Invoice, "lineItems">, m: MedicalBill |
     if (!e) continue;
     used.add(e.id);
     if (e.allowed === undefined) continue;
-    const billed = D(l.total).times(100).round().toNumber(), allowed = D(e.allowed).times(100).round().toNumber();
+    const billed = Number(toMinor(l.total, "EUR")), allowed = Number(toMinor(e.allowed, "EUR"));
     if (billed > allowed) out.push({ lineId: l.id, label: l.description, billedCents: billed, allowedCents: allowed, excessCents: billed - allowed });
   }
   return out;

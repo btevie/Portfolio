@@ -20,7 +20,7 @@ export function exact(v: string): [bigint, number] {
 }
 
 /** Move a value from `from` decimals to `to`, rounding half away from zero. */
-function rescale(n: bigint, from: number, to: number): bigint {
+export function rescale(n: bigint, from: number, to: number): bigint {
   if (from <= to) return n * BigInt(10) ** BigInt(to - from);
   const div = BigInt(10) ** BigInt(from - to), abs = n < 0 ? -n : n;
   const r = (abs + div / BigInt(2)) / div;

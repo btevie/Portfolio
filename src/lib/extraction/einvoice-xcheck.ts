@@ -2,6 +2,8 @@ import type { EInvoice } from "../audit/domains/einvoice";
 import { fromMinor, toMinor } from "../ap/early-discount";
 import { headingNumber } from "./pdf-pages";
 import { normalizeInvoiceNumber } from "../audit/normalize";
+import { normalizeVatId, vatIdCountry } from "../audit/vatAuditor";
+import { isValidIban } from "../iban-guard";
 
 /**
  * A hybrid invoice (Factur-X / ZUGFeRD) shows one thing and carries another: the visible page and the XML inside it. They are
@@ -9,7 +11,7 @@ import { normalizeInvoiceNumber } from "../audit/normalize";
  * the figures that matter for payment: the total, the invoice number and the bank account. Pure and deterministic.
  */
 export type XStatus = "match" | "mismatch" | "unverified";
-export interface XCheckItem { field: "total" | "number" | "iban"; status: XStatus; xml: string; visible?: string; note: string }
+export interface XCheckItem { field: "total" | "number" | "iban" | "vat_id" | "reverse_charge"; status: XStatus; xml: string; visible?: string; note: string }
 export interface XCheck { status: XStatus | "no-text"; items: XCheckItem[] }
 
 /** Every amount with exactly two decimals in the text, in minor units. Handles 1,234.56 · 1.234,56 · 1 234,56 · 1234.56. */
@@ -31,6 +33,17 @@ const IBAN = /\b[A-Z]{2}\d{2}(?:[  ]?[A-Z0-9]{2,4}){3,8}\b/g;
 const IBAN_LEN: Record<string, number> = { DE: 22, NL: 18, FR: 27, ES: 24, IT: 27, BE: 16, GB: 22, AT: 20, CH: 21, IE: 22, PT: 25, LU: 20, DK: 18, SE: 24, NO: 15, FI: 18, PL: 28 };
 const trimIban = (x: string) => { const n = IBAN_LEN[x.slice(0, 2)]; return n && x.length > n ? x.slice(0, n) : x; };
 const ibansIn = (text: string): string[] => [...new Set([...text.toUpperCase().matchAll(IBAN)].map((m) => trimIban(m[0].replace(/[\s ]/g, ""))).filter((s) => s.length >= 15 && s.length <= 34))];
+const EU_PREFIX = new Set(["AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "ES", "FI", "FR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"]);
+const REVERSE_PAGE = /\b(?:reverse[- ]charge|btw\s+verlegd|autoliquidation|steuerschuldnerschaft\s+des\s+leistungsempf\w+|art(?:icle|\.)?\s*196|inversi[oó]n\s+del\s+sujeto|inversione\s+contabile)\b/i;
+/** VAT numbers printed on lines that talk about VAT or tax ids. Normalised, de-duplicated. */
+function vatIdsIn(text: string): string[] {
+  const out = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    if (!/\b(?:vat|btw|ust|mwst|tva|iva|tax\s*id|steuer)/i.test(line)) continue;
+    for (const m of line.toUpperCase().matchAll(/\b([A-Z]{2})[ .\-]?((?:[0-9A-Z][ .\-]?){7,13}[0-9A-Z])\b/g)) { const id = normalizeVatId(m[1] + m[2]); if (vatIdCountry(id) !== null) out.add(id); /* only well-formed numbers: "ITEM12345678" is not a VAT number */ }
+  }
+  return [...out];
+}
 const mask = (s: string) => `…${s.slice(-4)}`;
 
 export function crossCheckEInvoice(e: EInvoice, visibleText: string): XCheck {
@@ -75,6 +88,28 @@ export function crossCheckEInvoice(e: EInvoice, visibleText: string): XCheck {
 
   else if (xmlIban) items.push({ field: "iban", status: "unverified", xml: mask(xmlIban), note: `The XML pays ${mask(xmlIban)}; no bank account was found on the page to compare it with.` });
 
+  // A bank account that fails its own check digits is wrong whichever side it is on.
+  if (xmlIban && !isValidIban(xmlIban)) items.push({ field: "iban", status: "mismatch", xml: mask(xmlIban), note: `The bank account ${mask(xmlIban)} in the XML fails its check digits, so it is mistyped or invented. Do not pay it until the vendor confirms the account.` });
+
+  // VAT number: its shape, its country against the seller's, and whether the page shows the same one.
+  const xmlVat = e.sellerTaxId ? normalizeVatId(e.sellerTaxId) : undefined;
+  if (xmlVat && /^[A-Z]{2}/.test(xmlVat)) {
+    const pageVat = vatIdsIn(text);
+    if (!vatIdCountry(xmlVat) && EU_PREFIX.has(xmlVat.slice(0, 2))) items.push({ field: "vat_id", status: "mismatch", xml: xmlVat, note: `The VAT number ${xmlVat} in the XML is not shaped like a ${xmlVat.slice(0, 2)} VAT number. Ask the vendor for the right one before relying on this invoice for VAT.` });
+    else if (e.sellerCountry && /^[A-Z]{2}$/.test(e.sellerCountry.toUpperCase()) && EU_PREFIX.has(xmlVat.slice(0, 2)) && e.sellerCountry.toUpperCase() !== xmlVat.slice(0, 2) && !(e.sellerCountry.toUpperCase() === "GR" && xmlVat.startsWith("EL")))
+      items.push({ field: "vat_id", status: "mismatch", xml: xmlVat, note: `The seller is in ${e.sellerCountry.toUpperCase()}, but the VAT number ${xmlVat} belongs to ${xmlVat.slice(0, 2)}. They should agree.` });
+    else if (pageVat.length) items.push(pageVat.includes(xmlVat) ? { field: "vat_id", status: "match", xml: xmlVat, note: "The VAT number matches." } : { field: "vat_id", status: "mismatch", xml: xmlVat, visible: pageVat.join(", "), note: `The XML says the seller's VAT number is ${xmlVat}, the page says ${pageVat.join(", ")}.` });
+  }
+
+  // Reverse charge: the page and the XML must tell the same story about who accounts for the VAT.
+  const cats = new Set(e.vat.map((v) => (v.category ?? "").toUpperCase()));
+  const xmlReverse = cats.has("AE"); // K is an exempt intra-community supply, not a reverse charge
+  const xmlTax = e.vat.reduce((a, v) => a + (toMinor(v.tax) ?? 0), 0);
+  const pageReverse = REVERSE_PAGE.test(text);
+  if (xmlReverse && !pageReverse) items.push({ field: "reverse_charge", status: "mismatch", xml: "reverse charge", note: "The XML says the customer accounts for the VAT (reverse charge), but the page does not say so. Ask the vendor which treatment applies." });
+  else if (!xmlReverse && pageReverse && xmlTax > 0) items.push({ field: "reverse_charge", status: "mismatch", xml: `VAT ${fromMinor(xmlTax)}`, note: `The page says reverse charge, but the XML charges ${fromMinor(xmlTax)} of VAT. Only one of them can be right.` });
+  else if (xmlReverse && pageReverse) items.push({ field: "reverse_charge", status: "match", xml: "reverse charge", note: "Both say reverse charge." });
+
   const status: XCheck["status"] = items.some((i) => i.status === "mismatch") ? "mismatch" : items.some((i) => i.status === "unverified") ? "unverified" : "match";
   return { status, items };
 }
@@ -82,7 +117,7 @@ export function crossCheckEInvoice(e: EInvoice, visibleText: string): XCheck {
 /** The reader's notes for a hybrid invoice: one line when everything agrees, every difference spelled out when it does not. */
 export function xcheckNotes(c: XCheck): string[] {
   if (c.status === "no-text") return ["This PDF has no readable page text, so the XML inside it could not be compared with what the page shows."];
-  if (c.status === "match") return [`The XML inside this PDF agrees with the page: same ${c.items.map((i) => (i.field === "iban" ? "bank account" : i.field === "number" ? "invoice number" : "total")).join(", ") || "figures"}.`];
+  if (c.status === "match") return [`The XML inside this PDF agrees with the page: same ${c.items.map((i) => (i.field === "iban" ? "bank account" : i.field === "number" ? "invoice number" : i.field === "vat_id" ? "VAT number" : i.field === "reverse_charge" ? "VAT treatment" : "total")).join(", ") || "figures"}.`];
   const bad = c.items.filter((i) => i.status === "mismatch"), weak = c.items.filter((i) => i.status === "unverified");
   return [...bad.map((i) => `Check this first: ${i.note}`), ...(bad.length ? [] : weak.map((i) => i.note))];
 }

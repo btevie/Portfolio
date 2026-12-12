@@ -4,6 +4,7 @@ import { domainFindings } from "../domain";
 import { quantOutlierFindings } from "./quant-outlier";
 import { paymentArbitrageFindings } from "./payment-arbitrage";
 import { roundingBiasFindings } from "./rounding-bias";
+import { invoiceBiasFindings } from "./residual-bias";
 import { wkiStaircaseFindings } from "./wki-staircase";
 import { semanticNoveltyFindings } from "./semantic-novelty";
 import { paymentGuardFindings } from "./payment-guard";
@@ -97,7 +98,7 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
   const on = (id: DetectorId) => q.detectors[id] !== false;
   const enough = priorInvoices(invoice, ctx).length >= q.minHistory;
   const run = (id: DetectorId, stat: boolean, f: () => AuditFinding[]) => (on(id) && (!stat || enough) ? f() : []);
-  const forensic = [...(on("zscore") && enough || q.roundNumber ? forensicAuditFindings(invoice, ctx) : []), ...run("inflation", false, () => inflationIndexFindings(invoice, ctx)), ...run("forecast", true, () => forecastAnomalyFindings(invoice, ctx)), ...run("vendorGraph", false, () => vendorGraphFindings(invoice, ctx)), ...run("subsetSum", false, () => reconcileMathFindings(invoice)), ...run("mad", true, () => quantOutlierFindings(invoice, ctx)), ...run("unitDecomp", false, () => unitDecompositionFindings(invoice, ctx)), ...run("holt", true, () => holtSeasonalFindings(invoice, ctx)), ...run("paymentGuard", false, () => paymentGuardFindings(invoice, ctx)), ...run("novelty", false, () => semanticNoveltyFindings(invoice, ctx)), ...run("staircase", false, () => wkiStaircaseFindings(invoice, ctx)), ...run("roundingBias", false, () => roundingBiasFindings(invoice, ctx)), ...run("paymentArbitrage", false, () => paymentArbitrageFindings(invoice)), ...run("shrinkflation", false, () => shrinkflationFindings(invoice, ctx)), ...run("tactics", false, () => tacticFindings(invoice, ctx)), ...benfordFindings(invoice, ctx)]
+  const forensic = [...(on("zscore") && enough || q.roundNumber ? forensicAuditFindings(invoice, ctx) : []), ...run("inflation", false, () => inflationIndexFindings(invoice, ctx)), ...run("forecast", true, () => forecastAnomalyFindings(invoice, ctx)), ...run("vendorGraph", false, () => vendorGraphFindings(invoice, ctx)), ...run("subsetSum", false, () => reconcileMathFindings(invoice)), ...run("mad", true, () => quantOutlierFindings(invoice, ctx)), ...run("unitDecomp", false, () => unitDecompositionFindings(invoice, ctx)), ...run("holt", true, () => holtSeasonalFindings(invoice, ctx)), ...run("paymentGuard", false, () => paymentGuardFindings(invoice, ctx)), ...run("novelty", false, () => semanticNoveltyFindings(invoice, ctx)), ...run("staircase", false, () => wkiStaircaseFindings(invoice, ctx)), ...run("roundingBias", false, () => [...roundingBiasFindings(invoice, ctx), ...invoiceBiasFindings(invoice)]), ...run("paymentArbitrage", false, () => paymentArbitrageFindings(invoice)), ...run("shrinkflation", false, () => shrinkflationFindings(invoice, ctx)), ...run("tactics", false, () => tacticFindings(invoice, ctx)), ...benfordFindings(invoice, ctx)]
     .filter((f) => !ctx.config.disabledRules.includes(f.ruleId))
     .filter((f) => !f.id.includes(":forensic-zscore") || (on("zscore") && enough))
     .filter((f) => !f.id.includes(":forensic-round-") || q.roundNumber);

@@ -20,6 +20,7 @@ export function plainNumber(raw: string): string | null {
   let t = raw.trim().replace(/\s+/g, "");
   if (t.includes(",") && t.includes(".")) t = t.lastIndexOf(",") > t.lastIndexOf(".") ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
   else if (t.includes(",")) t = /,\d{3}$/.test(t) && !/^0,/.test(t) ? t.replace(/,/g, "") : t.replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t) && !/^0\./.test(t)) t = t.replace(/\./g, ""); // "1.500" is a thousands group, as "1,500" is
   return /^\d{1,12}(\.\d{1,6})?$/.test(t) ? t : null;
 }
 

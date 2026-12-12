@@ -1,4 +1,5 @@
 "use client";
+import { MoneyStripBar } from "@/components/money-strip";
 import { TriageButton } from "@/components/triage-deck";
 import { CountUpMoney } from "@/components/count-up";
 import Link from "next/link";
@@ -216,6 +217,7 @@ export function Dashboard() {
     <div className="grid w-full min-w-0 grid-cols-1 gap-6">
       <h1 className="sr-only">Home</h1>
       <Greeting className="text-3xl" />
+      <MoneyStripBar state={state} audits={audits} />
       <div className="grid min-w-0 grid-cols-2 items-start gap-x-8">
         {figures}
         <NextActions actions={actions} />
@@ -235,6 +237,7 @@ export function Dashboard() {
       {/* The sample bar is hidden on this screen on a phone, so say it here. */}
       {state.invoices.some((i) => i.source === "demo") && <p className="-mb-4 w-fit rounded-full border border-line bg-muted px-3 py-1 text-xs font-medium" data-testid="sample-badge">{hasOwnData(state) ? "Includes sample data" : "Sample data, not your bills"}</p>}
       {figures}
+      <MoneyStripBar state={state} audits={audits} />
       <NextActions actions={actions} compact />
     </div>
   );

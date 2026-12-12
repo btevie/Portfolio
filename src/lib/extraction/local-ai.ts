@@ -1,5 +1,6 @@
 import { isMedicalText } from "./medical-text";
-import { applyDescriptions, type RuleProposal } from "./ai/enrich";
+import { applyDescriptions, proposalIsGrounded, type RuleProposal } from "./ai/enrich";
+import { scanInjection } from "./ai-guard";
 import { MAX_TEXT_CHARS, type ExtractedInvoice } from "./types";
 import { useSyncExternalStore } from "react";
 
@@ -39,15 +40,26 @@ export class LocalAiSkipped extends Error {}
  */
 export async function localAiEnrich(text: string, e: ExtractedInvoice): Promise<ExtractedInvoice> {
   if (!onLoopback() || isMedicalText(text) || e.medical || !e.lines.length) return e;
+  // Abstain before anything is sent: a document that talks to a model is not handed to one.
+  const probe = scanInjection(text, ...e.lines.map((l) => l.description));
+  if (probe.flagged) return { ...e, notes: [...(e.notes ?? []), `The AI reader skipped this bill: it contains wording aimed at an AI (${probe.hits.join("; ")}). The figures were read on this device and are unchanged. Check them against the bill.`] };
   const r = await fetch("/api/ai-audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text.slice(0, MAX_TEXT_CHARS), descriptions: e.lines.map((l) => l.description), model: localAiModel() }) });
   if (!r.ok) return e;
-  const j = (await r.json().catch(() => null)) as { descriptions?: { line: number; from: string; to: string }[]; proposals?: RuleProposal[] } | null;
+  const j = (await r.json().catch(() => null)) as { descriptions?: { line: number; from: string; to: string }[]; proposals?: RuleProposal[]; abstained?: string } | null;
   if (!j) return e;
-  const { lines, changed } = applyDescriptions(e.lines, { descriptions: (j.descriptions ?? []).map((d) => ({ i: d.line, text: d.to })) });
-  const proposals = (j.proposals ?? []).filter((p) => p && (p.kind === "contract_rate" || p.kind === "renewal")).slice(0, 12);
+  if (j.abstained) return { ...e, notes: [...(e.notes ?? []), `${String(j.abstained).slice(0, 300)} The figures were read on this device and are unchanged.`] };
+  // The answer is checked again here against this page's own text: a reworded line needs its original in the document, and a proposal needs a real quote.
+  const { lines, changed, needsReview } = applyDescriptions(e.lines, { descriptions: (j.descriptions ?? []).map((d) => ({ i: d.line, text: d.to })) }, text);
+  const sent = (j.proposals ?? []).filter((p) => p && (p.kind === "contract_rate" || p.kind === "renewal")).slice(0, 12);
+  const proposals = sent.filter((p) => proposalIsGrounded(p, text));
+  const unanchored = needsReview + sent.length - proposals.length;
   return {
     ...e, lines, // same lines in the same order: only the wording differs
     ...(proposals.length ? { ruleProposals: proposals } : {}),
-    ...(changed.length ? { notes: [...(e.notes ?? []), `The local AI reworded ${changed.length} description${changed.length === 1 ? "" : "s"}. The amounts are unchanged. Originals: ${changed.map((c) => `"${c.from}"`).join(", ")}.`] } : {}),
+    ...(unanchored || changed.length ? { notes: [
+      ...(e.notes ?? []),
+      ...(unanchored ? [`${unanchored} AI suggestion${unanchored === 1 ? " was" : "s were"} dropped because ${unanchored === 1 ? "it" : "they"} could not be matched to the bill's text.`] : []),
+      ...(changed.length ? [`The local AI reworded ${changed.length} description${changed.length === 1 ? "" : "s"}. The amounts are unchanged. Originals: ${changed.map((c) => `"${c.from}"`).join(", ")}.`] : []),
+    ] } : {}),
   };
 }

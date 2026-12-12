@@ -21,7 +21,7 @@ export function OutcomePanel({ r }: { r: RecoveryRecord }) {
   const asOf = today();
   const outcome = disputeOutcome(r, asOf);
   const memos = matchCreditMemos(app, asOf).filter((m) => m.recordId === r.id);
-  const bal = disputeBalance(r, memos.map((m) => app.invoices.find((i) => i.id === m.memoId)!).filter(Boolean));
+  const bal = disputeBalance(r, memos);
   if (!outcome) return null;
   const offer = analyseOffer(r);
   const draft = nextEscalationDraft(r, asOf, senderName(app.user));

@@ -1,4 +1,5 @@
 import { ratesOn } from "../ledger/rates";
+import { toMinor } from "../engine/minor";
 import { D, Decimal, formatMoney, round2, str2 } from "../audit/money";
 import { normalizeDescription, parseISO } from "../audit/normalize";
 import { makeFinding, lineTaxFactor, withTax } from "../audit/rules/util";
@@ -38,7 +39,7 @@ export interface ThreeWayRow {
 export function threeWayMatch(inv: Invoice, rates: ContractRate[], usage: UsageRecord[]): ThreeWayRow[] {
   rates = ratesOn(rates, inv.date);
   const month = inv.date.slice(0, 7), rows: ThreeWayRow[] = [], claimed = new Set<string>();
-  const cents = (d: Decimal) => Decimal.max(0, d).times(100).round().toNumber();
+  const cents = (d: Decimal) => Number(toMinor(Decimal.max(0, d).toFixed(2), "EUR"));
   const items = inv.lineItems.filter((l) => l.kind === "item");
   const names = [...new Set([...usage.filter((u) => u.month === month).map((u) => u.match), ...rates.filter((r) => r.vendorId === inv.vendorId && r.currency === inv.currency).map((r) => r.match)])];
   for (const match of names.sort((a, b) => b.length - a.length)) {

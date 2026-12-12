@@ -1,4 +1,5 @@
 import { groupIntoLines, pdfLinesToText } from "./pdf-layout";
+import { MAX_RISKS, scanOperators, scanTextLayer, type LayerItem, type LayerRisk } from "./text-layer-guard";
 
 /** Same event the OCR reader uses, so the upload dialog shows "Reading page 2 of 8" for text PDFs too. */
 const report = (fraction: number, stage: string) => {
@@ -14,7 +15,7 @@ const SAFE_PDF_OPTIONS = { isEvalSupported: false, enableXfa: false, enableScrip
 
 export interface PdfAttachment { name: string; data: Uint8Array }
 /** `pages` is the raw text of each page (for finding invoice numbers and page markers); `pageLines` are the same lines, ready for `pdfLinesToText`. */
-export interface PdfRead { pages: string[]; pageLines: string[][]; attachments: PdfAttachment[]; numPages: number }
+export interface PdfRead { pages: string[]; pageLines: string[][]; attachments: PdfAttachment[]; numPages: number; /** Ways the text layer can differ from the printed page (overlaid, tiny or off-page figures, hidden characters). */ risks: LayerRisk[] }
 
 /**
  * Opens a PDF entirely in the browser (pdf.js, same-origin worker) and returns the text of each page and any files embedded in it
@@ -28,12 +29,18 @@ export async function readPdf(data: ArrayBuffer, maxPages = MAX_PDF_PAGES): Prom
   const doc = await task.promise;
   try {
     if (doc.numPages > maxPages) throw new PdfPageLimitError(`This PDF has more than ${maxPages} pages. Export it as a CSV or paste the invoice text so no line items are missed.`);
-    const pageLines: string[][] = [];
+    const pageLines: string[][] = [], layer: LayerItem[] = [], inked: LayerRisk[] = [];
     for (let p = 1; p <= doc.numPages; p++) {
       report((p - 1) / doc.numPages, `Reading page ${p} of ${doc.numPages}`);
       const page = await doc.getPage(p);
       const content = await page.getTextContent();
       const items = content.items.flatMap((i) => ("str" in i ? [{ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width }] : []));
+      const view = page.view, pageW = view[2] - view[0], pageH = view[3] - view[1];
+      for (const i of content.items) if ("str" in i) layer.push({ str: i.str, x: i.transform[4] - view[0], y: i.transform[5] - view[1], w: i.width, h: Math.abs(i.transform[3]) || i.height, page: p, pageW, pageH });
+      try {
+        const o = await page.getOperatorList(), { OPS } = pdfjs;
+        inked.push(...scanOperators(p, o.fnArray, o.argsArray, { save: OPS.save, restore: OPS.restore, setFillRGBColor: OPS.setFillRGBColor, setTextRenderingMode: OPS.setTextRenderingMode, showText: OPS.showText, showSpacedText: OPS.showSpacedText, nextLineShowText: OPS.nextLineShowText, nextLineSetSpacingShowText: OPS.nextLineSetSpacingShowText }));
+      } catch { /* a page whose drawing operators cannot be read is judged on its text items alone */ }
       pageLines.push(groupIntoLines(items));
     }
     const attachments: PdfAttachment[] = [];
@@ -41,7 +48,7 @@ export async function readPdf(data: ArrayBuffer, maxPages = MAX_PDF_PAGES): Prom
       const files = (await doc.getAttachments()) as Record<string, { filename?: string; content?: Uint8Array }> | null;
       for (const f of Object.values(files ?? {}).slice(0, 10)) if (f?.content && f.content.byteLength <= MAX_ATTACHMENT_BYTES) attachments.push({ name: String(f.filename ?? "").slice(0, 120), data: new Uint8Array(f.content) });
     } catch { /* a PDF whose attachment table cannot be read is read as an ordinary PDF */ }
-    return { pages: pageLines.map((l) => l.join("\n")), pageLines, attachments, numPages: doc.numPages };
+    return { pages: pageLines.map((l) => l.join("\n")), pageLines, attachments, numPages: doc.numPages, risks: [...inked, ...scanTextLayer(layer)].slice(0, MAX_RISKS) };
   } finally {
     void task.destroy();
   }

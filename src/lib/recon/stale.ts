@@ -40,7 +40,7 @@ export function serviceEnd(description: string): ISODate | null {
 
 /** Bills sent long after the service ended, bills tied to a closed or prior-year PO, and lump-sum labour or retainer lines with no rate or dates. */
 export function staleAndVagueChecks(inv: Invoice, o: StaleOptions = {}): ReconFinding[] {
-  if (inv.isCredit || inv.extraction === "mock") return [];
+  if (inv.isCredit || inv.voided || inv.extraction === "mock") return [];
   const out: ReconFinding[] = [], limit = o.staleDays ?? STALE_DAYS, billDay = parseISO(inv.date);
   if (billDay === null) return out;
 

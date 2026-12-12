@@ -1,14 +1,19 @@
 import { safeCsvRow } from "./csv-safe";
 import { isSimulated } from "./evidence";
+import { resolveProfile, type Destination } from "./export-profiles";
 import { matcher, maskText, privateTerms } from "./redact";
 import type { AppState, Invoice, RecoveryRecord, RecoveryStatus } from "./types";
 
 export type DisputeFilter = "all" | "any" | "none" | RecoveryStatus;
-export interface ExportFilter { vendorId?: string; from?: string; to?: string; dispute: DisputeFilter; includeMedical?: boolean; redact?: boolean }
+export interface ExportFilter { vendorId?: string; from?: string; to?: string; dispute: DisputeFilter; includeMedical?: boolean; redact?: boolean; destination?: Destination }
 
 const casesFor = (s: AppState, i: Invoice) => s.recovery.filter((r) => r.invoiceId === i.id);
 
-export function filterInvoices(s: AppState, f: ExportFilter): { invoices: Invoice[]; cases: RecoveryRecord[] } {
+/** The filter after the destination has capped it: a vendor copy is always masked and never holds medical bills. */
+const capped = (f: ExportFilter): ExportFilter => { const p = resolveProfile(f.destination, f); return { ...f, redact: p.redact, includeMedical: p.includeMedical }; };
+
+export function filterInvoices(s: AppState, f0: ExportFilter): { invoices: Invoice[]; cases: RecoveryRecord[] } {
+  const f = capped(f0);
   const invoices = s.invoices.filter((i) => {
     if (isSimulated(i) || (i.medical && !f.includeMedical)) return false;
     if (f.vendorId && i.vendorId !== f.vendorId) return false;
@@ -20,8 +25,8 @@ export function filterInvoices(s: AppState, f: ExportFilter): { invoices: Invoic
   return { invoices, cases: s.recovery.filter((r) => r.invoiceId && ids.has(r.invoiceId)) };
 }
 
-export function exportCsv(s: AppState, f: ExportFilter): { text: string; count: number } {
-  const { invoices } = filterInvoices(s, f);
+export function exportCsv(s: AppState, f0: ExportFilter): { text: string; count: number } {
+  const f = capped(f0), { invoices } = filterInvoices(s, f);
   const res = matcher(privateTerms(s));
   const hide = (v: string) => (f.redact ? maskText(v, res) : v);
   const rows = [safeCsvRow(["vendor", "invoice_number", "invoice_date", "due_date", "currency", "total", "payment_status", "dispute_status", "category", "tags"])];
@@ -30,8 +35,8 @@ export function exportCsv(s: AppState, f: ExportFilter): { text: string; count: 
 }
 
 /** A partial extract for sharing. It deliberately has no `version`, so it can never be restored over the full data by mistake. */
-export function exportJson(s: AppState, f: ExportFilter, now = new Date()): { text: string; count: number } {
-  const { invoices, cases } = filterInvoices(s, f);
+export function exportJson(s: AppState, f0: ExportFilter, now = new Date()): { text: string; count: number } {
+  const f = capped(f0), { invoices, cases } = filterInvoices(s, f);
   const vendors = s.vendors.filter((v) => invoices.some((i) => i.vendorId === v.id));
   const res = matcher(privateTerms(s));
   const walk = (v: unknown, key = ""): unknown => {

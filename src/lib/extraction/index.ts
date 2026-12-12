@@ -10,9 +10,13 @@ import { hasTextLayer, MAX_PDF_PAGES, PdfPageLimitError, pdfToImages, readPdf, t
 import { segmentPdf } from "./multi-invoice";
 import { analyzePages, groupLabel, missingPageNote, type PdfInvoiceGroup } from "./pdf-pages";
 import { crossCheckEInvoice, xcheckNotes } from "./einvoice-xcheck";
+import { crossCheckLines, type DualCheck } from "./dual-source";
+import { layerNotes, type LayerRisk } from "./text-layer-guard";
 import { pickInvoiceXml } from "../ingest/hybrid-pdf";
+import { withBoundLines } from "./column-bind";
 import { ocrRead } from "./ocr";
 import { applyArithmeticRepair } from "./ocr-arithmetic";
+import { decimalShiftFlags } from "./ocr-guards";
 import { findContractEnd } from "../contract-end";
 import { lastOcrRepairs } from "./ocr-clean";
 import { reconcile } from "./reconcile";
@@ -43,16 +47,27 @@ function flagOcrDoubts(r: ExtractedInvoice): ExtractedInvoice {
   for (const x of lastOcrRepairs.slice(0, 5)) notes.push(`A smudged digit was repaired: "${x.before}" was read as "${x.after}". Check it against the original.`);
   const rec = reconcile(r);
   if (rec.status === "off") notes.push(`The total read from the photo (${r.total}) doesn't match the lines (${rec.expected}). A digit may be misread: check the total and each amount.`);
+  // A decimal point one or two places off, or a total column read one row out, balances nowhere else: name the line so the person checks it. Figures are never changed here.
+  const subtotal = r.subtotalCalculated || !r.subtotal ? undefined : r.subtotal;
+  for (const f of decimalShiftFlags(r.lines, r.currency, { subtotal, total: r.total, expectedTotal: rec.expected }).slice(0, 5)) notes.push(f.detail);
   return notes.length ? { ...r, notes } : r;
 }
 
 /** What a photo gave us when the usual reader found nothing it could use: keep the OCR text's total, say so, and ask for confirmation. */
-function parseOcr(text: string, rows: string[], cur: Currency): ExtractedInvoice {
+function parseOcr(text: string, rows: string[], cur: Currency, bound?: string[]): ExtractedInvoice {
   // Statements (utility bills and the like) are read by column position first: that reader only answers when the charges add up to the stated amount.
   const st = rows.length ? statementToText(rows) : null;
   if (st) { try { const r = confirmAll(parseText(st.text, cur, "ocr")); return flagOcrDoubts({ ...r, notes: [...(r.notes ?? []), ...st.notes] }); } catch { /* fall back to the general reader */ } }
   try {
-    return flagOcrDoubts(confirmAll(withCredit(text, (t) => parseText(t, cur, "ocr"))));
+    const general = flagOcrDoubts(confirmAll(withCredit(text, (t) => parseText(t, cur, "ocr"))));
+    // The lines read in order do not add up to the total: read them again by the column each figure sits under, and keep that only if it does.
+    if (bound?.length && reconcile(general).status === "off") {
+      try {
+        const anchored = withCredit(withBoundLines(text, bound), (t) => parseText(t, cur, "ocr"));
+        if (reconcile(anchored).status === "ok") return flagOcrDoubts(confirmAll({ ...anchored, notes: [...(anchored.notes ?? []), "The item lines were read by the column each figure sits under, because reading them in order did not add up."] }));
+      } catch { /* the in-order read stands */ }
+    }
+    return general;
   } catch (e) {
     if (!(e instanceof Error) || !/line items or a total/.test(e.message)) throw e;
     throw new Error("The photo was read, but no amounts could be matched to a bill (read: \"" + text.replace(/\s+/g, " ").trim().slice(0, 80) + "…\"). Try a straighter, closer photo of the page with the figures, or paste the text.");
@@ -67,6 +82,8 @@ function readPdfOnce(data: ArrayBuffer): Promise<PdfRead> {
   return p;
 }
 const visibleText = (lines: string[]) => canonicalizeText(pdfLinesToText(lines));
+const dualNotes = (c: DualCheck) => c.items.filter((i) => i.status === "mismatch").map((i) => `Check this first: ${i.note}`);
+const highRisk = (r: readonly LayerRisk[]) => r.some((x) => x.level === "high");
 
 /** One invoice in a PDF is read like any other; each group of pages may hold at most MAX_PDF_PAGES. */
 function assertPageLimit(groups: PdfInvoiceGroup[]) {
@@ -89,13 +106,13 @@ function readHybrid(r: PdfRead): ExtractedInvoice | null {
   const visible = visibleText(r.pageLines.flat());
   try {
     const inv = parseEInvoice(hit.xml);
-    const check = crossCheckEInvoice(inv, visible);
+    const check = crossCheckEInvoice(inv, visible), lines = crossCheckLines(inv, visible);
     const out = eInvoiceToExtracted(inv);
     lastText = "";
     return {
       ...out, ...(hit.xml.length <= MAX_PAYLOAD_CHARS ? { payloads: [{ kind: "einvoice" as const, text: hit.xml, name: hit.name.slice(0, 200) }] } : {}), method: "pdf", rawText: visible.slice(0, MAX_TEXT_CHARS),
-      notes: [`Read from the invoice XML inside this PDF (${hit.name}): the amounts are exact, not read from the page.`, ...xcheckNotes(check), ...(out.notes ?? []).slice(1)],
-      lowConfidence: check.status === "mismatch" ? [...new Set([...out.lowConfidence, "total" as const])] : out.lowConfidence,
+      notes: [`Read from the invoice XML inside this PDF (${hit.name}): the amounts are exact, not read from the page.`, ...xcheckNotes(check), ...dualNotes(lines), ...layerNotes(r.risks), ...(out.notes ?? []).slice(1)],
+      lowConfidence: check.status === "mismatch" || lines.status === "mismatch" || highRisk(r.risks) ? [...new Set([...out.lowConfidence, "total" as const])] : out.lowConfidence,
     };
   } catch (e) {
     mailWarnings = [...mailWarnings, `This PDF carries invoice XML (${hit.name}) that could not be read${e instanceof Error ? `: ${e.message}` : ""}. The page was read instead.`];
@@ -114,10 +131,11 @@ async function extractPdf(data: ArrayBuffer, cur: Currency): Promise<ExtractedIn
     const groups = analyzePages(r.pages);
     assertPageLimit(groups);
     if (groups.length > 1) throw new Error(`This PDF holds ${groups.length} invoices (${groups.map(groupLabel).join("; ")}). Add it on the Audit a bill screen to check each one on its own.`);
-    return withPageNotes(withCredit(visibleText(r.pageLines.flat()), (t) => parseText(t, cur, "pdf")), groups[0]);
+    const read = withPageNotes(withCredit(visibleText(r.pageLines.flat()), (t) => parseText(t, cur, "pdf")), groups[0]);
+    return r.risks.length ? { ...read, notes: [...layerNotes(r.risks), ...(read.notes ?? [])], lowConfidence: highRisk(r.risks) ? [...new Set([...read.lowConfidence, "total" as const])] : read.lowConfidence } : read;
   }
   const o = await ocrRead(await withDeadline(pdfToImages(data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
-  return parseOcr(canonicalizeText(o.text), o.rows, cur);
+  return parseOcr(canonicalizeText(o.text), o.rows, cur, o.bound);
 }
 
 export interface PdfPart { label: string; pages: number[]; text: string; notes: string[]; incomplete: boolean }
@@ -234,7 +252,7 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     if (!hasTextLayer(r.pages)) {
       // A scan: draw the pages and read them with OCR, then insist on confirmation.
       const scanned = await ocrRead(await withDeadline(pdfToImages(input.data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
-      return { ...parseOcr(canonicalizeText(scanned.text), scanned.rows, ctx.defaultCurrency), rawText: scanned.text.slice(0, MAX_TEXT_CHARS) };
+      return { ...parseOcr(canonicalizeText(scanned.text), scanned.rows, ctx.defaultCurrency, scanned.bound), rawText: scanned.text.slice(0, MAX_TEXT_CHARS) };
     }
     // The file opened: anything wrong with its contents is the user's to fix, so it must never be replaced by demo data.
     const groups = analyzePages(r.pages);
@@ -247,7 +265,7 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     const type = /\.png$/i.test(input.name) ? "image/png" : /\.webp$/i.test(input.name) ? "image/webp" : "image/jpeg";
     assertFileSize(input.data.byteLength);
     const o = await ocrRead([new Blob([input.data], { type })]);
-    return { ...parseOcr(canonicalizeText(o.text), o.rows, ctx.defaultCurrency), rawText: o.text.slice(0, MAX_TEXT_CHARS) };
+    return { ...parseOcr(canonicalizeText(o.text), o.rows, ctx.defaultCurrency, o.bound), rawText: o.text.slice(0, MAX_TEXT_CHARS) };
   }
   throw new Error("This file type can't be read. Use a PDF, photo, CSV or saved email, or paste the text.");
 }

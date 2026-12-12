@@ -2,7 +2,8 @@
  * Combined PDFs and tax basis. Segmentation builds on `analyzePages`; the tax check is integer minor units with no tolerance
  * beyond one minor unit of rounding per taxed line, so a line-to-total check is exact rather than "close enough".
  */
-import { analyzePages, groupLabel, type PdfInvoiceGroup } from "./pdf-pages";
+import { analyzePages, groupLabel, headingNumber, type PdfInvoiceGroup } from "./pdf-pages";
+import { splitByInvoiceNumber } from "./split";
 import { looseAmount } from "./loose";
 import { fromMinor, mulMinor, toMinor } from "../engine/minor";
 import { D } from "../audit/money";
@@ -37,11 +38,18 @@ export function segmentPdf(pages: readonly string[]): SegmentedPdf {
     const own = /^\s*(?:invoice|factuur|rechnung)\b[^\n]*\d/im.test(t.split(/\r?\n/).slice(0, 8).join("\n")) ? "x" : null;
     if (isSummaryPage(t, own)) summaryPages.push(i + 1); else { keep.push(t); keepIdx.push(i + 1); }
   });
-  const segments: Segment[] = analyzePages(keep).map((g) => {
-    const real = { ...g, pages: g.pages.map((p) => keepIdx[p - 1]) };
+  const segmentOf = (real: PdfInvoiceGroup): Segment => {
     const m = [...real.text.split(/\r?\n/)].reverse().map((l) => TOTAL_ROW.exec(l)).find(Boolean);
     const total = m ? looseAmount(m[1].replace(/[−-]/g, "").trim()) : null;
     return { group: real, label: groupLabel(real), ...(total ? { totalFound: total } : {}) };
+  };
+  // A page (or run of pages) can hold more than one bill: two receipts on a sheet. Each different invoice number heading starts its own segment.
+  const segments: Segment[] = analyzePages(keep).flatMap((g): Segment[] => {
+    const real = { ...g, pages: g.pages.map((p) => keepIdx[p - 1]) };
+    const parts = splitByInvoiceNumber(real.text);
+    if (parts.length < 2) return [segmentOf(real)];
+    const { number: _n, declaredPages: _d, ...rest } = real; void _n; void _d;
+    return parts.map((text) => { const n = headingNumber(text); return segmentOf({ ...rest, text, ...(n ? { number: n } : {}), markers: [], missing: [] }); });
   });
   const combined = segments.length > 1;
   const nums = segments.map((s) => s.group.number).filter(Boolean);

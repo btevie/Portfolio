@@ -200,7 +200,9 @@ export interface MedicalAuditResult {
 export function statementLevelMinor(findings: MedicalFinding[]): number {
   const stmt = findings.filter((x) => !x.lineAmounts && x.kind !== "eob_inconsistent" && x.amountMinor > 0);
   const overlap = stmt.filter((x) => x.kind === "patient_responsibility_mismatch" || x.kind === "balance_billing" || x.kind === "uncredited_insurer_payment" || x.kind === "partial_writeoff" || x.kind === "episode_balance_excess" || x.kind === "estimate_exceeded");
-  return Math.max(0, ...overlap.map((x) => x.amountMinor)) + stmt.filter((x) => !overlap.includes(x)).reduce((a, x) => a + x.amountMinor, 0);
+  // Write-off shortfalls on different codes are separate money and add; they only overlap the other kinds.
+  const writeOffs = overlap.filter((x) => x.kind === "partial_writeoff").reduce((a, x) => a + x.amountMinor, 0);
+  return Math.max(0, writeOffs, ...overlap.filter((x) => x.kind !== "partial_writeoff").map((x) => x.amountMinor)) + stmt.filter((x) => !overlap.includes(x)).reduce((a, x) => a + x.amountMinor, 0);
 }
 
 export function runMedicalAudit(bill: ProviderBill, eob?: Eob, history: { code: string; units: number }[] = [], estimate?: Estimate): MedicalAuditResult {

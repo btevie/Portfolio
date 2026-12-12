@@ -1,4 +1,5 @@
 import type { AuditFinding, Invoice, InvoiceLineItem } from "../types";
+import { toMinor } from "../engine/minor";
 import { D, formatMoney, sum } from "./money";
 import { makeFinding, taxFactor, withTax } from "./rules/util";
 
@@ -27,7 +28,7 @@ export function solveLineSubsetSum(
   const limit = targetCents + toleranceCents;
 
   const all = lines
-    .map((line, order) => ({ line, order, cents: Math.round(Number(D(line.total).toFixed(2)) * 100) }))
+    .map((line, order) => ({ line, order, cents: Number(toMinor(line.total, "EUR")) }))
     .filter((x) => x.cents >= MIN_LINE_CENTS && x.cents <= limit);
   if (all.length === 0) return null;
   const candidates = (all.length > MAX_CANDIDATES ? [...all].sort((a, b) => b.cents - a.cents || a.order - b.order).slice(0, MAX_CANDIDATES) : all).sort((a, b) => a.order - b.order);
@@ -87,7 +88,7 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
   // A single large line equals the exact subset sum of 2+ other lines on the same invoice.
   const sorted = [...positiveLines].sort((a, b) => D(b.total).cmp(D(a.total)));
   for (const candidate of sorted.slice(0, 4)) {
-    const targetCents = Math.round(Number(D(candidate.total).toFixed(2)) * 100);
+    const targetCents = Number(toMinor(candidate.total, "EUR"));
     if (targetCents < 1000) continue; // ignore trivial amounts under 10.00
     // A rollup header already excluded from the arithmetic is not a billed line: the document balances without it.
     if (ROLLUP_LABEL.test(candidate.description)) {

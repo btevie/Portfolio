@@ -17,6 +17,8 @@ export function eobWriteOffs(eob: Eob): WriteOff[] {
     const w = at(norm(e.code), e.serviceDate ?? ""), gap = Math.max(0, e.billedMinor - e.allowedMinor);
     if (w.basis === "allowed" && gap > 0) w.parts.push(gap);
   }
+  // An adjustment printed without a date covers the whole code: it replaces the billed − allowed gap of that code's dated lines instead of adding to it.
+  for (const [k, w] of [...keys]) if (w.basis === "adjustments" && !w.serviceDate) for (const [k2, w2] of [...keys]) if (w2.code === w.code && w2.serviceDate && w2.basis === "allowed") keys.delete(k2);
   for (const w of keys.values()) w.expectedMinor = sum(w.parts);
   return [...keys.values()].filter((w) => w.expectedMinor > 0);
 }

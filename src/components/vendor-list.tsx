@@ -17,6 +17,7 @@ import { cn } from "@/lib/cn";
 import { buttonClass, LinkButton, EmptyState, fieldClass, MotionRow, PageHeader, Pill, Delta } from "@/components/ui";
 import { VendorMatrixChart } from "@/components/quant/vendor-matrix-chart";
 import { Sparkline } from "@/components/charts";
+import { spendDrift } from "@/lib/vendors/drift";
 import type { VendorStats } from "@/lib/data/selectors";
 
 const SORTS = { name: "Name", change: "Price change", recent: "Last invoice", average: "Average charge" } as const;
@@ -126,6 +127,7 @@ export function VendorList() {
 function VendorCard({ s, fallback, category }: { s: VendorStats; fallback: string; category: string }) {
   const cur = (s.latest?.currency ?? fallback) as "EUR" | "USD" | "GBP";
   const limit = s.vendor.billing === "variable" ? 15 : 5;
+  const drift = spendDrift(s.unique);
   return (
     <li className="group relative">
       <Link href={`/vendors/${s.vendor.id}`} className="flex items-center gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:hidden">
@@ -137,7 +139,8 @@ function VendorCard({ s, fallback, category }: { s: VendorStats; fallback: strin
         </span>
         <span className="shrink-0 text-right">
           <span className="num block font-heading text-base font-semibold">{s.latest ? formatMoney(s.latest.total, cur) : "—"}</span>
-          <span className="block text-xs text-muted-foreground">latest</span>
+          {s.unique.length > 1 ? <Sparkline className="ml-auto h-5 w-14" values={s.unique.slice(-12).map((x) => Number(x.total))} tone={s.trend === "up" ? "warn" : "neutral"} /> : <span className="block text-xs text-muted-foreground">latest</span>}
+          {drift && <span className="num block text-[11px] text-muted-foreground">{drift}</span>}
         </span>
       </Link>
       <Link href={`/vendors/${s.vendor.id}`} className="hidden h-full rounded-xl bg-card p-4 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring sm:block">
@@ -150,7 +153,7 @@ function VendorCard({ s, fallback, category }: { s: VendorStats; fallback: strin
         </div>
         <div className="mt-3 flex items-end justify-between gap-3 sm:mt-4">
           <div><p className="eyebrow hidden !text-xs sm:block">Latest charge</p><p className="num text-xl font-semibold sm:mt-1 sm:text-2xl">{s.latest ? formatMoney(s.latest.total, cur) : "—"}</p></div>
-          <span className="hidden sm:block"><Sparkline values={s.unique.map((x) => Number(x.total))} tone={s.trend === "up" ? "warn" : "neutral"} /></span>
+          <span className="hidden flex-col items-end gap-1 sm:flex"><Sparkline values={s.unique.slice(-12).map((x) => Number(x.total))} tone={s.trend === "up" ? "warn" : "neutral"} />{drift && <span className="num text-[11px] text-muted-foreground" data-testid="vendor-drift">{drift}</span>}</span>
         </div>
         <dl className="mt-4 hidden grid-cols-3 gap-2 border-t pt-3 text-xs sm:grid">
           <div><dt className="text-muted-foreground">Change</dt><dd className="mt-1"><Delta pct={s.changePct} limit={limit} /></dd></div>

@@ -60,6 +60,8 @@ export async function hydrateBig(): Promise<{ state: AppState; dropped: number }
 
 /** The last localStorage payload this tab read or wrote, so a storage event carrying the same bytes (another tab re-saving unchanged data) needs no reparse. */
 let lastRaw: string | null = null;
+/** Marks a payload this tab itself just wrote outside the repository (e.g. when the lock is turned off), so the next save is not mistaken for a conflict. */
+export const setKnownRaw = (v: string) => { lastRaw = v; };
 export const isKnownRaw = (v: string | null): boolean => v !== null && v === lastRaw;
 
 /** The unreadable save found by this page load, if any. */

@@ -27,7 +27,7 @@ export function runRecon({ state, quotes, statements: allStatements, holds, toda
   const statements = allStatements.filter((s) => live(s.vendorId, s.id)), rates = allRates.filter((r) => live(r.vendorId, r.id));
   const stIds = new Set(statements.map((s) => s.id)), links = allLinks.filter((l) => stIds.has(l.statementId));
   const windows = disputeWindows(state.recovery);
-  for (const inv of state.invoices) { f.push(...quoteDrift(inv, quotes), ...lateFeeInDispute(inv, windows), ...rateScheduleDrift(inv, rates), ...staleAndVagueChecks(inv, { pos }));
+  for (const inv of state.invoices) { if (inv.voided) continue; f.push(...quoteDrift(inv, quotes), ...lateFeeInDispute(inv, windows), ...rateScheduleDrift(inv, rates), ...staleAndVagueChecks(inv, { pos }));
   }
   // Saved statements overlap. The same fact from a second statement is not a second amount.
   const stated = new Set<string>();

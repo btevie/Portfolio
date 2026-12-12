@@ -66,6 +66,11 @@ describe("notice windows", () => {
     const r = auditContract(vendor(c), terms({ noticeGivenOn: "2026-08-15" }), after);
     expect(r[0]).toMatchObject({ kind: "billed_after_notice", severity: "high", overMinor: "10000" });
   });
+  it("a stale renewal date with several later monthly bills does not flag the old first bill", () => {
+    const bills = ["2026-02-01", "2026-03-01", "2026-04-01"].map((d) => b(d, d, "100.00", "1"));
+    const r = auditContract(vendor({ renewalDate: "2026-01-01", noticeDays: 30 }), terms({ noticeGivenOn: "2025-11-01" }), bills);
+    expect(r.filter((x) => x.kind === "billed_after_notice")).toHaveLength(0);
+  });
   it("late notice and missing notice are reported without a claim", () => {
     expect(auditContract(vendor(c), terms({ noticeGivenOn: "2026-09-10" }), after)[0]).toMatchObject({ kind: "notice_late", overMinor: "0" });
     expect(auditContract(vendor(c), undefined, after)[0]).toMatchObject({ kind: "notice_missed", overMinor: "0" });

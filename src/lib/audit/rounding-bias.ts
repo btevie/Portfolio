@@ -5,7 +5,7 @@ import type { AuditContext } from "./types";
 import { makeFinding } from "./rules/util";
 
 /** Exact upper-tail binomial probability P(X >= k) for n fair coin flips (p = 0.5). */
-function binomialUpperTailP(n: number, k: number): number {
+export function binomialUpperTailP(n: number, k: number): number {
   if (k <= 0) return 1;
   if (k > n) return 0;
   let sum = 0;

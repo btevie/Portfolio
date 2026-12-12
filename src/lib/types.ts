@@ -168,6 +168,10 @@ export interface ApState {
   verified?: Record<string, { sig: string; on: ISODate }>;
   /** Bills that arrived right before a holiday or month end and that the person confirmed are expected: invoice id to the timing that was confirmed. */
   timingOk?: Record<string, { sig: string; on: ISODate }>;
+  /** Pre-export confirmations: invoice id to the gate (see ap/export-gates) the person confirmed, with their reason. Valid only for the same gate signature. */
+  gateOk?: Record<string, { sig: string; reason: string; on: ISODate }>;
+  /** The amount from which a bill needs an explicit confirmation before it goes into a payment list, per currency (decimal string, whole currency units). */
+  gateLimits?: Record<string, string>;
   coding?: Record<string, CodingEntry>;
   /** Free-form labels per bill (at most 8 each), kept beside the single category. */
   tags?: Record<string, string[]>;

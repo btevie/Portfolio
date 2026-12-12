@@ -32,6 +32,8 @@ import { inPeriod, overMinimum, PERIODS } from "@/lib/list-filters";
 import { localISODate, normalizeAmountInput } from "@/lib/parse-guards";
 import { usePrinting } from "@/lib/print";
 import { categoryOptions, codingOf, hasTag, inCategory, tagOptions, tagsOf, UNCODED } from "@/lib/ap/category";
+import { HiddenFindings } from "@/components/hidden-findings";
+import { hiddenSummary } from "@/lib/hidden-findings";
 import { buttonClass, ClassBadge, EmptyState, LinkButton, MotionItem, MotionRow, Pill } from "@/components/ui";
 
 const noSubscribe = () => () => {};
@@ -212,6 +214,7 @@ export function InvoiceList() {
       invoice,
       classification: effectiveClassification(state, audits[invoice.id], audits),
       finding: open[0],
+      hidden: invoice.isCredit || isSimulated(invoice) ? null : hiddenSummary(open),
       amountAtRisk: isSimulated(invoice) ? D(0) : invoiceExposure(open, invoice.total), // an invented bill has no real money at stake
       searchText: `${invoice.vendorName} ${invoice.number} ${codingOf(state, invoice)?.bucket ?? ""} ${tagsOf(state, invoice).join(" ")} ${invoice.date} ${invoice.dueDate} ${invoice.total} ${invoice.isCredit ? "credit note" : ""} ${invoice.medical ? "medical" : ""} ${open.map((finding) => finding.title).join(" ")}`.toLowerCase(),
     };
@@ -373,7 +376,7 @@ export function InvoiceList() {
                     <div key={g.label || "all"}>
                       {g.label && <div className="mb-2 flex items-center justify-between rounded-lg bg-muted px-3.5 py-2.5 text-xs text-muted-foreground"><span>{g.label}</span><span className="num">{monthCounts.get(g.label) ?? g.items.length} {(monthCounts.get(g.label) ?? g.items.length) === 1 ? "invoice" : "invoices"}</span></div>}
                       <ul aria-label={g.label ? `Invoices, ${g.label}` : "Invoices"}>
-                        {g.items.map(({ invoice, classification, finding, amountAtRisk, i }) => (
+                        {g.items.map(({ invoice, classification, finding, amountAtRisk, hidden, i }) => (
                           <MotionItem key={invoice.id} i={i}>
                             <div className="flex items-center gap-1">
                             {sel.on && <RowCheck checked={sel.ids.has(invoice.id)} onChange={() => sel.toggle(invoice.id)} label={`Select ${invoice.vendorName} ${invoice.number}`} />}
@@ -390,7 +393,7 @@ export function InvoiceList() {
                                   <span className="min-w-0 flex-1">
                                     <span className="block break-words text-[0.9375rem] font-semibold">{invoice.vendorName}{invoice.medical && <HeartPulse className="ml-1.5 inline size-3.5" aria-label="Medical" />}</span>
                                     <span className="num block break-words text-xs text-muted-foreground">{invoice.extraction === "mock" && <span className="mr-1 font-semibold text-warn">Simulated:</span>}{invoice.number}, {fmtDate(invoice.date)}</span>
-                                    {finding && <span className="num block break-words text-xs font-medium text-warn">{amountAtRisk.gt(0) ? `${formatMoney(amountAtRisk, invoice.currency)} possible overcharge` : finding.title}</span>}
+                                    {finding && <span data-testid="row-risk" className={cn("num block break-words text-xs font-medium", classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{amountAtRisk.gt(0) ? `${formatMoney(amountAtRisk, invoice.currency)} possible overcharge` : finding.title}</span>}
                                   </span>
                                   <span className="shrink-0 text-right">
                                     <span className="num block font-heading text-base font-semibold">{formatMoney(invoice.total, invoice.currency)}</span>
@@ -399,6 +402,7 @@ export function InvoiceList() {
                                 </Link>
                               );
                             })()}
+                            <HiddenFindings invoiceId={invoice.id} summary={hidden} currency={invoice.currency} className="mb-2 mt-1" />
                             </div>
                             </div>
                           </MotionItem>
@@ -413,12 +417,12 @@ export function InvoiceList() {
                   <caption className="sr-only">Invoices and audit results</caption>
                   <thead className="text-left text-xs text-muted-foreground"><tr>{sel.on && <th scope="col" data-no-print className="w-11"><span className="sr-only">Select</span></th>}<th scope="col" className="px-5 pt-4 pb-2 font-medium">Invoice</th><th scope="col" className="px-3 pt-4 pb-2 font-medium">Finding</th><th scope="col" className="px-3 pt-4 pb-2 text-right font-medium">Total</th><th scope="col" className="px-5 pt-4 pb-2 font-medium">Result</th></tr></thead>
                   <tbody className="divide-y divide-line">
-                    {pageRows.map(({ invoice, classification, finding, amountAtRisk }, i) => (
+                    {pageRows.map(({ invoice, classification, finding, amountAtRisk, hidden }, i) => (
                       <MotionRow key={invoice.id} i={i} href={`/invoices/${invoice.id}`} className="group cursor-pointer transition-colors hover:bg-primary-soft/35">
                         {sel.on && <td data-no-print className="pl-2" onClick={(e) => e.stopPropagation()}><RowCheck checked={sel.ids.has(invoice.id)} onChange={() => sel.toggle(invoice.id)} label={`Select ${invoice.vendorName} ${invoice.number}`} /></td>}
                         <td className="px-5 py-4"><Link href={`/invoices/${invoice.id}`} className="font-semibold text-ink hover:text-primary hover:underline">{invoice.vendorName}</Link>{invoice.medical && <span className="ml-2"><span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-foreground ring-1 ring-primary/30"><HeartPulse className="size-3" aria-hidden />Medical</span></span>}<div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground"><span>{invoice.number}, {fmtDate(invoice.date)}</span>{invoice.extraction === "mock" ? <Pill tone="warn" title="Figures are a scripted demo example, not read from your file">Simulated</Pill> : invoice.source === "upload" && <Pill tone="primary">Uploaded</Pill>}</div></td>
-                        <td className="max-w-[320px] px-3 py-4"><p className="truncate text-sm text-ink">{invoice.isCredit ? "Credit note, not payable, not counted as spend" : finding?.title ?? "Nothing flagged"}</p>{!invoice.isCredit && paymentStatusAt(invoice) === "overdue" && <p className="mt-0.5 text-xs font-medium text-bad">Overdue</p>}</td>
-                        <td className="num px-3 py-4 text-right"><span className="font-semibold">{formatMoney(invoice.total, invoice.currency)}</span>{amountAtRisk.gt(0) && <p className="mt-0.5 text-xs font-medium text-warn">{formatMoney(amountAtRisk, invoice.currency)} possible overcharge</p>}</td>
+                        <td className="max-w-[320px] px-3 py-4"><p className="truncate text-sm text-ink">{invoice.isCredit ? "Credit note, not payable, not counted as spend" : finding?.title ?? "Nothing flagged"}</p>{!invoice.isCredit && paymentStatusAt(invoice) === "overdue" && <p className="mt-0.5 text-xs font-medium text-bad">Overdue</p>}<HiddenFindings invoiceId={invoice.id} summary={hidden} currency={invoice.currency} className="mt-1.5 max-w-xs" /></td>
+                        <td className="num px-3 py-4 text-right"><span className={cn("font-semibold", invoice.isCredit && "text-ok")}>{formatMoney(invoice.total, invoice.currency)}</span>{invoice.isCredit && <p className="mt-0.5 text-xs font-medium text-ok">credit to you</p>}{amountAtRisk.gt(0) && <p data-testid="row-risk" className={cn("mt-0.5 text-xs font-medium", classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{formatMoney(amountAtRisk, invoice.currency)} possible overcharge</p>}</td>
                         <td className="px-5 py-4"><Link href={`/invoices/${invoice.id}`} className="inline-flex items-center gap-2">{invoice.isCredit ? (creditPos.get(invoice.id) ? <CreditStatusPill status={creditPos.get(invoice.id)!.status} /> : <Pill tone="info">Credit note</Pill>) : isSimulated(invoice) ? <Pill tone="bad">Simulated</Pill> : <ClassBadge value={classification} size="sm" />}<ArrowUpRight className="size-3.5 text-subtle opacity-0 transition-opacity group-hover:opacity-100" aria-hidden /></Link></td>
                       </MotionRow>
                     ))}

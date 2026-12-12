@@ -54,3 +54,12 @@ describe("line-item sheet round trip", () => {
     expect(parseLineItemsCsv(csv).invoices[0].lines[0].description).toBe("=HYPERLINK(\"x\")");
   });
 });
+
+describe("invoice_total on a line-less row", () => {
+  it("rejects a malformed invoice_total", () => {
+    expect(parseLineItemsCsv("invoice_id,currency,line_total,invoice_total,description\nA,EUR,,\"1,00x\",\n").problems.length).toBeGreaterThan(0);
+  });
+  it("rejects an invoice_total_minor that does not match", () => {
+    expect(parseLineItemsCsv("invoice_id,currency,line_total,invoice_total,invoice_total_minor,description\nA,EUR,,100.00,999,\n").problems.length).toBeGreaterThan(0);
+  });
+});

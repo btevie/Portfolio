@@ -1,7 +1,9 @@
 "use client";
+import { keepForSession } from "@/lib/insights/session-files";
 import type { RuleProposal } from "@/lib/extraction/ai/enrich";
 import { SourceCheck } from "@/components/source-check";
 import { sourceSnippet } from "@/lib/extraction/source-marks";
+import { fieldProvenance, TIER_LABEL } from "@/lib/extraction/provenance";
 import { Owl } from "@/components/ui/owl";
 import { notify } from "@/lib/toast";
 import { pushBack } from "@/lib/push-back";
@@ -67,6 +69,15 @@ import { crossFoot, fieldKey, nextUncertain, TAG_LABEL, type FieldTag, type Repa
 import { useStill } from "@/lib/use-still";
 import { bytesFingerprint, findImportDupe, textFingerprint, type DupeChoice, type ImportDupe } from "@/lib/import-dupes";
 
+type ReviewDraft = { v: { vendorName: string; number: string; date: string; dueDate: string; currency: ExtractedInvoice["currency"]; total: string }; rows: ExtractedInvoice["lines"]; medical: boolean };
+const REVIEW_KEYS = ["vendorName", "number", "date", "dueDate", "currency", "total"] as const;
+const isStr = (x: unknown, max = 400): x is string => typeof x === "string" && x.length <= max;
+/** A saved review edit is untrusted text: it comes back only when every field has the right shape. */
+const isReviewDraft = (x: unknown): x is ReviewDraft => {
+  const d = x as Partial<ReviewDraft> | null;
+  return !!d && typeof d === "object" && !!d.v && REVIEW_KEYS.every((k) => isStr((d.v as Record<string, unknown>)[k])) && isCurrency((d.v as ReviewDraft["v"]).currency) && typeof d.medical === "boolean"
+    && Array.isArray(d.rows) && d.rows.length <= 500 && d.rows.every((l) => !!l && isStr(l.description, 200) && isStr(l.quantity, 40) && isStr(l.unitPrice, 40) && isStr(l.total, 40) && (l.kind === "item" || l.kind === "fee"));
+};
 const isPasteDraft = (x: unknown): x is { text: string } => !!x && typeof x === "object" && typeof (x as { text?: unknown }).text === "string" && (x as { text: string }).text.length <= 20_000;
 
 type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping" | "duplicate" | "skipped" | "linked" | "cancelled";
@@ -377,6 +388,8 @@ export function UploadFlow() {
       }
       if (!alive()) return;
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
+      // Kept in memory for this tab only, so the flagged lines can be shown on the bill itself. Never stored.
+      if (job.blob instanceof File && /\.(pdf|png|jpe?g|webp)$/i.test(job.blob.name)) keepForSession(invoice.id, job.blob);
       // A contract end date printed on the bill becomes the vendor's renewal date, unless the person already set one.
       if (extracted.contractEnd && extracted.contractEnd >= localISODate()) { const v = getSnapshotState().vendors.find((x) => x.id === invoice.vendorId); if (v && !v.contract?.renewalDate) actions.updateVendor(v.id, { contract: { ...v.contract, renewalDate: extracted.contractEnd } }); }
       upd(job.id, { state: "done", step: 3, progress: 100, stage: "Done", invoiceId: invoice.id, file: undefined, extracted: undefined, proposals: extracted.ruleProposals });
@@ -833,6 +846,11 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const [rows, setRows] = useState(e.lines);
   const [edited, setEdited] = useState(false);
   const [recalc, setRecalc] = useState(false);
+  const prov = useMemo(() => fieldProvenance(e), [e]);
+  // A reload or crash keeps the edits made on this screen (this tab only, never sent anywhere); the file itself is never stored.
+  const [baseline] = useState(() => JSON.stringify({ v, rows: e.lines, medical: Boolean(e.medical) }));
+  const draftValue = useMemo(() => ({ v, rows, medical }), [v, rows, medical]);
+  const clearDraft = useSessionDraft(`review:${e.number}:${e.total}:${e.lines.length}`, draftValue, isReviewDraft, (d) => { setV(d.v); setRows(d.rows); setEdited(true); setMedical(d.medical); }, (d) => JSON.stringify(d) === baseline);
   const num = (x: string) => x.trim().replace(",", ".");
   const rowsOk = (!edited || rows.length > 0) && rows.every((l) => l.description.trim() && [l.quantity, l.unitPrice, l.total].every((x) => isValidDecimal(num(x)))); // a credit or adjustment line may be negative; the invoice total may not
   const cleanRows = rows.map((l) => ({ ...l, quantity: num(l.quantity), unitPrice: num(l.unitPrice), total: num(l.total) }));
@@ -878,7 +896,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   };
   const set = (k: keyof typeof v) => (ev: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: ev.target.value });
   return (
-    <form className="mt-4 border-t border-border pt-4" onSubmit={(ev) => { ev.preventDefault(); if (valid && !done) { setDone(true); onConfirm(finish()); } }}>
+    <form className="mt-4 border-t border-border pt-4" onSubmit={(ev) => { ev.preventDefault(); if (valid && !done) { setDone(true); clearDraft(); onConfirm(finish()); } }}>
       <p className="mb-4 flex items-start gap-3 rounded-xl bg-warn-bg p-3 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />A few details are unclear. Check the highlighted fields; the rest are ready.</p>
       {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-foreground ring-1 ring-primary/30"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
       {(e.notes?.length ?? 0) > 0 && <ul className="mb-3 list-disc space-y-1 pl-9 text-xs text-muted-foreground">{e.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
@@ -927,6 +945,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
         <div style={{ order: flagged("total") ? 0 : 1 }}><Field label={`Total (${v.currency})`} htmlFor="rv-total" flagged={flagged("total")}><input id="rv-total" onFocus={() => setFocus("total")} inputMode="decimal" className={fieldClass} value={v.total} onChange={set("total")} /></Field></div>
       </div>
       {focus && e.rawText && <p data-testid="source-snippet" aria-live="polite" className="mt-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{snippet ? <>Read from: <code className="break-words whitespace-pre-wrap text-foreground">{snippet.before}<mark className={cn("rounded px-0.5 text-foreground", snippet.unsure ? "bg-warn-bg ring-1 ring-warn-line" : "bg-primary/15")}>{snippet.match}</mark>{snippet.after}</code></> : "This value is not in the text word for word, so there is no source line to show. Compare it with the bill by eye."}</p>}
+      {focus && <p data-testid="provenance-tier" data-tier={prov[focus].tier} className="mt-1 text-xs text-muted-foreground"><span className="font-medium text-foreground">{TIER_LABEL[prov[focus].tier]}.</span> {prov[focus].why}</p>}
       <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" checked={medical} onChange={(ev) => setMedical(ev.target.checked)} className="size-5 shrink-0 accent-[var(--primary)]" /><span>This is a medical bill (extra checks, and never marked clear to pay automatically)</span></label>
       {e.lowConfidence.length > 0 && (
         <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 text-sm">
@@ -934,7 +953,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
           <span>I checked the highlighted fields ({e.lowConfidence.map((k) => LABELS[k]).join(", ")}) and they match my invoice.</span>
         </label>
       )}
-      <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!valid || done} onClick={() => { if (!valid || done) return; setDone(true); onConfirm(finish()); }}>{done ? "Checking…" : "Check this bill"}</Button></div>
+      <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!valid || done} onClick={() => { if (!valid || done) return; setDone(true); clearDraft(); onConfirm(finish()); }}>{done ? "Checking…" : "Check this bill"}</Button></div>
     </form>
   );
 }

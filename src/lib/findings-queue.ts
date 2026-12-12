@@ -2,6 +2,8 @@ import { D, Decimal } from "./audit/money";
 import { safeCsvRow } from "./csv-safe";
 import { isSimulated } from "./evidence";
 import { isOpen, type Audits } from "./data/selectors";
+import { corroborate } from "./forensic/corroborate";
+import { findingWeight } from "./forensic/weight";
 import { proofFor } from "./proof";
 import type { AppState, AuditFinding, Confidence, Currency, FindingDecision, Invoice } from "./types";
 
@@ -19,6 +21,12 @@ export interface QueueItem {
   score: string;
   /** A dispute is already running on this finding. */
   hasCase: boolean;
+  /** Other findings folded into this card because they flag the same charge. A decision on the card applies to them too. */
+  alsoIds: string[];
+  /** Independent lines of evidence behind the card (1 = a single check). */
+  independent: number;
+  /** Why the card ranks where it does, when weighting is on. */
+  weightNote?: string;
 }
 export interface QueueLane { currency: Currency; items: QueueItem[]; /** Sum of amounts at stake of the items in this lane, in this lane's currency. */ atStake: string }
 export type QueueView = "decide" | "held" | "all";
@@ -29,17 +37,34 @@ export function compareItems(a: QueueItem, b: QueueItem): number {
 }
 
 /** With `tuckApproved`, the Decide-now list leaves out findings the person already approved: they are decided, so they wait behind a toggle. */
-export function rankFindings(state: AppState, audits: Audits, view: QueueView = "decide", tuckApproved = false): QueueLane[] {
+export interface RankOptions {
+  /** Fold findings that flag the same charge into one card. */
+  fold?: boolean;
+  /** ISO date. When given, a finding's score is weighted by how recent the bill is and how large the finding is next to it. */
+  today?: string;
+}
+
+export function rankFindings(state: AppState, audits: Audits, view: QueueView = "decide", tuckApproved = false, opts: RankOptions = {}): QueueLane[] {
   const lanes = new Map<Currency, QueueItem[]>();
   const withCase = new Set(state.recovery.filter((r) => r.findingId && r.status !== "dismissed").map((r) => r.findingId as string));
   for (const inv of state.invoices) {
     if (inv.isCredit || isSimulated(inv)) continue;
-    for (const f of audits[inv.id]?.findings ?? []) {
-      if (f.informational) continue;
+    const all = audits[inv.id]?.findings ?? [];
+    const cards = opts.fold ? new Map(corroborate(inv, all).map((c) => [c.id, c])) : null;
+    const folded = cards ? new Set([...cards.values()].flatMap((c) => c.alsoIds)) : null;
+    for (const f of all) {
+      if (f.informational || folded?.has(f.id)) continue;
       const decision = state.decisions[f.id] ?? "open";
       const open = isOpen(state, f, audits);
       if (view === "decide" ? !open || decision === "held" || (tuckApproved && decision === "confirmed") : view === "held" ? decision !== "held" || !open : false) continue;
-      const item: QueueItem = { id: f.id, invoiceId: inv.id, vendorName: inv.vendorName, number: inv.number, currency: inv.currency, finding: f, decision, score: D(f.amountAtRisk).times(CONFIDENCE_WEIGHT[f.confidence]).toFixed(4), hasCase: withCase.has(f.id) };
+      const card = cards?.get(f.id);
+      const w = opts.today ? findingWeight(f, inv, opts.today) : null;
+      const base = D(card?.amountAtRisk ?? f.amountAtRisk).times(CONFIDENCE_WEIGHT[card?.confidence ?? f.confidence]);
+      const item: QueueItem = {
+        id: f.id, invoiceId: inv.id, vendorName: inv.vendorName, number: inv.number, currency: inv.currency, finding: f, decision,
+        score: (w ? base.times(w.permille).div(1000) : base).toFixed(4), hasCase: withCase.has(f.id) || !!card?.alsoIds.some((id) => withCase.has(id)),
+        alsoIds: card?.alsoIds ?? [], independent: card?.independent ?? 1, ...(w ? { weightNote: w.why } : {}),
+      };
       const lane = lanes.get(inv.currency);
       if (lane) lane.push(item); else lanes.set(inv.currency, [item]);
     }
@@ -73,6 +98,9 @@ export function planBulk(items: readonly QueueItem[], selected: ReadonlySet<stri
   for (const it of items) {
     if (!selected.has(it.id)) continue;
     if (kind === "export") ids.push(it.id);
+    // A card stands for every check folded under it, so deciding the card decides them all.
+    else if (kind !== "dismiss" && it.alsoIds.length && !(kind === "confirm" ? it.decision === "confirmed" : it.decision === "held")) ids.push(it.id, ...it.alsoIds);
+    else if (kind === "dismiss" && it.alsoIds.length && !it.hasCase && it.decision !== "dismissed") ids.push(it.id, ...it.alsoIds);
     else if (kind === "dismiss" && it.hasCase) skipped.push({ id: it.id, why: "A dispute is running on it" });
     else if ((kind === "confirm" && it.decision === "confirmed") || (kind === "hold" && it.decision === "held") || (kind === "dismiss" && it.decision === "dismissed")) skipped.push({ id: it.id, why: "Already " + (kind === "confirm" ? "confirmed" : kind === "hold" ? "on hold" : "dismissed") });
     else ids.push(it.id);
@@ -95,7 +123,7 @@ export function queueCsv(items: readonly QueueItem[], ids: ReadonlySet<string>, 
 }
 
 /** Single-key actions on the ranked list. Pure so the "never fire while typing" rule can be tested without a browser. */
-export type QueueKey = { type: "select" } | { type: "bulk"; kind: BulkKind } | { type: "clear" } | { type: "all" };
+export type QueueKey = { type: "select" } | { type: "bulk"; kind: BulkKind } | { type: "clear" } | { type: "all" } | { type: "undo" };
 export interface KeyInput { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; repeat?: boolean; isComposing?: boolean; defaultPrevented?: boolean }
 export interface KeyContext { typing: boolean; dialogOpen: boolean }
 
@@ -110,6 +138,7 @@ export function queueKey(e: KeyInput, ctx: KeyContext): QueueKey | null {
     case "h": return { type: "bulk", kind: "hold" };
     case "d": return { type: "bulk", kind: "dismiss" };
     case "e": return { type: "bulk", kind: "export" };
+    case "z": return { type: "undo" };
     case "Escape": return { type: "clear" };
     default: return null;
   }

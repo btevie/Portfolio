@@ -30,6 +30,7 @@ import { vaultEnabled } from "./vault-session";
 import { notify } from "../toast";
 import { forgetPins } from "../prefs";
 import { timingFlag } from "../ap/pre-payment";
+import { confirmGate, type GateItem } from "../ap/export-gates";
 import { applyEdit, carryEdits, validateEdit, validateFx, validateFxCharged, validatePartial } from "../bill-ops";
 import { recordEdits, simulate, type SandboxEdits } from "../sim/what-if";
 import { normalizeVendor } from "../audit/normalize";
@@ -221,28 +222,45 @@ export interface TabConflict { mine: AppState; at: number }
 let conflict: TabConflict | null = null;
 const conflictListeners = new Set<() => void>();
 const announceConflict = () => conflictListeners.forEach((l) => l());
+const CONFLICT_KEY = "overbill:conflict-mine";
+/** This tab's unsaved copy is also kept aside, so closing the tab before choosing does not lose it. Never written while the lock is on (it would be readable). */
+function stashConflict() {
+  try {
+    if (!conflict || vaultEnabled()) { if (!conflict) window.localStorage.removeItem(CONFLICT_KEY); return; }
+    window.localStorage.setItem(CONFLICT_KEY, JSON.stringify(conflict.mine));
+  } catch { /* storage full: the in-memory copy still waits */ }
+}
+function restoreConflict() {
+  try {
+    if (vaultEnabled()) return;
+    const raw = window.localStorage.getItem(CONFLICT_KEY);
+    const mine = raw ? parseStoredState(raw)?.state : null;
+    if (mine) { conflict = { mine, at: Date.now() }; }
+  } catch { /* ignore */ }
+}
 function adoptOtherTab() {
   const mine = dirty && state !== null ? state : null;
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   dirty = false;
   clearHistory(); state = null;
-  if (mine) { conflict = { mine, at: Date.now() }; announceConflict(); }
+  if (mine) { conflict = { mine, at: Date.now() }; stashConflict(); announceConflict(); }
   else if (typeof window !== "undefined" && !vaultEnabled()) notify({ message: "Updated with changes made in another tab" });
   listeners.forEach((l) => l());
 }
 export const tabConflict = (): TabConflict | null => conflict;
 export const useTabConflict = (): TabConflict | null => useSyncExternalStore((l) => { conflictListeners.add(l); return () => conflictListeners.delete(l); }, () => conflict, () => null);
 /** Keep what the other tab saved and drop this tab's unsaved changes. */
-export function keepOtherTab() { conflict = null; announceConflict(); }
+export function keepOtherTab() { conflict = null; stashConflict(); announceConflict(); }
 /** Put this tab's unsaved changes back over what the other tab saved. One undoable change, so the other tab's version is still recoverable. */
 export function keepThisTab() {
   const c = conflict;
   if (!c) return;
-  conflict = null; announceConflict();
+  conflict = null; stashConflict(); announceConflict();
   tracked("Kept this tab's changes over another tab's", () => update(() => c.mine));
 }
 
 if (typeof window !== "undefined") {
+  restoreConflict();
   // Another tab wrote new data: adopt it instead of overwriting it with a stale copy on the next save.
   window.addEventListener("storage", (e) => {
     if (e.key === "overbill:v1" && !isKnownRaw(e.newValue)) {
@@ -267,9 +285,19 @@ if (typeof window !== "undefined") {
   onBigDataChanged(() => {
     if (needsHydration() || window.localStorage.getItem("overbill:big") !== "1") return;
     const mine = dirty && state !== null ? state : null;
-    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-    dirty = false;
-    void hydrateStore().then(() => { if (mine) { conflict = { mine, at: Date.now() }; announceConflict(); } });
+    // Keep the unsaved changes pending until the other tab's data has actually loaded.
+    void hydrateStore().then(
+      () => {
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+        dirty = false;
+        if (mine) { conflict = { mine, at: Date.now() }; stashConflict(); announceConflict(); }
+      },
+      () => {
+        // The other tab's data could not be read: this tab's edits stay saveable, and the person is told.
+        if (mine) { state = mine; dirty = true; if (!saveTimer) saveTimer = setTimeout(flushSave, SAVE_DELAY_MS); }
+        notify({ message: "Another tab saved changes that could not be loaded here. Reload this page.", tone: "bad" });
+      },
+    );
   });
 }
 
@@ -732,6 +760,15 @@ export const actions = {
       return { ...s, decisions, decisionReasons };
     }));
   },
+  /** Puts findings back to the decision they had (the keyboard Undo in the findings queue). One change; a finding put back to "open" has no entry. */
+  restoreDecisions(entries: readonly (readonly [string, FindingDecision])[]) {
+    if (!entries.length) return;
+    update((s) => {
+      const decisions = { ...s.decisions };
+      for (const [id, d] of entries) { if (d === "open") delete decisions[id]; else decisions[id] = d; }
+      return { ...s, decisions };
+    });
+  },
   /** Move many cases at once, under the same rules as moving one. */
   bulkMoveCases(ids: string[], to: "disputed" | "dismissed") {
     const allowed = to === "disputed" ? canMarkDisputed : canDismissCase;
@@ -890,6 +927,13 @@ export const actions = {
       if (!inv || !f) return s;
       return withWork({ ...s, ap: { ...s.ap, timingOk: { ...s.ap?.timingOk, [invoiceId]: { sig: f.sig, on: today() } } } }, { kind: "override", ref: `inv:${invoiceId}`, summary: `Arrival timing confirmed as expected: hold released (${f.label})`, detail: { arrived: f.arrived, target: f.target } });
     }));
+  },
+  /** Confirms one pre-export gate (high value, new vendor, held bill included anyway) with the person's reason. Returns the problem, or null when it was recorded. */
+  confirmGate(gate: Pick<GateItem, "ref" | "sig" | "kinds" | "amountMinor" | "currency">, reason: string): string | null {
+    const r = confirmGate(current().ap, gate, reason, today());
+    if (!r.ok) return r.error;
+    tracked("Export gate confirmed", () => update((s) => withWork({ ...s, ap: { ...s.ap, gateOk: r.ap.gateOk } }, { kind: "override", ref: gate.ref.startsWith("case:") ? gate.ref : `inv:${gate.ref}`, summary: `Confirmed before export: ${gate.kinds.join(", ")}`, detail: { amountMinor: gate.amountMinor, currency: gate.currency, reason: r.ap.gateOk![gate.ref].reason.slice(0, 200) } })));
+    return null;
   },
   /** Held bills the person chose to put on a payment list anyway, one line each, with what was holding them. */
   logHeldIncluded(items: { invoiceId: string; reasons: string[] }[]) {

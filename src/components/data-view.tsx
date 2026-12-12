@@ -15,6 +15,9 @@ import { Button, Modal } from "@/components/ui";
 import { decryptBackup, encryptBackup, isEncryptedBackup, MIN_PASSPHRASE } from "@/lib/crypto-backup";
 import { auditAll } from "@/lib/data/selectors";
 import { buildManifest, findingsCsv } from "@/lib/export-pack";
+import { buildAuditReceipt, receiptJson } from "@/lib/audit-digest";
+import { exportFixture } from "@/lib/sanitized-fixture";
+import { exceptionPack } from "@/lib/exception-export";
 import { inspectWorkspace, workspaceFile } from "@/lib/guard/sovereignty";
 import { subActions, useSubStore } from "@/lib/subs/store";
 import { moneyActions, useMoneyStore } from "@/lib/money/store";
@@ -104,6 +107,23 @@ export function DataView({ embedded }: { embedded?: boolean }) {
     setMsg({ ok: true, text: rows ? `Exported ${rows} finding${rows === 1 ? "" : "s"} and a manifest with a file hash.${medicalLeftOut ? ` ${medicalLeftOut} on medical bills were left out. Tick "Include medical bills" to add them.` : ""}` : "No findings to export yet. The files hold only the header and manifest." });
   }
 
+  async function auditReceipt() {
+    download(`overbill-audit-receipt-${todayISO()}.json`, receiptJson(await buildAuditReceipt(s, auditAll(s))), "application/json");
+    setMsg({ ok: true, text: "Audit receipt downloaded: a SHA-256 digest of your amounts, findings, cases and credits. It holds no names or text." });
+  }
+  async function exceptionQueue() {
+    const p = await exceptionPack(s, todayISO(), { redact: hideYearEnd });
+    download("overbill-exceptions.csv", withBom(p.csv), "text/csv");
+    download("overbill-exceptions-manifest.json", p.manifest, "application/json");
+    setMsg({ ok: true, text: p.rows ? `Exported ${p.rows} exception${p.rows === 1 ? "" : "s"} with exact minor-unit amounts and reason codes.` : "Nothing is in the exception queue. The file holds only the header." });
+  }
+  async function testFixture() {
+    const r = await exportFixture(s, auditAll(s));
+    if (!r.ok) { setMsg({ ok: false, text: "Some personal details could not be replaced, so no test fixture was made. Nothing was saved or sent." }); return; }
+    download(`overbill-test-fixture-${todayISO()}.json`, r.json, "application/json");
+    setMsg({ ok: true, text: "Test fixture downloaded: names, numbers, accounts and medical details replaced, amounts and dates kept. It cannot be imported." });
+  }
+
   /** A masked, read-only copy of the numbers, for a second opinion. Not a backup and not importable. */
   function reviewCopy() {
     const r = buildReviewCopy(s, auditAll(s), { today: todayISO(), includeMedical });
@@ -168,6 +188,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
   const rows = [
     { icon: Download, title: "Download a backup", text: "One file with your invoices, vendors, recovery cases and settings.", action: <Button variant="primary" onClick={() => backup()}>Download backup</Button> },
     { icon: FileSpreadsheet, title: "Share a review copy", text: "A read-only copy for a second opinion: amounts and dates exactly as saved, names, contact details, account numbers and invoice numbers masked. Marked as a review copy and cannot be imported back. Masking is pattern based, so look it over before you send it. Medical bills are left out unless you tick “Include medical bills” in the findings export; then only dates and amounts are kept.", action: <Button onClick={reviewCopy}>Download review copy</Button> },
+    { icon: FileSpreadsheet, title: "Audit receipt, exception queue, test fixture", text: "A SHA-256 digest of your books, the open disputes, short-pay offsets and unapplied credits in exact minor units, and a copy with every identifying detail replaced for testing. All made on this device.", action: <div className="flex flex-wrap gap-2"><Button onClick={() => void auditReceipt()}>Receipt</Button><Button onClick={() => void exceptionQueue()}>Exceptions</Button><Button onClick={() => void testFixture()}>Fixture</Button></div> },
     { icon: Lock, title: "Download an encrypted backup", text: "Locked with a passphrase you choose, in your browser. Overbill cannot recover a forgotten passphrase.", action: (
       <div className="flex w-full flex-col gap-2 sm:w-64"><label htmlFor="bk-pass" className="sr-only">Passphrase for the encrypted backup</label><input id="bk-pass" type="password" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder={`Passphrase (${MIN_PASSPHRASE}+ characters)`} className="h-11 rounded-xl border bg-card px-3 text-sm" /><Button onClick={backupEncrypted}>Download encrypted backup</Button></div>) },
     { icon: FileSpreadsheet, title: "Export findings for your accountant", text: "A CSV of every finding with its figures and your decisions, plus a manifest with the file's hash. Findings are possible problems, not confirmed errors. Medical bills are left out unless you tick the box.", action: <div className="flex flex-col gap-2"><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={includeMedical} onChange={(e) => setIncludeMedical(e.target.checked)} />Include medical bills (health information)</label><Button onClick={() => void accountantPack()}>Export findings (CSV)</Button></div> },

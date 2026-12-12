@@ -5,7 +5,8 @@ import { PriorityList } from "@/components/priority-list";
 import { privacyModeOn, redactForShare } from "@/security/share-redact";
 import { TimingOptimizer } from "@/components/ap/timing-optimizer";
 import { DiscountWatch } from "@/components/ap/discount-watch";
-import { driftScan, isDriftHeld } from "@/lib/ap/payee-drift";
+import { isRemittanceHeld, remittanceScan } from "@/lib/ap/remittance-alerts";
+import { gatedPaymentExport, type GateItem, GATE_LABEL, MIN_REASON } from "@/lib/ap/export-gates";
 import { blocksPayment, scanRails } from "@/lib/forensic/rail-signals";
 import { payTiming } from "@/lib/quant/pay-timing";
 import { downloadBlob } from "@/lib/download";
@@ -27,7 +28,7 @@ import { dueDatesCalendar } from "@/lib/calendar";
 import { dueWording } from "@/lib/date-reading";
 import { safeCsvRow } from "@/lib/csv-safe";
 import { timingFlag, timingHeld } from "@/lib/ap/pre-payment";
-import { buildPaymentExport, disputedBillIds, holdFor, type ExportRow } from "@/lib/pay-run-guard";
+import { disputedBillIds, holdFor, type ExportRow } from "@/lib/pay-run-guard";
 import { planCredits } from "@/lib/credit-plan";
 import { passBadges } from "@/lib/pass-badges";
 import { recurringSignals } from "@/lib/recurring-watch";
@@ -78,18 +79,20 @@ export function PayRun() {
   const { state, audits } = useAudited();
   const [overrides, setOverrides] = useState<string[]>([]); // held bills the person chose to include in the payment list, one by one
   const [note, setNote] = useState("");
+  const [gates, setGates] = useState<GateItem[]>([]); // items that need a reason before the payment list is made
+  const [reasons, setReasons] = useState<Record<string, string>>({});
   const [marked, setMarked] = useState<string[]>([]); // bills marked paid on this visit; counted from state, so Undo lowers it
   const positions = useMemo(() => ledger(state), [state]);
   const { ready, hold } = useMemo(() => {
     const unpaid = state.invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-    const drifts = driftScan(unpaid, state.vendors, state.ap);
+    const drifts = remittanceScan(unpaid, state.vendors, state.ap);
     const rails = scanRails(state.invoices, state.vendors, { baselines: state.ap?.payeeBaselines, forensic: state.forensic, only: (i) => i.paymentStatus !== "paid" });
     const disputed = disputedBillIds(state.recovery);
     const rows = unpaid.map((invoice) => {
       const a = audits[invoice.id];
       const timingF = timingFlag(invoice, state.ap), timing = timingHeld(timingF) ? timingF : null; // arrived at month end or before a holiday: held until confirmed
       const rail = blocksPayment(rails[invoice.id], state.forensic?.reviews?.[invoice.id]) ? rails[invoice.id] : null;
-      const drift = isDriftHeld(drifts[invoice.id]) ? drifts[invoice.id] : rail ? { headline: `Review needed before paying: ${rail.signals[0].text}.` } : null; // changed bank details: never "clear to pay" until the person has checked them with the vendor
+      const drift = isRemittanceHeld(drifts[invoice.id]) ? drifts[invoice.id] : rail ? { headline: `Review needed before paying: ${rail.signals[0].text}.` } : null; // changed bank details: never "clear to pay" until the person has checked them with the vendor
       const open = a ? a.findings.filter((f) => isOpen(state, f, audits)) : [];
       return { invoice, open, drift, timing, disputed: disputed.has(invoice.id), exposure: invoiceExposure(open, invoice.total), wait: invoice.medical ? (needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical()) ? missingShort(state.medicalBills?.[invoice.id] ?? emptyMedical()) : []) : [], cls: drift || timing || !a || (invoice.medical && needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical())) ? "REVIEW_NEEDED" as const : effectiveClassification(state, a, audits) }; // a medical bill stays on hold until the person ticks both checks (or chooses to pay anyway) // no audit yet: hold it, never treat an unchecked invoice as clear
     });
@@ -121,10 +124,14 @@ export function PayRun() {
       ...ready.map((r) => ({ invoice: r.invoice, amount: payable(r.invoice), credit: creditOn(r.invoice), hold: null })),
       ...hold.map((r) => ({ invoice: r.invoice, amount: amountOf(r.invoice), credit: "0.00", hold: holdFor({ open: r.open, disputed: r.disputed, bankHeadline: r.drift?.headline, timingHeadline: r.timing?.headline, medicalWaiting: r.wait, audited: !!audits[r.invoice.id] }) ?? { kinds: ["flagged" as const], reasons: ["Held"] } })),
     ].filter((r) => D(r.amount).gt(0));
-    const out = buildPaymentExport(rows, new Set(overrides));
+    const g = gatedPaymentExport(rows, new Set(overrides), state.invoices, state.ap);
+    if (!g.ok) { setGates(g.pending); setNote(`${g.pending.length} item${g.pending.length === 1 ? " needs" : "s need"} a reason before the payment list is made.`); return; }
+    setGates([]);
+    const out = g;
     actions.logHeldIncluded(rows.filter((r) => r.hold && overrides.includes(r.invoice.id)).map((r) => ({ invoiceId: r.invoice.id, reasons: r.hold!.reasons })));
     setNote(out.blocked.length ? `${out.blocked.length} held bill${out.blocked.length === 1 ? " was" : "s were"} left out of the list.${out.overridden ? ` ${out.overridden} included because you ticked ${out.overridden === 1 ? "it" : "them"}.` : ""}` : out.overridden ? `${out.overridden} held bill${out.overridden === 1 ? "" : "s"} included because you ticked ${out.overridden === 1 ? "it" : "them"}.` : "");
     downloadBlob(out.csv, `overbill-pay-run-${today()}.csv`);
+    if (g.gates.length) downloadBlob(g.gateLog, `overbill-pay-run-approvals-${today()}.csv`);
   }
 
   /** What to hold, and why, for whoever pays the bills. Amounts are possible, not confirmed. */
@@ -223,6 +230,19 @@ export function PayRun() {
       )}
 
       {readySection}
+      {gates.length > 0 && (
+        <ul aria-label="Confirm before export" className="mt-3 space-y-2">
+          {gates.map((g) => (
+            <li key={g.ref} className="rounded-xl bg-muted px-4 py-3 text-sm">
+              <p className="font-medium">{g.vendorName} <span className="num font-normal text-muted-foreground">{g.invoiceNumber}</span>: {g.kinds.map((k) => GATE_LABEL[k]).join(", ")}</p>
+              <label className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">Why is this fine?
+                <input className="min-h-9 min-w-0 flex-1 rounded-lg border bg-background px-2 text-sm text-foreground" value={reasons[g.ref] ?? ""} onChange={(e) => setReasons({ ...reasons, [g.ref]: e.target.value })} placeholder={`At least ${MIN_REASON} characters`} />
+              </label>
+              <button type="button" className="mt-1 min-h-9 px-1 text-xs font-medium text-primary underline-offset-2 hover:underline" onClick={() => { const e = actions.confirmGate(g, reasons[g.ref] ?? ""); if (e) setNote(e); else { setGates(gates.filter((x) => x.ref !== g.ref)); setNote("Confirmed. Make the payment list again."); } }}>Confirm and record my reason</button>
+            </li>
+          ))}
+        </ul>
+      )}
       {note && <p role="status" data-testid="export-note" className="mt-2 text-xs text-muted-foreground">{note}</p>}
 
       <DiscountWatch invoices={[...ready, ...hold].map((r) => r.invoice)} className="mt-6" />

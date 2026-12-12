@@ -4,6 +4,8 @@ import { fmtDate } from "./format";
 import { citationLines, citationsFor, type Citation, type CiteContext } from "./citations";
 import { exhibitHtml, writer } from "./exhibit";
 import { compareRow, comparisonTable } from "./dispute-table";
+import { gateDispute, ledgerFacts, type DisputeGate } from "./grounding/ledger-gate";
+import { draftWarning, verifyCitations, verifyDraft, type DraftCheck, type VerifiedRecord } from "./grounding/draft-verifier";
 import type { AppState, AuditFinding, FindingDecision, Invoice, InvoiceLineItem } from "./types";
 
 /**
@@ -63,6 +65,29 @@ export interface DisputeKit {
   /** Amount at stake including tax, formatted, or null when no money is implicated. */
   amountAtStake: string | null;
   confirmed: boolean;
+  /** Every amount, date and code in `message` checked against the verified record. A failure is shown to the person, never hidden. */
+  verification: DraftCheck;
+  /** Sources that did not point at anything real in the records, so they are left out of the message. */
+  droppedCitations: number;
+}
+
+/**
+ * Everything a draft may state, taken only from the checked record: the invoice, the finding, the kit's own lines and calculation,
+ * the sources and the rule text. Used on the generated message and again on whatever the person has edited it into.
+ */
+export function verifiedRecordFor(invoice: Invoice, f: AuditFinding, kit: Pick<DisputeKit, "lines" | "calculation" | "citations" | "evidence" | "why" | "uncertainty" | "invoiceFacts">, cite?: CiteContext): VerifiedRecord {
+  const r = cite ?? {};
+  return {
+    corpus: [
+      invoice.number, invoice.vendorName, invoice.date, invoice.dueDate, invoice.total, invoice.subtotal, invoice.taxAmount, invoice.discounts,
+      ...invoice.lineItems.flatMap((l) => [l.description, l.quantity, l.unitPrice, l.total]),
+      f.id, f.title, f.explanation, f.expected, f.actual, f.difference, f.amountAtRisk, ...f.evidence, f.uncertainty,
+      ...kit.lines.flatMap((l) => [l.description, l.quantity, l.unitPrice, l.total]), ...kit.calculation.flat(), ...kit.invoiceFacts.flat(),
+      ...kit.evidence, kit.why, ...citationLines(kit.citations), trapSpecificGuidance(f) ?? "",
+      ...(r.contractRates ?? []).filter((x) => x.vendorId === invoice.vendorId).flatMap((x) => [x.match, x.unitPrice, x.unit, x.note ?? ""]),
+      JSON.stringify(r.vendor?.contract ?? {}),
+    ].filter((x): x is string => typeof x === "string"),
+  };
 }
 
 function trapSpecificGuidance(f: AuditFinding): string | null {
@@ -136,7 +161,8 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
   const subject = `${opts.tone === "final" ? "Final notice: disputed" : confirmed ? "Query on" : "Clarification requested for"} invoice ${invoice.number} (${fmtDate(invoice.date)})`;
   const hasCompare = f.expected && f.actual && f.difference && f.difference !== "—";
   const legalNote = trapSpecificGuidance(f);
-  const citations = citationsFor(f, invoice, opts.cite);
+  const cited = verifyCitations(citationsFor(f, invoice, opts.cite), { lineIds: invoice.lineItems.map((l) => l.id), invoiceIds: (opts.cite?.invoices ?? []).map((i) => i.id), vendorId: invoice.vendorId, dates: [invoice.date, invoice.dueDate] });
+  const citations = cited.valid;
 
   // Billed vs Expected vs Delta, in every tone: the figures are what make the note easy to act on.
   const rows = hasCompare ? [compareRow(f, invoice.currency, lines.length === 1 ? lines[0].description : undefined)] : [];
@@ -170,22 +196,28 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
     senderName.trim() || "[Your name]",
   ].join("\n");
 
-  return {
-    request, subject, message, lines, amountAtStake, confirmed, citations,
+  const parts = {
+    lines, citations, evidence: f.evidence, why: f.explanation, uncertainty: f.uncertainty,
     invoiceFacts: [
       ["Vendor", invoice.vendorName], ["Invoice number", invoice.number], ["Invoice date", fmtDate(invoice.date)], ["Due date", fmtDate(invoice.dueDate)],
       ["Invoice total", money(invoice.total)], ["Currency", invoice.currency],
-    ],
+    ] as [string, string][],
     calculation: [
       ["Should be", f.expected], ["Invoice says", f.actual], ["Difference", f.difference],
       ...(amountAtStake ? [["At stake (incl. tax)", amountAtStake] as [string, string]] : []),
-    ],
+    ] as [string, string][],
+  };
+  return {
+    request, subject, message, amountAtStake, confirmed, ...parts,
     rule: RULE_META.find((r) => r.id === f.ruleId)?.name ?? f.ruleId,
-    why: f.explanation,
-    uncertainty: f.uncertainty,
-    evidence: f.evidence,
+    verification: verifyDraft(message, verifiedRecordFor(invoice, f, parts, opts.cite)),
+    droppedCitations: cited.rejected.length,
   };
 }
+
+/** One sentence for the person when the text holds a figure that is not in the record, or null when every figure checks out. */
+export const draftCheckNote = (invoice: Invoice, f: AuditFinding, kit: DisputeKit, text: string, cite?: CiteContext): string | null =>
+  draftWarning(verifyDraft(text, verifiedRecordFor(invoice, f, kit, cite)));
 
 /** Everything behind the message as plain text, to paste into an email thread or keep with your records. */
 export function kitSummaryText(invoice: Invoice, f: AuditFinding, kit: DisputeKit): string {
@@ -237,3 +269,7 @@ export function disputePackHtml(invoice: Pick<Invoice, "number" | "vendorName" |
     note: `This pack comes from an automated check (${finding.confidence} confidence) and is ${kit.confirmed ? "confirmed by the sender" : "not a confirmed error"}. ${kit.uncertainty} Overbill prepared this document but did not send it.`,
   });
 }
+
+/** The draft held to the bill, the checks AND the ledger (what was paid, credited and is still open). Not allowed means a claim in it can be disproved from the person's own records. */
+export const disputeGate = (invoice: Invoice, f: AuditFinding, kit: DisputeKit, text: string, state: Pick<AppState, "invoices" | "credits" | "recovery">, cite?: CiteContext): DisputeGate =>
+  gateDispute(text, verifiedRecordFor(invoice, f, kit, cite), ledgerFacts(state, invoice));

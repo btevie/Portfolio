@@ -53,7 +53,7 @@ export interface Statement { id: string; vendorId: string; label: string; curren
 
 const CREDITISH = /\b(credit|refund|reversal|storno|korting|adjustment|waiver|goodwill)\b/i;
 /** Rows of "date, reference, description, amount". A negative amount is a payment or a credit. */
-const BALANCE_ROW = /^\s*(opening|closing|balance\s+(?:b\/?f|c\/?f|brought|carried)|brought\s+forward|carried\s+forward|previous\s+balance|new\s+balance)\b/i;
+const BALANCE_ROW = /^\s*((?:opening|closing)\s+balance|(?:opening|closing)\s*$|balance\s+(?:b\/?f|c\/?f|brought|carried)|brought\s+forward|carried\s+forward|previous\s+balance|new\s+balance)\b/i;
 const OPENING_WORD = /^\s*(opening|balance\s+(?:b\/?f|brought)|brought\s+forward|previous)/i;
 export function parseStatement(text: string): { lines: StatementLine[]; error?: string; opening?: string; closing?: string } {
   const rows = splitCsv(text.trim(), text.includes(";") ? ";" : text.includes("\t") ? "\t" : ",").filter((r) => r.some((c) => c.trim()));

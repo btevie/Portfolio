@@ -11,5 +11,5 @@ test("confirm error reveals the message, a flagged bill asks before it is marked
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   const confirm = page.getByRole("button", { name: "Yes, this is wrong" }).first();
   if (await confirm.count()) await confirm.click();
-  await expect(page.getByTestId("loop-steps").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "I sent it" }).first()).toBeVisible(); // lifecycle pills carry the progress now
 });

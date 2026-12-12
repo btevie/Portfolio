@@ -4,10 +4,11 @@ import { keepCreditSignal } from "./credit";
 import { cleanOcrLines, diagnoseOcr, scoreOcr } from "./ocr-clean";
 import { preprocessForOcr, VisionRejected } from "./vision-preprocess";
 import { firstReadIsSufficient, fuseHypotheses, type Hypothesis } from "./ocr-ensemble";
+import { bindColumns, boundLinesToText } from "./column-bind";
 import { columnRows, type OcrWord } from "./ocr-layout";
 
 /** Text plus reading rows (columns kept apart), for statement-style bills the line reader cannot use. */
-export interface OcrResult { text: string; rows: string[] }
+export interface OcrResult { text: string; rows: string[]; /** Item lines bound to their column headings by position, when the page has a heading row. */ bound?: string[] }
 
 export class OcrError extends Error {}
 
@@ -97,7 +98,7 @@ async function ocrCore(images: Blob[]): Promise<OcrResult> {
   report(0.12, "Preparing the image");
   try {
     const pages: string[] = [];
-    const pageRows: string[] = [];
+    const pageRows: string[] = [], pageBound: string[] = [];
     let dims: { width: number; height: number; contrast: number } | undefined;
     for (const original of images) {
       const hyps: Hypothesis[] = [];
@@ -129,11 +130,13 @@ async function ocrCore(images: Blob[]): Promise<OcrResult> {
       }
       pages.push(fused.text);
       pageRows.push(...columnRows(fused.words));
+      const b = bindColumns(fused.words);
+      if (b) pageBound.push(...boundLinesToText(b));
     }
     const lines = cleanOcrLines(pages.join("\n").split(/\r?\n/));
     const verdict = diagnoseOcr(lines.join("\n"), dims);
     if (!verdict.ok) throw new OcrError(verdict.message);
-    return { text: keepCreditSignal(lines.join("\n"), pdfLinesToText(lines)), rows: pageRows };
+    return { text: keepCreditSignal(lines.join("\n"), pdfLinesToText(lines)), rows: pageRows, ...(pageBound.length ? { bound: pageBound } : {}) };
   } finally {
     scheduleIdleTerminate();
   }

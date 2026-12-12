@@ -11,9 +11,9 @@ import type { AuditFinding, Invoice } from "@/lib/types";
 import { relatedLines } from "@/lib/dispute-kit";
 import { Disclosure } from "@/components/ui";
 
-interface Doc { pages: string[]; rows: Row[] }
+export interface Doc { pages: string[]; rows: Row[] }
 
-async function readPdf(file: File): Promise<Doc> {
+export async function readPdf(file: File): Promise<Doc> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), useSystemFonts: false });
@@ -40,7 +40,7 @@ async function readPdf(file: File): Promise<Doc> {
   } finally { void task.destroy(); }
 }
 
-async function readImage(file: File): Promise<Doc> {
+export async function readImage(file: File): Promise<Doc> {
   const url = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
   const img = new Image(); img.src = url; await img.decode();
   const { createWorker } = await import("tesseract.js");

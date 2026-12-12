@@ -101,7 +101,9 @@ export function auditContract(vendor: Pick<Vendor, "id" | "name" | "contract">, 
     const deadline = addDays(c.renewalDate, -c.noticeDays), given = terms?.noticeGivenOn;
     const base = { kind: "contract" as const, ref: "renewal", date: c.renewalDate, text: `Renews ${c.renewalDate}; ${c.noticeDays} days' notice, so notice was due by ${deadline}${given ? `; given ${given}` : "; none recorded"}` };
     const after = mine.filter((i) => i.date >= c.renewalDate!).sort((a, b) => a.date.localeCompare(b.date));
-    const first = after[0];
+    // A renewal date that was never updated sits far behind the bills. When several bills follow it, only a first bill inside the notice horizon
+    // (renewal date + notice days) is the bill of a new term; otherwise the date is stale and no old bill is claimed.
+    const first = after.length > 1 && daysBetween(parseISO(c.renewalDate)!, parseISO(after[0].date)!) > c.noticeDays ? undefined : after[0];
     if (first) {
       const total = toMinor(first.total, first.currency);
       if (given && given <= deadline) out.push({ id: `ctr:${first.id}:billed_after_notice`, invoiceId: first.id, vendorId: vendor.id, kind: "billed_after_notice", severity: "high", currency: first.currency,

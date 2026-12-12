@@ -50,6 +50,8 @@ export async function reconnectBackupFile(json: string): Promise<boolean> {
 export const stopBackupFile = () => kvDelete(HANDLE_KEY);
 
 let writeQueue: Promise<void> = Promise.resolve();
+/** True once a backup written by this page held real bills: emptying the book afterwards is the person's deletion, so it must reach the file. */
+let backedUpRealBills = false;
 /** Runs after every saved change. Silently does nothing if no file was chosen or the browser needs permission again. */
 export async function writeBackupFile(json: string): Promise<void> {
   if (vaultEnabled()) return;
@@ -61,8 +63,10 @@ export async function writeBackupFile(json: string): Promise<void> {
     ]);
     const ws = readWorkspace(json), state = ws ? JSON.parse(ws.state) : JSON.parse(json);
     // Never replace a backup by itself with a copy that holds none of the person's bills: that is what an erase or a sample reset looks like.
-    if (!(Array.isArray(state?.invoices) && state.invoices.some((i: { source?: string }) => i?.source !== "demo"))) return;
+    const hasReal = Array.isArray(state?.invoices) && state.invoices.some((i: { source?: string }) => i?.source !== "demo");
+    if (!hasReal && !backedUpRealBills) return;
     await write(h, workspaceFile(state, subActions.read(), getMoneyState(), leverageSnapshot()));
+    backedUpRealBills = hasReal;
   });
   writeQueue = task.catch(() => {});
   await task;

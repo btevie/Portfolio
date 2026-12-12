@@ -6,6 +6,7 @@ import { D, formatMoney, str2 } from "../money";
 import { allowanceAmount } from "../quant-config";
 import { normalizeDescription } from "../normalize";
 import type { Rule } from "../types";
+import { restatePrice } from "../../engine/uom";
 import { makeFinding, taxFactor, withTax } from "./util";
 
 export const contractRateRule: Rule = (inv, ctx) => {
@@ -18,9 +19,11 @@ export const contractRateRule: Rule = (inv, ctx) => {
       return match.length > 0 && desc.includes(match);
     });
     if (!rate) continue;
-    const over = D(line.unitPrice).minus(D(rate.unitPrice));
+    // A line priced on another pack size or term ("per 500 g", "annual") is compared with the agreed rate restated on that basis, never raw.
+    const basis = restatePrice(rate.unitPrice, `per ${rate.unit}`, line.description), refPrice = basis.kind === "scaled" ? basis.price : rate.unitPrice;
+    const over = D(line.unitPrice).minus(D(refPrice));
     // Unit price against your agreed rate: the lower of a percentage or a cent cap is forgiven (never less than half a cent).
-    const allowed = D(allowanceAmount(rate.unitPrice, inv.currency, over.gt(0) ? quantOf(ctx.config).upper : quantOf(ctx.config).lower, quantOf(ctx.config).slackMinor));
+    const allowed = D(allowanceAmount(refPrice, inv.currency, over.gt(0) ? quantOf(ctx.config).upper : quantOf(ctx.config).lower, quantOf(ctx.config).slackMinor));
     if (over.lte(allowed.gt("0.005") ? allowed : D("0.005"))) continue;
     const overall = over.times(D(line.quantity));
     const m = (v: string) => formatMoney(v, inv.currency);
@@ -29,8 +32,8 @@ export const contractRateRule: Rule = (inv, ctx) => {
       classification: "LIKELY_ERROR", severity: overall.gte(scaled(100, inv.currency)) ? "high" : "medium",
       title: `Billed above your agreed rate: "${line.description}"`,
       explanation: `You recorded an agreed rate of ${m(rate.unitPrice)} per ${rate.unit}. This line bills ${m(line.unitPrice)} per ${rate.unit} for ${line.quantity} ${rate.unit}(s).`,
-      expected: `${m(rate.unitPrice)} / ${rate.unit}`, actual: `${m(line.unitPrice)} / ${rate.unit}`, difference: formatMoney(over, inv.currency, { signed: true }) + ` / ${rate.unit}`,
-      evidence: [`Agreed rate (entered by you): ${rate.unitPrice} per ${rate.unit}${rate.note ? ` (${rate.note})` : ""}`, `Invoice line: ${line.quantity} × ${line.unitPrice} = ${line.total}`, `Over-charge across the line: ${str2(overall)}`],
+      expected: basis.kind === "scaled" ? `${m(refPrice)} / ${basis.to}` : `${m(rate.unitPrice)} / ${rate.unit}`, actual: `${m(line.unitPrice)} / ${rate.unit}`, difference: formatMoney(over, inv.currency, { signed: true }) + ` / ${rate.unit}`,
+      evidence: [`Agreed rate (entered by you): ${rate.unitPrice} per ${rate.unit}${rate.note ? ` (${rate.note})` : ""}`, ...(basis.kind === "scaled" ? [`Restated on this line's basis (${basis.to}): ${refPrice}`] : []), `Invoice line: ${line.quantity} × ${line.unitPrice} = ${line.total}`, `Over-charge across the line: ${str2(overall)}`],
       confidence: "high",
       confidenceReason: "A rate you supplied is directly compared with the rate on the invoice.",
       uncertainty: "This depends on the agreed rate you entered being current and applicable to this work. A newer agreement or a different service tier may apply.",

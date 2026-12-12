@@ -33,13 +33,17 @@ export interface DisputeBalance {
 }
 
 /** Where a dispute stands once memos are counted. Memos already recorded (same reference) are not added again. */
-export function disputeBalance(r: RecoveryRecord, memos: readonly Invoice[] = []): DisputeBalance {
+/** Memos may be whole credit bills or, better, the matches from `matchCreditMemos`: a match counts only the part of its memo this case uses, so a memo shared by two cases is not counted in full on each. */
+export function disputeBalance(r: RecoveryRecord, memos: readonly (Invoice | MemoMatch)[] = []): DisputeBalance {
   const cur = r.currency, f = caseFigures(r);
   const claimedMinor = toMinor(f.claimed.toFixed(8), cur);
   const targetMinor = toMinor((f.promised ?? f.claimed).toFixed(8), cur);
   const recordedMinor = toMinor(f.resolved.toFixed(8), cur);
   const seen = recordedReferences(r);
-  const pendingMinor = memos.filter((m) => m.isCredit && !m.voided && m.currency === cur && !seen.has(refKey(m.number))).reduce((a, m) => a + toMinor(m.total, cur), ZERO);
+  const pendingMinor = memos.reduce((a, m) => {
+    if ("usesMinor" in m) return m.recordId === r.id ? a + m.usesMinor : a;
+    return m.isCredit && !m.voided && m.currency === cur && !seen.has(refKey(m.number)) ? a + toMinor(m.total, cur) : a;
+  }, ZERO);
   const covered = recordedMinor + pendingMinor;
   const remainingMinor = maxOf(targetMinor - covered, ZERO);
   const excessMinor = maxOf(covered - targetMinor, ZERO);

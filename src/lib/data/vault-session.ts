@@ -8,6 +8,8 @@ import { cryptoClient } from "../crypto/client";
 import { createPasskey, passkeyPrf } from "./passkey";
 import { kvDelete, kvGet, kvSet, mirrorClear } from "./idb-mirror";
 import { passphraseProblem } from "../vault";
+import { setKnownRaw } from "./repository";
+import { notify } from "../toast";
 import { safeJsonParse } from "../safe-json";
 
 /**
@@ -31,6 +33,7 @@ const SEALED_IDB = "vault-sealed";
 const inlineLimit = (): number => { try { const n = Number(window.localStorage.getItem("overbill:vault-inline-limit")); return n > 0 ? n : 3_000_000; } catch { return 3_000_000; } };
 
 /** Stores a sealed envelope where it fits. The pointer keeps the salt and iterations, so "is the lock on?" and the key derivation stay synchronous. */
+let sealSeq = 0;
 async function store(envelope: string) {
   if (envelope.length <= inlineLimit() && typeof indexedDB === "undefined") { window.localStorage.setItem(SEALED_KEY, envelope); return; }
   if (envelope.length <= inlineLimit()) {
@@ -38,7 +41,7 @@ async function store(envelope: string) {
   }
   const x = JSON.parse(envelope);
   await kvSet(SEALED_IDB, envelope); // written first: the pointer is only switched once the data is safe
-  window.localStorage.setItem(SEALED_KEY, JSON.stringify({ format: FORMAT, version: VERSION, kdf: x.kdf, iterations: x.iterations, salt: x.salt, credentialId: x.credentialId, prfSalt: x.prfSalt, rpId: x.rpId, inIdb: true }));
+  window.localStorage.setItem(SEALED_KEY, JSON.stringify({ format: FORMAT, version: VERSION, kdf: x.kdf, iterations: x.iterations, salt: x.salt, credentialId: x.credentialId, prfSalt: x.prfSalt, rpId: x.rpId, inIdb: true, seq: ++sealSeq, savedAt: Date.now() }));
 }
 
 /** The full sealed envelope, wherever it is kept. */
@@ -235,7 +238,7 @@ export const lastSealFailed = (): boolean => sealFailed;
 export async function disableVault(currentJson: string): Promise<void> {
   if (key === null) throw new Error("Unlock first.");
   await flushSeal();
-  try { window.localStorage.setItem(PLAIN_KEY, currentJson); }
+  try { window.localStorage.setItem(PLAIN_KEY, currentJson); setKnownRaw(currentJson); }
   catch {
     // Too big for localStorage: write it back the way large data is normally kept (IndexedDB) and mark it so.
     try {
@@ -280,7 +283,13 @@ export async function eraseSealedOnly(): Promise<boolean> {
 
 // With the lock on, two unlocked tabs each hold their own copy. When another tab saves, this one locks, so its older copy can never be sealed over the newer one.
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-  window.addEventListener("storage", (e) => { if (e.key === SEALED_KEY && e.oldValue !== null && e.newValue !== null && e.oldValue !== e.newValue && key !== null) lockVault(); });
+  window.addEventListener("storage", (e) => {
+    if (e.key === SEALED_KEY && e.oldValue !== null && e.newValue !== null && e.oldValue !== e.newValue && key !== null) {
+      const lost = pending !== null;
+      lockVault();
+      if (lost) notify({ message: "Locked: another tab saved newer data, so your last edit in this tab was not kept", tone: "bad" });
+    }
+  });
 }
 
 export const idleMinutes = (): number => { try { const n = Number(window.localStorage.getItem(IDLE_KEY)); return [1, 5, 15, 30].includes(n) ? n : 5; } catch { return 5; } };

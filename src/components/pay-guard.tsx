@@ -7,7 +7,7 @@ import { useAudited, TWO_STAGE_FROM } from "@/lib/data/hooks";
 import { auditAll, invoiceExposure, isOpen, peekAudit } from "@/lib/data/selectors";
 import { actions, getSnapshotState } from "@/lib/data/store";
 import type { AppState, Invoice } from "@/lib/types";
-import { checkPayeeDrift, isVerified } from "@/lib/ap/payee-drift";
+import { isRemittanceHeld, remittanceReview } from "@/lib/ap/remittance-alerts";
 import { timingFlag, timingHeld } from "@/lib/ap/pre-payment";
 import { Button, Modal } from "@/components/ui";
 import { StakeNote } from "@/components/stake-note";
@@ -24,8 +24,8 @@ const exposureOf = (state: AppState, audits: ReturnType<typeof auditAll>, inv: I
 /** Changed bank details the person has not yet checked with the vendor, or null. */
 const driftOf = (state: AppState, inv: Invoice) => {
   if (inv.isCredit) return null;
-  const r = checkPayeeDrift(inv, state.ap?.payeeBaselines?.[inv.vendorId]);
-  return r.hold && !isVerified(state.ap, r) ? r : null;
+  const r = remittanceReview(inv, state.invoices, state.vendors, state.ap);
+  return isRemittanceHeld(r) ? { headline: r.headline, diffs: r.drift.diffs, notes: r.alerts.filter((a) => !a.field || !r.drift.diffs.some((d) => d.field === a.field)).map((a) => a.message) } : null;
 };
 
 /** Arrived at month end or just before a holiday, and not yet confirmed as expected, or null. */
@@ -57,10 +57,11 @@ export function PayGuard() {
         <div role="alert" className="mb-3 rounded-lg bg-bad-bg px-3 py-2 text-sm text-bad ring-1 ring-bad-line">
           <p className="flex items-center gap-2 font-semibold"><IbanHold className="size-4 shrink-0" aria-hidden />{drift.headline}</p>
           <ul className="mt-1 space-y-1 text-xs">{drift.diffs.map((d) => <li key={d.field + d.actual}>{d.field === "iban" || d.field === "accountSuffix" ? "Account" : d.field === "method" ? "Method" : "Payee"}: expected {d.expected}, bill says {d.actual}. {d.note}</li>)}</ul>
+          {drift.notes.length > 0 && <ul className="mt-1 space-y-1 text-xs">{drift.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
           <p className="mt-2 text-xs">Call the vendor on a number you already had (not one from this bill) before paying.</p>
         </div>
       )}
-      {inv && drift && (() => { const k = payeeStake(D(inv.total).times(100).round().toNumber(), inv.currency, drift.diffs.length); return k ? <StakeNote stake={k} className="mb-3" /> : null; })()}
+      {inv && drift && (() => { const k = payeeStake(D(inv.total).times(100).round().toNumber(), inv.currency, Math.max(1, drift.diffs.length)); return k ? <StakeNote stake={k} className="mb-3" /> : null; })()}
       {inv && timing && <p role="alert" className="mb-3 rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn ring-1 ring-warn-line">{timing.headline}</p>}
       {inv && exposure.gt(0) && <p className="text-sm text-muted-foreground">{inv.vendorName}: {formatMoney(exposure, inv.currency)} is not resolved yet. This only records the bill as paid; Overbill pays nothing.</p>}
       {inv && !drift && !timing && exposure.lte(0) && <p className="text-sm text-muted-foreground">You checked the payment details with the vendor. This only records the bill as paid; Overbill pays nothing.</p>}

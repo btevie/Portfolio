@@ -89,15 +89,17 @@ export function parseLineItemsCsv(text: string): { invoices: SheetInvoice[]; pro
     const inv = byId.get(id) ?? { invoiceId: id, vendor: c("vendor"), number: c("invoice_number"), date: c("invoice_date"), dueDate: c("due_date"), currency: cur, total: c("invoice_total"), paymentStatus: c("payment_status"), disputeStatus: c("dispute_status"), disputeNote: c("dispute_note"), lines: [] };
     if (byId.has(id) && (inv.currency !== cur || inv.total !== c("invoice_total"))) bad("Currency or invoice total differs from another row of the same invoice.");
     byId.set(id, inv);
+    // The invoice total is checked on every row, including an invoice with no lines.
+    const invTotal = c("invoice_total"), invMinor = c("invoice_total_minor");
+    if (invTotal && !/^-?\d+(\.\d+)?$/.test(invTotal)) return bad(`invoice_total "${invTotal}" is not a plain number. Remove currency signs, spaces and thousands separators.`);
+    if (invMinor && invTotal && invMinor !== toMinor(invTotal, cur)) bad(`invoice_total_minor ${invMinor} does not match invoice_total ${invTotal}.`);
     if (!c("line_total") && !c("description")) return; // an invoice with no lines
     const total = c("line_total"), qty = c("quantity"), unit = c("unit_price");
-    for (const [name, v] of [["line_total", total], ["quantity", qty], ["unit_price", unit], ["invoice_total", c("invoice_total")]] as const) {
+    for (const [name, v] of [["line_total", total], ["quantity", qty], ["unit_price", unit]] as const) {
       if (v && !/^-?\d+(\.\d+)?$/.test(v)) return bad(`${name} "${v}" is not a plain number. Remove currency signs, spaces and thousands separators.`);
     }
     const minor = c("line_total_minor");
     if (minor && total && minor !== toMinor(total, cur)) bad(`line_total_minor ${minor} does not match line_total ${total}.`);
-    const invMinor = c("invoice_total_minor");
-    if (invMinor && c("invoice_total") && invMinor !== toMinor(c("invoice_total"), cur)) bad(`invoice_total_minor ${invMinor} does not match invoice_total ${c("invoice_total")}.`);
     inv.lines.push({ lineId: c("line_id"), description: c("description"), kind: c("kind"), quantity: qty, unitPrice: unit, total, ...(c("tax_rate") ? { taxRate: c("tax_rate") } : {}) });
   });
   return { invoices: [...byId.values()], problems };

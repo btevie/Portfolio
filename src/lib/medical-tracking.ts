@@ -1,4 +1,5 @@
 import { D, Decimal, formatMoney, isValidDecimal } from "./audit/money";
+import { sumMinor } from "./grounding/minor-math";
 import { daysBetween, parseISO } from "./audit/normalize";
 import { fmtDate } from "./format";
 import type { Invoice, ISODate, MedicalBill, MedicalDeadline, MedicalPlan, MedicalVisitStatement } from "./types";
@@ -176,8 +177,8 @@ export function compareStatementLines(inv: Pick<Invoice, "lineItems" | "currency
   for (const e of eob) if (!used.has(e.id)) rows.push({ label: e.label, kind: "statement_only", statementAmount: e.patientOwes, note: "On the statement but not matched to a line on the bill." });
   return {
     rows,
-    billLinesTotal: inv.lineItems.reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2),
-    statementTotal: eob.reduce((a, e) => a.plus(D(e.patientOwes)), D(0)).toFixed(2),
+    billLinesTotal: sumMinor(inv.lineItems.map((l) => l.total), inv.currency),
+    statementTotal: sumMinor(eob.map((e) => e.patientOwes), inv.currency),
     unpaired: rows.filter((r) => r.kind !== "paired").length,
   };
 }
