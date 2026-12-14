@@ -207,10 +207,27 @@ export function dedupeCopies(invoices: Invoice[], flaggedIds: Set<string> = new 
   return [...grouped.values()].flat();
 }
 
+export interface OwedBill { bill: Invoice; ids: string[] }
+
+/**
+ * Unpaid bills as they are actually owed. A re-sent copy is the same bill: it is listed once, under its earliest copy, and is
+ * not owed at all once any copy is paid. A copy whose duplicate finding the person dismissed is a bill of its own.
+ * Credit notes and scripted examples are never owed. Every "to pay" and "overdue" figure comes from here.
+ */
+export function owedBills(invoices: Invoice[], decisions: AppState["decisions"] = {}): OwedBill[] {
+  const real = invoices.filter((i) => !i.isCredit && !isSimulated(i));
+  const distinct = new Set(Object.entries(decisions).filter(([id, d]) => d === "dismissed" && id.includes("duplicate_invoice")).map(([id]) => id.split(":")[0]));
+  const byId = new Map(real.map((i) => [i.id, i]));
+  const groups = [...dedupeCopies(real.filter((i) => !distinct.has(i.id))), ...real.filter((i) => distinct.has(i.id)).map((i) => ({ invoice: i, ids: [i.id] }))];
+  return groups.flatMap(({ ids }) => {
+    const members = ids.map((id) => byId.get(id)!); // oldest first
+    return members.some((m) => m.paymentStatus === "paid") ? [] : [{ bill: members[0], ids }];
+  });
+}
+
 /** Bills past their due date and still unpaid. A re-sent copy is the same bill, so it counts once; credits and scripted examples never count. */
 export function pastDueCount(state: AppState, asOf?: string): number {
-  const real = state.invoices.filter((i) => !i.isCredit && !isSimulated(i));
-  return dedupeCopies(real).filter(({ invoice }) => paymentStatusAt(invoice, asOf) === "overdue").length;
+  return owedBills(state.invoices, state.decisions).filter(({ bill }) => paymentStatusAt(bill, asOf) === "overdue").length;
 }
 
 export function dashboardMetrics(state: AppState, audits: Audits, monthCount = 6): DashboardMetrics {

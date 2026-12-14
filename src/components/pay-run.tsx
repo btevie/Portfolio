@@ -14,7 +14,7 @@ import { CheckCircle2, Download, PauseCircle, Wallet } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { balanceDue } from "@/lib/bill-ops";
 import { useAudited } from "@/lib/data/hooks";
-import { effectiveClassification, invoiceExposure, isOpen, today, dedupeCopies } from "@/lib/data/selectors";
+import { effectiveClassification, invoiceExposure, isOpen, today, owedBills } from "@/lib/data/selectors";
 import { addCleanRun } from "@/lib/prefs";
 import { play } from "@/lib/sound";
 import { actions } from "@/lib/data/store";
@@ -29,12 +29,6 @@ import type { Currency, Invoice } from "@/lib/types";
 import { Button, EmptyState, LinkButton } from "@/components/ui";
 import { ContinueFromData } from "@/components/continue-on";
 
-
-/** The earlier copies among unpaid bills that were sent again: listed so each can be checked, but only one is owed. */
-function resentCopies(list: Invoice[]): Invoice[] {
-  const keep = new Set(dedupeCopies(list).map((g) => g.invoice.id));
-  return list.filter((i) => !keep.has(i.id));
-}
 
 /** Per-currency totals as text. Currencies are never added together. */
 function totals(list: Invoice[]): string {
@@ -65,19 +59,21 @@ export function PayRun() {
   const { state, audits } = useAudited();
   const [marked, setMarked] = useState<string[]>([]); // bills marked paid on this visit; counted from state, so Undo lowers it
   const { ready, hold } = useMemo(() => {
-    const unpaid = state.invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    const owed = owedBills(state.invoices, state.decisions).sort((a, b) => a.bill.dueDate.localeCompare(b.bill.dueDate));
+    const unpaid = owed.map((o) => o.bill);
     const drifts = driftScan(unpaid, state.vendors, state.ap);
-    const rows = unpaid.map((invoice) => {
-      const a = audits[invoice.id];
+    const rows = owed.map(({ bill: invoice, ids }) => {
+      // A finding on any copy of the bill holds the one row that stands for it.
+      const a = ids.every((id) => audits[id]) ? { ...audits[invoice.id], findings: ids.flatMap((id) => audits[id].findings) } : undefined;
       const drift = isDriftHeld(drifts[invoice.id]) ? drifts[invoice.id] : null; // changed bank details: never "clear to pay" until the person has checked them with the vendor
       const open = a ? a.findings.filter((f) => isOpen(state, f, audits)) : [];
-      return { invoice, open, drift, exposure: invoiceExposure(open, invoice.total), wait: invoice.medical ? (needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical()) ? missingShort(state.medicalBills?.[invoice.id] ?? emptyMedical()) : []) : [], cls: drift || !a || (invoice.medical && needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical())) ? "REVIEW_NEEDED" as const : effectiveClassification(state, a, audits) }; // a medical bill stays on hold until the person ticks both checks (or chooses to pay anyway) // no audit yet: hold it, never treat an unchecked invoice as clear
+      return { invoice, open, drift, exposure: invoiceExposure(open, invoice.total), wait: invoice.medical ? (needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical()) ? missingShort(state.medicalBills?.[invoice.id] ?? emptyMedical()) : []) : [], copies: ids.length - 1, cls: drift || !a || (invoice.medical && needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical())) ? "REVIEW_NEEDED" as const : effectiveClassification(state, a, audits) }; // a medical bill stays on hold until the person ticks both checks (or chooses to pay anyway) // no audit yet: hold it, never treat an unchecked invoice as clear
     });
     return { ready: rows.filter((r) => r.cls === "CLEAR"), hold: rows.filter((r) => r.cls !== "CLEAR") };
   }, [state, audits]);
 
   const credits = state.invoices.filter((i) => i.isCredit);
-  const copies = resentCopies([...ready, ...hold].map((r) => r.invoice));
+  const copies = [...ready, ...hold].reduce((n, r) => n + r.copies, 0);
   const watch = useMemo(() => recurringSignals(state.invoices, today()), [state.invoices]);
 
   function exportCalendar() {
@@ -153,7 +149,7 @@ export function PayRun() {
         <div className="rounded-xl bg-warn-bg px-3.5 py-3.5 text-warn ring-1 ring-warn-line"><p className="text-xs">Don’t pay yet</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(hold.map((r) => r.invoice))}</p><p className="text-xs opacity-80">{hold.length} invoice{hold.length === 1 ? "" : "s"}</p></div>
       </section>
 
-      {copies.length > 0 && <p role="note" data-testid="resent-note" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">These totals include {copies.length} re-sent cop{copies.length === 1 ? "y" : "ies"} of a bill ({totals(copies)}). Pay each bill once.</p>}
+      {copies > 0 && <p role="note" data-testid="resent-note" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">{copies} re-sent cop{copies === 1 ? "y is" : "ies are"} counted once. Pay each bill once.</p>}
 
       {credits.length > 0 && (
         <p className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">You also hold {credits.length} credit note{credits.length === 1 ? "" : "s"} worth {totals(credits)}. Amounts to pay above are less any part payment; credits are not subtracted. <Link href="/invoices?status=credits" className="font-medium text-primary hover:underline">Check whether each was applied or refunded</Link>.</p>
