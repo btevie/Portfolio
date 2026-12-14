@@ -6,7 +6,7 @@ import Image from "next/image";
 export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobile" }) {
   const reduce = useReducedMotion();
   return (
-    <div className={variant === "desktop" ? "absolute top-[calc(51%-25vw)] right-[10vw] z-10 hidden w-[48vw] lg:block" : "absolute right-[-58px] -bottom-6 w-[410px] sm:right-0 sm:w-[470px] lg:hidden"}>
+    <div className={variant === "desktop" ? "absolute top-[calc(51%-0.526*min(53vw,85vh,768px))] right-[calc(36vw-0.5425*min(53vw,85vh,768px))] z-10 hidden w-[min(53vw,85vh,768px)] lg:block" : "absolute right-[-58px] -bottom-6 w-[410px] sm:right-0 sm:w-[470px] lg:hidden"}>
       {/* Held straight and still: a tilted or moving layer is resampled by the browser, which blurs the small text on the screen */}
       <motion.div initial={reduce ? false : { opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 90, damping: 16, delay: 0.25 }}>
         <div className="relative aspect-[3/4] w-full">
@@ -31,14 +31,14 @@ export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobi
                     </span>
                   </div>
                   {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized, lossless files: sharper than the on-the-fly optimiser */}
-                  <img src="/screens/home-1280.png" srcSet={[640, 960, 1280, 2160, 4320].map((w) => `/screens/home-${w}.png ${w}w`).join(", ")} sizes="(min-width:1024px) 34vw, 440px" width={4320} height={8067} alt="The Overbill dashboard: the invoice to review first, key figures and spending" decoding="async" fetchPriority={variant === "desktop" ? "high" : "auto"} className="absolute inset-x-0 top-[5.2%] h-[94.8%] w-full object-cover object-top" />
+                  <img src="/screens/home-8k-v2.png" width={4320} height={8072} alt="The Overbill dashboard: the invoice to review first, key figures and spending" decoding="async" fetchPriority={variant === "desktop" ? "high" : "auto"} className="absolute inset-x-0 top-[5.2%] h-[94.8%] w-full object-cover object-top" />
                   <span aria-hidden className="absolute top-[1.4%] left-1/2 z-20 h-[3%] w-[30%] -translate-x-1/2 rounded-full bg-black" />
                   <span aria-hidden className="absolute bottom-[1.2%] left-1/2 z-20 h-[0.6%] w-[34%] -translate-x-1/2 rounded-full bg-slate-900" />
                 </div>
               </div>
             </div>
           </div>
-          <Image src="/screens/hand.png" alt="A hand holding a phone" width={1536} height={2048} quality={95} priority sizes="(min-width:1024px) 560px, 500px" className="pointer-events-none absolute inset-0 h-full w-full" />
+          <Image src="/screens/hand.png" alt="A hand holding a phone" width={1536} height={2048} quality={95} priority sizes="(min-width:1024px) min(53vw, 85vh, 768px), 500px" className="pointer-events-none absolute inset-0 h-full w-full" />
         </div>
       </motion.div>
     </div>

@@ -3,7 +3,7 @@
 import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useCan } from "@/lib/license";
+import { useCan } from "@/lib/license-store";
 import { UpgradeCard } from "@/components/upgrade";
 import { ChevronLeft, CircleCheck, Landmark, TriangleAlert } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";

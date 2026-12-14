@@ -484,7 +484,10 @@ async function securePassword(page: Page) {
   await page.route("**/api/breach*", (r) => r.fulfill({ body: "" })); // tests never depend on the outside list
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Repeat password").fill(PASSWORD);
-  await page.getByRole("checkbox", { name: /I understand/ }).check();
+  const understood = page.getByRole("checkbox", { name: /I understand: if I forget/ });
+  await understood.check();
+  await page.getByRole("checkbox", { name: /I agree to the Terms/ }).check();
+  await page.getByRole("checkbox", { name: /how my bills are handled/ }).check();
 }
 /** After signing up the data is encrypted, so a full page load asks for the password again. */
 async function unlock(page: Page) {

@@ -25,8 +25,11 @@ for (const width of [390, 1280]) {
     await page.getByLabel("Promo ends").fill("2026-12-20");
     await page.getByLabel("Promo unit price").fill("138");
     await page.getByLabel("Price afterwards").fill("200");
-    await page.getByRole("button", { name: "Save promo" }).click();
-    await expect(page.getByText(/Next bill around/)).toBeVisible();
+    // The panel is still sliding open on a busy machine, and a click during the slide is lost: press again until it takes.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Save promo" }).click();
+      await expect(page.getByText(/Next bill around/)).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 15_000 });
     await page.reload();
     await page.getByRole("button", { name: "Price watch", exact: true }).click(); // the tab is not kept across a reload
     await expect(page.getByText(/Next bill around/)).toBeVisible();

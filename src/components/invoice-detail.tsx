@@ -291,6 +291,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!simulated && !inv.isCredit && <><div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div><div className="mt-4"><LineActions inv={inv} findings={open} /></div><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /></>}
         </div>
       </details>
+      <p className="mt-4 text-xs text-muted-foreground" data-testid="not-advice">These checks are information only, not legal, tax or financial advice. A flag can be wrong and a fee can be missed: check your contract before you act.</p>
       </TabsContent>
       <TabsContent value="lines" keepMounted>
       {!simulated && <ReceiptPreview inv={inv} atRisk={exposure} />}

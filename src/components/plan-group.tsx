@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { activateLicense, checkoutUrl, paywallOn, REASON_TEXT, removeLicense, useLicense } from "@/lib/license";
+import { checkoutUrl, paywallOn, REASON_TEXT } from "@/lib/license";
+import { activateLicense, removeLicense, useLicense } from "@/lib/license-store";
 import { Button, fieldClass } from "@/components/ui";
 import { Group, Row } from "@/components/settings-parts";
 

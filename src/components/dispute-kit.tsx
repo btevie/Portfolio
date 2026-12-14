@@ -7,7 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { copySensitive } from "@/lib/clipboard";
 import Link from "next/link";
 import { CalendarPlus, Check, ClipboardCopy, Lock, Share2, MailPlus, Printer } from "lucide-react";
-import { storedLicenseKey, useCan } from "@/lib/license";
+import { storedLicenseKey, useCan } from "@/lib/license-store";
 import { privateTerms } from "@/lib/redact";
 import { isMedicalPack, termsInPack } from "@/lib/pack-privacy";
 import { UpgradeCard } from "@/components/upgrade";

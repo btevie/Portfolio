@@ -40,6 +40,8 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [understood, setUnderstood] = useState(false);
+  const [terms, setTerms] = useState(false);
+  const [handling, setHandling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -58,6 +60,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const clean = email.trim();
+    if (up && !agreed()) return;
     if (!clean || !password) { setError("Enter both your email and a password."); return; }
     if (!/^\S+@\S+\.\S+$/.test(clean)) { setError("Enter a valid email address."); return; }
     const website = String(new FormData(e.currentTarget as HTMLFormElement).get("website") ?? ""); // a field people never see; bots fill it
@@ -161,8 +164,20 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
     setNotice("Password changed. Log in with the new one.");
   }
 
+  /** Sign-up needs both boxes, whichever way the person signs up. */
+  function agreed() {
+    if (terms && handling) return true;
+    setError("Tick both boxes: the Terms and Privacy Policy, and how your bills are handled.");
+    return false;
+  }
+
   async function onGoogle() {
     setError(""); setNotice("");
+    if (up) {
+      if (!agreed()) return;
+      // Same rule as password sign-up: someone at an open app must not be able to replace the owner's profile.
+      if (vaultEnabled()) { setError("This device already has a password. Turn the lock off in Settings first."); return; }
+    }
     try {
       if (server?.enabled) {
         // Server login: the server checks Google's token and only lets in an account that linked it first.
@@ -243,7 +258,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
             { id: "a-password", label: "Password", placeholder: up ? `At least ${MIN_PASSPHRASE} characters` : "Enter your password", type: "password", autoComplete: up ? "new-password" : "current-password", value: password, icon: "lock" as const, onChange: (v: string) => { setPassword(v); setError(""); } },
             ...(up ? [{ id: "a-again", label: "Repeat password", placeholder: "Type it again", type: "password", autoComplete: "new-password", value: again, icon: "lock" as const, onChange: (v: string) => { setAgain(v); setError(""); } }] : []),
           ]}
-          extra={server?.enabled ? (
+          extra={<>{server?.enabled ? (
             <div className="space-y-2">
               {up && server.setup && (
                 <div>
@@ -255,11 +270,18 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
               {!up && <Button type="button" className="min-h-11 w-full" onClick={() => void onPasskey()}>Sign in with a passkey</Button>}
             </div>
           ) : up ? (
-            <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={understood} onChange={(e) => { setUnderstood(e.target.checked); setError(""); }} />I understand: if I forget this password, nobody can recover my bills.</label>
-          ) : undefined}
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" aria-required="true" checked={understood} onChange={(e) => { setUnderstood(e.target.checked); setError(""); }} />I understand: if I forget this password, nobody can recover my bills.</label>
+          ) : undefined}{up && (
+            <fieldset className="space-y-2 text-sm">
+              <legend className="sr-only">Before you sign up</legend>
+              <label className="flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" aria-required="true" checked={terms} onChange={(e) => { setTerms(e.target.checked); setError(""); }} /><span>I agree to the <Link href="/terms" className="font-medium underline underline-offset-2">Terms</Link> and <Link href="/privacy" className="font-medium underline underline-offset-2">Privacy Policy</Link>.</span></label>
+              <label className="flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" aria-required="true" checked={handling} onChange={(e) => { setHandling(e.target.checked); setError(""); }} /><span>I understand how my bills are handled: files are read and not kept; the details read from them are saved in this browser, {server?.enabled ? "encrypted only once I turn on the lock" : GOOGLE_CLIENT_ID ? "encrypted with my password (if I sign up with Google, not encrypted until I turn on the lock)" : "encrypted with my password"}.</span></label>
+              <p className="text-xs text-muted-foreground">Overbill gives information only, not legal, tax or financial advice.</p>
+            </fieldset>
+          )}</>}
           error={error}
           onForgot={server?.enabled ? () => void sendResetLink() : () => { setError(""); setNotice("There is no reset because there is no online copy of your data. Sign up again to set a new local password (your saved data stays unless you clear it)."); }}
-          onGoogle={GOOGLE_CLIENT_ID && !(server?.enabled && up) ? onGoogle : undefined}
+          onGoogle={GOOGLE_CLIENT_ID && (!up || (server && !server.enabled)) ? onGoogle : undefined} // the login server does not create accounts from Google
           submitLabel={busy ? "Securing your data…" : up ? "Sign up" : "Log in"}
           onSubmit={submit}
           altAction={<Link href="/demo" className="inline-flex h-12 items-center justify-center rounded-xl border bg-background text-base font-semibold transition-colors hover:bg-muted">Try sample data</Link>}

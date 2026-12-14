@@ -6,7 +6,6 @@
  *
  * The paywall is off until NEXT_PUBLIC_PAYWALL=1, so nothing is locked before there is somewhere to buy a key.
  */
-import { useSyncExternalStore } from "react";
 
 export const LICENSE_PUBLIC_KEY = "wJowaU3O-6EXcFZH37qMG7ZZAvIjzkzrd46Hx9qwhzo";
 export type Plan = "free" | "pro" | "practice";
@@ -44,34 +43,6 @@ export async function verifyLicense(key: string, now = new Date(), publicKey = L
   if (payload.exp && !(Date.parse(payload.exp) + (/^\d{4}-\d{2}-\d{2}$/.test(payload.exp) ? 86_399_999 : 0) >= now.getTime())) return { ok: false, reason: "expired" };
   return { ok: true, license: payload };
 }
-
-const KEY = "overbill.license";
-/** The key as typed, to send with a request the server has to check. */
-export const storedLicenseKey = (): string => { try { return localStorage.getItem(KEY) ?? ""; } catch { return ""; } };
-const listeners = new Set<() => void>();
-let cached: LicensePayload | null = null;
-const emit = () => listeners.forEach((l) => l());
-
-/** Re-checks the stored key on start, so an expired or tampered one stops working. */
-export async function loadLicense(): Promise<void> {
-  let raw: string | null = null;
-  try { raw = localStorage.getItem(KEY); } catch { /* storage blocked: stay on the free plan */ }
-  const r = raw ? await verifyLicense(raw) : null;
-  cached = r?.ok ? r.license : null;
-  emit();
-}
-export async function activateLicense(key: string): Promise<LicenseResult> {
-  const r = await verifyLicense(key);
-  if (r.ok) { try { localStorage.setItem(KEY, key.trim()); } catch { /* kept for this session only */ } cached = r.license; emit(); }
-  return r;
-}
-export function removeLicense(): void { try { localStorage.removeItem(KEY); } catch { /* nothing stored */ } cached = null; emit(); }
-
-const subscribe = (l: () => void) => { listeners.add(l); if (listeners.size === 1 && cached === null) void loadLicense(); return () => { listeners.delete(l); }; };
-export const useLicense = (): LicensePayload | null => useSyncExternalStore(subscribe, () => cached, () => null);
-export const usePlan = (): Plan => useLicense()?.plan ?? "free";
-/** True when the feature is open to this person: the paywall is off, or their plan includes it. */
-export function useCan(f: Feature): boolean { const plan = usePlan(); return !paywallOn() || planAllows(plan, f); }
 
 export const REASON_TEXT: Record<Exclude<LicenseResult, { ok: true }>["reason"], string> = {
   format: "That doesn't look like an Overbill key. Paste the whole thing, starting with OB1.",

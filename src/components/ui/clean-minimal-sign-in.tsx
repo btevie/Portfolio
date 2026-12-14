@@ -71,9 +71,9 @@ export function CleanMinimalSignIn({ mode, avatar, title, fields, extra, error, 
           ) : null}
         </AnimatePresence>
         <motion.button variants={rise} whileTap={{ scale: 0.97 }} type="submit" className="mt-1 h-12 w-full cursor-pointer rounded-full bg-primary text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">{submitLabel}</motion.button>
-        <motion.p variants={rise} className="text-center text-xs text-muted-foreground">
-          By clicking ‘{mode === "log-in" ? "Log in" : "Sign up"}’ you agree to our <Link href="/terms" className="font-medium text-foreground underline underline-offset-2">Terms</Link> and <Link href="/privacy" className="font-medium text-foreground underline underline-offset-2">Privacy Policy</Link>
-        </motion.p>
+        {mode === "log-in" && <motion.p variants={rise} className="text-center text-xs text-muted-foreground">
+          By clicking ‘Log in’ you agree to our <Link href="/terms" className="font-medium text-foreground underline underline-offset-2">Terms</Link> and <Link href="/privacy" className="font-medium text-foreground underline underline-offset-2">Privacy Policy</Link>
+        </motion.p>}
       </motion.form>
 
       <motion.div variants={stagger} initial="hidden" animate="show">
