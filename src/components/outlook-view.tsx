@@ -54,7 +54,7 @@ export function OutlookView() {
         </Detail>
 
         <Detail title="Where the money at stake sits" subtitle="Open findings by vendor">
-          {vendors.length === 0 ? <p className="text-sm text-muted-foreground">No open anomalies with money at stake.</p> : (
+          {vendors.length === 0 ? <p className="text-sm text-muted-foreground">No open problems.</p> : (
             <ol className="-mx-2 grid">
               {vendors.slice(0, 4).map((v, n) => {
                 const pct = vendorTotal.gt(0) ? v.amount.div(vendorTotal).times(100).toNumber() : 0;
@@ -67,7 +67,7 @@ export function OutlookView() {
                           <span className="min-w-0 truncate text-sm font-medium">{v.vendorName}</span>
                           <span className="num flex shrink-0 items-baseline gap-2 text-sm font-semibold"><span>{formatMoney(v.amount, cur)}</span><span className="min-w-[3ch] text-right text-xs font-normal text-muted-foreground">{Math.round(pct)}%</span></span>
                         </span>
-                        <span className="mt-0.5 block text-xs text-muted-foreground">{v.findings} open anomal{v.findings === 1 ? "y" : "ies"}</span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">{v.findings} open problem{v.findings === 1 ? "" : "s"}</span>
                         <span aria-hidden className="mt-1.5 block h-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-bad/60" style={{ width: `${Math.max(2, Math.round(pct))}%` }} /></span>
                       </span>
                     </Link>

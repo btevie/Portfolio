@@ -15,7 +15,7 @@ function GetStartedList({ steps }: { steps: { label: string; done: boolean; href
   const done = steps.filter((s) => s.done).length;
   if (!visible || done === steps.length) return null;
   return (
-    <section aria-label="Get started" className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl bg-card px-4 py-3">
+    <section aria-label="Get started" className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl px-4 py-3">
       <div className="w-full sm:w-56"><p className="mb-1 text-sm font-semibold">Get started <span className="num font-normal text-muted-foreground">{done} of {steps.length}</span></p><StepProgress done={done} total={steps.length} label="Get started progress" /></div>
       <ul className="order-last flex w-full flex-col sm:order-none sm:w-auto sm:flex-1 sm:flex-row sm:flex-wrap sm:gap-x-5">
         {steps.map((s) => (

@@ -14,6 +14,7 @@ import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Modal } from "@/components/ui";
 import { actions, hasOwnData, useAppState } from "@/lib/data/store";
 import { authPost, useServerSession } from "@/lib/server-auth";
+import { notify } from "@/lib/toast";
 
 /** Profile picture button at the top right. Opens a small menu: change picture, settings, your data, log out. */
 export function UserMenu({ size = 40, align = "right" }: { size?: number; align?: "left" | "right" }) {
@@ -38,6 +39,14 @@ export function UserMenu({ size = 40, align = "right" }: { size?: number; align?
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
+
+  async function logOut() {
+    const r = await authPost("logout");
+    if (vaultEnabled()) await lockNow();
+    // The server still holds the session: say so instead of looking signed out.
+    if (serverOn && !r.ok) { notify({ message: "You are still signed in on the server. Check your connection and log out again.", tone: "bad" }); return; }
+    router.push("/log-in");
+  }
 
   const item = "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-muted";
   return (
@@ -66,7 +75,7 @@ export function UserMenu({ size = 40, align = "right" }: { size?: number; align?
             <button type="button" role="menuitem" className={`${item} max-lg:hidden`} onClick={() => { setOpen(false); openShortcuts(); }}><Keyboard className="size-4 text-muted-foreground" aria-hidden />Keyboard shortcuts</button>
             <Link role="menuitem" href="/data" className={item} onClick={() => setOpen(false)}><Database className="size-4 text-muted-foreground" aria-hidden />Your data</Link>
             <div className="my-1 border-t" />
-            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); void (async () => { await authPost("logout"); if (vaultEnabled()) await lockNow(); router.push("/log-in"); })(); }}><UserRound className="size-4 text-muted-foreground" aria-hidden />{serverOn ? "Log out" : "Switch profile"}</button>
+            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); void logOut(); }}><UserRound className="size-4 text-muted-foreground" aria-hidden />{serverOn ? "Log out" : "Switch profile"}</button>
           </motion.div>
         )}
       </AnimatePresence>

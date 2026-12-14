@@ -1,3 +1,4 @@
+import { isIPv6 } from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 import { keyed } from "./secrets";
 
@@ -7,11 +8,26 @@ export function json(body: unknown, status = 200, headers: Record<string, string
 }
 export const fail = (status: number, error: string, extra: Record<string, unknown> = {}) => json({ ok: false, error, ...extra }, status);
 
+/** One IPv6 subscriber usually holds a whole /64, so it is counted as one address. IPv4 written as IPv6 counts as IPv4. */
+export function network(ip: string): string {
+  const bare = ip.split("%")[0];
+  if (!isIPv6(bare)) return ip;
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(bare)?.[1];
+  if (v4) return v4;
+  const [head, tail] = bare.toLowerCase().split("::");
+  const groups = (part?: string) => (part ? part.split(":") : []);
+  const left = groups(head), right = groups(tail);
+  // A dotted IPv4 ending stands for two groups; it is never inside the first four.
+  const width = right.length + (right.at(-1)?.includes(".") ? 1 : 0);
+  const all = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - width)).fill("0"), ...right];
+  return `${all.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+}
+
 /** Where the request came from. Forwarding headers are believed only when the owner says a trusted proxy sets them. */
 export function clientIp(req: NextRequest): string {
   if (process.env.OVERBILL_TRUST_PROXY === "1") {
     const hop = req.headers.get("x-forwarded-for")?.split(",").pop()?.trim(); // the last hop is the one our own proxy appended
-    if (hop) return hop.slice(0, 64);
+    if (hop) return network(hop.slice(0, 64));
   }
   return "direct";
 }

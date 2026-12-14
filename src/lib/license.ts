@@ -40,7 +40,8 @@ export async function verifyLicense(key: string, now = new Date(), publicKey = L
     const k = await crypto.subtle.importKey("raw", b64u(publicKey), { name: "Ed25519" }, false, ["verify"]);
     if (!(await crypto.subtle.verify({ name: "Ed25519" }, k, sig, body))) return { ok: false, reason: "signature" };
   } catch { return { ok: false, reason: "unsupported" }; }
-  if (payload.exp && !(Date.parse(payload.exp) >= now.getTime())) return { ok: false, reason: "expired" };
+  // A date-only expiry is good through the end of that day (UTC), not only until it starts.
+  if (payload.exp && !(Date.parse(payload.exp) + (/^\d{4}-\d{2}-\d{2}$/.test(payload.exp) ? 86_399_999 : 0) >= now.getTime())) return { ok: false, reason: "expired" };
   return { ok: true, license: payload };
 }
 

@@ -26,7 +26,7 @@ test("a locked vault too big for localStorage is kept in IndexedDB and opens aga
   await lock.getByLabel(/^Passphrase/).fill(PASS);
   await lock.getByLabel("Type it again").fill(PASS);
   await Promise.all([page.waitForEvent("download"), lock.getByRole("button", { name: /1\. Download a backup/ }).click()]);
-  await lock.getByRole("checkbox").check();
+  await lock.getByRole("checkbox", { name: /I understand/ }).check();
   await lock.getByRole("button", { name: /2\. Turn the lock on/ }).click();
   await expect(lock).toContainText("The lock is on");
 
@@ -37,7 +37,7 @@ test("a locked vault too big for localStorage is kept in IndexedDB and opens aga
 
   await page.reload();
   await expect(page.getByTestId("unlock-screen")).toBeVisible();
-  await page.getByLabel("Passphrase").fill(PASS);
+  await page.getByLabel("Password").fill(PASS);
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByTestId("unlock-screen")).toHaveCount(0);
   await page.getByRole("link", { name: /^Bills/ }).first().click();
@@ -64,7 +64,7 @@ test("turning the lock on removes the unencrypted large-data copy", async ({ pag
   await lock.getByLabel(/^Passphrase/).fill(PASS);
   await lock.getByLabel("Type it again").fill(PASS);
   await Promise.all([page.waitForEvent("download"), lock.getByRole("button", { name: /1\. Download a backup/ }).click()]);
-  await lock.getByRole("checkbox").check();
+  await lock.getByRole("checkbox", { name: /I understand/ }).check();
   await lock.getByRole("button", { name: /2\. Turn the lock on/ }).click();
   await expect(lock).toContainText("The lock is on");
   expect(await ls(page, "overbill:big")).toBeNull();
@@ -72,7 +72,7 @@ test("turning the lock on removes the unencrypted large-data copy", async ({ pag
 
   await page.reload();
   await expect(page.getByTestId("unlock-screen")).toBeVisible();
-  await page.getByLabel("Passphrase").fill(PASS);
+  await page.getByLabel("Password").fill(PASS);
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByTestId("unlock-screen")).toHaveCount(0);
   await page.getByRole("link", { name: /^Bills/ }).first().click();

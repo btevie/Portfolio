@@ -16,7 +16,8 @@ test("? lists shortcuts, stays quiet while typing, and Esc closes it", async ({ 
 
 test("sample removal is snapshotted, undone and redone from the keyboard", async ({ page }) => {
   await open(page, "/dashboard");
-  await page.getByRole("button", { name: "Remove sample data" }).first().click();
+  await page.getByTestId("demo-banner").getByRole("button", { name: "Options" }).click();
+  await page.getByTestId("demo-banner").getByRole("button", { name: "Remove sample data" }).click();
   await expect(page.getByTestId("demo-banner")).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(page.getByTestId("demo-banner")).toBeVisible();
@@ -32,7 +33,8 @@ test("privacy mode blurs personal details and survives a reload; density and pin
   await page.getByRole("list", { name: "Vendors" }).getByRole("link").first().click();
   await page.getByRole("button", { name: /^Pin / }).click();
   await page.getByRole("button", { name: "Privacy mode" }).first().click();
-  await page.getByRole("button", { name: /^Row spacing/ }).click();
+  await page.getByRole("button", { name: "Your profile menu" }).click();
+  await page.getByRole("menuitem", { name: /^Row spacing/ }).click();
   await open(page, "/invoices");
   await expect(page.getByRole("navigation", { name: "Pinned and recent" }).getByRole("link")).toHaveCount(1);
   await expect(page.locator("html")).toHaveAttribute("data-redact", "1");

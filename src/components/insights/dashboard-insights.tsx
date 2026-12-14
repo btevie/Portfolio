@@ -20,12 +20,10 @@ export function RadarBanner() {
   const { state } = useAudited();
   const radar = useMemo(() => renewalRadar(state, today()), [state]);
   const soon = radar.filter((r) => r.daysLeft !== null && r.daysLeft >= 0 && r.daysLeft <= WARN_DAYS);
-  const waiting = triageQueue(state, today()).length;
   return (
     <>
       {soon.map((r) => <p key={r.vendorId} role="status" className="rounded-xl border-l-4 border-l-warn bg-card px-4 py-3 text-sm ring-1 ring-line">
         <Link href={`/vendors/${r.vendorId}`} className="font-semibold hover:underline">{r.vendorName}</Link>: <span className="num">{r.daysLeft}</span> days {r.deadline ? `left to cancel or renegotiate (by ${fmtDate(r.deadline)})` : `until renewal on ${fmtDate(r.renewalDate!)}. Add the notice period to get your deadline`}.</p>)}
-      {waiting > 0 && <LinkButton href="/triage" className="self-start">Triage {waiting} bill{waiting === 1 ? "" : "s"}</LinkButton>}
     </>
   );
 }

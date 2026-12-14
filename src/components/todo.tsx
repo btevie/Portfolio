@@ -24,8 +24,8 @@ export function Todo() {
     <>
       <PageHeader title="To do" />
       <p className="mb-4 text-sm text-muted-foreground">
-        One list for bills to check, medical dates and disputes waiting on a reply. Amounts are possible, not confirmed, and each currency stays separate.{" "}
-        <Link href="/pay-run" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Bills to pay</Link>, <Link href="/disputes" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Recovery</Link>
+        Everything waiting for you. Amounts are not confirmed.{" "}
+        <Link href="/pay-run" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Bills to pay</Link>, <Link href="/disputes" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Disputes</Link>
       </p>
       <SnoozedList />
       {actions.length === 0 ? (

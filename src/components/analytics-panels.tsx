@@ -93,7 +93,7 @@ export function TrendsPanel({ part }: { /** Laptop only: place the forecast and 
             <div className="absolute inset-0"><ResponsiveContainer width="100%" height="100%">
               <BarChart data={data.map((m) => ({ ...m, shown: hidden.has(m.flagged ? "flagged" : "other") ? 0 : m.total }))}>
                 <CartesianGrid vertical={false} stroke="var(--color-border, #8884)" strokeOpacity={0.5} strokeDasharray="1 4" />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(k: string) => monthName(k)} /><YAxis domain={[0, Math.max(1, ...data.map((m) => m.total))]} niceTicks="snap125" width={44} tick={{ fontSize: 12 }} tickLine={false} axisLine={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(k: string) => monthName(k)} /><YAxis domain={[0, Math.max(1, ...data.map((m) => m.total))]} niceTicks="snap125" width={52} tickFormatter={(v: number) => Math.round(v).toLocaleString("en")} tick={{ fontSize: 12 }} tickLine={false} axisLine={false} />
                 <RTooltip cursor={<BarCursor />} separator=": " formatter={(v) => [formatMoney(String(v), active.currency), "Spent"]} labelFormatter={(l) => monthName(String(l), 0, "long")}
                   contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12, padding: "6px 10px", fontSize: 12, lineHeight: 1.35 }} itemStyle={{ color: "var(--popover-foreground)", padding: 0 }} labelStyle={{ color: "var(--muted-foreground)" }} />
                 <Bar dataKey="shown" isAnimationActive={false} maxBarSize={BAR} radius={[6, 6, 0, 0]} onClick={(p: { payload?: { flaggedIds?: string[]; invoiceIds?: string[] } }) => { const id = p.payload?.flaggedIds?.[0] ?? p.payload?.invoiceIds?.[0]; if (id) router.push(`/invoices/${id}`); }} cursor="pointer">
@@ -107,15 +107,15 @@ export function TrendsPanel({ part }: { /** Laptop only: place the forecast and 
           <p className="mt-1 text-xs text-muted-foreground">Amber months have a bill with a finding still open. Select a bar to open a bill.</p>
           {fc && (
             <table className="num mt-3 w-full text-xs"><caption className="mb-1 text-left text-sm font-semibold">Next 6 months (estimate)</caption>
-              <thead><tr className="text-left text-muted-foreground"><th scope="col">Month</th><th scope="col" className="text-right">Expected</th><th scope="col" className="text-right">Likely (80%)</th><th scope="col" className="text-right">Wider (95%)</th></tr></thead>
-              <tbody className="divide-y divide-line">{fc.map((p) => <tr key={p.step}><th scope="row" className="py-1.5 text-left font-normal">{monthName(active.months[active.months.length - 1].month, p.step)}</th><td className="text-right">{formatMoney(p.mean.toFixed(2), active.currency)}</td><td className="text-right text-muted-foreground">{Math.round(p.lo80).toLocaleString("en")}–{Math.round(p.hi80).toLocaleString("en")}</td><td className="text-right text-muted-foreground">{Math.round(p.lo95).toLocaleString("en")}–{Math.round(p.hi95).toLocaleString("en")}</td></tr>)}</tbody>
+              <thead><tr className="text-left text-muted-foreground"><th scope="col">Month</th><th scope="col" className="text-right">Expected</th><th scope="col" className="text-right">Likely range</th><th scope="col" className="text-right max-sm:hidden">Wider range</th></tr></thead>
+              <tbody className="divide-y divide-line">{fc.map((p) => <tr key={p.step}><th scope="row" className="py-1.5 text-left font-normal">{monthName(active.months[active.months.length - 1].month, p.step)}</th><td className="text-right">{formatMoney(p.mean.toFixed(2), active.currency)}</td><td className="text-right text-muted-foreground">{Math.round(p.lo80).toLocaleString("en")}–{Math.round(p.hi80).toLocaleString("en")}</td><td className="text-right text-muted-foreground max-sm:hidden">{Math.round(p.lo95).toLocaleString("en")}–{Math.round(p.hi95).toLocaleString("en")}</td></tr>)}</tbody>
             </table>
           )}
           {!fc && <p className="mt-2 text-xs text-muted-foreground">No forecast yet: it needs 6 months with bills in {active.currency}, and you have {active.months.length}.</p>}
         </figure>
       )}
       {part !== "forecast" && f && (
-        <Panel fold={fold} subtitle="Flagged, disputed, recovered" title={`Recovery funnel (${f.currency})`} label="Recovery funnel" testId="funnel">
+        <Panel fold={fold} subtitle="Found, disputed, got back" title={`Money back so far (${f.currency})`} label="Recovery funnel" testId="funnel">
           <p className="num text-sm">Flagged {f.flagged} → Disputed {f.disputed} → Recovered {f.recovered}, win rate {Math.round(f.winRate * 100)}%</p>
           <p className="num text-xs text-muted-foreground">Back {formatMoney(f.recoveredAmount, f.currency)} of {formatMoney(f.claimed, f.currency)} claimed{f.roi !== null ? `, ${(f.roi * 100).toFixed(1)}% of ${formatMoney(f.spendAudited, f.currency)} audited` : ""}</p>
           {f.daysToRefund.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Days to refund: {f.daysToRefund.map((d) => `${d.vendor} ${d.days}`).join(", ")}</p>}
