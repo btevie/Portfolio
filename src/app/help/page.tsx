@@ -12,7 +12,7 @@ const FAQ: [string, string][] = [
   ["What if I clear my browser data?", "Everything is lost. Download a backup from Your data first, and restore it from the same page."],
   ["Does Overbill email vendors or pay bills?", "No. It never contacts vendors, banks or payment services. You copy a dispute note and send it yourself."],
   ["Does logging in protect my data?", "Signing up with a password encrypts your saved data on this device. Signing up with Google, online accounts, or using Overbill without signing up do not: turn on the lock in Settings. There is no password reset, so keep a backup."],
-  ["Is it free?", "Finding problems is free. A one-time €29 Pro key and a €299 a year Practice plan are planned; neither is on sale yet. Overbill takes no percentage of what you get back."],
+  ["Is it free?", "Finding problems is free. Pro is a one-time €29 key and Practice is €299 a year; the Pricing page shows whether they are on sale. Overbill takes no percentage of what you get back."],
   ["How do I report a problem?", "Write to support@overbill.app. Do not attach bills that hold private details."],
 ];
 

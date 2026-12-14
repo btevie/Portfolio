@@ -2,7 +2,7 @@ import { D, str2 } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import { balanceDue } from "../bill-ops";
 import { isSimulated } from "../evidence";
-import { dedupeCopies, isOpen, type Audits } from "../data/selectors";
+import { isOpen, owedCopies, type Audits } from "../data/selectors";
 import { STATUS_LABEL } from "../format";
 import type { AppState, AuditFinding, Invoice, ISODate } from "../types";
 import { driftScan, isDriftHeld } from "./payee-drift";
@@ -39,7 +39,7 @@ export function closeChecklist(state: AppState, audits: Audits, period: string, 
   const uncoded = inPeriod.filter((i) => !state.ap?.coding?.[i.id]);
   const drift = driftScan(inPeriod, state.vendors, state.ap);
   const payee = inPeriod.filter((i) => isDriftHeld(drift[i.id]));
-  const overdue = dedupeCopies(bills.filter((i) => i.paymentStatus !== "paid" && parseISO(i.dueDate) !== null && i.dueDate <= end && i.date <= end && i.dueDate < today)).map((g) => g.invoice);
+  const overdue = owedCopies(bills.filter((i) => i.paymentStatus !== "paid" && parseISO(i.dueDate) !== null && i.dueDate <= end && i.date <= end && i.dueDate < today));
 
   const mk = (id: CloseItemId, title: string, hint: string, rows: CloseRow[]): CloseItem => ({ id, title, hint, count: rows.length, rows, done: rows.length === 0 });
   const items = [

@@ -1,3 +1,4 @@
+import { balanceDue } from "../bill-ops";
 import { watchlist } from "../watchlist";
 import { caseAging, caseFigures, localDay, nextAction as caseNextAction } from "../recovery";
 import { deadlineState, deadlineWhen, emptyMedical, missingShort, needsChecks } from "../medical-tracking";
@@ -207,10 +208,18 @@ export function dedupeCopies(invoices: Invoice[], flaggedIds: Set<string> = new 
   return [...grouped.values()].flat();
 }
 
+/** One entry per debt among unpaid bills. Of re-sent copies it keeps the one with the least left to pay (a part payment
+ * stays counted), then the earliest due date (a later date on a re-send does not hide that the bill is late). */
+export function owedCopies(unpaid: Invoice[]): Invoice[] {
+  const byId = new Map(unpaid.map((i) => [i.id, i]));
+  return dedupeCopies(unpaid).map(({ ids }) => ids.map((id) => byId.get(id)!).sort((a, b) =>
+    D(balanceDue(a)).comparedTo(D(balanceDue(b))) || (a.dueDate || "9999").localeCompare(b.dueDate || "9999"))[0]);
+}
+
 /** Bills past their due date and still unpaid. A re-sent copy is the same bill, so it counts once; credits and scripted examples never count. */
 export function pastDueCount(state: AppState, asOf?: string): number {
   const real = state.invoices.filter((i) => !i.isCredit && !isSimulated(i));
-  return dedupeCopies(real).filter(({ invoice }) => paymentStatusAt(invoice, asOf) === "overdue").length;
+  return owedCopies(real.filter((i) => i.paymentStatus !== "paid")).filter((i) => paymentStatusAt(i, asOf) === "overdue").length;
 }
 
 export function dashboardMetrics(state: AppState, audits: Audits, monthCount = 6): DashboardMetrics {

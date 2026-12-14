@@ -1,4 +1,4 @@
-import { dedupeCopies } from "./data/selectors";
+import { owedCopies } from "./data/selectors";
 import { balanceDue } from "./bill-ops";
 import { D, Decimal } from "./audit/money";
 import { daysBetween, normalizeVendor, parseISO } from "./audit/normalize";
@@ -23,7 +23,7 @@ export interface CashFlow { currency: Currency; buckets: CashFlowBucket[]; total
 export function cashFlow(invoices: Invoice[], todayIso: string): CashFlow[] {
   const today = parseISO(todayIso);
   // A re-sent copy is the same debt, so it is counted once (as on the dashboard).
-  const unpaid = dedupeCopies(invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i))).map((g) => g.invoice);
+  const unpaid = owedCopies(invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i)));
   const byCurrency = new Map<Currency, Invoice[]>();
   for (const i of unpaid) byCurrency.set(i.currency, [...(byCurrency.get(i.currency) ?? []), i]);
   const bucketOf = (i: Invoice): FlowBucket => {
