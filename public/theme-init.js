@@ -10,6 +10,6 @@ try {
   };
   syncThemeColor();
   new MutationObserver(syncThemeColor).observe(document.head, { childList: true });
-} catch (e) {}
-try{var d=document.documentElement.dataset;var n=localStorage.getItem("overbill:density");d.density=n==="compact"||n==="spacious"?n:"comfortable";if(localStorage.getItem("overbill:redact")==="1")d.redact="1"}catch(e){}
-try{var w=JSON.parse(localStorage.getItem("overbill:workspace")||"{}");if(w&&(w.accent==="blush"||w.accent==="mint"||w.accent==="butter"))document.documentElement.dataset.accent=w.accent}catch(e){}
+} catch {}
+try{var d=document.documentElement.dataset;var n=localStorage.getItem("overbill:density");d.density=n==="compact"||n==="spacious"?n:"comfortable";if(localStorage.getItem("overbill:redact")==="1")d.redact="1"}catch{}
+try{var w=JSON.parse(localStorage.getItem("overbill:workspace")||"{}");if(w&&(w.accent==="blush"||w.accent==="mint"||w.accent==="butter"))document.documentElement.dataset.accent=w.accent}catch{}

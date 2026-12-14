@@ -92,8 +92,8 @@ export function LockSettings() {
           )}
           {msg && <p role="status" className={msg.ok ? "mt-2 text-sm text-ok" : "mt-2 text-sm text-bad"}>{msg.text}</p>}
         </div>
-        <PanicPanel />
       </div>
+      <PanicPanel />
     </div>
   );
 }

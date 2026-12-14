@@ -16,6 +16,7 @@ const eslintConfig = defineConfig([
     "public/pdf.worker.min.mjs", // vendored, minified pdf.js worker
     "public/ocr/**", // vendored tesseract bundles
     "public/sw.js",
+    "public/sandbox/**", // built by scripts/build-sandbox.mjs
     ".playwright-mcp/**",
     ".21st/**",
     ".claude/**",

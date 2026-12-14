@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { mirrorSnapshot, mirrorSnapshots } from "@/lib/data/idb-mirror";
 import { actions, getSnapshotState } from "@/lib/data/store";
 import { markBackedUp } from "@/lib/backup";
@@ -16,6 +16,7 @@ export function BackupExtras() {
   const [msg, setMsg] = useState("");
   const [snaps, setSnaps] = useState<{ day: string; json: string }[]>([]);
   const file = useRef<HTMLInputElement>(null);
+  const passkeys = useSyncExternalStore(() => () => {}, passkeySupported, () => false); // only the browser knows, so the server renders them off
   useEffect(() => { void mirrorSnapshots().then(setSnaps); }, []);
   const restore = (json: string) => {
     const ws = readWorkspace(json), r = actions.restore(ws?.state ?? json);
@@ -42,8 +43,8 @@ export function BackupExtras() {
     <div className="space-y-3 border-t p-4 text-sm">
       <p className="font-medium">Passkey bundle (.overbill)</p>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={save} disabled={!passkeySupported()}>Save with passkey</Button>
-        <Button onClick={() => file.current?.click()} disabled={!passkeySupported()}>Open with passkey</Button>
+        <Button onClick={save} disabled={!passkeys}>Save with passkey</Button>
+        <Button onClick={() => file.current?.click()} disabled={!passkeys}>Open with passkey</Button>
         <input ref={file} type="file" accept=".overbill" aria-label="Choose .overbill file" className="sr-only" onChange={(e) => load(e.target.files?.[0])} />
       </div>
       <p className="font-medium">Daily snapshots in this browser <span className="font-normal text-muted-foreground">(not encrypted)</span></p>
