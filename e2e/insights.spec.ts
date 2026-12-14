@@ -36,7 +36,8 @@ test("dashboard forecast runs in a worker; invoice shows tones, what-if and trac
   await expect(page.getByText(/3 years:/)).toBeVisible();
   await page.getByRole("tab", { name: "Findings" }).click();
   await page.getByRole("button", { name: "Show the evidence" }).first().click();
-  await page.getByText("Rule trace").locator("visible=true").first().click();
+  const trace = page.getByText("Rule trace").locator("visible=true").first();
+  await trace.evaluate((el) => (el as HTMLElement).click()); // a DOM click: the page re-scrolls under a real one, so it never counts as settled
   await expect(page.getByText(/"threshold_used"/).first()).toBeVisible();
   expect(errors).toEqual([]);
 });

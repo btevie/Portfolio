@@ -99,7 +99,7 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
   await expect(page.getByText(/\(\+20\.0%\) with Brightline Telecom/).first()).toBeVisible();
 
   await pasteAndCheck(page, bill({ vendor: "Orbit Workspace", number: "OW-1", lines: ["Dedicated desk – monthly | 1 | 280.00 | 280.00", "Cleaning surcharge | 1 | 12.00 | 12.00 | fee"], subtotal: "280.00", tax: "58.80", total: "350.80" }));
-  await expect(page.getByText(/New fee that wasn't on earlier invoices: "Cleaning surcharge"/)).toBeVisible();
+  await expect(page.getByText(/New fee that wasn't on earlier invoices: "Cleaning surcharge"/).first()).toBeVisible();
 });
 
 test("5. seeded arithmetic discrepancy is detected", async ({ page }) => {
@@ -780,6 +780,7 @@ test("recovery case timeline: contact, reply, promise, credit applied and refund
     for (const [label, value] of Object.entries(fields)) await sheet.getByLabel(label).fill(value);
     await sheet.getByRole("button", { name: "Save to timeline" }).click();
   };
+  await expect(sheet.getByRole("button", { name: "I contacted them" })).toHaveAttribute("aria-pressed", "true"); // the usual first update is chosen for them
   await record("I contacted them", { "How and what you asked (optional)": "Emailed billing" });
   await record("They replied", { "What the vendor said": "We will credit you" });
   await record("They promised money", { "Amount (EUR): total the vendor agreed to": "100" });
