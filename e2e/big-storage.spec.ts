@@ -5,7 +5,7 @@ test("data that outgrows localStorage moves to IndexedDB and survives a reload",
   await page.goto("/invoices/new");
   await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
   await page.getByRole("tab", { name: "Paste text" }).click();
-  await page.getByRole("button", { name: "Insert a sample invoice" }).click();
+  await page.getByRole("button", { name: "Try a sample bill" }).click();
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => page.evaluate(() => localStorage.getItem("overbill:big"))).toBe("1");
@@ -24,7 +24,7 @@ test("a second tab adopts big data saved in the first", async ({ browser }) => {
   await a.goto("/invoices/new");
   await a.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
   await a.getByRole("tab", { name: "Paste text" }).click();
-  await a.getByRole("button", { name: "Insert a sample invoice" }).click();
+  await a.getByRole("button", { name: "Try a sample bill" }).click();
   await a.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect.poll(() => a.evaluate(() => localStorage.getItem("overbill:big"))).toBe("1");
   const b = await ctx.newPage();

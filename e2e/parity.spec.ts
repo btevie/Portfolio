@@ -18,6 +18,7 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/subscriptions");
     await expect(page.getByRole("heading", { name: "Subscriptions and price watch" })).toBeVisible();
+    await page.getByRole("button", { name: "Price watch", exact: true }).click();
     await page.getByRole("button", { name: /Add a promo or introductory rate/ }).click();
     await page.getByLabel("Vendor").selectOption({ label: "Northwind Hosting" });
     await page.getByLabel("Word on the bill line").fill("hosting");
@@ -27,6 +28,7 @@ for (const width of [390, 1280]) {
     await page.getByRole("button", { name: "Save promo" }).click();
     await expect(page.getByText(/Next bill around/)).toBeVisible();
     await page.reload();
+    await page.getByRole("button", { name: "Price watch", exact: true }).click(); // the tab is not kept across a reload
     await expect(page.getByText(/Next bill around/)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });

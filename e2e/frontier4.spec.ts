@@ -3,8 +3,7 @@ import { expect, test } from "@playwright/test";
 test("forensic mode shows the level-4 frontier card", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem("overbill.quant-mode", "1"));
-  await page.goto("/invoices/inv-northwind-7");
+  await page.goto("/invoices/inv-northwind-7?proof=1");
   await page.waitForSelector("html[data-hydrated]");
   await page.getByRole("button", { name: /Forensic: spectrum/ }).click();
   const panel = page.getByTestId("frontier4-panel");
@@ -21,7 +20,8 @@ test("the command palette opens the level-4 card", async ({ page }) => {
   await page.goto("/invoices/inv-northwind-7");
   await page.waitForSelector("html[data-hydrated]");
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByLabel("Type a command").fill("information flow");
+  await page.getByLabel("Type a command").fill("long-term billing");
+  await expect(page.getByRole("dialog").getByText("Open long-term billing checks")).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("frontier4-panel").getByRole("heading", { name: /Marchenko/ })).toBeVisible();
 });

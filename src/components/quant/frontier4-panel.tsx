@@ -1,4 +1,5 @@
 "use client";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatMoney } from "@/lib/audit/money";
 import { today } from "@/lib/data/selectors";
@@ -66,10 +67,13 @@ function Diagnostics({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
 
 export function Frontier4Panel({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
   const [asked, setAsked] = useState(0);
-  const [initial] = useState(consumeFrontier4);
+  const wanted = useSearchParams().get("check") === "4"; // the palette link survives the page remounting
+  const [initial] = useState(() => consumeFrontier4() || wanted);
   const box = useRef<HTMLDivElement>(null);
+  const seen = useRef(wanted);
+  useEffect(() => { if (wanted && !seen.current) setAsked((n) => n + 1); seen.current = wanted; }, [wanted]);
   useEffect(() => {
-    const on = () => { consumeFrontier4(); setAsked((n) => n + 1); };
+    const on = () => { setAsked((n) => n + 1); };
     window.addEventListener(OPEN_FRONTIER4, on);
     return () => window.removeEventListener(OPEN_FRONTIER4, on);
   }, []);

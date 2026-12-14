@@ -24,7 +24,10 @@ export const openAuditProof = () => window.dispatchEvent(new Event(OPEN_AUDIT_PR
 
 export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; invoices: Invoice[]; settings: Parameters<typeof configFromSettings>[0]; open: AuditFinding[] }) {
   const search = useSearchParams();
-  const [proofOpen, setProofOpen] = useState(search.get("proof") === "1");
+  const wantsProof = search.get("proof") === "1";
+  const [proofOpen, setProofOpen] = useState(wantsProof);
+  const [seenProof, setSeenProof] = useState(wantsProof); // a link to the proof from this same bill: adjusted while rendering, not in an effect
+  if (wantsProof !== seenProof) { setSeenProof(wantsProof); if (wantsProof) setProofOpen(true); }
   useEffect(() => { const open = () => setProofOpen(true); window.addEventListener(OPEN_AUDIT_PROOF, open); return () => window.removeEventListener(OPEN_AUDIT_PROOF, open); }, []);
   if (isSimulated(inv)) return null;
   const real = invoices.filter((i) => !i.isCredit && !isSimulated(i));

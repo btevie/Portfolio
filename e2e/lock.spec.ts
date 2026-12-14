@@ -40,7 +40,7 @@ test("the lock encrypts saved data, asks for the passphrase, and can be turned o
   await expect(lock.getByRole("button", { name: /2\. Turn the lock on/ })).toBeDisabled(); // needs the backup and the tick first
   const [download] = await Promise.all([page.waitForEvent("download"), lock.getByRole("button", { name: /1\. Download a backup/ }).click()]);
   expect(download.suggestedFilename()).toContain("encrypted");
-  await lock.getByRole("checkbox").check();
+  await lock.getByRole("checkbox", { name: /I understand/ }).check();
   await lock.getByRole("button", { name: /2\. Turn the lock on/ }).click();
   await expect(lock).toContainText("The lock is on");
 
@@ -54,11 +54,11 @@ test("the lock encrypts saved data, asks for the passphrase, and can be turned o
   await page.reload();
   await expect(page.getByTestId("unlock-screen")).toBeVisible();
   await expect(page.getByText("Northwind")).toHaveCount(0);
-  await page.getByLabel("Passphrase").fill("wrong passphrase!");
+  await page.getByLabel("Password").fill("wrong passphrase!");
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByTestId("unlock-screen").getByRole("alert")).toContainText("Wrong passphrase");
   await page.waitForTimeout(2200); // the wait after a wrong try
-  await page.getByLabel("Passphrase").fill(PASS);
+  await page.getByLabel("Password").fill(PASS);
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByTestId("unlock-screen")).toHaveCount(0);
 
@@ -78,7 +78,7 @@ test("the lock encrypts saved data, asks for the passphrase, and can be turned o
   await page.getByRole("button", { name: "Your profile menu" }).click();
   await page.getByRole("menuitem", { name: "Lock Overbill now" }).click();
   await expect(page.getByTestId("unlock-screen")).toBeVisible();
-  await page.getByLabel("Passphrase").fill(PASS);
+  await page.getByLabel("Password").fill(PASS);
   await page.getByRole("button", { name: "Unlock" }).click();
   await expect(page.getByTestId("unlock-screen")).toHaveCount(0);
   await toLumen();
@@ -89,6 +89,11 @@ test("the lock encrypts saved data, asks for the passphrase, and can be turned o
   await page.getByRole("button", { name: "Your profile menu" }).click();
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await openPrivacy(page);
+  await expect(page.getByTestId("lock-settings").getByRole("button", { name: "Turn the lock off" })).toBeDisabled(); // needs the password again
+  await page.getByLabel("Password, to turn the lock off").fill("not the password");
+  await page.getByTestId("lock-settings").getByRole("button", { name: "Turn the lock off" }).click();
+  await expect(page.getByTestId("lock-settings")).toContainText("Wrong password");
+  await page.getByLabel("Password, to turn the lock off").fill(PASS);
   await page.getByTestId("lock-settings").getByRole("button", { name: "Turn the lock off" }).click();
   await expect(page.getByTestId("lock-settings")).toContainText("The lock is off");
   expect(await ls(page, "overbill:vault")).toBeNull();

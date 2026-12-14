@@ -6,7 +6,7 @@ import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Set
 import { openAuditProof } from "@/components/quant/quant-panel";
 import { openFrontier3 } from "@/components/quant/frontier3-open";
 import { openFrontier4 } from "@/components/quant/frontier4-open";
-import { actions, useAppState } from "@/lib/data/store";
+import { useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
 import { requestPaid } from "@/components/pay-guard";
 
@@ -42,7 +42,7 @@ export function CommandPalette() {
   const items = useMemo<Item[]>(() => {
     const go = (href: string) => () => router.push(href);
     const pages: Item[] = [
-      { id: "p-new", label: "Check an invoice", hint: "Paste or upload", icon: Upload, run: go("/invoices/new") },
+      { id: "p-new", label: "Check a bill", hint: "Paste or upload", icon: Upload, run: go("/invoices/new") },
       { id: "p-dash", label: "Home", icon: LayoutDashboard, run: go("/dashboard") },
       { id: "p-inv", label: "Invoices", icon: FileText, run: go("/invoices") },
       { id: "p-ven", label: "Vendors", icon: Store, run: go("/vendors") },
@@ -61,11 +61,11 @@ export function CommandPalette() {
     const cases: Item[] = state.recovery.filter((r) => r.status !== "dismissed").map((r) => ({ id: `c-${r.id}`, label: `Dispute: ${r.vendorName} ${r.title}`, hint: "Dispute", icon: PiggyBank, run: go(`/disputes?case=${encodeURIComponent(r.id)}`) }));
     // Technical proof is always running; these commands open it on a bill.
     const target = bills.find((i) => i.paymentStatus !== "paid") ?? bills[0];
-    const forensic = () => { openAuditProof(); router.push(`/invoices/${target!.id}?proof=1`); };
+    const forensic = (check?: "3" | "4") => { openAuditProof(); router.push(`/invoices/${target!.id}?proof=1${check ? `&check=${check}` : ""}`); };
     if (target) pages.push(
-      { id: "p-quant", label: "Open audit proof for this bill", hint: "Audit", icon: FileText, run: forensic },
-      { id: "p-quant3", label: "Open detailed line-pattern checks", hint: "Audit", icon: FileText, run: () => { openFrontier3(); forensic(); } },
-      { id: "p-quant4", label: "Open long-term billing checks", hint: "Audit", icon: FileText, run: () => { openFrontier4(); forensic(); } },
+      { id: "p-quant", label: "Open audit proof for this bill", hint: "Audit", icon: FileText, run: () => forensic() },
+      { id: "p-quant3", label: "Open detailed line-pattern checks", hint: "Audit", icon: FileText, run: () => { openFrontier3(); forensic("3"); } },
+      { id: "p-quant4", label: "Open long-term billing checks", hint: "Audit", icon: FileText, run: () => { openFrontier4(); forensic("4"); } },
     );
     return [...pages, ...vendors, ...pay, ...cases, ...invoices];
   }, [state.vendors, state.invoices, state.recovery, router]);

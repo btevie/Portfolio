@@ -1,4 +1,5 @@
 "use client";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatMoney } from "@/lib/audit/money";
 import { useAppState } from "@/lib/data/store";
@@ -74,10 +75,13 @@ export function Frontier3Panel({ inv, open }: { inv: Invoice; open: AuditFinding
   const [asked, setAsked] = useState(0);
   // Kept above the keyed disclosure: reopening it remounts Diagnostics, which would otherwise drop edits that could not be saved to storage.
   const [mine, setMine] = useState(readTyped);
-  const [initial] = useState(consumeFrontier3);
+  const wanted = useSearchParams().get("check") === "3"; // the palette link survives the page remounting
+  const [initial] = useState(() => consumeFrontier3() || wanted);
   const box = useRef<HTMLDivElement>(null);
+  const seen = useRef(wanted);
+  useEffect(() => { if (wanted && !seen.current) setAsked((n) => n + 1); seen.current = wanted; }, [wanted]);
   useEffect(() => {
-    const on = () => { consumeFrontier3(); setAsked((n) => n + 1); };
+    const on = () => { setAsked((n) => n + 1); };
     window.addEventListener(OPEN_FRONTIER3, on);
     return () => window.removeEventListener(OPEN_FRONTIER3, on);
   }, []);
