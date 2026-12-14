@@ -7,6 +7,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import { AlertCircle, ArrowRight, CheckCircle2, ChevronRight, Clock3 } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
+import { hasOwnData } from "@/lib/data/store";
 import { actionQueue, dashboardMetrics, nextActions, stakeByVendor, type NextAction } from "@/lib/data/selectors";
 import { SpendBars } from "@/components/spend-bars";
 import { VendorMark } from "@/components/vendor-mark";
@@ -226,6 +227,8 @@ export function Dashboard() {
   return (
     <div className="grid w-full min-w-0 grid-cols-1 gap-7">
       <h1 className="sr-only">Home</h1>
+      {/* The sample bar is hidden on this screen on a phone, so say it here. */}
+      {state.invoices.some((i) => i.source === "demo") && <p className="-mb-4 w-fit rounded-full border border-line bg-muted px-3 py-1 text-xs font-medium" data-testid="sample-badge">{hasOwnData(state) ? "Includes sample data" : "Sample data, not your bills"}</p>}
       {figures}
       <NextActions actions={actions} compact />
     </div>
