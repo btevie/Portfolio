@@ -1,4 +1,5 @@
 import type { AuditFinding } from "../../types";
+import { ratesOn } from "../../ledger/rates";
 import { scaled } from "../currency-scale";
 import { D, formatMoney, str2 } from "../money";
 import { normalizeDescription } from "../normalize";
@@ -7,7 +8,7 @@ import { makeFinding, taxFactor, withTax } from "./util";
 
 export const contractRateRule: Rule = (inv, ctx) => {
   const out: AuditFinding[] = [];
-  const rates = ctx.contractRates.filter((r) => r.vendorId === inv.vendorId && r.currency === inv.currency);
+  const rates = ratesOn(ctx.contractRates.filter((r) => r.vendorId === inv.vendorId && r.currency === inv.currency), inv.date);
   for (const line of inv.lineItems) {
     const desc = normalizeDescription(line.description);
     const rate = rates.find((r) => {

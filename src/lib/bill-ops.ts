@@ -5,7 +5,11 @@ import { isCurrency } from "./currencies";
 import type { FxPin, Invoice, ISODate } from "./types";
 
 /** What is still to pay on an unpaid bill. */
-export const balanceDue = (i: Pick<Invoice, "total" | "paidAmount">): string => (i.paidAmount ? D(i.total).minus(D(i.paidAmount)).toFixed(2) : i.total);
+export const balanceDue = (i: Pick<Invoice, "total" | "paidAmount">): string => {
+  if (!i.paidAmount) return i.total;
+  const left = D(i.total).minus(D(i.paidAmount));
+  return left.toFixed(Math.max(2, left.decimalPlaces())); // never drop a third decimal (KWD, BHD)
+};
 
 export function validatePartial(i: Invoice, amount: string): string | null {
   if (i.isCredit) return "A credit note is not something you pay.";

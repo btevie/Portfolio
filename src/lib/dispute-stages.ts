@@ -22,7 +22,7 @@ const addDays = (d: ISODate, n: number): ISODate => {
  * The letter for a later rung (Day 14 formal notice, Day 28 regulator complaint), built by the same escalation rules the
  * Recovery tab uses. When the dispute has not been logged yet, the first-contact date is a [blank] to fill in, never a made-up date.
  */
-export function stageLetter(stage: Exclude<DisputeStage, "day0">, inv: Invoice, finding: AuditFinding, sender: string, existing?: RecoveryRecord, asOf: ISODate = new Date().toISOString().slice(0, 10)): { subject: string; body: string; regulator?: { name: string; url: string; note: string } } | null {
+export function stageLetter(stage: Exclude<DisputeStage, "day0">, inv: Invoice, finding: AuditFinding, sender: string, existing?: RecoveryRecord, asOf: ISODate = localISODate()): { subject: string; body: string; regulator?: { name: string; url: string; note: string } } | null {
   const logged = (existing?.events ?? []).filter((e) => e.kind === "disputed").map((e) => e.date ?? e.at.slice(0, 10)).sort()[0];
   const sent: ISODate = logged ?? asOf;
   const record: RecoveryRecord = existing && logged ? existing : {

@@ -106,7 +106,7 @@ export function EncryptedBackup({ state }: { state: AppState }) {
           <div className="mt-3 flex flex-wrap gap-2">
             <Button onClick={download} disabled={busy || pass.length < MIN_PASSPHRASE}><Download className="size-4" aria-hidden />Download encrypted backup</Button>
             {canShare && <Button onClick={share} disabled={busy || pass.length < MIN_PASSPHRASE}><Share2 className="size-4" aria-hidden />{ready ? "Share backup" : "Save to Files / share"}</Button>}
-            <Button onClick={() => file.current?.click()} disabled={busy || !pass}><Upload className="size-4" aria-hidden />Restore from encrypted backup</Button>
+            <Button className="h-auto min-h-10 max-w-full whitespace-normal py-1.5" onClick={() => file.current?.click()} disabled={busy || !pass}><Upload className="size-4" aria-hidden />Restore from encrypted backup</Button>
             <input ref={file} type="file" accept=".json,application/json" aria-label="Choose encrypted backup file" disabled={busy} className="sr-only" onChange={(e) => restore(e.target.files?.[0])} />
           </div>
           {pending && (

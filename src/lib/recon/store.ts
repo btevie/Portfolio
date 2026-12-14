@@ -44,6 +44,8 @@ function save(next: ReconStore) {
 }
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 const id = () => crypto.randomUUID();
+/** For one-off reads outside a render (exports). */
+export const loadStatements = () => load().statements;
 export const useReconStore = () => useSyncExternalStore(subscribe, load, () => EMPTY_RECON);
 export const reconActions = {
   addQuote: (q: Omit<Quote, "id">) => save({ ...load(), quotes: [...load().quotes, { ...q, id: id() }] }),

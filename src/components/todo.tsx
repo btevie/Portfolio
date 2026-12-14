@@ -3,14 +3,16 @@ import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
-import { nextActions, type NextAction } from "@/lib/data/selectors";
+import { nextActions } from "@/lib/data/selectors";
+import { todoGroup, type TodoGroup } from "@/lib/todo-groups";
 import { URGENCY, whenText } from "@/components/dashboard";
 import { SnoozeControl, SnoozedList } from "@/components/snooze";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { ContinueFromData } from "@/components/continue-on";
 
-const GROUPS: { key: NextAction["urgency"]; title: string }[] = [
+const GROUPS: { key: TodoGroup; title: string }[] = [
   { key: "overdue", title: "Overdue" },
+  { key: "follow", title: "Disputes to follow up" },
   { key: "soon", title: "Due soon" },
   { key: "later", title: "Later" },
   { key: "paid", title: "Already paid" },
@@ -31,7 +33,7 @@ export function Todo() {
       {actions.length === 0 ? (
         <Card><EmptyState icon={CheckCircle2} title="Nothing needs you right now" action={<ContinueFromData ctx={{ skip: ["/todo"] }} bare />}>Our checks are not a guarantee.</EmptyState></Card>
       ) : GROUPS.map((g) => {
-        const rows = actions.filter((a) => a.urgency === g.key);
+        const rows = actions.filter((a) => todoGroup(a) === g.key);
         if (!rows.length) return null;
         return (
           <section key={g.key} aria-label={g.title} className="mb-5">
@@ -41,8 +43,8 @@ export function Todo() {
                 <div key={a.id}>
                 <Link href={a.href} className="grid min-h-14 grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 hover:bg-muted/60">
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{a.vendorName}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{a.reason}</span>
+                    <span className="block break-words text-sm font-medium">{a.vendorName}</span>
+                    <span className="block break-words text-xs text-muted-foreground">{a.reason}</span>
                     <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs ring-1 ${URGENCY[a.urgency].cls}`}>{whenText(a)}</span>
                   </span>
                   <span className="num text-right text-sm font-semibold">{a.amount ? formatMoney(a.amount.value, a.amount.currency) : "—"}</span>

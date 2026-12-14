@@ -19,9 +19,9 @@ export interface CashFlow { currency: Currency; buckets: CashFlowBucket[]; total
  * Unpaid bills grouped by when they fall due, one table per currency (Overbill never converts). Credit notes and simulated
  * invoices are left out. Part payments you recorded are subtracted; credits and disputes are not netted off.
  */
-export function cashFlow(invoices: Invoice[], todayIso: string): CashFlow[] {
+export function cashFlow(invoices: Invoice[], todayIso: string, amountOf: (i: Invoice) => string = balanceDue): CashFlow[] {
   const today = parseISO(todayIso);
-  const unpaid = invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i));
+  const unpaid = invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i) && D(amountOf(i)).gt(0));
   const byCurrency = new Map<Currency, Invoice[]>();
   for (const i of unpaid) byCurrency.set(i.currency, [...(byCurrency.get(i.currency) ?? []), i]);
   const bucketOf = (i: Invoice): FlowBucket => {
@@ -33,9 +33,9 @@ export function cashFlow(invoices: Invoice[], todayIso: string): CashFlow[] {
   return [...byCurrency.entries()].map(([currency, list]) => {
     const buckets = FLOW_ORDER.map((bucket) => {
       const inB = list.filter((i) => bucketOf(i) === bucket).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-      return { bucket, invoices: inB, total: inB.reduce((t, i) => t.plus(D(balanceDue(i))), D(0)), medical: inB.filter((i) => i.medical).length };
+      return { bucket, invoices: inB, total: inB.reduce((t, i) => t.plus(D(amountOf(i))), D(0)), medical: inB.filter((i) => i.medical).length };
     }).filter((b) => b.invoices.length > 0);
-    return { currency, buckets, total: list.reduce((t, i) => t.plus(D(balanceDue(i))), D(0)) };
+    return { currency, buckets, total: list.reduce((t, i) => t.plus(D(amountOf(i))), D(0)) };
   }).sort((a, b) => b.total.comparedTo(a.total));
 }
 
@@ -48,6 +48,7 @@ export interface Scorecard {
   /** Findings the person agreed were errors, and ones they dismissed as expected. Only the person can confirm. */
   confirmed: number;
   dismissed: number;
+  resolved: number;
   /** Share of this vendor's invoices with at least one finding of any status, 0–100. */
   flaggedInvoicesPct: number;
   /** Plain-language reading with the numbers it rests on. Never a verdict on the vendor. */
@@ -56,17 +57,19 @@ export interface Scorecard {
 
 export function vendorScorecard(vendor: Vendor, state: AppState, findingsByInvoice: Record<string, AuditFinding[]>): Scorecard {
   const mine = state.invoices.filter((i) => i.vendorId === vendor.id && !i.isCredit && !isSimulated(i));
-  const all = mine.flatMap((i) => findingsByInvoice[i.id] ?? []);
+  // Informational notices describe a limit in the document, not a possible bill error.
+  const all = mine.flatMap((i) => findingsByInvoice[i.id] ?? []).filter((f) => !f.informational);
   const status = (f: AuditFinding) => state.decisions[f.id] ?? "open";
   const confirmed = all.filter((f) => status(f) === "confirmed").length;
   const dismissed = all.filter((f) => status(f) === "dismissed").length;
-  const open = all.length - confirmed - dismissed;
-  const flagged = mine.filter((i) => (findingsByInvoice[i.id] ?? []).length > 0).length;
+  const resolved = all.filter((f) => status(f) === "resolved").length;
+  const open = all.length - confirmed - dismissed - resolved;
+  const flagged = mine.filter((i) => (findingsByInvoice[i.id] ?? []).some((f) => !f.informational)).length;
   const pct = mine.length ? Math.round((flagged / mine.length) * 100) : 0;
   const summary = mine.length < 3
     ? `Only ${mine.length} invoice${mine.length === 1 ? "" : "s"} so far: too few to say anything about this vendor.`
-    : `${flagged} of ${mine.length} invoices had a possible issue (${pct}%). You confirmed ${confirmed} and dismissed ${dismissed}; ${open} still open. Possible issues are not confirmed errors.`;
-  return { invoices: mine.length, findings: all.length, open, confirmed, dismissed, flaggedInvoicesPct: pct, summary };
+    : `${flagged} of ${mine.length} invoices had a possible issue (${pct}%). You confirmed ${confirmed}, resolved ${resolved}, and dismissed ${dismissed}; ${open} still open. Possible issues are not confirmed errors.`;
+  return { invoices: mine.length, findings: all.length, open, confirmed, dismissed, resolved, flaggedInvoicesPct: pct, summary };
 }
 
 /* ---------- Possible duplicate vendors ---------- */

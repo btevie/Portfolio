@@ -1,4 +1,5 @@
 import { D } from "../audit/money";
+import { governing } from "../engine/interval";
 import { normalizeDescription, normalizeInvoiceNumber, parseISO } from "../audit/normalize";
 import { splitCsv } from "../extraction/parsers";
 import { realBills } from "../parity/bills";
@@ -16,11 +17,15 @@ export interface Quote { id: string; vendorId: string; label: string; match: str
 export function quoteDrift(inv: Invoice, quotes: Quote[]): ReconFinding[] {
   if (inv.isCredit || inv.extraction === "mock") return [];
   const out: ReconFinding[] = [];
-  for (const q of quotes) {
-    if (q.vendorId !== inv.vendorId || q.currency !== inv.currency || (q.validFrom && inv.date < q.validFrom) || (q.validTo && inv.date > q.validTo)) continue;
-    const key = normalizeDescription(q.match);
-    const lines = inv.lineItems.filter((l) => l.kind === "item" && D(l.total).gt(0) && normalizeDescription(l.description).includes(key));
-    if (!key || !lines.length) continue;
+  // Each line is judged against one quote: overlapping terms must not report the same money twice.
+  const terms = quotes.filter((q) => q.vendorId === inv.vendorId && q.currency === inv.currency).map((q) => ({ ...q, match: normalizeDescription(q.match), quote: q })).filter((t) => t.match);
+  const byQuote = new Map<Quote, Invoice["lineItems"]>();
+  for (const l of inv.lineItems) {
+    if (l.kind !== "item" || !D(l.total).gt(0)) continue;
+    const desc = normalizeDescription(l.description), t = governing(terms.filter((x) => desc.includes(x.match)), inv.date);
+    if (t) byQuote.set(t.quote, [...(byQuote.get(t.quote) ?? []), l]);
+  }
+  for (const [q, lines] of byQuote) {
     const qty = lines.reduce((a, l) => a.plus(D(l.quantity)), D(0)), total = lines.reduce((a, l) => a.plus(D(l.total)), D(0));
     if (qty.lte(0)) continue;
     const unit = total.div(qty), qUnit = D(q.unitPrice);

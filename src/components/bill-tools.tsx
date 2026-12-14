@@ -8,6 +8,9 @@ import { fxView } from "@/lib/fx-lock";
 import { balanceDue, converted, earlierRead, readField } from "@/lib/bill-ops";
 import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
 import { downloadBlob } from "@/lib/download";
+import { redactForShare } from "@/security/share-redact";
+import { evidenceExport } from "@/lib/ledger/lineage";
+import { loadStatements } from "@/lib/recon/store";
 import { evidenceBundleHtml } from "@/lib/evidence-bundle";
 import { buildBundleManifest } from "@/security/manifest";
 import { citationLines, citationsFor } from "@/lib/citations";
@@ -54,6 +57,10 @@ export function EvidenceDownload({ inv, findings }: { inv: Invoice; findings: Au
       downloadBlob(new Blob([html], { type: "text/html" }), name);
       void buildBundleManifest([{ name, content: html }]).then((m) => downloadBlob(new Blob([JSON.stringify(m, null, 2)], { type: "application/json" }), `${name}.manifest.json`));
     }}><FileText className="size-4" aria-hidden />Download evidence summary</Button>
+    <Button onClick={() => {
+      const json = evidenceExport(state, inv, findings, localISODate(), loadStatements());
+      downloadBlob(new Blob([hide ? redactForShare(json, state) : json], { type: "application/json" }), `overbill-records-${hide ? "redacted-" : ""}${inv.date}.json`);
+    }}>Records (JSON)</Button>
     <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hide} onChange={(e) => setHide(e.target.checked)} />Hide names and numbers</label>
     </div>
   );

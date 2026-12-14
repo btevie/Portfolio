@@ -14,12 +14,20 @@ const hike = (year: number, currency = "EUR") => {
 };
 
 describe("inflation benchmark freshness", () => {
-  it("current-year data: medium confidence, counts as at-risk", () => {
-    const { out } = hike(2026);
+  it("a finalized year uses the verified Dutch annual CPI and counts as at-risk", () => {
+    const { out } = hike(2025);
     expect(out).toHaveLength(1);
     expect(out[0].confidence).toBe("medium");
     expect(out[0].informational).toBeUndefined();
     expect(D(out[0].amountAtRisk).gt(0)).toBe(true);
+  });
+  it("does not treat the current incomplete year as a finalized annual CPI benchmark", () => {
+    const { out } = hike(2026);
+    expect(out).toHaveLength(1);
+    expect(out[0].informational).toBe(true);
+    expect(out[0].confidence).toBe("low");
+    expect(out[0].amountAtRisk).toBe("0.00");
+    expect(benchmarkRateForYear(2026, "EUR")).toMatchObject({ dataYear: 2025, stale: true });
   });
   it("a year with no data is not silently benchmarked against an old year", () => {
     const { out } = hike(2028);
@@ -31,7 +39,7 @@ describe("inflation benchmark freshness", () => {
     expect(benchmarkRateForYear(2028, "EUR")?.stale).toBe(true);
   });
   it("non-EUR invoices get no EU HICP / CBS label", () => {
-    expect(benchmarkRateForYear(2026, "USD")).toBeNull();
+    expect(benchmarkRateForYear(2025, "USD")).toBeNull();
     expect(hike(2026, "USD").out).toEqual([]);
   });
 });

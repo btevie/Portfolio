@@ -86,7 +86,8 @@ function vendor(x: unknown): x is Vendor {
 }
 
 function rate(x: unknown): x is ContractRate {
-  return isObj(x) && recordId(x.id) && recordId(x.vendorId) && str(x.match, 200) && x.match.trim().length > 0 && dec(x.unitPrice) && str(x.unit, 50) && isCurrency(x.currency);
+  return isObj(x) && recordId(x.id) && recordId(x.vendorId) && str(x.match, 200) && x.match.trim().length > 0 && dec(x.unitPrice) && str(x.unit, 50) && isCurrency(x.currency)
+    && [x.validFrom, x.validTo].every((d) => d === undefined || (str(d, 10) && parseISO(d) !== null));
 }
 
 function recovery(x: unknown): x is RecoveryRecord {

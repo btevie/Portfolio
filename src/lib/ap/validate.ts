@@ -1,6 +1,6 @@
 import { parseISO } from "../audit/normalize";
 import { isValidDecimal } from "../audit/money";
-import type { ApState, CodingEntry, PayDetails, WorkpaperEntry } from "../types";
+import type { CloseSnapshot, ApState, CodingEntry, PayDetails, WorkpaperEntry } from "../types";
 import { verifyWorkpaper, WORKPAPER_MAX } from "./workpaper";
 
 type Obj = Record<string, unknown>;
@@ -10,6 +10,13 @@ const day = (x: unknown): x is string => typeof x === "string" && parseISO(x) !=
 const METHODS = new Set(["bank_transfer", "direct_debit", "card", "cheque", "other"]);
 const KINDS = new Set(["rule_eval", "quant_eval", "override", "baseline", "coding", "signoff", "export"]);
 const safeKey = (k: string) => k !== "__proto__" && k !== "constructor" && k.length <= 120;
+
+const AMOUNT = /^-?\d{1,15}\.\d{2}$/;
+function isSnapshot(x: unknown): x is CloseSnapshot {
+  const s = x as CloseSnapshot | undefined;
+  return !!s && typeof s.digest === "string" && /^[0-9a-f]{64}$/.test(s.digest) && Array.isArray(s.totals) && s.totals.length <= 50
+    && s.totals.every((t) => !!t && /^[A-Z]{3}$/.test(t.currency) && Number.isInteger(t.bills) && [t.billed, t.credited, t.paid, t.outstanding].every((a) => typeof a === "string" && AMOUNT.test(a)));
+}
 
 /** A valid PayDetails, or null. Unknown keys are dropped. */
 export function cleanDetails(x: unknown): PayDetails | null {
@@ -51,7 +58,7 @@ export function cleanAp(x: unknown): { ap?: ApState; dropped: number; chainBroke
   }
   if (isObj(x.signoffs)) {
     const o: NonNullable<ApState["signoffs"]> = {};
-    for (const [k, v] of Object.entries(x.signoffs)) { if (/^\d{4}-\d{2}$/.test(k) && isObj(v) && v.period === k && str(v.at, 40) && Number.isInteger(v.openItems) && (v.note === undefined || str(v.note, 300))) o[k] = { period: k, at: v.at, openItems: v.openItems as number, ...(v.note ? { note: v.note as string } : {}) }; else dropped++; }
+    for (const [k, v] of Object.entries(x.signoffs)) { if (/^\d{4}-\d{2}$/.test(k) && isObj(v) && v.period === k && str(v.at, 40) && Number.isInteger(v.openItems) && (v.note === undefined || str(v.note, 300))) o[k] = { period: k, at: v.at, openItems: v.openItems as number, ...(v.note ? { note: v.note as string } : {}), ...(isSnapshot(v.snapshot) ? { snapshot: v.snapshot } : {}) }; else dropped++; }
     if (Object.keys(o).length) ap.signoffs = o;
   }
   if (isObj(x.cash) && str(x.cash.available, 20) && str(x.cash.buffer, 20) && isValidDecimal(x.cash.available) && isValidDecimal(x.cash.buffer) && str(x.cash.currency, 3)) ap.cash = { available: x.cash.available, buffer: x.cash.buffer, currency: x.cash.currency };

@@ -66,6 +66,9 @@ export function VendorList() {
           );
         })}
       </div>
+      {rows.length > 0 && (q.trim() || category !== "all" || status !== "all") && (
+        <button type="button" onClick={() => { setSearch("vendors", ""); set("category", "all"); set("status", "all"); }} className="-mt-2 mb-3 block min-h-11 cursor-pointer text-sm font-semibold text-primary hover:underline">Reset filters</button>
+      )}
       <div className="mb-4"><WatchLink /></div>
       <DuplicateVendors />
       <div>

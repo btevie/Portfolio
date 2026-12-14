@@ -1,5 +1,5 @@
 "use client";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Activity, Calculator, CalendarClock, CalendarX, Copy, FileSignature, Percent, ReceiptText, type LucideIcon } from "lucide-react";
 import { IbanHold, PriceHike } from "@/components/ui/domain-icons";
 import { Owl } from "@/components/ui/owl";
@@ -9,6 +9,7 @@ import { D } from "@/lib/audit/money";
 import { CATCH_META, catchGroups, catchKind, type CatchKind } from "@/lib/catch-kinds";
 import { cn } from "@/lib/cn";
 import type { AuditFinding, Currency } from "@/lib/types";
+import { useStill } from "@/lib/use-still";
 
 export const CATCH_ICON: Record<CatchKind, LucideIcon> = {
   duplicate: Copy, price: PriceHike, tax: Percent, cycle: CalendarClock, payee: IbanHold, math: Calculator, dates: CalendarX, fee: ReceiptText, contract: FileSignature, pattern: Activity,
@@ -30,7 +31,7 @@ function jump(id: string) {
  * counts and sums only, no scores or odds. A changed payee account or a large price rise is shown plainly, not cheered.
  */
 export function CatchBoard({ findings, currency }: { findings: readonly AuditFinding[]; currency: Currency }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const groups = catchGroups(findings);
   if (!groups.length) return null;
   const severe = groups.some((g) => g.severe);

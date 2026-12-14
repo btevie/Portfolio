@@ -104,7 +104,8 @@ export interface WorkpaperEntry {
   prev: string;
   hash: string;
 }
-export interface CloseSignoff { period: string; at: string; openItems: number; note?: string }
+export interface CloseSnapshot { digest: string; totals: { currency: string; bills: number; billed: string; credited: string; paid: string; outstanding: string }[] }
+export interface CloseSignoff { period: string; at: string; openItems: number; note?: string; snapshot?: CloseSnapshot }
 /** Accounts-payable controls the person has set up. Absent in data saved by older versions. */
 export interface ApState {
   payeeBaselines?: Record<string, PayeeBaseline>;
@@ -196,6 +197,9 @@ export interface ContractRate {
   unit: string;
   currency: Currency;
   note?: string;
+  /** The rate applies to bills dated on or after / on or before these days. Absent = no limit. */
+  validFrom?: ISODate;
+  validTo?: ISODate;
 }
 
 export type Classification = "CLEAR" | "REVIEW_NEEDED" | "LIKELY_ERROR";

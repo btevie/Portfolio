@@ -13,7 +13,7 @@ type Credential = { credential?: string };
 type GsiNotification = { isNotDisplayed(): boolean; isSkippedMoment(): boolean; isDismissedMoment?(): boolean; getDismissedReason?(): string };
 declare global {
   interface Window {
-    google?: { accounts: { id: { initialize(o: { client_id: string; nonce?: string; callback: (c: Credential) => void; use_fedcm_for_prompt?: boolean }): void; prompt(cb?: (n: GsiNotification) => void): void } } };
+    google?: { accounts: { id: { initialize(o: { client_id: string; nonce?: string; callback: (c: Credential) => void; use_fedcm_for_prompt?: boolean }): void; prompt(cb?: (n: GsiNotification) => void): void; cancel?(): void } } };
   }
 }
 
@@ -31,6 +31,9 @@ function loadGsi(): Promise<void> {
   return loading;
 }
 
+/** Google allows one credential request at a time. A second click, or a retry after a dismissal, must cancel the first or it fails with "Only one navigator.credentials.get request may be outstanding". */
+function startPrompt() { try { window.google?.accounts.id.cancel?.(); } catch { /* nothing outstanding */ } }
+
 export type GoogleProfile = { name: string; email: string; picture?: string };
 
 function decode(jwt: string): Record<string, unknown> | null {
@@ -46,6 +49,7 @@ export async function googleIdToken(nonce: string): Promise<string> {
   allowGoogleSignIn();
   if (!GOOGLE_CLIENT_ID) throw new Error("Google sign-in is not set up yet.");
   await loadGsi();
+  startPrompt();
   return new Promise<string>((resolve, reject) => {
     const giveUp = setTimeout(() => reject(new Error("Google sign-in was closed or timed out. Try again.")), 90_000);
     const fail = (message: string) => { clearTimeout(giveUp); reject(new Error(message)); };
@@ -62,6 +66,7 @@ export async function signInWithGoogle(): Promise<GoogleProfile> {
   allowGoogleSignIn(); // the firewall lets accounts.google.com through only for this click
   if (!GOOGLE_CLIENT_ID) throw new Error("Google sign-in is not set up yet.");
   await loadGsi();
+  startPrompt();
   return new Promise<GoogleProfile>((resolveRaw, rejectRaw) => {
     // Under FedCM a cancelled prompt may emit no "skipped" signal, so the wait is bounded: the caller always gets a profile or an error.
     const giveUp = setTimeout(() => rejectRaw(new Error("Google sign-in was closed or timed out. Try again.")), 90_000);

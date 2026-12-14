@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -23,6 +23,17 @@ describe("database invariants", () => {
       db.prepare("UPDATE users SET totp_enabled = 2 WHERE id = 'u'").run();
     })).toThrow(/invariant/);
     expect(db.prepare("SELECT name FROM users WHERE id = 'u'").get()).toMatchObject({ name: "U" });
+  });
+  it("tightens permissions on an existing auth database", async () => {
+    const { getDb } = await import("./db");
+    getDb().close();
+    const file = path.join(dir, "overbill-auth.sqlite");
+    chmodSync(file, 0o644);
+    vi.resetModules();
+    const reopened = await import("./db");
+    reopened.getDb();
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    reopened.getDb().close();
   });
 });
 

@@ -38,17 +38,6 @@ export function ThemeToggle({ className }: { className?: string }) {
   );
 }
 
-/** The same switch as a menu row, for phones where the header has no room for another button. */
-export function ThemeMenuItem({ className }: { className?: string }) {
-  const theme = useSyncExternalStore(subscribe, get, () => "light");
-  const next = theme === "dark" ? "light" : "dark";
-  return (
-    <button type="button" role="menuitem" className={className} onClick={() => { apply(next); try { localStorage.setItem(KEY, next); } catch { /* storage blocked: the choice still applies until the tab closes */ } listeners.forEach((l) => l()); }}>
-      {next === "dark" ? <Moon className="size-4 text-muted-foreground" aria-hidden /> : <Sun className="size-4 text-muted-foreground" aria-hidden />}Switch to {next} mode
-    </button>
-  );
-}
-
 /** The Settings list row: a labelled switch for dark mode. */
 export function DarkModeRow() {
   const theme = useSyncExternalStore(subscribe, get, () => "light");

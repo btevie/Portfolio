@@ -10,7 +10,7 @@ import { useId, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, ChevronDown, type LucideIcon } from "lucide-react";
 import { OverchargeFlag as ShieldAlert } from "@/components/ui/domain-icons";
-import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useSpring } from "framer-motion";
+import { AnimatePresence, motion, useMotionValueEvent, useSpring } from "framer-motion";
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import type { Classification, Confidence, Severity } from "@/lib/types";
@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { useStill } from "@/lib/use-still";
 
 /* ---------- Buttons ---------- */
 type Variant = "primary" | "secondary" | "ghost" | "danger";
@@ -55,7 +56,7 @@ export function Card({ className, children, interactive, ...p }: React.HTMLAttri
 /** Number that rolls to its value with a spring (useSpring) on mount and on every change. Tabular digits keep it from jittering; reduced motion jumps straight to the value. */
 export function CountUp({ value, format = (n) => String(Math.round(n)), className }: { value: number; format?: (n: number) => string; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const spring = useSpring(value * 0.7, { stiffness: 140, damping: 24, restDelta: 0.001 }); // starts near the real value so a slow load never flashes a misleading 0
   useMotionValueEvent(spring, "change", (v) => { if (ref.current) ref.current.textContent = format(v); });
   useEffect(() => {
@@ -124,7 +125,12 @@ export function PillTabs<T extends string>({ value, onChange, items, label, id }
     return () => { node.removeEventListener("scroll", updateEdges); resize.disconnect(); };
   }, [items.length]);
   useEffect(() => {
-    activeMobileTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    // Move the strip only, never the page: scrollIntoView also scrolled the whole screen down to the tabs on load.
+    const strip = mobileTabsRef.current, tab = activeMobileTabRef.current;
+    if (!strip || !tab) return;
+    const s = strip.getBoundingClientRect(), t = tab.getBoundingClientRect();
+    const by = t.left < s.left ? t.left - s.left - 4 : t.right > s.right ? t.right - s.right + 4 : 0;
+    if (by) strip.scrollBy({ left: by, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [value]);
   return (
     <>
