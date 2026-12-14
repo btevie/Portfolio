@@ -1,30 +1,22 @@
 "use client";
-import { RadarBanner } from "@/components/insights/dashboard-insights";
-import { setSearch } from "@/lib/search-intent";
 import { TriageButton } from "@/components/triage-deck";
 import { CountUpMoney } from "@/components/count-up";
-import { ContractCountdown } from "@/components/contract-countdown";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
-import { pendingWithVendor } from "@/lib/loop";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { AlertCircle, ArrowRight, CheckCircle2, ChevronRight, Clock3, HeartPulse } from "lucide-react";
-import { CuteBank, CuteJar, CuteShop, CuteTodo } from "@/components/ui/cute-icons";
+import { AlertCircle, ArrowRight, CheckCircle2, ChevronRight, Clock3 } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
-import { actionQueue, dashboardMetrics, nextActions, pastDueCount, stakeByVendor, type NextAction } from "@/lib/data/selectors";
+import { actionQueue, dashboardMetrics, nextActions, stakeByVendor, type NextAction } from "@/lib/data/selectors";
 import { SpendBars } from "@/components/spend-bars";
 import { VendorMark } from "@/components/vendor-mark";
 import { SnoozedList } from "@/components/snooze";
 import { Greeting } from "@/components/greeting";
 import { ChartEmpty } from "@/components/charts";
 import { creditBalanceByCurrency, creditsToResolve, formatBalances } from "@/lib/credits";
-import { GetStarted } from "@/components/get-started";
-import { PiggyBank } from "@/components/piggy-bank";
 import { Owl } from "@/components/ui/owl";
 import { SampleAuditCard } from "@/components/sample-audit-cta";
 import { LinkButton, PageHeader } from "@/components/ui";
-import { ContinueFromData } from "@/components/continue-on";
 import { cn } from "@/lib/cn";
 
 
@@ -91,7 +83,7 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
       </div>
       <SnoozedList compact />
       {shown.length === 0 ? (
-        <div className="space-y-3"><p className="flex gap-3 rounded-xl bg-card p-4 text-sm"><CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden />Nothing flagged and no follow-ups waiting. Our checks are not a guarantee, so keep reading bills before you pay.</p><ContinueFromData ctx={{ skip: ["/todo"] }} className="max-w-none" /></div>
+        <p className="flex gap-3 rounded-xl bg-card p-4 text-sm"><CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden />Nothing flagged and no follow-ups waiting. Our checks are not a guarantee, so keep reading bills before you pay.</p>
       ) : (
         <ol className="flex-1 divide-y divide-foreground/10 rounded-2xl bg-card/80 px-3 ring-1 ring-foreground/25">
           {shown.map((a, i) => {
@@ -125,30 +117,6 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
   );
 }
 
-const SHORTCUTS = [
-  { href: "/todo", label: "To-do", icon: CuteTodo },
-  { href: "/vendors", label: "Vendors", icon: CuteShop },
-  { href: "/payments", label: "Bank check", icon: CuteBank },
-  { href: "/data", label: "Your data", icon: CuteJar },
-];
-
-function Shortcuts() {
-  return (
-    <nav aria-label="Shortcuts" className="px-2 py-2">
-      <ul className="grid grid-cols-4 gap-1">
-        {SHORTCUTS.map(({ href, label, icon: Icon }) => (
-          <li key={href}>
-            <Link href={href} className="group flex min-h-16 flex-col sm:min-h-20 items-center gap-1.5 rounded-lg text-center text-xs font-medium">
-              <span className="grid size-12 place-items-center rounded-full bg-muted sm:size-14 transition-transform group-active:scale-95 group-hover:bg-accent"><Icon className="size-6" aria-hidden /></span>
-              {label}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
 const SHADE = ["bg-primary", "bg-primary/60", "bg-primary/35", "bg-primary/20"];
 
 /** Who the possible overcharge sits with: one split bar and a short key. */
@@ -170,7 +138,6 @@ export function Dashboard() {
   const m = useMemo(() => dashboardMetrics(state, audits, 6), [state, audits]);
   const cur = m.currency;
   const wide = useWide();
-  const medicalUnpaid = state.invoices.filter((i) => i.medical && !i.isCredit && i.paymentStatus !== "paid");
   const whole = (v: number) => formatMoney(v.toFixed(2), cur);
   const exactSpend = (v: number) => formatMoney(v.toFixed(2), m.spendCurrency); // same cents as the invoice it came from
 
@@ -217,11 +184,9 @@ export function Dashboard() {
     ? [...vendors.slice(0, 3).map((v) => ({ name: v.vendorName, amount: v.amount })), ...(vendors.length > 3 ? [{ name: `${vendors.length - 3} more`, amount: vendors.slice(3).reduce((a, v) => a.plus(v.amount), D(0)) }] : [])]
       .map((p) => ({ name: p.name, pct: p.amount.div(vendorTotal).times(100).toNumber() }))
     : [];
-  const pastDue = pastDueCount(state);
-  const held = pendingWithVendor(state.recovery, state.invoices, cur);
-
   const spending = (
           <div className="flex flex-col lg:flex-1 lg:[&>section]:flex lg:[&>section]:flex-1 lg:[&>section]:flex-col">
+            <h2 className="mb-2 text-lg font-semibold">Spending by month</h2>
             <SpendBars months={m.monthly} format={exactSpend} currency={m.spendCurrency} />
             {m.otherCurrencySpendInvoices > 0 && <p className="mt-2 text-xs text-muted-foreground">Chart shows {m.spendCurrency} only. {m.otherCurrencySpendInvoices} invoice{m.otherCurrencySpendInvoices === 1 ? "" : "s"} in other currencies {m.otherCurrencySpendInvoices === 1 ? "is" : "are"} not included and never added in.</p>}
           </div>
@@ -238,46 +203,14 @@ export function Dashboard() {
                 {flagged || top ? <AlertCircle className="size-5 text-warn" aria-hidden /> : <CheckCircle2 className="size-5 text-ok" aria-hidden />}
                 <span data-testid="plain-summary">{flagged ? <>{m.needsReview.length} bill{m.needsReview.length === 1 ? " needs" : "s need"} a closer look</> : "Nothing flagged"}</span>
               </p>
+              <p className="mt-2 text-xs text-muted-foreground">Based on {m.invoicesChecked} bill{m.invoicesChecked === 1 ? "" : "s"} checked</p>
             </div>
-            <div className="rounded-[2rem] bg-card p-4 shadow-[0_12px_30px_-14px_rgb(40_90_70/0.35)] ring-1 ring-foreground/15 sm:p-5">
-              <div className="grid grid-cols-2 divide-x divide-line/60 text-center">
-                <Link href="/disputes" className="block min-w-0 rounded-lg px-1 py-1 active:bg-muted">
-                  <span className="block text-xs text-muted-foreground">Money back</span>
-                  <span className="num mt-0.5 block font-heading text-base font-semibold text-ok sm:text-xl"><CountUpMoney value={m.recovered.toFixed(2)} currency={cur} /></span>
-                </Link>
-                <Link href="/invoices" className="block min-w-0 rounded-lg px-1 py-1 active:bg-muted">
-                  <span className="block text-xs text-muted-foreground">Overdue</span>
-                  <span className={cn("num mt-0.5 block font-heading text-base font-semibold sm:text-xl", pastDue > 0 && "text-bad")}>{pastDue}</span>
-                </Link>
-              </div>
-              {held.gt(0) && <p className="num mt-3 text-center text-xs font-semibold">{formatMoney(held.toFixed(2), cur)} promised, not received yet</p>}
-              <details className="group mt-3 border-t border-foreground/10 pt-1">
-                <summary className="flex min-h-11 cursor-pointer items-center justify-between px-1 text-sm font-semibold">Spending by month<ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden /></summary>
-                <div className="pt-2 [&_section]:rounded-none [&_section]:bg-transparent [&_section]:p-0 [&_section]:border-0! [&_section]:shadow-none!">{spending}</div>
-              </details>
-            </div>
+            {spending}
             <TriageButton className="flex h-auto min-h-14 w-full items-center justify-center rounded-full border-0 bg-primary px-3 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition-transform hover:bg-primary active:scale-[0.98]" fallback={<Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex h-auto min-h-14 w-full items-center justify-center rounded-full border-0 bg-primary px-3 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition-transform hover:bg-primary active:scale-[0.98]">{flagged ? "Check flagged bills" : "Check a bill"}</Link>} />
             <p className="mx-auto w-fit rounded-full bg-card/80 px-4 py-2 text-center text-xs text-muted-foreground ring-1 ring-foreground/25"><Link href="/pay-run" className="font-medium text-foreground underline-offset-4 hover:underline">Bills to pay</Link> · Nothing is sent without you.</p>
           </section>
         </div>
   );
-  const reminders = (
-        <div className="grid min-w-0 grid-cols-1 gap-4 [&:not(:has(>:not(:empty)))]:hidden">
-          {/* Reminders: one list, hidden when there is nothing to remind about. */}
-          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl bg-border empty:hidden">
-            <ContractCountdown />
-            {creditBanner}
-            {medicalUnpaid.length > 0 && (
-              <Link href="/invoices" onClick={() => setSearch("invoices", "medical")} className="flex items-start gap-3 bg-card px-4 py-3 text-sm active:bg-muted">
-                <HeartPulse className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0"><strong className="font-semibold">{medicalUnpaid.length} unpaid medical bill{medicalUnpaid.length === 1 ? "" : "s"}.</strong> Check {medicalUnpaid.length === 1 ? "it" : "each one"} against your insurer’s statement before paying.</span>
-              </Link>
-            )}
-          </div>
-
-        </div>
-  );
-
   if (wide) return (
     <div className="grid w-full min-w-0 grid-cols-1 gap-6">
       <h1 className="sr-only">Home</h1>
@@ -287,11 +220,6 @@ export function Dashboard() {
         <NextActions actions={actions} />
       </div>
       {parts.length > 1 && <StakeSplit parts={parts} />}
-      <GetStarted />
-      <PiggyBank />
-      <RadarBanner />
-      {reminders}
-      <p className="rounded-2xl bg-card/80 px-4 py-3 text-sm text-muted-foreground ring-1 ring-foreground/25">Trends and the spending outlook are under <Link href="/money?tab=outlook" className="font-medium text-primary hover:underline">Money</Link>. Audit health and insights are on Bills.</p>
     </div>
   );
 
@@ -300,11 +228,6 @@ export function Dashboard() {
       <h1 className="sr-only">Home</h1>
       {figures}
       <NextActions actions={actions} compact />
-      <GetStarted />
-      <PiggyBank compact />
-      {reminders}
-      <Shortcuts />
-      <RadarBanner />
     </div>
   );
 }

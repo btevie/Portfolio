@@ -289,7 +289,7 @@ export function UploadFlow() {
 
   return (
     <>
-      <PageHeader title="Check a bill" description="Upload or paste a bill. Overbill shows any overcharge to the cent, with a plain verdict and a dispute note." />
+      <PageHeader title="Audit a bill" description="Add a bill. We’ll check the numbers and show any charges worth reviewing, with the evidence and a ready-to-copy question." />
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
           {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
@@ -318,7 +318,7 @@ export function UploadFlow() {
                 onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml,.xml,.zip" inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
                 hint={`PDF, photo, email, CSV or ZIP · up to ${MAX_FILES} files`}
               />
-              <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">We check the maths, tax, duplicates and price changes. This is not legal, tax or medical advice.</p>
+              <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Your bill stays on this device. We check totals, line items, tax and price changes; you review any flagged charges before acting.</p>
               <details className="rounded-lg bg-muted/60 px-3 py-2 text-sm" data-testid="email-tip">
                 <summary className="min-h-9 cursor-pointer font-medium">Tip: check a whole year of bills in seconds</summary>
                 <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
@@ -588,10 +588,10 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const set = (k: keyof typeof v) => (ev: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: ev.target.value });
   return (
     <form className="mt-4 border-t border-border pt-4" onSubmit={(ev) => { ev.preventDefault(); if (valid && !done) { setDone(true); onConfirm(finish()); } }}>
-      <p className="mb-4 flex items-start gap-3 rounded-xl bg-warn-bg p-3 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />Some invoice details couldn’t be extracted confidently. Review the highlighted fields.</p>
+      <p className="mb-4 flex items-start gap-3 rounded-xl bg-warn-bg p-3 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />A few details are unclear. Check the highlighted fields; the rest are ready.</p>
       {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-foreground ring-1 ring-primary/30"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
       {(e.notes?.length ?? 0) > 0 && <ul className="mb-3 list-disc space-y-1 pl-9 text-xs text-muted-foreground">{e.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
-      <p className="mb-3 text-xs text-muted-foreground">Read from your bill: {(Object.keys(LABELS) as FieldKey[]).filter((k) => !flagged(k) && v[k]).map((k) => LABELS[k]).join(", ") || "nothing with certainty"}. Guessed or unclear: {e.lowConfidence.map((k) => LABELS[k]).join(", ") || "none"}. Not found: {(Object.keys(LABELS) as FieldKey[]).filter((k) => !flagged(k) && !v[k]).map((k) => LABELS[k]).join(", ") || "none"}.</p>
+      <p className="mb-3 text-xs text-muted-foreground">We only need you to check the highlighted details. You can edit anything else that doesn’t match the bill.</p>
       {e.lines.length > 0 && (
         <section aria-labelledby="read-h" className="mb-5 text-sm">
           <h3 id="read-h" className="text-base font-semibold">What Overbill read</h3>
@@ -642,7 +642,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
           <span>I checked the highlighted fields ({e.lowConfidence.map((k) => LABELS[k]).join(", ")}) and they match my invoice.</span>
         </label>
       )}
-      <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!valid || done} onClick={() => { if (!valid || done) return; setDone(true); onConfirm(finish()); }}>{done ? "Checking…" : "Confirm and run audit"}</Button></div>
+      <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!valid || done} onClick={() => { if (!valid || done) return; setDone(true); onConfirm(finish()); }}>{done ? "Checking…" : "Check this bill"}</Button></div>
     </form>
   );
 }

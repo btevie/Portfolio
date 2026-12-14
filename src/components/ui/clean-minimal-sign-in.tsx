@@ -45,6 +45,16 @@ export function CleanMinimalSignIn({ mode, avatar, title, fields, extra, error, 
       </AnimatePresence>
       <h1 className="mb-6 text-center text-2xl font-semibold tracking-tight">{title}</h1>
 
+      <motion.div variants={stagger} initial="hidden" animate="show" className="mb-1">
+      {onGoogle && <motion.button variants={rise} type="button" whileTap={{ scale: 0.97 }} onClick={onGoogle} className="flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border bg-background text-base font-medium transition-colors hover:bg-muted"><GoogleMark />{mode === "log-in" ? "Log in" : "Sign up"} with Google</motion.button>}
+      <motion.div variants={rise} className="mt-3 grid gap-2">{altAction}</motion.div>
+      <motion.div variants={rise} className="my-5 flex items-center gap-2">
+        <div className="flex-grow border-t border-dashed" />
+        <span className="text-xs text-muted-foreground">or</span>
+        <div className="flex-grow border-t border-dashed" />
+      </motion.div>
+      </motion.div>
+
       <motion.form onSubmit={onSubmit} noValidate className="flex flex-col gap-3" variants={stagger} initial="hidden" animate="show">
         {fields.map((f) => {
           const FieldIcon = f.icon === "mail" ? Mail : f.icon === "lock" ? Lock : User;
@@ -77,17 +87,6 @@ export function CleanMinimalSignIn({ mode, avatar, title, fields, extra, error, 
       </motion.form>
 
       <motion.div variants={stagger} initial="hidden" animate="show">
-      {onGoogle ? (
-        <>
-          <motion.div variants={rise} className="my-5 flex items-center gap-2">
-            <div className="flex-grow border-t border-dashed" />
-            <span className="text-xs text-muted-foreground">or</span>
-            <div className="flex-grow border-t border-dashed" />
-          </motion.div>
-          <motion.button variants={rise} type="button" whileTap={{ scale: 0.97 }} onClick={onGoogle} className="flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border bg-background text-base font-medium transition-colors hover:bg-muted"><GoogleMark />{mode === "log-in" ? "Log in" : "Sign up"} with Google</motion.button>
-        </>
-      ) : <div className="h-5" />}
-      <motion.div variants={rise} className="mt-3 grid gap-2">{altAction}</motion.div>
       <motion.div variants={rise} className="mt-4 text-center text-sm text-muted-foreground">{footer}</motion.div>
       </motion.div>
     </motion.div>

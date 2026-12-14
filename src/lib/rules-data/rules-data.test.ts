@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ALL_RULES_DATA, EIGEN_RISICO_DATA, INFLATION_DATA, lookupYear, staleEntries } from "./index";
 
 /** Fixed reference so the test is deterministic. Bump it only when the data is re-verified. */
-const REFERENCE = "2026-11-29";
+const REFERENCE = "2026-12-14";
 
 describe("rules-data freshness", () => {
   it("every entry is complete", () => {
@@ -21,8 +21,9 @@ describe("rules-data freshness", () => {
     expect(staleEntries("2027-11-30").length).toBe(ALL_RULES_DATA.length);
   });
   it("lookupYear never silently reuses an older year", () => {
-    expect(lookupYear(INFLATION_DATA, 2026)).toMatchObject({ stale: false });
-    expect(lookupYear(INFLATION_DATA, 2027)).toMatchObject({ stale: true, entry: { year: 2026 } });
+    expect(lookupYear(INFLATION_DATA, 2025)).toMatchObject({ stale: false, entry: { nlCbs: 3.3, euHicp: 2.1 } });
+    expect(lookupYear(INFLATION_DATA, 2026)).toMatchObject({ stale: true, entry: { year: 2025 } });
+    expect(lookupYear(INFLATION_DATA, 2027)).toMatchObject({ stale: true, entry: { year: 2025 } });
     expect(lookupYear(INFLATION_DATA, 2010)).toEqual({ entry: null, stale: false });
     expect(lookupYear(EIGEN_RISICO_DATA, 2026).entry?.amountEur).toBe("385");
   });

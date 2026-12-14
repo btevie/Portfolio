@@ -39,9 +39,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
-  const [understood, setUnderstood] = useState(false);
   const [terms, setTerms] = useState(false);
-  const [handling, setHandling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -89,7 +87,6 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
       const guessable = guessablePassword(password, clean, name);
       if (guessable) { setError(guessable); return; }
       if (password !== again) { setError("The two passwords don’t match."); return; }
-      if (!understood) { setError("Tick the box to confirm you will remember your password."); return; }
       setBusy(true);
       try {
         actions.updateUser({ name: name.trim(), email: clean, company: user.company });
@@ -164,10 +161,10 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
     setNotice("Password changed. Log in with the new one.");
   }
 
-  /** Sign-up needs both boxes, whichever way the person signs up. */
+  /** Sign-up needs the Terms box (which covers how bills are handled and the password warning), whichever way the person signs up. */
   function agreed() {
-    if (terms && handling) return true;
-    setError("Tick both boxes: the Terms and Privacy Policy, and how your bills are handled.");
+    if (terms) return true;
+    setError("Tick the box to agree to the Terms and Privacy Policy.");
     return false;
   }
 
@@ -269,13 +266,10 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
               {botCheckKey && (up || askBot) && <BotCheck key={botRound} onToken={setChallenge} />}
               {!up && <Button type="button" className="min-h-11 w-full" onClick={() => void onPasskey()}>Sign in with a passkey</Button>}
             </div>
-          ) : up ? (
-            <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" aria-required="true" checked={understood} onChange={(e) => { setUnderstood(e.target.checked); setError(""); }} />I understand: if I forget this password, nobody can recover my bills.</label>
           ) : undefined}{up && (
             <fieldset className="space-y-2 text-sm">
               <legend className="sr-only">Before you sign up</legend>
               <label className="flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" aria-required="true" checked={terms} onChange={(e) => { setTerms(e.target.checked); setError(""); }} /><span>I agree to the <Link href="/terms" className="font-medium underline underline-offset-2">Terms</Link> and <Link href="/privacy" className="font-medium underline underline-offset-2">Privacy Policy</Link>.</span></label>
-              <label className="flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" aria-required="true" checked={handling} onChange={(e) => { setHandling(e.target.checked); setError(""); }} /><span>I understand how my bills are handled: files are read and not kept; the details read from them are saved in this browser, {server?.enabled ? "encrypted only once I turn on the lock" : GOOGLE_CLIENT_ID ? "encrypted with my password (if I sign up with Google, not encrypted until I turn on the lock)" : "encrypted with my password"}.</span></label>
               <p className="text-xs text-muted-foreground">Overbill gives information only, not legal, tax or financial advice.</p>
             </fieldset>
           )}</>}
