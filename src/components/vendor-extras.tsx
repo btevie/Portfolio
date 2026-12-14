@@ -15,7 +15,7 @@ export function VendorScorecard({ vendor }: { vendor: Vendor }) {
   return (
     <section aria-label="Vendor scorecard" className="mb-5 rounded-xl bg-card px-4 py-3 ring-1 ring-line">
       <p className="text-sm">{card.summary}</p>
-      {card.findings > 0 && <dl className="mt-2 grid grid-cols-4 gap-2 text-center text-xs"><div><dt className="text-muted-foreground">Findings</dt><dd className="num text-base font-semibold">{card.findings}</dd></div><div><dt className="text-muted-foreground">Open</dt><dd className="num text-base font-semibold text-warn">{card.open}</dd></div><div><dt className="text-muted-foreground">Confirmed</dt><dd className="num text-base font-semibold">{card.confirmed}</dd></div><div><dt className="text-muted-foreground">Dismissed</dt><dd className="num text-base font-semibold">{card.dismissed}</dd></div></dl>}
+      {card.findings > 0 && <dl className="mt-2 grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-5"><div><dt className="text-muted-foreground">Findings</dt><dd className="num text-base font-semibold">{card.findings}</dd></div><div><dt className="text-muted-foreground">Open</dt><dd className="num text-base font-semibold text-warn">{card.open}</dd></div><div><dt className="text-muted-foreground">Confirmed</dt><dd className="num text-base font-semibold">{card.confirmed}</dd></div><div><dt className="text-muted-foreground">Resolved</dt><dd className="num text-base font-semibold">{card.resolved}</dd></div><div><dt className="text-muted-foreground">Dismissed</dt><dd className="num text-base font-semibold">{card.dismissed}</dd></div></dl>}
     </section>
   );
 }

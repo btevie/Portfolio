@@ -277,7 +277,7 @@ export function InvoiceList() {
     <div className="mx-auto max-w-3xl lg:max-w-none">
       <header className="mb-4 flex items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Bills</h1>
-        <Link href="/invoices/new" aria-label="Add a bill" className="grid size-12 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95"><Plus className="size-5" aria-hidden /></Link>
+        <Link href="/invoices/new" aria-label="Add a bill" className="grid size-12 place-items-center rounded-full lg:hidden bg-primary text-primary-foreground outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95"><Plus className="size-5" aria-hidden /></Link>
       </header>
 
       {state.invoices.length === 0 ? (
@@ -340,6 +340,9 @@ export function InvoiceList() {
             )}
             {sel.on && <InvoiceBulkBar state={state} audits={audits} listed={rows.map((r) => r.invoice)} sel={sel} />}
 
+            {rows.length > 0 && (q.trim() || status !== "all" || vendorFilter || payFilter || minText || quick || (period && period !== "all")) && (
+              <button type="button" onClick={clearFilters} className="mt-2 min-h-11 cursor-pointer text-sm font-semibold text-primary hover:underline">Reset filters</button>
+            )}
             {status === "credits" && (
               <div role="status" className="mt-4 rounded-xl bg-muted px-4 py-3 text-sm">
                 {creditsToDo.length === 0
@@ -348,7 +351,6 @@ export function InvoiceList() {
               </div>
             )}
             {filtersOpen && <PeriodBreakdown rows={rows} />}
-            <BillPatterns />
             {rows.length === 0 ? (
               <EmptyState icon={Search} title="Nothing matches that" action={<div className="flex w-full flex-col items-center gap-2"><button type="button" onClick={clearFilters} className="min-h-11 text-sm font-semibold text-primary hover:underline">Clear filters</button><ContinueOn bare title="Or try" steps={[
                 ...(q.trim() ? [{ id: "q", label: `Clear the search “${q.trim().slice(0, 24)}”`, onClick: () => setQ("") }] : []),
@@ -381,9 +383,9 @@ export function InvoiceList() {
                                 <Link href={`/invoices/${invoice.id}`} className="flex items-center gap-3 border-b border-border py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted">
                                   <span aria-hidden className={cn("grid size-12 shrink-0 place-items-center rounded-lg", overdue ? "bg-bad-bg text-bad" : flagged || isSimulated(invoice) || invoice.isCredit ? "bg-warn-bg text-warn" : "bg-ok-bg text-ok")}><Mark className="size-5" /></span>
                                   <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-[0.9375rem] font-semibold">{invoice.vendorName}{invoice.medical && <HeartPulse className="ml-1.5 inline size-3.5" aria-label="Medical" />}</span>
-                                    <span className="num block truncate text-xs text-muted-foreground">{invoice.extraction === "mock" && <span className="mr-1 font-semibold text-warn">Simulated:</span>}{invoice.number}, {fmtDate(invoice.date)}</span>
-                                    {finding && <span className="num block truncate text-xs font-medium text-warn">{amountAtRisk.gt(0) ? `${formatMoney(amountAtRisk, invoice.currency)} possible overcharge` : finding.title}</span>}
+                                    <span className="block break-words text-[0.9375rem] font-semibold">{invoice.vendorName}{invoice.medical && <HeartPulse className="ml-1.5 inline size-3.5" aria-label="Medical" />}</span>
+                                    <span className="num block break-words text-xs text-muted-foreground">{invoice.extraction === "mock" && <span className="mr-1 font-semibold text-warn">Simulated:</span>}{invoice.number}, {fmtDate(invoice.date)}</span>
+                                    {finding && <span className="num block break-words text-xs font-medium text-warn">{amountAtRisk.gt(0) ? `${formatMoney(amountAtRisk, invoice.currency)} possible overcharge` : finding.title}</span>}
                                   </span>
                                   <span className="shrink-0 text-right">
                                     <span className="num block font-heading text-base font-semibold">{formatMoney(invoice.total, invoice.currency)}</span>
@@ -422,6 +424,7 @@ export function InvoiceList() {
               </>
             )}
           </section>
+          <BillPatterns />
           <div className="mt-5"><DigitForensics /></div>
         </>
       )}

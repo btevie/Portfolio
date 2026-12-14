@@ -1,10 +1,11 @@
 "use client";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Owl } from "@/components/ui/owl";
 import { cn } from "@/lib/cn";
 import type { Celebration } from "@/lib/celebrate";
+import { useStill } from "@/lib/use-still";
 
 const rnd = (i: number) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
 const COLORS = ["#a3b8ff", "#c9d6ff", "#f3d77a", "#c9e48a", "#ffb4c8"];
@@ -29,7 +30,7 @@ function Burst({ big }: { big: boolean }) {
 }
 
 export function Celebration() {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const [c, setC] = useState<(Celebration & { id: number }) | null>(null);
   useEffect(() => {
     let n = 0, t: ReturnType<typeof setTimeout>;

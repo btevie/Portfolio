@@ -10,6 +10,7 @@
 
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useStill } from "@/lib/use-still";
 import { useRender } from "@base-ui/react/use-render";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -49,7 +50,7 @@ export function Sidebar({
   className, children, "aria-label": ariaLabel = "Sidebar", style, ...props
 }: SidebarProps) {
   const reactId = React.useId();
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const [internal, setInternal] = React.useState(defaultCollapsed);
   const isControlled = controlled !== undefined;
   const collapsed = fixed ? false : isControlled ? controlled : internal;
@@ -80,7 +81,7 @@ export function Sidebar({
 }
 
 function FadingLabel({ show, className, children }: { show: boolean; className?: string; children: React.ReactNode }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   return (
     <AnimatePresence initial={false}>
       {show && (

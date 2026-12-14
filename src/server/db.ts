@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -14,9 +14,10 @@ export function getDb(): DatabaseSync {
   mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   try { chmodSync(DATA_DIR, 0o700); } catch { /* not ours to change */ }
   const file = path.join(DATA_DIR, "overbill-auth.sqlite");
-  const fresh = !existsSync(file);
   const d = new DatabaseSync(file);
-  if (fresh) try { chmodSync(file, 0o600); } catch { /* ignore */ }
+  // Existing installations may have been created with broader defaults. Tighten
+  // the file every time the auth database is opened, not just on first creation.
+  try { chmodSync(file, 0o600); } catch { /* filesystems without POSIX modes cannot enforce this */ }
   d.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA busy_timeout = 3000;");
   // Sessions and unconfirmed sign-ups are disposable: an older layout is rebuilt, and everyone signs in again. Accounts are kept.
   const columns = (table: string) => (d.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as { name: string }[]).map((c) => c.name);

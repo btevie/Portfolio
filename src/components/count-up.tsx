@@ -1,14 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { animate, useReducedMotion } from "framer-motion";
+import { animate } from "framer-motion";
 import { formatMoney } from "@/lib/audit/money";
-import { useCalm } from "@/lib/prefs";
+import { useStill } from "@/lib/use-still";
 import { cn } from "@/lib/cn";
 
 /** Money that ticks up when first shown and rolls to each new value, with a short accent pulse when it grows. Static when motion is reduced. */
 export function CountUpMoney({ value, currency }: { value: string; currency: string }) {
-  const system = useReducedMotion();
-  const reduce = useCalm() || system;
+  const reduce = useStill();
   const target = Number(value);
   const [shown, setShown] = useState(0);
   const from = useRef(0);

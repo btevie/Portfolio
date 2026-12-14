@@ -1,10 +1,11 @@
 "use client";
 import type { ReactNode } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Lightbulb, Plus, Repeat, TrendingUp, Wifi, Zap, HeartPulse, Tv } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
 import { cn } from "@/lib/cn";
 import { percentSplit } from "@/lib/subs/engine";
+import { useStill } from "@/lib/use-still";
 import { catLabel, MONTHS } from "./visuals";
 
 /**
@@ -41,7 +42,7 @@ export function MonthPill({ year, month, onMove }: { year: number; month: number
 
 /** One thick ring, the figure in the middle, an idea button on the left and an add button on the right. */
 export function RingHero({ fraction, label, value, sub, currency, onIdea, onAdd, ideaLabel, addLabel }: { fraction: number; label: string; value: number; sub: string; currency: string; onIdea: () => void; onAdd: () => void; ideaLabel: string; addLabel: string }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const f = Math.min(1, Math.max(0, fraction));
   const round = "grid size-9 shrink-0 place-items-center rounded-full border border-line bg-card text-foreground shadow-[var(--shadow-sm)] transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
   return (
@@ -51,7 +52,7 @@ export function RingHero({ fraction, label, value, sub, currency, onIdea, onAdd,
         <svg viewBox="0 0 120 120" className="size-full -rotate-90">
           <circle cx="60" cy="60" r="50" fill="none" strokeWidth="11" className="stroke-foreground/10" />
           <motion.circle cx="60" cy="60" r="50" fill="none" strokeWidth="11" strokeLinecap="round" pathLength={100} stroke="var(--primary)"
-            initial={reduce ? false : { strokeDasharray: "0 100" }} animate={{ strokeDasharray: `${f * 100} ${100 - f * 100}` }} transition={{ duration: 0.8, ease: EASE }} />
+            initial={reduce ? false : { strokeDasharray: "0 100" }} animate={{ strokeDasharray: `${f * 100} ${100 - f * 100}` }} transition={{ duration: reduce ? 0 : 0.8, ease: EASE }} />
         </svg>
         <div className="absolute inset-0 grid place-content-center px-4 text-center sm:px-6">
           <p className="text-[11px] leading-tight text-muted-foreground sm:text-xs">{label}</p>
@@ -104,7 +105,7 @@ export function Runway({ days, headline, status, caption, currency, total, start
             <li key={d.date} title={d.amount ? `${d.date}: ${money(d.amount, currency)}` : d.date} className={cn("min-w-0 flex-1 rounded-full", d.today ? "bg-primary" : d.amount ? "bg-foreground/70" : "bg-foreground/10")} style={{ height: `${d.amount ? 22 + (d.amount / max) * 78 : 10}%` }} />
           ))}
         </ol>
-        <p className="mt-1.5 flex justify-between text-xs text-muted-foreground"><span>{startLabel}</span><span className="font-medium text-primary">Today</span><span>{endLabel}</span></p>
+        <p className="mt-1.5 flex justify-between text-xs text-muted-foreground"><span className="font-medium text-primary">Today, {startLabel}</span><span>{endLabel}</span></p>
       </div>
     </section>
   );
@@ -125,7 +126,7 @@ export function EnvelopeTile({ category, monthly, total, pct, tone, active, onPi
         <span className="num text-sm text-muted-foreground">{pct}%</span>
       </span>
       <span className="mt-auto pt-1">
-        <span className="block truncate text-xs font-medium sm:text-sm">{catLabel(category)}</span>
+        <span className="block break-words text-xs font-medium sm:text-sm">{catLabel(category)}</span>
         <BigMoney value={monthly} currency={currency} className="block font-heading text-base font-semibold tracking-tight sm:text-xl" />
         <span className="num hidden text-xs text-muted-foreground sm:block">of {money(total, currency)} a month</span>
       </span>
@@ -145,9 +146,4 @@ export function InsightTile({ title, lines, big, icon, tone = "var(--chart-1)" }
       </div>
     </section>
   );
-}
-
-/** Full-width black pill, the single main action under a list. */
-export function BlackPill({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return <button type="button" data-haptic="light" onClick={onClick} className="mt-2 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-foreground px-6 text-base font-semibold text-background transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">{children}</button>;
 }

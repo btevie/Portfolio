@@ -4,9 +4,10 @@
  * that swap which series the bars show, and the bars spring to their new height. Drawn without a chart library so each
  * month is a real button: tap it on a phone, tab to it on a keyboard.
  */
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
+import { useStill } from "@/lib/use-still";
 
 type Month = { label: string; total: number; flagged: number };
 type Metric = "total" | "flagged";
@@ -20,7 +21,7 @@ export function SpendBars({ months: all, format, currency }: { months: Month[]; 
   const [range, setRange] = useState<3 | 6>(6);
   const [metric, setMetric] = useState<Metric>("total");
   const [picked, setPicked] = useState<string | null>(null);
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const months = known.slice(-range);
   const sel = months.find((m) => m.label === picked) ?? months[months.length - 1];
   if (!sel) return null;
@@ -50,7 +51,7 @@ export function SpendBars({ months: all, format, currency }: { months: Month[]; 
               aria-label={`${m.label}: ${format(m.total)} invoiced, ${format(m.flagged)} on flagged bills`}
               className="group flex min-w-11 flex-1 cursor-pointer flex-col items-center gap-2 rounded-lg">
               <span className="flex w-full flex-1 items-end justify-center">
-                <motion.span aria-hidden initial={reduce ? false : { height: 0 }} animate={{ height }} transition={SPRING}
+                <motion.span aria-hidden initial={reduce ? false : { height: 0 }} animate={{ height }} transition={reduce ? { duration: 0 } : SPRING}
                   className={cn("flex w-full max-w-7 flex-col overflow-hidden rounded-t-lg transition-opacity", on ? "bar-gradient" : metric === "flagged" ? "flag-fill" : "bg-primary", !on && "opacity-40 group-hover:opacity-70")}>
                   {!on && metric === "total" && flaggedShare > 0 && <span className="flag-fill block w-full" style={{ height: `${flaggedShare}%` }} />}
                 </motion.span>

@@ -2,8 +2,12 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import dynamic from "next/dynamic";
-const TrendsPanel = dynamic(() => import("@/components/analytics-panels").then((m) => m.TrendsPanel), { loading: () => <div aria-hidden className="h-48 animate-pulse rounded-2xl bg-muted/60" /> });
-const ChartCard = dynamic(() => import("@/components/charts/kpi-charts").then((m) => m.ChartCard), { loading: () => <div aria-hidden className="h-48 animate-pulse rounded-2xl bg-muted/60" /> });
+const Loading = () => <div role="status" className="grid h-48 animate-pulse place-items-center rounded-2xl bg-muted/60 text-sm text-muted-foreground">Loading your figures…</div>;
+const TrendsPanel = dynamic(() => import("@/components/analytics-panels").then((m) => m.TrendsPanel), { loading: Loading });
+const ChartCard = dynamic(() => import("@/components/charts/kpi-charts").then((m) => m.ChartCard), { loading: Loading });
+import { CalendarClock } from "lucide-react";
+import { EmptyState, LinkButton } from "@/components/ui";
+import { SAMPLE_AUDIT_HREF } from "@/lib/sample-href";
 import { D, formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
 import { actionQueue, dashboardMetrics, stakeByVendor } from "@/lib/data/selectors";
@@ -24,6 +28,9 @@ export function OutlookView() {
   const vendorTotal = vendors.reduce((a, v) => a.plus(v.amount), D(0));
   const limit = (s: (typeof stats)[number]) => (s.vendor.billing === "variable" ? 15 : 5);
   const moved = stats.filter((s) => s.changePct !== null && s.changePct >= 5 && s.vendor.monitoring.enabled).sort((a, b) => b.changePct! - a.changePct!);
+  if (!state.invoices.some((i) => !i.isCredit)) return (
+    <EmptyState icon={CalendarClock} title="Nothing to forecast yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton><LinkButton href={SAMPLE_AUDIT_HREF}>Try a sample bill</LinkButton></div>}>Add bills and your monthly spending and price changes show here.</EmptyState>
+  );
   return (
     <div className="grid min-w-0 gap-4">
       <TrendsPanel part="panels" />
@@ -64,7 +71,7 @@ export function OutlookView() {
                       <span className="num pt-0.5 text-sm font-semibold text-subtle">{n + 1}</span>
                       <span className="min-w-0">
                         <span className="flex items-baseline justify-between gap-3">
-                          <span className="min-w-0 truncate text-sm font-medium">{v.vendorName}</span>
+                          <span className="min-w-0 break-words text-sm font-medium">{v.vendorName}</span>
                           <span className="num flex shrink-0 items-baseline gap-2 text-sm font-semibold"><span>{formatMoney(v.amount, cur)}</span><span className="min-w-[3ch] text-right text-xs font-normal text-muted-foreground">{Math.round(pct)}%</span></span>
                         </span>
                         <span className="mt-0.5 block text-xs text-muted-foreground">{v.findings} open problem{v.findings === 1 ? "" : "s"}</span>

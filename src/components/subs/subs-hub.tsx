@@ -27,7 +27,7 @@ import { isCurrency } from "@/lib/currencies";
 import { allSubs, percentSplit, CADENCE_LABEL, actionStrip, cutoffsInMonth, DEFAULT_NOTICE, hikeDelta, isHike, RAILS, renewalsInMonth, subsCsv, summarize, upcomingRenewals, type Cadence, type Mark, type Rail, type Sub } from "@/lib/subs/engine";
 import type { PlayContext } from "@/lib/parity/playbooks";
 import { catLabel, MonthGrid, Mono } from "./visuals";
-import { BlackPill, EnvelopeTile, MonthPill, RingHero, Runway, TONES } from "./budget-style";
+import { EnvelopeTile, MonthPill, RingHero, Runway, TONES } from "./budget-style";
 import { motion } from "framer-motion";
 import { subActions, useSubStore } from "@/lib/subs/store";
 import { cn } from "@/lib/cn";
@@ -266,7 +266,8 @@ export function SubsHub() {
   // The ring shows what is still to come this month (or the whole month when looking at another one).
   const viewingNow = ym.y === Number(day.slice(0, 4)) && ym.m === Number(day.slice(5, 7)) - 1;
   const remainingNow = monthItems.filter((r) => !viewingNow || r.date >= day).reduce((a, r) => a + r.sub.amount, 0);
-  const ring = { remaining: remainingNow, fraction: monthTotal > 0 ? remainingNow / monthTotal : 0, label: viewingNow ? "Still to renew" : "Renewing", sub: monthItems.length ? `of ${fmt(monthTotal)} in ${new Set(monthItems.map((r) => r.sub.key)).size} plan${new Set(monthItems.map((r) => r.sub.key)).size === 1 ? "" : "s"}` : "Nothing renews this month" };
+  const allRenewed = viewingNow && monthTotal > 0 && remainingNow === 0; // show what was paid rather than a headline of zero
+  const ring = { remaining: allRenewed ? monthTotal : remainingNow, fraction: monthTotal > 0 ? remainingNow / monthTotal : 0, label: allRenewed ? "All renewed" : viewingNow ? "Still to renew" : "Renewing", sub: monthItems.length ? `${allRenewed ? "" : `of ${fmt(monthTotal)} `}in ${new Set(monthItems.map((r) => r.sub.key)).size} plan${new Set(monthItems.map((r) => r.sub.key)).size === 1 ? "" : "s"}` : "Nothing renews this month" };
   const runway = useMemo(() => {
     const base = Date.parse(`${day}T00:00:00Z`);
     const iso = (i: number) => new Date(base + i * 86400000).toISOString().slice(0, 10);
@@ -283,21 +284,8 @@ export function SubsHub() {
       <PageHeader title="Subscriptions and price watch" description="Every recurring charge in one place: what it costs, when it renews, what crept up, and what to cancel."
         actions={subs.length ? <Button onClick={() => downloadBlob(subsCsv(subs), "overbill-subscriptions.csv")}><Download aria-hidden className="size-4" />Export CSV</Button> : undefined} />
       {currencies.length > 1 && <label className="mb-3 flex items-center gap-2 text-sm font-medium">Currency<select className={`${fieldClass} !w-auto`} value={currency} onChange={(e) => setPick(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select></label>}
-      {subs.length > 0 && <>
-      <section aria-label="This month" className="mb-2 rounded-3xl bg-card px-4 py-2.5 shadow-[var(--shadow-sm)]">
-        <MonthPill year={ym.y} month={ym.m} onMove={moveMonth} />
-        <div className="mt-2">
-          <RingHero fraction={ring.fraction} label={ring.label} value={ring.remaining} sub={ring.sub} currency={currency} ideaLabel="See price watch" addLabel="Add a subscription" onIdea={() => setTab("price")} onAdd={() => setTab("add")} />
-        </div>
-        <p className="num mt-2 text-center text-sm text-muted-foreground"><strong className="text-foreground">{fmt(sum.monthly)}</strong> a month · <strong className="text-foreground">{fmt(sum.yearly)}</strong> a year</p>
-      </section>
-      <div className="mb-2 grid grid-cols-2 gap-2">
-        <div className="col-span-2"><Runway days={runway.days} headline={sum.next?.amount ?? 0} currency={currency} total={runway.total} caption="Next charge" startLabel={runway.start} endLabel={runway.end}
-          status={sum.next ? <span><strong>{sum.next.name}</strong> {when(sum.next.daysUntil)} ({fmtDate(sum.next.nextDate)}){sum.dueSoon.length > 1 ? `, ${sum.dueSoon.length} in the next 14 days` : ""}</span> : "Nothing due in the next 30 days"} /></div>
-      </div>
-      </>}
       {(sum.zombies.length + sum.trials.length + sum.hikes.length + dealAlerts.length + chargeAlerts.length) > 0 ? (
-        <Fold title="Needs attention" hint={<span className="num font-semibold text-foreground">{sum.zombies.length + sum.trials.length + sum.hikes.length + dealAlerts.length + chargeAlerts.length}</span>}>
+        <Fold title="Needs attention" hint={<span className="num font-semibold text-foreground">{sum.hikes.length > 0 ? `${fmt(sum.hikeYearly)} / year in rises` : sum.zombies.length + sum.trials.length + dealAlerts.length + chargeAlerts.length}</span>}>
         <div className="space-y-3 p-3">
         <AirlockPanel subs={shown} asOf={day} sender={state.user.name} />
         {(sum.trials.length > 0 || sum.hikes.length > 0 || sum.zombies.length > 0) && (
@@ -315,7 +303,20 @@ export function SubsHub() {
         </div>
         </Fold>
       ) : <AirlockPanel subs={shown} asOf={day} sender={state.user.name} />}
-      <div className="mb-4"><PillTabs id="subs" label="Subscription views" value={tab} onChange={setTab} items={[{ value: "all", label: "Subscriptions", count: shown.length, icon: Repeat }, { value: "calendar", label: "Calendar", icon: CalendarDays }, { value: "price", label: "Price watch", icon: PriceHike }, { value: "deals", label: "Deals", count: dealAlerts.length || undefined, icon: Handshake }, { value: "add", label: "Add one", icon: Plus }]} /></div>
+      {subs.length > 0 && <>
+      <section aria-label="This month" className="mb-2 rounded-3xl bg-card px-4 py-2.5 shadow-[var(--shadow-sm)]">
+        <MonthPill year={ym.y} month={ym.m} onMove={moveMonth} />
+        <div className="mt-2">
+          <RingHero fraction={ring.fraction} label={ring.label} value={ring.remaining} sub={ring.sub} currency={currency} ideaLabel="See price watch" addLabel="Add a subscription" onIdea={() => setTab("price")} onAdd={() => setTab("add")} />
+        </div>
+        <p className="num mt-2 text-center text-sm text-muted-foreground"><strong className="text-foreground">{fmt(sum.monthly)}</strong> a month · <strong className="text-foreground">{fmt(sum.yearly)}</strong> a year</p>
+      </section>
+      <div className="mb-2 grid grid-cols-2 gap-2">
+        <div className="col-span-2"><Runway days={runway.days} headline={sum.next?.amount ?? 0} currency={currency} total={runway.total} caption="Next charge" startLabel={runway.start} endLabel={runway.end}
+          status={sum.next ? <span><strong>{sum.next.name}</strong> {when(sum.next.daysUntil)} ({fmtDate(sum.next.nextDate)}){sum.dueSoon.length > 1 ? `, ${sum.dueSoon.length} in the next 14 days` : ""}</span> : "Nothing due in the next 30 days"} /></div>
+      </div>
+      </>}
+      <div className="mb-4"><PillTabs id="subs" label="Subscription views" value={tab} onChange={setTab} items={[{ value: "all", label: "Subscriptions", count: shown.length, icon: Repeat }, { value: "calendar", label: "Calendar", icon: CalendarDays }, { value: "price", label: "Price watch", icon: PriceHike }, { value: "deals", label: "Deals", count: dealAlerts.length || undefined, icon: Handshake }]} /></div>
       <SlideView value={tab} order={TAB_ORDER}>
       {tab === "all" && (shown.length === 0
         ? <EmptyState icon={CalendarClock} title="No subscriptions yet" action={<Button variant="primary" onClick={() => setTab("add")}><Plus aria-hidden className="size-4" />Add one</Button>}>Bills you save here are scanned for repeating charges. You can also add streaming, gym or app plans by hand.</EmptyState>
@@ -351,8 +352,6 @@ export function SubsHub() {
               <button type="button" disabled={safePage >= pages - 1} onClick={() => setPage(safePage + 1)} className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-medium hover:bg-muted disabled:opacity-40">Next<ChevronRight className="size-4" aria-hidden /></button>
             </nav>}
           </Card>
-          <BlackPill onClick={() => setTab("add")}><Plus aria-hidden className="size-5" />Add a subscription</BlackPill>
-          <div className="mb-4" />
           <Fold title="Potential savings" hint={<span className="num font-semibold text-foreground">{fmt(sum.recoverableYearly)} / year</span>}>
             <p className="px-5 pt-3 text-sm text-muted-foreground">Only what you have marked or what has gone up. Nothing counts until you act.</p>
             <ul className="divide-y divide-line text-sm">

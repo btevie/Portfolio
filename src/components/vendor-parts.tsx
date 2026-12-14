@@ -1,9 +1,10 @@
 "use client";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { fmtPct, type VendorInsight } from "@/lib/vendors/insights";
 import { Badge } from "@/components/ui/badge";
+import { useStill } from "@/lib/use-still";
 
 const TONE = {
   bad: "border-bad-line bg-bad-bg text-bad",
@@ -37,7 +38,7 @@ export function ChangeFigure({ pct, className }: { pct: number | null; limit?: n
 
 /** Invoice-total sparkline that draws itself in. Flat series render as a midline; the latest point is marked. */
 export function Spark({ values, currency, tone }: { values: number[]; currency: string; tone: "up" | "down" | "flat" }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const v = values.slice(-8);
   if (v.length < 2) return <span className="text-xs text-muted-foreground">Not enough history</span>;
   const w = 88, h = 28, pad = 4;
@@ -58,7 +59,7 @@ export function Spark({ values, currency, tone }: { values: number[]; currency: 
 
 /** Fade/slide-in wrapper used to stagger page sections. Honours prefers-reduced-motion. */
 export function Reveal({ children, delay = 0, className }: { children: React.ReactNode; delay?: number; className?: string }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   return (
     <motion.div className={className} initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay, ease: "easeOut" }}>
       {children}

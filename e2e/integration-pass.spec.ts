@@ -6,9 +6,9 @@ test("a flagged bill shows one takeaway whose citation jumps to the source line"
   await open(page, "/invoices?status=attention");
   await page.locator('a[href^="/invoices/"]:not([href="/invoices/new"]):visible').first().click();
   await expect(page).toHaveURL(/\/invoices\/inv-/, { timeout: 30_000 });
-  const card = page.getByTestId("primary-signal");
-  await expect(card).toBeVisible({ timeout: 20_000 });
-  const chip = card.getByTestId("citations").locator("button").first();
+  // The one-takeaway card is gone from the bill page; the citation chips on the findings carry the same jump.
+  await page.getByRole("button", { name: "Show the evidence" }).first().click();
+  const chip = page.getByTestId("citations").locator("button").first();
   await expect(chip).toBeVisible();
   await chip.click();
   await expect(page.locator(".cited")).toHaveCount(1);

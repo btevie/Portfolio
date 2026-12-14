@@ -1,11 +1,11 @@
 "use client";
 import { useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { CountUp } from "@/components/ui";
 import { formatMoney } from "@/lib/audit/money";
 import { cn } from "@/lib/cn";
 import { percentSplit, type Sub } from "@/lib/subs/engine";
+import { useStill } from "@/lib/use-still";
 
 export const CAT_LABEL: Record<string, string> = { subscription: "Subscriptions", general: "General", telecom: "Telecom", utility: "Utilities", medical: "Medical", manual: "Added by hand", other: "Other" };
 export const catLabel = (c: string) => CAT_LABEL[c] ?? c.charAt(0).toUpperCase() + c.slice(1);
@@ -40,7 +40,7 @@ export function MonthHero({ year, month, count, total, currency, onMove }: { yea
       {count === 0
         ? <p className="font-heading text-lg leading-[1.2] font-medium tracking-tight text-balance sm:text-2xl">Nothing renews in {MONTHS[month]}.</p>
         : <p className="max-w-[26ch] font-heading text-lg leading-[1.25] font-medium tracking-[-0.02em] text-balance text-muted-foreground sm:max-w-[40ch] sm:text-2xl sm:leading-[1.2]">
-            In {MONTHS[month]} you have <strong className="font-semibold text-primary tabular-nums"><CountUp value={count} /> {count === 1 ? "subscription" : "subscriptions"}</strong> renewing, <strong className="font-semibold text-primary tabular-nums"><CountUp value={total} format={(n) => money(n, currency)} /> total</strong>.
+            In {MONTHS[month]} you have <strong className="font-semibold text-primary tabular-nums">{count} {count === 1 ? "subscription" : "subscriptions"}</strong> renewing, <strong className="font-semibold text-primary tabular-nums">{money(total, currency)} total</strong>.
           </p>}
     </section>
   );
@@ -50,7 +50,7 @@ const TONES = ["var(--chart-1)", "var(--chart-3)", "var(--chart-4)", "var(--char
 
 /** Spend by kind of plan: a ring that draws once, and the same numbers as a ranked list so nothing depends on colour alone. */
 export function Donut({ data, currency, active, onPick }: { data: { category: string; monthly: number }[]; currency: string; active?: string | null; onPick?: (category: string) => void }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const [on, setOn] = useState<number | null>(null);
   const rows = data.length > 5 ? [...data.slice(0, 4), { category: "other", monthly: data.slice(4).reduce((a, d) => a + d.monthly, 0) }] : data;
   const total = rows.reduce((a, r) => a + r.monthly, 0);
@@ -66,7 +66,7 @@ export function Donut({ data, currency, active, onPick }: { data: { category: st
             const len = Math.max(0, (r.monthly / total) * C - GAP), off = -(starts[i] / total) * C;
             return <motion.circle key={r.category} cx="88" cy="88" r={R} fill="none" strokeWidth="14" strokeLinecap="round" stroke={TONES[i % TONES.length]} strokeDashoffset={off}
               initial={reduce ? false : { strokeDasharray: `0 ${C}` }} animate={{ strokeDasharray: `${len} ${C - len}`, opacity: on === null || on === i ? 1 : 0.25 }}
-              transition={{ strokeDasharray: { duration: 0.7, delay: i * 0.06, ease: EASE }, opacity: { duration: 0.12 } }} />;
+              transition={{ strokeDasharray: reduce ? { duration: 0 } : { duration: 0.7, delay: i * 0.06, ease: EASE }, opacity: { duration: 0.12 } }} />;
           })}
         </svg>
         <div className="absolute inset-0 grid place-content-center text-center">

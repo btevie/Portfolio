@@ -56,6 +56,7 @@ export function PaymentsCheck() {
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [convention, setConvention] = useState<SignConvention | undefined>();
   const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
   const [tracked, setTracked] = useState<Set<string>>(new Set());
   const [dismissed, setDismissed] = useState<Set<string>>(loadDismissed);
   useEffect(() => saveDismissed(dismissed), [dismissed]);
@@ -95,12 +96,16 @@ export function PaymentsCheck() {
   async function onFiles(files: File[]) {
     const f = files[0];
     const mine = ++upload.current;
-    setError(""); setFile(null); setConvention(undefined); setTracked(new Set()); setRemoved(new Set()); setRelinked(new Map());
+    setReading(false); setError(""); setFile(null); setConvention(undefined); setTracked(new Set()); setRemoved(new Set()); setRelinked(new Map());
     if (!f) return;
     if (!/\.(csv|txt)$/i.test(f.name)) return setError("Please choose a .csv file exported from your bank or card provider.");
     if (f.size > MAX_BYTES) return setError("That file is larger than 5 MB. Export a shorter date range.");
-    const text = await f.text();
-    if (mine === upload.current) { setFile({ name: f.name, text }); setConvention(rememberedConvention(text)); }
+    setReading(true);
+    try {
+      const text = await f.text();
+      if (mine === upload.current) { setFile({ name: f.name, text }); setConvention(rememberedConvention(text)); }
+    } catch { if (mine === upload.current) setError("That file could not be read. Try exporting it again."); }
+    finally { if (mine === upload.current) setReading(false); }
   }
 
   const set = <T,>(setter: (fn: (p: T) => T) => void, fn: (p: T) => T) => setter(fn);
@@ -139,6 +144,7 @@ export function PaymentsCheck() {
         <p className="mt-2 text-xs text-muted-foreground">Dates, amounts and descriptions are found automatically, with or without a header row.</p>
       </details>
       {fromClipboard && file && <p role="status" className="mt-2 inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-xs">Pasted from clipboard</p>}
+      {reading && <p role="status" className="mt-3 animate-pulse rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">Reading the statement…</p>}
       {error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}
       {parsed?.error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{parsed.error}</p>}
 

@@ -3,7 +3,7 @@
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { Owl } from "@/components/ui/owl";
 import { useMemo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { copySensitive } from "@/lib/clipboard";
 import Link from "next/link";
 import { CalendarPlus, Check, ClipboardCopy, Lock, Share2, MailPlus, Printer } from "lucide-react";
@@ -31,6 +31,7 @@ import { unfilledBlanks } from "@/components/unfilled";
 import { applyFills, STAGES, stageLetter, type DisputeStage } from "@/lib/dispute-stages";
 import { Button, Disclosure, SPRING } from "@/components/ui";
 import { ContinueFromData } from "@/components/continue-on";
+import { useStill } from "@/lib/use-still";
 
 const ALL = "all";
 
@@ -326,7 +327,7 @@ function BlankChips({ text, fills, onFill }: { text: string; fills: Record<strin
 
 /** Copy button whose icon and label morph into a check on success. */
 function CopyMorph({ done, onClick, children, size, className }: { done: boolean; onClick: () => void; children: React.ReactNode; size?: "sm" | "md"; className?: string }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   return (
     <Button size={size} className={className} onClick={onClick} aria-live="polite">
       <span className="relative grid size-4 place-items-center" aria-hidden>

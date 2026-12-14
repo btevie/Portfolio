@@ -16,7 +16,7 @@ const EX = keepAnchor(EXAMPLE);
 
 export default function Pricing() {
   return (
-    <PageShell title="Pricing" intro="Finding overcharges is free. You pay once you want to act on one. No subscription, no account, no percentage of what you get back.">
+    <PageShell title="Pricing" intro="Finding overcharges is free. Pro is one payment, Practice is yearly, and neither takes a percentage of what you get back. No account needed.">
       <Section title="Free">
         <ul>
           <li>Read bills on your device (PDF, photo, CSV, pasted text)</li>
@@ -34,18 +34,19 @@ export default function Pricing() {
           <li>Printable dispute pack with the evidence</li>
           <li>Track what you asked back in Recovery, including from bank statement matches</li>
         </ul>
-        <p>Pay once and keep it. The key is checked on your device. When you make a dispute pack, the key and the pack’s details are sent to our server, which builds the file and does not save them.</p>
+        <p>Pay once and keep it. The key is for you, so please don’t share it. It is checked on your device. When you make a dispute pack, the key and the pack’s details are sent to our server, which builds the file and does not save them.</p>
         <Buy plan="Pro" />
       </Section>
       <Section title="Practice: €299 a year">
-        <p>For bookkeepers and administration offices. Everything in Pro for the whole office.</p>
+        <p>For bookkeepers and administration offices. Everything in Pro for the whole office. Renews each year; cancel before renewal to stop it.</p>
         <Buy plan="Practice" />
       </Section>
       <Section title="Good to know">
         <ul>
           <li>Overbill never sends anything for you, and its messages are information, not legal advice.</li>
           <li>Already have a key? Paste it in <Link href="/settings?tab=plan" className="font-semibold text-primary hover:underline">Settings, Plan</Link>.</li>
-          <li>Copying a key to a friend will work. We don’t check, because checking would mean watching you.</li>
+          <li>We don’t track who uses a key, because that would mean watching you.</li>
+          <li>Prices are in euros, before VAT or other taxes. You can ask for a full refund within 14 days of your first purchase. See the <Link href="/terms" className="font-semibold text-primary hover:underline">Terms</Link>.</li>
         </ul>
       </Section>
     </PageShell>

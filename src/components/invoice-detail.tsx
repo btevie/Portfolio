@@ -6,8 +6,6 @@ import { CapCheck } from "@/components/quant/cap-check";
 import dynamic from "next/dynamic";
 const XrayViewer = dynamic(() => import("@/components/insights/xray-viewer").then((m) => m.XrayViewer), { loading: () => <div aria-hidden className="mt-4 h-40 animate-pulse rounded-2xl bg-muted/60" /> });
 import { FindingExtras } from "@/components/insights/finding-extras";
-import { ScanSweep } from "@/components/scan-sweep";
-import { Owl } from "@/components/ui/owl";
 import { VendorMark } from "@/components/vendor-mark";
 import { findingsForLine } from "@/lib/engagement";
 import { play } from "@/lib/sound";
@@ -29,7 +27,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
 import { CiteChips, useSourceJump } from "@/components/citations";
-import { PrimarySignalCard } from "@/components/primary-signal";
 import { CatchBoard, CatchTag } from "@/components/catch-board";
 import { anchorFor, citationsFor } from "@/lib/citations";
 import { AnimatePresence, motion } from "framer-motion";
@@ -107,11 +104,6 @@ export function InvoiceDetail({ id }: { id: string }) {
   const m = (v: string) => formatMoney(v, inv.currency);
   const ok = !simulated && open.length === 0 && cls === "CLEAR";
   const exposure = invoiceExposure(open, inv.total);
-  const usual = audit.comparison.reliable && audit.comparison.sampleSize > 0;
-  const verdict = ok
-    ? (usual ? `Looks good: ${m(inv.total)} matches your usual ${inv.vendorName} bill.` : `Looks good: nothing unusual in ${m(inv.total)}.`)
-    : `${cls === "LIKELY_ERROR" ? "Hold payment" : "Check before you pay"}: ${formatMoney(exposure, inv.currency)} may be overcharged${open[0] ? `: ${open[0].title}` : ""}.`;
-
   const details = (
         <div>
       <Card className="mb-6 rounded-[28px] p-5">
@@ -254,20 +246,16 @@ export function InvoiceDetail({ id }: { id: string }) {
           <p className="flex items-center gap-2 font-heading text-lg font-semibold text-warn"><TriangleAlert className="size-6 shrink-0" aria-hidden />Demo example: not an audit of your bill</p>
           <p className="mt-2 text-sm text-muted-foreground">Overbill did not read your file, so there is no real result. The findings below only show what a check looks like on made-up figures. They are not counted in your totals, and you cannot dispute or track them.</p>
         </motion.section>
-      ) : (
-        <VerdictHero cls={cls} ok={ok} open={open} exposure={exposure.toFixed(2)} money={m} verdict={verdict} sealed={ok && audit.findings.length === 0 && !inv.medical} />
-      )}
-      {!simulated && <ScanSweep inv={inv} findings={open} collapsible />}
-      {!simulated && <PrimarySignalCard inv={inv} />}
+      ) : null}
       <section aria-labelledby="findings-h" className="mb-4 sm:mb-6">
-        {!simulated && <CatchBoard findings={open} currency={inv.currency} />}
-        <h2 id="findings-h" className="mb-3 font-heading text-base font-semibold tracking-tight">What we found</h2>
+        <h2 id="findings-h" className="mb-3 font-heading text-base font-semibold tracking-tight">Findings</h2>
         {audit.findings.length === 0 ? (
           <p className="flex items-start gap-2 rounded-xl border border-border/50 bg-muted/60 px-4 py-3 text-sm text-muted-foreground"><Check className="mt-0.5 size-4 shrink-0" aria-hidden /><span><strong className="font-semibold text-foreground">No findings.</strong> That is not proof the invoice is right. Compare it with your contract or order if something feels off.</span></p>
         ) : (
           <div className="space-y-4 sm:space-y-6">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><div data-finding={simulated ? undefined : f.id} tabIndex={-1} className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"><FindingCard f={f} inv={inv} simulated={simulated} onNote={() => setNoteFor([f])} /></div></MotionBlock>)}</div>
         )}
       </section>
+      {!simulated && audit.findings.length > 1 && <CatchBoard findings={open} currency={inv.currency} />}
       {!simulated && !inv.isCredit && <NextSteps inv={inv} open={open} exposure={exposure.toFixed(2)} ok={ok} paid={paymentStatus === "paid"} money={m} onDispute={() => { for (const f of open) if (D(f.amountAtRisk).gt(0)) actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" }); setNoteFor(open); }} onPaid={() => requestPaid(inv.id)} />}
       <LinkedCredits bill={inv} />
       <details className="mb-4" data-testid="more-details" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
@@ -291,7 +279,6 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!simulated && !inv.isCredit && <><div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div><div className="mt-4"><LineActions inv={inv} findings={open} /></div><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /></>}
         </div>
       </details>
-      <p className="mt-4 text-xs text-muted-foreground" data-testid="not-advice">These checks are information only, not legal, tax or financial advice. A flag can be wrong and a fee can be missed: check your contract before you act.</p>
       </TabsContent>
       <TabsContent value="lines" keepMounted>
       {!simulated && <ReceiptPreview inv={inv} atRisk={exposure} />}
@@ -321,44 +308,13 @@ export function InvoiceDetail({ id }: { id: string }) {
   );
 }
 
-const TONE = {
-  CLEAR: { ring: "border-ok-line", bg: "bg-ok-bg", text: "text-ok", label: "Clear", Icon: CheckCircle2 },
-  REVIEW_NEEDED: { ring: "border-warn-line", bg: "bg-warn-bg", text: "text-warn", label: "Review needed", Icon: TriangleAlert },
-  LIKELY_ERROR: { ring: "border-bad-line", bg: "bg-bad-bg", text: "text-bad", label: "Likely error", Icon: TriangleAlert },
-} as const;
-
-/** The verdict first: one status banner, the euro impact in plain English, and the single next step. */
-function VerdictHero({ sealed, cls, ok, open, exposure, money, verdict }: { cls: "CLEAR" | "REVIEW_NEEDED" | "LIKELY_ERROR"; ok: boolean; open: AuditFinding[]; exposure: string; money: (v: string) => string; verdict: string; sealed: boolean }) {
-  const t = TONE[ok ? "CLEAR" : cls === "CLEAR" ? "REVIEW_NEEDED" : cls];
-  const stake = D(exposure).gt(0);
-  // Value first: the verdict, the exact amount and the plain-English reason. What to do about it comes after the findings (see NextSteps).
-  const why = ok ? verdict.replace(/^Looks good: (.)/, (_, c: string) => c.toUpperCase()) : `${open[0] ? open[0].title : "Something needs a second look"}${open.length > 1 ? ` (plus ${open.length - 1} more)` : ""}`;
-  return (
-    <motion.section aria-label="Verdict" data-verdict={ok ? "CLEAR" : cls} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING}
-      className="mb-3 flex flex-col gap-3 rounded-xl border border-[color-mix(in_srgb,var(--color-line-strong)_45%,transparent)] bg-card p-5 sm:mb-4 sm:p-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <Owl size={40} mood={ok ? "win" : "alert"} sparkles={false} className="-my-1 mr-1" />
-        <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1", t.bg, t.text, t.ring.replace("border-", "ring-"))}><t.Icon className="size-3.5" aria-hidden />{t.label}</span>
-        {!ok && <span className="text-xs text-muted-foreground">{cls === "LIKELY_ERROR" ? "Worth pausing payment until this is sorted" : "Check before you pay"}{stake ? ". Possible overcharge, not confirmed" : ""}</span>}
-      </div>
-      {ok && <div><h2 className="text-base leading-snug font-semibold tracking-tight sm:text-lg">Clear to pay</h2><p className="mt-0.5 text-sm text-muted-foreground">{why}</p></div>}
-      {!ok && <div>
-        {stake && <p data-testid="verdict-amount" className="num text-3xl leading-none font-semibold tracking-tight tabular-nums sm:text-4xl">{money(exposure)}<span className="ml-2 text-sm font-normal text-muted-foreground">possibly overcharged</span></p>}
-        <p className="mt-2 text-base leading-snug font-semibold tracking-tight sm:text-lg">{open.length === 1 ? "1 thing to check" : `${open.length} things to check`}</p>
-        {open[0]?.explanation && <p className="mt-1 text-sm text-muted-foreground">{open[0].explanation}</p>}
-      </div>}
-      {sealed && <p data-testid="clean-seal" className="seal w-fit rounded-md border-2 border-ok px-3 py-1 text-ok"><span className="block text-sm font-bold tracking-widest">VERIFIED CLEAN</span><span className="block text-[0.6875rem]">Passed every check that ran. Not a guarantee.</span></p>}
-    </motion.section>
-  );
-}
-
 /** After the findings: acting on what you were just shown. Every step is optional, and none of them gates the result above. */
 function NextSteps({ inv, open, exposure, ok, paid, money, onDispute, onPaid }: { inv: Invoice; open: AuditFinding[]; exposure: string; ok: boolean; paid: boolean; money: (v: string) => string; onDispute: () => void; onPaid: () => void }) {
   const locked = useSyncExternalStore(subscribeLock, vaultEnabled, () => false);
   const stake = D(exposure).gt(0);
   return (
     <section aria-label="Next steps" data-testid="next-steps" className="mb-4 flex flex-col gap-3 rounded-xl border border-[var(--card-edge)] bg-card p-5 sm:mb-6 sm:p-6">
-      <h2 className="font-heading text-base font-semibold tracking-tight">{open.length > 0 ? "Act on what we found" : "Keep this result"}</h2>
+      <h2 className="font-heading text-base font-semibold tracking-tight">{open.length > 0 ? "Next step" : "Keep this result"}</h2>
       <div className="flex flex-wrap items-center gap-2">
         {open.length > 0 ? (
           <Button variant="primary" className="w-full sm:w-fit" onClick={onDispute}><MailPlus className="size-4" aria-hidden />{stake ? `Ask for ${money(exposure)} back` : "Draft a question to the vendor"}</Button>
@@ -483,7 +439,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
                 <ComparisonBar f={f} tone={f.classification === "LIKELY_ERROR" ? "bad" : "warn"} />
         {!simulated && !f.informational && D(f.amountAtRisk).gt(0) && (decision !== "open" || (stage ?? 0) > 0) && <LoopSteps stage={stage} showCount className="mt-3" />}
         {!simulated && !f.informational && decision === "open" && !dismissed && <Button size="sm" variant="secondary" className="mt-3 mr-2 min-h-11" onClick={() => { haptic([14, 40, 14]); actions.decideWithUndo(f.id, "confirmed"); }}><Check className="size-4" aria-hidden />Yes, this is wrong</Button>}
-        {!simulated && !f.informational && decision === "open" && !dismissed && D(f.amountAtRisk).gt(0) && <Button size="sm" variant="secondary" className="mt-3 mr-2 min-h-11" data-testid="push-back" onClick={() => { void pushBack(inv, f, state.user.name); }}><MailPlus className="size-4" aria-hidden />Push back</Button>}
+        {!simulated && !f.informational && decision === "open" && !dismissed && D(f.amountAtRisk).gt(0) && <Button size="sm" variant="secondary" className="mt-3 mr-2 min-h-11" data-testid="push-back" onClick={() => { void pushBack(inv, f, state.user.name); }}><MailPlus className="size-4" aria-hidden />Dispute this charge</Button>}
         {!simulated && decision === "confirmed" && (stage === 0) && <ReadyMessage f={f} inv={inv} />}
         <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-border/50 bg-muted/50 px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
           <Microscope className="size-4 text-primary" aria-hidden />{expanded ? "Hide the evidence" : "Show the evidence"}<ChevronDown className={cn("size-4 transition-transform duration-200", expanded && "rotate-180")} aria-hidden />

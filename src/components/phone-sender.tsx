@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Camera } from "lucide-react";
 import { gathered, newPeer, packDescription, unpackDescription } from "@/lib/phone-link/signal";
@@ -73,6 +74,12 @@ export function PhoneSender() {
         </>
       )}
       {msg && <p role="alert" className="text-bad">{msg}</p>}
+      {state === "error" && (
+        <>
+          <p className="text-muted-foreground">On your computer, open Check a bill and choose “Scan with phone”, then point this phone at the new code. You can also add photos on this phone.</p>
+          <Link href="/invoices/new" className="inline-flex min-h-11 items-center rounded-full bg-primary px-5 font-semibold text-primary-foreground">Add a bill on this phone</Link>
+        </>
+      )}
     </main>
   );
 }

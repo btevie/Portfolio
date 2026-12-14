@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from "recharts";
-import { annualizedCreep, billBridge, fillMonths, forecastWithBands, monthlySpend, overlappingCoverage, recoveryFunnel, vendorReliability } from "@/lib/analytics";
+import { annualizedCreep, billBridge, fillMonths, forecastWithBands, monthlySpend, overlappingCoverage, recoveryFunnel } from "@/lib/analytics";
 import { formatMoney } from "@/lib/audit/money";
 import { Disclosure } from "@/components/ui";
 import { ChartLegend, useHidden } from "@/components/chart-legend";
@@ -13,23 +13,19 @@ import type { Invoice, Vendor } from "@/lib/types";
 
 const live = (i: Invoice) => !i.isCredit && i.extraction !== "mock";
 
-/** Vendor page: reliability badge, "why did my bill change?" bridge, and the yearly cost of any creep. */
+/** Vendor page: a bill-to-bill change breakdown and a cautious bill-total trend. */
 export function VendorInsights({ vendor }: { vendor: Vendor }) {
-  const { state, audits } = useAudited();
-  const byInv = useMemo(() => Object.fromEntries(Object.entries(audits).map(([id, a]) => [id, a.findings])), [audits]);
+  const { state } = useAudited();
   const mine = useMemo(() => state.invoices.filter((i) => i.vendorId === vendor.id && live(i)).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt), [state.invoices, vendor.id]);
-  const rel = useMemo(() => vendorReliability(vendor, state, byInv), [vendor, state, byInv]);
   const bridge = useMemo(() => {
     const cur = mine[mine.length - 1], prev = [...mine].reverse().find((i, k) => k > 0 && i.currency === cur?.currency);
     return cur && prev ? billBridge(prev, cur) : null;
   }, [mine]);
   const creep = useMemo(() => annualizedCreep(mine), [mine]);
-  if (mine.length === 0 || (!rel.enough && !bridge && !creep)) return null;
-  const tone = rel.score >= 75 ? "text-ok" : rel.score >= 60 ? "text-warn" : "text-bad";
+  if (mine.length === 0 || (!bridge && !creep)) return null;
   const wf = bridge ? [["Usage", bridge.usage], ["Unit rate", bridge.rate], ["Fees, tax", bridge.fees]] as const : null;
   return (
     <section aria-label="Vendor insights" className="mb-5 space-y-3 rounded-xl bg-card px-4 py-3 ring-1 ring-line">
-      {rel.enough && <p className={`text-sm font-semibold ${tone}`} data-testid="reliability">{rel.badge}</p>}
       {bridge && wf && (
         <div data-testid="bridge">
           <p className="text-sm">{bridge.sentence}</p>
@@ -73,13 +69,14 @@ export function TrendsPanel({ part }: { /** Laptop only: place the forecast and 
   // Only findings still open count, the same rule as the Home chart and the invoice list.
   const byInv = useMemo(() => Object.fromEntries(Object.entries(audits).map(([id, a]) => [id, a.findings.filter((f) => isOpen(state, f, audits))])), [state, audits]);
   const series = useMemo(() => monthlySpend(state.invoices, byInv, state.decisions, state.credits), [state.invoices, byInv, state.decisions, state.credits]);
-  const funnel = useMemo(() => recoveryFunnel(state.recovery, state.invoices), [state.recovery, state.invoices]);
+  const funnel = useMemo(() => recoveryFunnel(state.recovery), [state.recovery]);
   const overlaps = useMemo(() => overlappingCoverage(state.invoices), [state.invoices]);
   const [cur, setCur] = useState<string | null>(null);
   const { hidden, toggle } = useHidden();
   const active = series.find((s) => s.currency === cur) ?? series.find((s) => s.currency === state.settings.currency) ?? series[0];
-  const fc = useMemo(() => (active ? forecastWithBands(active.months.map((m) => m.total)) : null), [active]);
-  const data = fillMonths(active?.months ?? []).slice(-MONTHS); // a month with no bill is shown as empty, not skipped
+  const fullMonths = useMemo(() => fillMonths(active?.months ?? []), [active]);
+  const fc = useMemo(() => (active ? forecastWithBands(fullMonths.map((m) => m.total)) : null), [active, fullMonths]);
+  const data = fullMonths.slice(-MONTHS); // a month with no bill is shown as empty, not skipped
   const f = funnel.find((x) => x.currency === active?.currency);
   return (
     <div className={part === "panels" ? "contents" : part === "forecast" ? "flex flex-1 flex-col" : "mb-3 grid grid-cols-1 gap-3"} data-testid={part === "panels" ? undefined : "trends-panel"}>
@@ -102,23 +99,24 @@ export function TrendsPanel({ part }: { /** Laptop only: place the forecast and 
               </BarChart>
             </ResponsiveContainer></div>
           </div>
-          <table className="sr-only"><caption>Monthly spend in {active.currency}</caption><tbody>{data.map((m) => <tr key={m.month}><th scope="row">{monthName(m.month, 0, "long")}</th><td>{formatMoney(m.total.toFixed(2), active.currency)}</td><td>{m.flagged ? "has a flagged bill" : ""}</td></tr>)}</tbody></table>
+          <div className="sr-only"><table><caption>Monthly spend in {active.currency}</caption><tbody>{data.map((m) => <tr key={m.month}><th scope="row">{monthName(m.month, 0, "long")}</th><td>{formatMoney(m.total.toFixed(2), active.currency)}</td><td>{m.flagged ? "has a flagged bill" : ""}</td></tr>)}</tbody></table></div>
           <ChartLegend items={[{ key: "other", label: "Months with nothing flagged", swatch: "bg-chart-1" }, { key: "flagged", label: "Flagged months", swatch: "bg-warn" }]} hidden={hidden} onToggle={toggle} />
           <p className="mt-1 text-xs text-muted-foreground">Amber months have a bill with a finding still open. Select a bar to open a bill.</p>
           {fc && (
             <table className="num mt-3 w-full text-xs"><caption className="mb-1 text-left text-sm font-semibold">Next 6 months (estimate)</caption>
-              <thead><tr className="text-left text-muted-foreground"><th scope="col">Month</th><th scope="col" className="text-right">Expected</th><th scope="col" className="text-right">Likely range</th><th scope="col" className="text-right max-sm:hidden">Wider range</th></tr></thead>
-              <tbody className="divide-y divide-line">{fc.map((p) => <tr key={p.step}><th scope="row" className="py-1.5 text-left font-normal">{monthName(active.months[active.months.length - 1].month, p.step)}</th><td className="text-right">{formatMoney(p.mean.toFixed(2), active.currency)}</td><td className="text-right text-muted-foreground">{Math.round(p.lo80).toLocaleString("en")}–{Math.round(p.hi80).toLocaleString("en")}</td><td className="text-right text-muted-foreground max-sm:hidden">{Math.round(p.lo95).toLocaleString("en")}–{Math.round(p.hi95).toLocaleString("en")}</td></tr>)}</tbody>
+              <thead><tr className="text-left text-muted-foreground"><th scope="col">Month</th><th scope="col" className="text-right">Estimate</th><th scope="col" className="text-right">Rough range</th><th scope="col" className="text-right max-sm:hidden">Wider rough range</th></tr></thead>
+              <tbody className="divide-y divide-line">{fc.map((p) => <tr key={p.step}><th scope="row" className="py-1.5 text-left font-normal">{monthName(fullMonths[fullMonths.length - 1].month, p.step)}</th><td className="text-right">{formatMoney(p.mean.toFixed(2), active.currency)}</td><td className="text-right text-muted-foreground">{Math.round(p.lo80).toLocaleString("en")}–{Math.round(p.hi80).toLocaleString("en")}</td><td className="text-right text-muted-foreground max-sm:hidden">{Math.round(p.lo95).toLocaleString("en")}–{Math.round(p.hi95).toLocaleString("en")}</td></tr>)}</tbody>
             </table>
           )}
-          {!fc && <p className="mt-2 text-xs text-muted-foreground">No forecast yet: it needs 6 months with bills in {active.currency}, and you have {active.months.length}.</p>}
+          {fc && <p className="mt-1 text-xs text-muted-foreground">A simple trend from past monthly totals. Ranges are rough guides, not statistical confidence bounds or guarantees.</p>}
+          {!fc && <p className="mt-2 text-xs text-muted-foreground">No estimate yet: it needs 6 calendar months of history in {active.currency}, including months with no bills. You have {fullMonths.length}.</p>}
         </figure>
       )}
       {part !== "forecast" && f && (
         <Panel fold={fold} subtitle="Found, disputed, got back" title={`Money back so far (${f.currency})`} label="Recovery funnel" testId="funnel">
-          <p className="num text-sm">Flagged {f.flagged} → Disputed {f.disputed} → Recovered {f.recovered}, win rate {Math.round(f.winRate * 100)}%</p>
-          <p className="num text-xs text-muted-foreground">Back {formatMoney(f.recoveredAmount, f.currency)} of {formatMoney(f.claimed, f.currency)} claimed{f.roi !== null ? `, ${(f.roi * 100).toFixed(1)}% of ${formatMoney(f.spendAudited, f.currency)} audited` : ""}</p>
-          {f.daysToRefund.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Days to refund: {f.daysToRefund.map((d) => `${d.vendor} ${d.days}`).join(", ")}</p>}
+          <p className="num text-sm">Flagged {f.flagged} → Disputed {f.disputed} → Cases with money back {f.recovered}</p>
+          <p className="num text-xs text-muted-foreground">Returned {formatMoney(f.recoveredAmount, f.currency)} of {formatMoney(f.claimed, f.currency)} claimed. Recovery recorded for {Math.round(f.recoveryRate * 100)}% of disputed cases.</p>
+          {f.daysToRefund.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Average recorded time to first refund or credit: {f.daysToRefund.map((d) => `${d.vendor} ${d.days} days (n=${d.cases})`).join(", ")}</p>}
         </Panel>
       )}
       {part !== "forecast" && overlaps.length > 0 && (

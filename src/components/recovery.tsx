@@ -222,7 +222,7 @@ export function Recovery() {
                 {dismissed.map((r) => (
                   <li key={r.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                     <button type="button" onClick={() => setOpenId(r.id)} className="min-w-0 cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      <span className="block truncate text-sm font-medium">{r.title}</span>
+                      <span className="block break-words text-sm font-medium">{r.title}</span>
                       <span className="num block truncate text-xs text-muted-foreground">{r.vendorName}, {formatMoney(r.amount, r.currency)}</span>
                     </button>
                     <Button size="sm" onClick={() => actions.updateRecovery(r.id, { status: "flagged" })}><RotateCcw className="size-3.5" aria-hidden />Reopen</Button>
@@ -271,9 +271,9 @@ function CaseRow({ r, i = 0, onOpen, select }: { r: RecoveryRecord; i?: number; 
         </span>
         <span id={`case-${r.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-3">
           <span className="min-w-0">
-            <span className="block truncate text-[0.9375rem] leading-snug font-semibold">{r.vendorName}</span>
-            <span className="block truncate text-xs text-muted-foreground">{r.title}</span>
-            <span className="block truncate text-xs font-medium">{label}{r.status !== "recovered" && <span className={cn("font-normal", hint?.tone === "bad" ? "text-bad" : "text-muted-foreground")}>, open {age.daysOpen} day{age.daysOpen === 1 ? "" : "s"}{age.milestone === "counter" ? ", counter-offer waiting" : ""}</span>}</span>
+            <span className="block break-words text-[0.9375rem] leading-snug font-semibold">{r.vendorName}</span>
+            <span className="block break-words text-xs text-muted-foreground">{r.title}</span>
+            <span className="block break-words text-xs font-medium">{label}{r.status !== "recovered" && <span className={cn("font-normal", hint?.tone === "bad" ? "text-bad" : "text-muted-foreground")}>, open {age.daysOpen} day{age.daysOpen === 1 ? "" : "s"}{age.milestone === "counter" ? ", counter-offer waiting" : ""}</span>}</span>
             {follow && <span data-testid="follow-up-badge" className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-xs font-semibold", follow.tone === "overdue" ? "bg-bad-bg text-bad" : follow.tone === "today" ? "bg-warn-bg text-warn" : "bg-muted text-muted-foreground")}>{follow.tone === "overdue" ? `Reply overdue ${follow.days} day${follow.days === 1 ? "" : "s"}` : follow.tone === "today" ? "Follow up today" : `Follow up ${fmtDate(follow.date)}`}</span>}
           </span>
           <span className="shrink-0 text-right">

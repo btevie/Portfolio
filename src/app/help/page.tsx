@@ -11,9 +11,9 @@ const FAQ: [string, string][] = [
   ["A finding is wrong. What now?", "Open the invoice and choose “Dismiss, this is expected”. It stops counting toward the amounts at stake."],
   ["What if I clear my browser data?", "Everything is lost. Download a backup from Your data first, and restore it from the same page."],
   ["Does Overbill email vendors or pay bills?", "No. It never contacts vendors, banks or payment services. You copy a dispute note and send it yourself."],
-  ["Does logging in protect my data?", "No. Log in and Sign up only set up a profile in this browser, and the password is not stored or checked. Anyone using the same browser profile can open your data. Use a private device and keep a backup."],
+  ["Does logging in protect my data?", "Signing up with a password encrypts your saved data on this device. Signing up with Google, online accounts, or using Overbill without signing up do not: turn on the lock in Settings. There is no password reset, so keep a backup."],
   ["Is it free?", "Finding problems is free. Some features may need a Pro licence."],
-  ["How do I report a problem?", "This demo has no support inbox yet."],
+  ["How do I report a problem?", "Write to support@overbill.app. Do not attach bills that hold private details."],
 ];
 
 export default function Help() {

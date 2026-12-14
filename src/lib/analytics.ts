@@ -4,7 +4,7 @@ import { isSimulated } from "./evidence";
 import { caseFigures } from "./recovery";
 import { creditedByInvoice, creditedForCopies } from "./credits";
 import { dedupeCopies } from "./data/selectors";
-import type { AppState, AuditFinding, Currency, Invoice, RecoveryRecord, Vendor } from "./types";
+import type { AppState, AuditFinding, Currency, Invoice, RecoveryRecord } from "./types";
 
 const cents = (d: Decimal) => d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
@@ -39,7 +39,8 @@ function unitLines(inv: Invoice) {
 
 /** Splits the change between two bills from one vendor (same currency) into usage, unit-rate and everything-else effects. Returns null if they are not comparable. */
 export function billBridge(prior: Invoice, current: Invoice): BillBridge | null {
-  if (prior.currency !== current.currency || !isValidDecimal(prior.total) || !isValidDecimal(current.total)) return null;
+  const priorDate = parseISO(prior.date), currentDate = parseISO(current.date);
+  if (prior.vendorId !== current.vendorId || prior.currency !== current.currency || priorDate === null || currentDate === null || currentDate <= priorDate || !isValidDecimal(prior.total) || !isValidDecimal(current.total)) return null;
   const a = unitLines(prior), b = unitLines(current);
   let usage = D(0), rate = D(0);
   const lines: BridgeLine[] = [];
@@ -76,32 +77,40 @@ export interface CreepImpact { monthlyDelta: string; annual: string; currency: C
 
 const ordered = (invs: Invoice[]) => invs.filter((i) => !i.isCredit && !isSimulated(i) && parseISO(i.date) !== null).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
 
-/** Compares the last 3 bills with the 3 before them. A rise of 3% or more is "creep"; the yearly cost is the monthly rise × 12. Needs 6 bills of one vendor and one currency. */
+/** Compares the totals of the last 3 monthly bills with the 3 before them. This is a bill-total trend, not a unit-price finding; annual impact is a conditional ×12 estimate. Needs 6 comparable bills of one vendor and currency. */
 export function annualizedCreep(invoices: Invoice[]): CreepImpact | null {
-  const list = ordered(invoices);
+  const list = dedupeCopies(ordered(invoices)).map(({ invoice }) => invoice);
   if (list.length < 6) return null;
   const currency = list[0].currency;
-  if (list.some((i) => i.currency !== currency)) return null;
+  const vendorId = list[0].vendorId;
+  if (list.some((i) => i.vendorId !== vendorId || i.currency !== currency || !isValidDecimal(i.total) || D(i.total).lt(0))) return null;
+  // Annualizing a bill-to-bill change assumes monthly billing. Decline to extrapolate
+  // when the dates do not support that assumption.
+  // Only the six bills being averaged matter; older gaps do not.
+  const dates = list.slice(-6).map((i) => parseISO(i.date)!);
+  const gaps = dates.slice(1).map((d, i) => daysBetween(dates[i], d));
+  if (gaps.some((d) => d < 24 || d > 38)) return null;
   const mean = (xs: Invoice[]) => xs.reduce((t, i) => t.plus(D(i.total)), D(0)).div(xs.length);
   const recent = mean(list.slice(-3)), before = mean(list.slice(-6, -3));
   const delta = recent.minus(before);
   if (before.lte(0) || delta.div(before).lt("0.03")) return null;
   const monthly = cents(delta), annual = cents(delta.times(12));
   return { monthlyDelta: monthly.toFixed(2), annual: annual.toFixed(2), currency,
-    sentence: `If left unchallenged, this ${formatMoney(monthly, currency)}/mo creep will cost you ${formatMoney(annual, currency)} over the next 12 months.` };
+    sentence: `Your latest 3 monthly bill totals averaged ${formatMoney(recent, currency)}, up ${formatMoney(monthly, currency)} from the 3 before. This may reflect usage or fees, not just a price rise. If the difference continues, it would add about ${formatMoney(annual, currency)} over 12 months.` };
 }
 
 export interface ForecastPoint { step: number; mean: number; lo80: number; hi80: number; lo95: number; hi95: number }
 
 /** Holt linear-trend smoothing; the bands come from the one-step-ahead errors and widen with the square root of the horizon. Needs 6 months. */
 export function forecastWithBands(series: number[], horizon = 6): ForecastPoint[] | null {
-  if (series.length < 6 || series.some((x) => !Number.isFinite(x))) return null;
+  if (series.length < 6 || series.some((x) => !Number.isFinite(x) || x < 0) || !Number.isInteger(horizon) || horizon < 1 || horizon > 24) return null;
   const alpha = 0.5, beta = 0.3;
-  let level = series[0], trend = series[1] - series[0];
+  let level = series[0], trend = 0;
   const errors: number[] = [];
   for (let t = 1; t < series.length; t++) {
     const pred = level + trend;
-    errors.push(series[t] - pred);
+    // Ignore the first warm-up residual; the initial level/trend are not fitted yet.
+    if (t > 1) errors.push(series[t] - pred);
     const nl = alpha * series[t] + (1 - alpha) * pred;
     trend = beta * (nl - level) + (1 - beta) * trend;
     level = nl;
@@ -113,33 +122,7 @@ export function forecastWithBands(series: number[], horizon = 6): ForecastPoint[
   });
 }
 
-/* ---------- 3. Vendor reliability score ---------- */
-
-export interface ReliabilityScore { score: number; label: string; badge: string; parts: { accuracy: number; stability: number; creep: number; recovery: number }; enough: boolean }
-const MATH_RULES = new Set(["arithmetic", "tax", "duplicate_invoice", "duplicate_line"]);
-
-function medianOf(xs: number[]): number { const s = [...xs].sort((a, b) => a - b), n = s.length; return n === 0 ? 0 : n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; }
-
-/** 0–100, deterministic. Accuracy 40, price stability 25, surcharge creep 20, dispute recovery 15. A rating of the bills, not a verdict on the company. */
-export function vendorReliability(vendor: Vendor, state: AppState, findingsByInvoice: Record<string, AuditFinding[]>): ReliabilityScore {
-  const mine = state.invoices.filter((i) => i.vendorId === vendor.id && !i.isCredit && !isSimulated(i));
-  const fs = (i: Invoice) => (findingsByInvoice[i.id] ?? []).filter((f) => !f.informational && state.decisions[f.id] !== "dismissed");
-  const n = mine.length;
-  const accuracy = n ? mine.filter((i) => !fs(i).some((f) => MATH_RULES.has(f.ruleId))).length / n : 1;
-  const totals = mine.filter((i) => parseISO(i.date) !== null).map((i) => Number(i.total)).filter(Number.isFinite);
-  const med = medianOf(totals), mad = medianOf(totals.map((x) => Math.abs(x - med)));
-  const stability = totals.length >= 3 && med > 0 ? Math.max(0, 1 - Math.min(1, (1.4826 * mad) / med / 0.5)) : 1;
-  const creep = n ? 1 - mine.filter((i) => fs(i).some((f) => f.ruleId === "unexpected_fee")).length / n : 1;
-  const cases = state.recovery.filter((r) => r.vendorId === vendor.id && r.status !== "dismissed");
-  const won = cases.filter((r) => caseFigures(r).resolved.gt(0)).length;
-  const recovery = cases.length ? won / cases.length : 1;
-  const score = Math.max(0, Math.min(100, Math.round(100 * (0.4 * accuracy + 0.25 * stability + 0.2 * creep + 0.15 * recovery))));
-  const enough = n >= 3;
-  const label = !enough ? "Too early to rate" : score >= 90 ? "Very steady" : score >= 75 ? "Reliable" : score >= 60 ? "Prices creeping up" : "Check every bill";
-  return { score, label, badge: enough ? `${score}/100 · ${label}` : label, parts: { accuracy, stability, creep, recovery }, enough };
-}
-
-/* ---------- 4. Overlapping coverage across vendors ---------- */
+/* ---------- 3. Overlapping coverage across vendors ---------- */
 
 export interface Overlap { group: string; vendors: string[]; lines: { vendor: string; description: string; invoiceId: string }[]; sentence: string }
 
@@ -175,7 +158,7 @@ export function overlappingCoverage(invoices: Invoice[]): Overlap[] {
   return out.sort((a, b) => b.vendors.length - a.vendors.length);
 }
 
-/* ---------- 5. Spend timeline and recovery funnel (one currency at a time) ---------- */
+/* ---------- 4. Spend timeline and recovery funnel (one currency at a time) ---------- */
 
 export interface MonthPoint { month: string; total: number; invoiceIds: string[]; flaggedIds: string[]; flagged: boolean }
 export interface SpendSeries { currency: Currency; months: MonthPoint[] }
@@ -184,7 +167,10 @@ export interface SpendSeries { currency: Currency; months: MonthPoint[] }
 export function monthlySpend(invoices: Invoice[], findingsByInvoice: Record<string, AuditFinding[]> = {}, decisions: Record<string, string> = {}, credits: AppState["credits"] = []): SpendSeries[] {
   const by = new Map<Currency, Map<string, MonthPoint>>();
   const real = invoices.filter((i) => !i.isCredit && !isSimulated(i) && parseISO(i.date) !== null);
-  const flaggedBy = new Set(real.filter((i) => (findingsByInvoice[i.id] ?? []).some((f) => !f.informational && decisions[f.id] !== "dismissed")).map((i) => i.id));
+  const flaggedBy = new Set(real.filter((i) => (findingsByInvoice[i.id] ?? []).some((f) => {
+    const decision = decisions[f.id];
+    return !f.informational && (decision === undefined || decision === "open" || decision === "confirmed");
+  })).map((i) => i.id));
   const credited = creditedByInvoice({ invoices, credits });
   // A re-sent copy is the same bill and a credited amount was not spent: the same rules as the Home trend.
   for (const { invoice: i, flagged, ids } of dedupeCopies(real, flaggedBy)) {
@@ -216,32 +202,33 @@ export function fillMonths(months: MonthPoint[]): MonthPoint[] {
 
 export interface FunnelStats {
   currency: Currency; flagged: number; disputed: number; recovered: number;
-  disputeRate: number; winRate: number;
-  claimed: string; recoveredAmount: string; spendAudited: string; roi: number | null;
+  disputeRate: number; recoveryRate: number;
+  claimed: string; recoveredAmount: string;
   daysToRefund: { vendor: string; days: number; cases: number }[];
 }
 
 /** Flagged → disputed → recovered, per currency. "Recovered" only counts money the person says arrived or was applied. */
-export function recoveryFunnel(records: RecoveryRecord[], invoices: Invoice[]): FunnelStats[] {
+export function recoveryFunnel(records: RecoveryRecord[]): FunnelStats[] {
   const currencies = [...new Set(records.map((r) => r.currency))];
   return currencies.map((currency) => {
     const rs = records.filter((r) => r.currency === currency && r.status !== "dismissed");
     const reached = (r: RecoveryRecord) => r.status !== "flagged";
     const flagged = rs.length, disputed = rs.filter(reached).length;
-    const won = rs.filter((r) => caseFigures(r).resolved.gt(0));
+    const recovered = rs.filter((r) => caseFigures(r).resolved.gt(0));
     const claimed = rs.reduce((t, r) => t.plus(D(r.amount)), D(0));
-    const back = won.reduce((t, r) => t.plus(caseFigures(r).resolved), D(0));
-    const spend = invoices.filter((i) => i.currency === currency && !i.isCredit && !isSimulated(i)).reduce((t, i) => t.plus(D(i.total)), D(0));
+    const back = recovered.reduce((t, r) => t.plus(caseFigures(r).resolved), D(0));
     const per = new Map<string, number[]>();
-    for (const r of won) {
-      const a = parseISO(r.createdAt), b = parseISO(r.updatedAt);
-      if (a && b) per.set(r.vendorName, [...(per.get(r.vendorName) ?? []), Math.max(0, daysBetween(a, b))]);
+    for (const r of recovered) {
+      const start = parseISO(r.createdAt);
+      const dates = (r.events ?? []).filter((e) => (e.kind === "applied" || e.kind === "received") && e.date).map((e) => parseISO(e.date!)).filter((d): d is NonNullable<typeof d> => d !== null);
+      // A date before the case was opened is a typo; use the earliest one that is not.
+      const end = start === null ? undefined : dates.filter((d) => d >= start).sort((a, b) => a - b)[0];
+      if (start !== null && end !== undefined) per.set(r.vendorName, [...(per.get(r.vendorName) ?? []), daysBetween(start, end)]);
     }
     return {
-      currency, flagged, disputed, recovered: won.length,
-      disputeRate: flagged ? disputed / flagged : 0, winRate: disputed ? won.length / disputed : 0,
-      claimed: str2(claimed), recoveredAmount: str2(back), spendAudited: str2(spend),
-      roi: spend.gt(0) && back.gt(0) ? Number(back.div(spend).toFixed(4)) : null,
+      currency, flagged, disputed, recovered: recovered.length,
+      disputeRate: flagged ? disputed / flagged : 0, recoveryRate: disputed ? recovered.filter(reached).length / disputed : 0,
+      claimed: str2(claimed), recoveredAmount: str2(back),
       daysToRefund: [...per.entries()].map(([vendor, d]) => ({ vendor, days: Math.round(d.reduce((x, y) => x + y, 0) / d.length), cases: d.length })).sort((x, y) => x.days - y.days),
     };
   }).sort((a, b) => b.flagged - a.flagged);
