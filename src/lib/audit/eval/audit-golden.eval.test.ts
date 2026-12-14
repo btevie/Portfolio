@@ -36,7 +36,7 @@ const CASES: Case[] = [
   { name: "collection fee above BIK cap", inv: feeInv, history: [], expect: ["wki-staircase", "billing-traps"] },
   { name: "slow creep over 8 months", inv: monthly(["110"], { startMonth: 9, year: 2025 })[0], history: slow, expect: ["cusum", "forensics"], allow: ["dates"] },
   { name: "unfamiliar charge label", inv: invoice({ date: "2026-07-01", lines: [line("Zxqv surcharge quorum", "1", "100")] }), history: flat, expect: ["semantic-novelty", "unexpected_fee"], allow: ["dates"] },
-  { name: "30% yearly hike on EUR bill (CBS CPI)", inv: invoice({ date: "2026-10-01", lines: [line("Plan", "1", "130")] }), history: [invoice({ date: "2025-10-01", lines: [line("Plan", "1", "100")] })], expect: ["inflation-index"] },
+  { name: "30% yearly hike on EUR bill (CBS CPI)", inv: invoice({ date: "2025-10-01", lines: [line("Plan", "1", "130")] }), history: [invoice({ date: "2024-10-01", lines: [line("Plan", "1", "100")] })], expect: ["inflation-index"] },
   { name: "same hike on a USD bill: no EUR benchmark applies", inv: invoice({ currency: "USD", date: "2026-10-01", lines: [line("Plan", "1", "130")] }), history: [invoice({ currency: "USD", date: "2025-10-01", lines: [line("Plan", "1", "100")] })], expect: [] },
   { name: "due date before invoice date", inv: invoice({ date: "2026-10-20", dueDate: "2026-10-05" }), history: [], expect: ["dates"] },
   { name: "same line billed twice", inv: invoice({ lines: [line("Hosting", "1", "50.00"), line("Hosting", "1", "50.00")] }), history: [], expect: ["duplicate_line"], allow: ["unit-decomposition"] },

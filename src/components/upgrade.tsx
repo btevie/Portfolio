@@ -18,7 +18,7 @@ export function UpgradeCard({ feature, className }: { feature: Feature; classNam
       <p className="flex items-center gap-2 text-sm font-semibold"><Lock className="size-4 text-muted-foreground" aria-hidden />{c.title}</p>
       <p className="mt-1 max-w-prose text-sm text-muted-foreground">{c.body}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Link href={checkoutUrl()} className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">See Pro</Link>
+        <Link href={checkoutUrl()} className="inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">See Pro</Link>
         <Link href="/settings?tab=plan" className="inline-flex h-11 items-center rounded-lg px-4 text-sm font-medium text-primary hover:underline">I have a key</Link>
       </div>
     </div>

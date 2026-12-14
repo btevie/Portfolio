@@ -9,9 +9,9 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
       <h1 className="text-2xl font-semibold">Something went wrong</h1>
       <p className="mt-2 text-sm text-muted-foreground">Overbill hit an unexpected error. If it keeps happening, the data saved in this browser may be damaged. Clearing it restores the demo data (your saved invoices on this device will be lost).</p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <button type="button" onClick={() => reset()} className="h-11 cursor-pointer rounded-md border border-line-strong bg-surface px-4 text-sm font-medium">Try again</button>
-        <button type="button" onClick={() => { let raw: string | null = null; try { raw = window.localStorage.getItem("overbill:v1"); } catch { /* blocked */ } if (raw) downloadBlob(raw, "overbill-backup.json", "application/json"); }} className="h-11 cursor-pointer rounded-md border border-line-strong bg-surface px-4 text-sm font-medium">Download backup</button>
-        <button type="button" onClick={() => { localRepository.clear(); window.location.reload(); }} className="h-11 cursor-pointer rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">Clear saved data &amp; reload</button>
+        <button type="button" onClick={() => reset()} className="h-11 cursor-pointer rounded-full border border-line-strong bg-surface px-4 text-sm font-medium">Try again</button>
+        <button type="button" onClick={() => { let raw: string | null = null; try { raw = window.localStorage.getItem("overbill:v1"); } catch { /* blocked */ } if (raw) downloadBlob(raw, "overbill-backup.json", "application/json"); }} className="h-11 cursor-pointer rounded-full border border-line-strong bg-surface px-4 text-sm font-medium">Download backup</button>
+        <button type="button" onClick={() => { localRepository.clear(); window.location.reload(); }} className="h-11 cursor-pointer rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">Clear saved data &amp; reload</button>
       </div>
     </div>
   );

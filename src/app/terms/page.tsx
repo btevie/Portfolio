@@ -46,7 +46,9 @@ export default function Terms() {
         <p>4.3 If online accounts are switched on, our server stores your account and sign-in security details. Your bills are not stored there. When you choose a password, the first 5 characters of its SHA-1 fingerprint are sent through our server to Have I Been Pwned; the password is not sent to that service.</p>
         <p>4.4 Local storage can be lost if you clear browser data, uninstall the application, lose your device or experience device or storage failure. You are responsible for making and safely keeping backups using the Service’s data-export tools.</p>
         <p>4.5 You may enable local encryption with a password or passkey. Encryption and decryption occur on your device. We cannot reset that password or decrypt locked local storage for you.</p>
-        <p>4.6 You confirm that you have the rights, permissions and lawful basis needed to enter, process and store documents and personal information, including information about other people, in the Service.</p>
+        <p>4.6 Files you upload are read on your device and are not kept. The details read from them are saved in this browser. If you sign up with a password, those details are encrypted with it. If you sign up with Google, or online accounts are switched on, they are not encrypted until you turn on the lock in settings.</p>
+        <p>4.7 If you forget your password, nobody can recover your bills: we cannot reset it or decrypt your saved details. You accept this when you sign up with a password.</p>
+        <p>4.8 You confirm that you have the rights, permissions and lawful basis needed to enter, process and store documents and personal information, including information about other people, in the Service.</p>
       </Section>
       <Section title="5. Plans, payment, refunds and cancellation">
         <p>5.1 As of the effective date, no paid plan is offered unless checkout is enabled. References to Pro or Practice are previews until checkout is available, you complete an order and we provide a licence key or subscription confirmation.</p>

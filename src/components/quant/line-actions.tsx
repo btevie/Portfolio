@@ -23,7 +23,7 @@ export function LineActions({ inv, findings }: { inv: Invoice; findings: AuditFi
       <ul className="divide-y divide-line">
         {inv.lineItems.slice(0, 60).map((l) => (
           <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-sm">
-            <span className="min-w-0 flex-1 truncate">{l.description}</span>
+            <span className="min-w-0 flex-1 break-words">{l.description}</span>
             <span className="tabular-nums">{formatMoney(l.total, inv.currency)}</span>
             <span role="group" aria-label={`Decision for ${l.description}`} className="flex gap-1">
               {CHOICES.map(([id, label]) => <Button key={id} size="sm" variant={l.action === id ? "primary" : "secondary"} aria-pressed={l.action === id} onClick={() => choose(l, id)}>{label}</Button>)}

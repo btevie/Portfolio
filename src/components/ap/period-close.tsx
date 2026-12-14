@@ -1,4 +1,5 @@
 "use client";
+import { celebrate } from "@/lib/celebrate";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Circle, Download, ShieldCheck, TriangleAlert } from "lucide-react";
@@ -46,6 +47,7 @@ export function PeriodClose() {
     recordEvaluations();
     actions.signOffPeriod(period, list.openItems, note);
     setNote(""); setMsg(`Month ${period} signed off${list.openItems ? ` with ${list.openItems} item${list.openItems === 1 ? "" : "s"} still open` : ""}.`);
+    if (!list.openItems) celebrate({ kind: "step", message: `${period} closed with nothing open` });
   }
   const exportLog = () => downloadBlob(mask ? redactForShare(workpaperCsv(log), state) : workpaperCsv(log), `overbill-workpaper-${today()}${mask ? "-masked" : ""}.csv`);
   const bills = valid ? state.invoices.filter((i) => !i.isCredit && i.date.startsWith(period)) : [];
@@ -64,7 +66,7 @@ export function PeriodClose() {
 
       {list && (
         <Card data-testid="close-checklist">
-          <SectionHeader title={`Checklist for ${period}`} description="Worked out from your data each time you open this page. Nothing is assumed closed." action={<span className="num text-sm text-muted-foreground">{list.billsInPeriod} bill{list.billsInPeriod === 1 ? "" : "s"}</span>} />
+          <SectionHeader title={`Checklist for ${period}`} description={`${list.items.filter((i) => i.done).length} of ${list.items.length} checks clear. Worked out from your data each time you open this page.`} action={<span className="num text-sm text-muted-foreground">{list.billsInPeriod} bill{list.billsInPeriod === 1 ? "" : "s"}</span>} />
           <ul className="divide-y divide-border/60">
             {list.items.map((it) => (
               <li key={it.id} className="px-4 py-3 sm:px-6">

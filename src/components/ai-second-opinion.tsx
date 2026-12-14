@@ -120,7 +120,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
       </summary>
       <div className="space-y-4 border-t border-line px-5 py-4">
         <p className="text-xs text-muted-foreground">
-          Overbill’s checks above already ran on your device without AI, so you can ignore this box. It is only for people who run their own AI service (for example Ollama on this computer, or an AI account of their own) and want it to look at unusual wording. The line items of this bill are sent to the address you enter below.
+          Overbill’s checks above already ran on your device without AI, so you can ignore this box. It is only for people who run Ollama on this computer and want it to look at unusual wording. The line items of this bill go to that local address and nowhere else.
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-xs font-medium">
@@ -129,7 +129,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               type="url"
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
             />
           </label>
           <label className="text-xs font-medium">
@@ -139,7 +139,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               value={model}
               onChange={(e) => setModel(e.target.value)}
               placeholder="qwen2.5:7b"
-              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
             />
           </label>
           <label className="text-xs font-medium">
@@ -149,7 +149,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               placeholder="sk-... (never saved)"
-              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
             />
           </label>
         </div>

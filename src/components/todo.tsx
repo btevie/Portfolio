@@ -41,8 +41,8 @@ export function Todo() {
                 <div key={a.id}>
                 <Link href={a.href} className="grid min-h-14 grid-cols-[1fr_auto] items-center gap-3 px-4 py-3 hover:bg-muted/60">
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{a.vendorName}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{a.reason}</span>
+                    <span className="block break-words text-sm font-medium">{a.vendorName}</span>
+                    <span className="block break-words text-xs text-muted-foreground">{a.reason}</span>
                     <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs ring-1 ${URGENCY[a.urgency].cls}`}>{whenText(a)}</span>
                   </span>
                   <span className="num text-right text-sm font-semibold">{a.amount ? formatMoney(a.amount.value, a.amount.currency) : "—"}</span>

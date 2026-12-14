@@ -211,8 +211,6 @@
   :is(button, input, select, textarea, table, time, h1, h2, h3, h4, [role="status"], [role="tab"]) { font-variant-numeric: tabular-nums; }
   /* Crisp, consistent keyboard focus; zero specificity so a component's own ring still wins. */
   :where(a, button, summary, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  /* One stroke weight for every lucide icon, whatever the call site passes */
-  .lucide { stroke-width: 1.75; }
   body { @apply bg-background text-foreground font-sans antialiased; padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color: transparent; }
   html { -webkit-text-size-adjust: 100%; }
   html, body { overscroll-behavior-y: none; }
@@ -277,6 +275,7 @@ html { scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transpar
 .scan-beam { animation: scan-beam 1.6s cubic-bezier(.4,0,.2,1) infinite; border-bottom: 2px solid color-mix(in oklch, var(--primary) 60%, transparent); }
 @keyframes shimmer-x { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 .shimmer-x { animation: shimmer-x 1.8s ease-in-out infinite; }
+:root[data-calm] .scan-beam { display: none; }
 
 @keyframes dash-march { to { stroke-dashoffset: -11; } }
 @keyframes ig-spin { to { transform: rotate(360deg); } }

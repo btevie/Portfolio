@@ -3,7 +3,7 @@
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { Owl } from "@/components/ui/owl";
 import { useMemo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { copySensitive } from "@/lib/clipboard";
 import Link from "next/link";
 import { CalendarPlus, Check, ClipboardCopy, Lock, Share2, MailPlus, Printer } from "lucide-react";
@@ -31,6 +31,7 @@ import { unfilledBlanks } from "@/components/unfilled";
 import { applyFills, STAGES, stageLetter, type DisputeStage } from "@/lib/dispute-stages";
 import { Button, Disclosure, SPRING } from "@/components/ui";
 import { ContinueFromData } from "@/components/continue-on";
+import { useStill } from "@/lib/use-still";
 
 const ALL = "all";
 
@@ -259,7 +260,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           {!canSend && <UpgradeCard feature="dispute-send" />}
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
             {canSend && <>
-            <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
+            <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
             {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
             <CopyMorph done={copied === "ok"} className="min-h-11" onClick={async () => { if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>
             </>}
@@ -273,7 +274,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         <div role="status" className="space-y-3">
           <p className="flex items-center gap-2 text-base font-semibold text-ok"><Owl size={36} mood="win" /><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. Keep a copy of what you sent and the date." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
           {stage === "day0" && <p className="text-sm text-muted-foreground">We’ll remind you in 7 days if the vendor hasn’t replied.</p>}
-          <div className="flex flex-wrap gap-2"><a href="/disputes" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
+          <div className="flex flex-wrap gap-2"><a href="/disputes" className="inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
           <ContinueFromData ctx={{ invoiceId: inv.id, skip: ["/disputes"] }} title="While you wait for a reply" className="mt-2 max-w-none" />
         </div>
       )}
@@ -326,7 +327,7 @@ function BlankChips({ text, fills, onFill }: { text: string; fills: Record<strin
 
 /** Copy button whose icon and label morph into a check on success. */
 function CopyMorph({ done, onClick, children, size, className }: { done: boolean; onClick: () => void; children: React.ReactNode; size?: "sm" | "md"; className?: string }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   return (
     <Button size={size} className={className} onClick={onClick} aria-live="polite">
       <span className="relative grid size-4 place-items-center" aria-hidden>

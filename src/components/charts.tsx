@@ -130,7 +130,7 @@ export function ChartEmpty({ title, children, onPreview, compact = false }: { ti
         <span className={cn("mx-auto mb-3 place-items-center rounded-xl border border-border/50 bg-card text-muted-foreground", compact ? "hidden" : "grid size-10")}><LineChartIcon className="size-5" aria-hidden /></span>
         <p className={cn("font-heading font-semibold tracking-tight", compact ? "text-xs" : "text-sm")}>{title}</p>
         <p className={cn("mt-1 text-muted-foreground", compact ? "text-[11px] leading-snug" : "text-sm")}>{children}</p>
-        {onPreview && <button type="button" onClick={onPreview} className={cn(compact ? "mt-2" : "mt-4", compact ? "h-8 text-xs" : "h-9 text-sm", "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border/50 bg-muted/60 px-3 font-medium transition-colors hover:border-primary/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]")}>Preview with sample history</button>}
+        {onPreview && <button type="button" onClick={onPreview} className={cn(compact ? "mt-2" : "mt-4", compact ? "h-8 text-xs" : "h-9 text-sm", "inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-muted/60 px-3 font-medium transition-colors hover:border-primary/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]")}>Preview with sample history</button>}
       </div>
     </div>
   );

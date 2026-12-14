@@ -25,7 +25,7 @@ import { subscribe, takePending, type Dropped } from "@/lib/drop-inbox";
 import { expandBundle } from "@/lib/ingest/expand";
 import { alreadyRecorded, matchReply, replyEvent, type Mail } from "@/lib/ingest/reply-link";
 import { today } from "@/lib/data/selectors";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { reconcile } from "@/lib/extraction/reconcile";
 import { Camera, AlertCircle, Check, CheckCircle2, Download, Eye, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, RefreshCw, ShieldCheck, X } from "lucide-react";
@@ -54,6 +54,7 @@ import { SelectMenu } from "@/components/ui/select-menu";
 import { KNOWN_UTILITIES, suggestVendor } from "@/lib/extraction/vendor-suggest";
 import { checkLine } from "@/lib/extraction/line-repair";
 import { crossFoot, fieldKey, nextUncertain, TAG_LABEL, type FieldTag, type Repair } from "@/lib/extraction/cross-foot";
+import { useStill } from "@/lib/use-still";
 
 type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping";
 interface Job {
@@ -65,12 +66,11 @@ interface Job {
 
 const STAGES = [
   { at: 12, label: "Reading document" }, { at: 40, label: "Extracting fields" },
-  { at: 70, label: `Running ${RULES.length} checks` }, { at: 92, label: "Comparing with vendor history" },
 ];
+
 function downloadCsvTemplate() {
   downloadBlob(CSV_TEMPLATE, "overbill-invoice-template.csv", "text/csv");
 }
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const kb = (n: number) => (n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 
 function Icon({ name, type }: { name: string; type?: string }) {
@@ -228,7 +228,6 @@ export function UploadFlow() {
         if (suggestVendor(extracted.vendorName, [...getSnapshotState().vendors.map((x) => x.name), ...KNOWN_UTILITIES]) && !extracted.lowConfidence.includes("vendorName")) extracted = { ...extracted, lowConfidence: [...extracted.lowConfidence, "vendorName"] };
         if (extracted.lowConfidence.length) { patch(job.id, { state: "review", progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
       }
-      for (const s of STAGES.slice(2)) { patch(job.id, { progress: s.at, stage: s.label }); await sleep(60); }
       const { invoice, newVendor } = buildInvoice(extracted, getSnapshotState());
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
       // A contract end date printed on the bill becomes the vendor's renewal date, unless the person already set one.
@@ -289,7 +288,7 @@ export function UploadFlow() {
 
   return (
     <>
-      <PageHeader title="Check a bill" description="Upload or paste a bill. Overbill shows any overcharge to the cent, with a plain verdict and a dispute note." />
+      <PageHeader title="Audit a bill" description="Add a bill. We’ll check the numbers and show any charges worth reviewing, with the evidence and a ready-to-copy question." />
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
           {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
@@ -318,7 +317,7 @@ export function UploadFlow() {
                 onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml,.xml,.zip" inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
                 hint={`PDF, photo, email, CSV or ZIP · up to ${MAX_FILES} files`}
               />
-              <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">We check the maths, tax, duplicates and price changes. This is not legal, tax or medical advice.</p>
+              <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Your bill stays on this device. We check totals, line items, tax and price changes; you review any flagged charges before acting.</p>
               <details className="rounded-lg bg-muted/60 px-3 py-2 text-sm" data-testid="email-tip">
                 <summary className="min-h-9 cursor-pointer font-medium">Tip: check a whole year of bills in seconds</summary>
                 <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
@@ -399,6 +398,7 @@ function ResultChip({ id }: { id: string }) {
     celebrate({ kind: m.severe ? "alert" : "catch", message: m.message });
   }, [a, invoice, id, state]);
   if (!a || !c) return null;
+  const others = invoice ? state.invoices.filter((i) => i.id !== id && i.vendorId === invoice.vendorId && !i.isCredit && !isSimulated(i)).length : 0;
   // The biggest open overcharge on this bill, one tap from a copied dispute message.
   const top = invoice && !invoice.isCredit && !isSimulated(invoice)
     ? a.findings.filter((f) => !f.informational && isOpen(state, f) && D(f.amountAtRisk).gt(0)).sort((x, y) => D(y.amountAtRisk).comparedTo(D(x.amountAtRisk)))[0]
@@ -407,8 +407,9 @@ function ResultChip({ id }: { id: string }) {
     <div className="flex flex-wrap items-center gap-3">
       {invoice?.isCredit ? <Pill tone="info">Credit note</Pill> : invoice && isSimulated(invoice) ? <Pill tone="bad">Simulated: not your bill</Pill> : <ClassBadge value={c} size="sm" />}
       <span className="text-sm text-muted-foreground">{invoice?.isCredit ? "Tracked separately, not audited or payable" : invoice && isSimulated(invoice) ? "Your file was not read. This is a demo example, not an audit." : a.findings.some((f) => !f.informational) ? `${a.findings.filter((f) => !f.informational).length} finding${a.findings.filter((f) => !f.informational).length === 1 ? "" : "s"}` : a.findings.length ? "Nothing flagged. One check could not run (see the notice)" : "Nothing flagged by our checks (not a guarantee)"}</span>
-      <Link href={`/invoices/${id}`} className="inline-flex min-h-11 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">{a.findings.length ? "See what we found" : "Open invoice"}</Link>
-      {top && invoice && <button type="button" data-testid="push-back-top" onClick={() => { void pushBack(invoice, top, state.user.name); }} className="num inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-primary/40 px-3 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"><Check className="size-4" aria-hidden />Push back {formatMoney(top.amountAtRisk, invoice.currency)}</button>}
+      <Link href={`/invoices/${id}`} className="inline-flex min-h-11 items-center rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">{a.findings.length ? "See what we found" : "Open invoice"}</Link>
+      {top && invoice && <button type="button" data-testid="push-back-top" onClick={() => { void pushBack(invoice, top, state.user.name); }} className="num inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-primary/40 px-3 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"><Check className="size-4" aria-hidden />Dispute {formatMoney(top.amountAtRisk, invoice.currency)}</button>}
+      {invoice && !invoice.isCredit && !isSimulated(invoice) && <p className="num w-full text-xs text-muted-foreground">{others ? `${others} other bill${others === 1 ? "" : "s"} from ${invoice.vendorName} on file to compare with.` : `No other bills from ${invoice.vendorName} on file to compare with yet.`}</p>}
       {invoice && !invoice.isCredit && !isSimulated(invoice) && <ScanSweep inv={invoice} findings={a.findings.filter((f) => isOpen(state, f))} />}
     </div>
   );
@@ -416,7 +417,7 @@ function ResultChip({ id }: { id: string }) {
 
 /** Calm three-step progress with a soft scan beam over the active step, instead of a spinner. */
 function ScanProgress({ job }: { job: Job }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const isImage = job.type?.startsWith("image/");
   const steps = [
     "Document received",
@@ -588,10 +589,10 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const set = (k: keyof typeof v) => (ev: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: ev.target.value });
   return (
     <form className="mt-4 border-t border-border pt-4" onSubmit={(ev) => { ev.preventDefault(); if (valid && !done) { setDone(true); onConfirm(finish()); } }}>
-      <p className="mb-4 flex items-start gap-3 rounded-xl bg-warn-bg p-3 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />Some invoice details couldn’t be extracted confidently. Review the highlighted fields.</p>
+      <p className="mb-4 flex items-start gap-3 rounded-xl bg-warn-bg p-3 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />A few details are unclear. Check the highlighted fields; the rest are ready.</p>
       {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-foreground ring-1 ring-primary/30"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
       {(e.notes?.length ?? 0) > 0 && <ul className="mb-3 list-disc space-y-1 pl-9 text-xs text-muted-foreground">{e.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
-      <p className="mb-3 text-xs text-muted-foreground">Read from your bill: {(Object.keys(LABELS) as FieldKey[]).filter((k) => !flagged(k) && v[k]).map((k) => LABELS[k]).join(", ") || "nothing with certainty"}. Guessed or unclear: {e.lowConfidence.map((k) => LABELS[k]).join(", ") || "none"}. Not found: {(Object.keys(LABELS) as FieldKey[]).filter((k) => !flagged(k) && !v[k]).map((k) => LABELS[k]).join(", ") || "none"}.</p>
+      <p className="mb-3 text-xs text-muted-foreground">We only need you to check the highlighted details. You can edit anything else that doesn’t match the bill.</p>
       {e.lines.length > 0 && (
         <section aria-labelledby="read-h" className="mb-5 text-sm">
           <h3 id="read-h" className="text-base font-semibold">What Overbill read</h3>
@@ -627,7 +628,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /></Field>
+        <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" list="rv-vendors" autoComplete="off" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /><datalist id="rv-vendors">{knownVendors.map((n) => <option key={n} value={n} />)}</datalist></Field>
           {vendorHint && <p className="mt-1 text-xs text-muted-foreground" data-testid="vendor-suggestion">Did you mean <strong className="font-semibold text-ink">{vendorHint}</strong>? <button type="button" className="min-h-9 cursor-pointer font-medium text-primary hover:underline" onClick={() => setV({ ...v, vendorName: vendorHint })}>Use this name</button></p>}</div>
         <div style={{ order: flagged("number") ? 0 : 1 }}><Field label="Invoice number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field></div>
         <div style={{ order: flagged("date") ? 0 : 1 }}><Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD, blank = today"><input id="rv-date" className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /></Field></div>
@@ -642,7 +643,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
           <span>I checked the highlighted fields ({e.lowConfidence.map((k) => LABELS[k]).join(", ")}) and they match my invoice.</span>
         </label>
       )}
-      <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!valid || done} onClick={() => { if (!valid || done) return; setDone(true); onConfirm(finish()); }}>{done ? "Checking…" : "Confirm and run audit"}</Button></div>
+      <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!valid || done} onClick={() => { if (!valid || done) return; setDone(true); onConfirm(finish()); }}>{done ? "Checking…" : "Check this bill"}</Button></div>
     </form>
   );
 }

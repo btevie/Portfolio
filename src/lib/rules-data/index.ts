@@ -5,14 +5,14 @@
  */
 export interface Dated { year: number; sourceUrl: string; lastVerified: string }
 
-export interface InflationEntry extends Dated { nlCbs: number; euHicp: number }
+/** `nlCbs` is the Dutch calendar-year CPI; `euHicp` is the euro-area annual average HICP, not a Netherlands figure. */
+export interface InflationEntry extends Dated { nlCbs: number; euHicp: number; euSourceUrl: string }
 export const INFLATION_DATA: readonly InflationEntry[] = [
-  { year: 2021, nlCbs: 2.7, euHicp: 2.6, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
-  { year: 2022, nlCbs: 10.0, euHicp: 8.4, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
-  { year: 2023, nlCbs: 3.8, euHicp: 5.4, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
-  { year: 2024, nlCbs: 3.3, euHicp: 2.4, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
-  { year: 2025, nlCbs: 3.1, euHicp: 2.2, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
-  { year: 2026, nlCbs: 2.6, euHicp: 2.0, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
+  { year: 2021, nlCbs: 2.7, euHicp: 2.6, sourceUrl: "https://www.cbs.nl/en-gb/figures/detail/83131ENG", euSourceUrl: "https://ec.europa.eu/eurostat/statistics-explained/SEPDF/cache/4176.pdf#page=3", lastVerified: "2026-12-14" },
+  { year: 2022, nlCbs: 10.0, euHicp: 8.4, sourceUrl: "https://www.cbs.nl/en-gb/figures/detail/83131ENG", euSourceUrl: "https://ec.europa.eu/eurostat/statistics-explained/SEPDF/cache/4176.pdf#page=3", lastVerified: "2026-12-14" },
+  { year: 2023, nlCbs: 3.8, euHicp: 5.4, sourceUrl: "https://www.cbs.nl/en-gb/figures/detail/83131ENG", euSourceUrl: "https://ec.europa.eu/eurostat/statistics-explained/SEPDF/cache/4176.pdf#page=3", lastVerified: "2026-12-14" },
+  { year: 2024, nlCbs: 3.3, euHicp: 2.4, sourceUrl: "https://www.cbs.nl/en-gb/figures/detail/83131ENG", euSourceUrl: "https://ec.europa.eu/eurostat/statistics-explained/SEPDF/cache/4176.pdf#page=3", lastVerified: "2026-12-14" },
+  { year: 2025, nlCbs: 3.3, euHicp: 2.1, sourceUrl: "https://www.cbs.nl/en-gb/news/2026/03/inflation-rate-3-3-percent-in-2025", euSourceUrl: "https://ec.europa.eu/eurostat/statistics-explained/SEPDF/cache/4176.pdf#page=3", lastVerified: "2026-12-14" },
 ];
 
 export interface EigenRisicoEntry extends Dated { amountEur: string }

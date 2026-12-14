@@ -38,7 +38,7 @@ export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; in
   const money = (v: string | number) => formatMoney(typeof v === "number" ? v.toFixed(2) : v, inv.currency);
   const max = bridge ? Math.max(Number(bridge.from), Number(bridge.to), 0.01) : 1;
   const bar = (label: string, text: string, value: number) => (
-    <li key={label} className="text-sm"><div className="flex justify-between gap-3"><span className="min-w-0 truncate">{label}</span><span className="num shrink-0 font-medium">{text}</span></div>
+    <li key={label} className="text-sm"><div className="flex justify-between gap-3"><span className="min-w-0 break-words">{label}</span><span className="num shrink-0 font-medium">{text}</span></div>
       <div aria-hidden className="mt-1 h-1.5 rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (Math.abs(value) / max) * 100)}%` }} /></div></li>
   );
   return (

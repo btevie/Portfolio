@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { BadgeCheck, ShieldCheck, Trash2 } from "lucide-react";
 import { SlideView } from "@/components/ui/slide-view";
-import { Button, Card, Field, fieldClass, PageHeader, Pill, PillTabs, SectionHeader } from "@/components/ui";
+import { Button, Card, Field, fieldClass, LinkButton, PageHeader, Pill, PillTabs, SectionHeader } from "@/components/ui";
 import { formatMoney } from "@/lib/audit/money";
 import { fmtDate } from "@/lib/format";
 import { confirmedCases, confirmedOn } from "@/lib/recon/hold";
@@ -55,8 +55,8 @@ function FindingRow({ f, dismissed }: { f: ReconFinding; dismissed: boolean }) {
   );
 }
 
-function Findings() {
-  const { findings, store } = useRecon();
+function Findings({ go }: { go: (t: Tab) => void }) {
+  const { findings, store, state } = useRecon();
   const [kind, setKind] = useState<ReconKind | "all">("all"), [showGone, setShowGone] = useState(false);
   const gone = new Set(store.dismissed);
   const open = findings.filter((f) => !gone.has(f.id) && (kind === "all" || f.kind === kind)), hidden = findings.filter((f) => gone.has(f.id));
@@ -69,7 +69,14 @@ function Findings() {
         {(["all", ...kinds] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`min-h-9 cursor-pointer rounded-full border px-3 text-xs font-medium ${kind === k ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground hover:bg-muted"}`}>{k === "all" ? "All" : KIND[k]}</button>)}
       </div>
       <ul className="divide-y divide-line px-4 sm:px-6" data-testid="recon-list">
-        {open.length === 0 && <li className="py-6 text-sm text-muted-foreground">Nothing to check. Add a quote or a statement to compare your bills with, and the checks on dates, units and fees run by themselves.</li>}
+        {open.length === 0 && (
+          <li className="space-y-3 py-6 text-sm text-muted-foreground">
+            {kind !== "all" ? <><p>No open findings of this kind.</p><Button size="sm" onClick={() => setKind("all")}>Show all findings</Button></>
+              : !state.invoices.length ? <><p>Nothing to check yet. Add a bill first.</p><LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton></>
+              : <><p>{store.quotes.length || store.statements.length ? "No open differences found." : "Nothing to check. Add a quote or a statement to compare your bills with. The checks on dates, units and fees run by themselves."}</p>
+                <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => go("quotes")}>Add a quote</Button><Button size="sm" onClick={() => go("statements")}>Add a statement</Button></div></>}
+          </li>
+        )}
         {open.map((f) => <FindingRow key={f.id} f={f} dismissed={false} />)}
       </ul>
       {hidden.length > 0 && <div className="border-t border-border/50 px-4 py-2 sm:px-6"><button type="button" className="min-h-9 cursor-pointer text-sm text-muted-foreground" onClick={() => setShowGone(!showGone)}>{showGone ? "Hide" : "Show"} {hidden.length} dismissed</button>
@@ -80,7 +87,12 @@ function Findings() {
 
 function VendorSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   const { state } = useRecon();
-  return <select id={id} className={fieldClass} value={value} onChange={(e) => onChange(e.target.value)}><option value="">Pick a vendor</option>{state.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>;
+  return (
+    <>
+      <select id={id} className={fieldClass} value={value} onChange={(e) => onChange(e.target.value)}><option value="">Pick a vendor</option>{state.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
+      {!state.vendors.length && <p className="mt-1 text-xs text-muted-foreground">No vendors yet. <Link href="/invoices/new" className="font-medium text-primary hover:underline">Check a bill</Link> and its vendor is added.</p>}
+    </>
+  );
 }
 
 function Quotes() {
@@ -149,7 +161,7 @@ function Holds() {
     <Card>
       <SectionHeader title="90-day rate hold" description="After a vendor rolls a price back or credits you, every bill for the next 90 days is checked. If the higher rate returns, you get an alert with the exact amount." />
       <ul className="divide-y divide-line px-4 sm:px-6">
-        {holds.length === 0 && <li className="py-4 text-sm text-muted-foreground">No holds yet. {cases.length ? "Start one below." : "A hold can start once a dispute has money recovered or credited."}</li>}
+        {holds.length === 0 && <li className="py-4 text-sm text-muted-foreground">No holds yet. {cases.length ? "Start one below." : <>A hold can start once a dispute has money recovered or credited. <Link href="/disputes" className="font-medium text-primary hover:underline">Go to Disputes</Link></>}</li>}
         {holds.map((h) => (
           <li key={h.hold.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm" data-testid="hold">
             <span><strong>{h.hold.vendorName}</strong> · {h.hold.match} · {m(h.hold.agreedUnit, h.hold.currency)} a unit <span className="text-xs text-muted-foreground">since {fmtDate(h.hold.start)}</span></span>
@@ -178,7 +190,7 @@ export function ReconHub() {
       <PageHeader title="Reconcile and guard" description="Bills against quotes and statements, fees charged during a dispute, credits that hide rate rises, unit slips, short payment windows, and 90 days of rate-hold watch. Stays in this browser." />
       <div className="mb-4"><RecoverySnapshotCard /></div>
       <div className="mb-4"><PillTabs id="recon" label="Reconcile views" value={tab} onChange={setTab} items={[{ value: "findings", label: "Findings", count: open }, { value: "quotes", label: "Quotes" }, { value: "statements", label: "Statements" }, { value: "holds", label: "Rate holds" }]} /></div>
-      <SlideView value={tab} order={["findings", "quotes", "statements", "holds"] as const}>{tab === "findings" && <Findings />}{tab === "quotes" && <Quotes />}{tab === "statements" && <Statements />}{tab === "holds" && <Holds />}</SlideView>
+      <SlideView value={tab} order={["findings", "quotes", "statements", "holds"] as const}>{tab === "findings" && <Findings go={setTab} />}{tab === "quotes" && <Quotes />}{tab === "statements" && <Statements />}{tab === "holds" && <Holds />}</SlideView>
     </>
   );
 }

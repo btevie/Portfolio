@@ -535,7 +535,11 @@ export const actions = {
     const after = applyEvent(before, input, today());
     if (caseFigures(after).resolved.gt(caseFigures(before).resolved)) play("chime");
     if (before.status !== "recovered" && after.status === "recovered") celebrate({ kind: "win", message: `${formatMoney(caseFigures(after).resolved, after.currency)} recorded as back` });
-    else celebrate({ kind: "step", message: "Saved to the case timeline" });
+    else {
+      const got = input.kind === "applied" || input.kind === "received" ? caseFigures(after).resolved.minus(caseFigures(before).resolved) : D(0);
+      const owed = caseFigures(after).outstanding;
+      celebrate({ kind: "step", message: got.gt(0) ? `${formatMoney(got.toFixed(2), after.currency)} recorded as back${owed.gt(0) ? `, ${formatMoney(owed.toFixed(2), after.currency)} still owed` : ""}` : "Saved to the case timeline" });
+    }
     withUndo("Case updated", () => update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? after : r)) })));
     // The steps that matter in a chargeback or SEPA dossier go on the hash-chained timeline as they are recorded.
     const m = milestoneFromEvent(before, input);

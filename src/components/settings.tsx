@@ -6,9 +6,10 @@ import { downloadBlob } from "@/lib/download";
 import { markBackedUp, useBackupAge } from "@/lib/backup";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AlarmClock, ArrowLeft, Bell, BookOpen, CalendarClock, Download, FileText, KeyRound, LifeBuoy, MessageCircle, RotateCcw, ScrollText, ShieldCheck, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
+import { AlarmClock, ArrowLeft, Bell, BookOpen, CalendarClock, Download, FileText, FlaskConical, Keyboard, KeyRound, LifeBuoy, MessageCircle, ScrollText, ShieldCheck, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
 import { RULE_META } from "@/lib/audit/engine";
-import { actions, useAppState } from "@/lib/data/store";
+import { openShortcuts } from "@/components/shortcuts";
+import { actions, hasOwnData, useAppState } from "@/lib/data/store";
 import type { Currency, RuleId, Sensitivity } from "@/lib/types";
 import { CURRENCIES, currencyName } from "@/lib/currencies";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -121,9 +122,11 @@ export function SettingsView() {
   };
   const back = () => { if (pushed.current) { pushed.current = false; window.history.back(); } else setView("menu"); };
   const [picDialog, setPicDialog] = useState(false);
-  const [confirm, setConfirm] = useState<null | "reset" | "clear">(null);
+  const [confirm, setConfirm] = useState<null | "sample" | "clear">(null);
   const [typed, setTyped] = useState("");
   const st = s.settings;
+  const hasSample = s.invoices.some((i) => i.source === "demo");
+  const loadSample = () => { actions.resetDemo(); setConfirm(null); saved("Sample data loaded."); };
   const saved = (message: string) => notify({ message });
   const density = useDensity();
   const redact = useRedact();
@@ -164,6 +167,7 @@ export function SettingsView() {
             <p className="mb-2 px-1 text-sm text-muted-foreground">More</p>
             <ul className="divide-y divide-border rounded-xl bg-card">
               <li><DarkModeRow /></li>
+              <li className="max-lg:hidden"><button type="button" onClick={openShortcuts} className={cn(menuRow, "w-full cursor-pointer rounded-none!")}><MenuRowBody icon={Keyboard} label="Keyboard shortcuts" /></button></li>
               {MORE.map((m) => <li key={m.href}><Link href={m.href} className={cn(menuRow, "rounded-none! [li:last-child>&]:rounded-b-xl!")}><MenuRowBody icon={m.icon} label={m.label} /></Link></li>)}
             </ul>
           </div>
@@ -259,6 +263,12 @@ export function SettingsView() {
                   <div className="px-4"><MutedChecks /></div>
                 </Group>
 
+                <Group title="Sample data">
+                  <Row label="Fictional example bills" hint={hasSample ? "Takes the examples out. Your own records stay." : "Loads a made-up set so you can try things out."}>
+                    <Button onClick={() => { if (hasSample) actions.removeSample(); else if (hasOwnData(s)) setConfirm("sample"); else loadSample(); }}><FlaskConical className="size-4" aria-hidden />{hasSample ? "Remove sample data" : "Load sample data"}</Button>
+                  </Row>
+                </Group>
+
                 <Group title="Screen sharing">
                   <div className="px-4"><Toggle id="redact-mode" label="Privacy mode" description="Blurs names, account and invoice numbers, emails and addresses it recognises. Check your screen before sharing: it can miss some." checked={redact} onChange={setRedact} /></div>
                 </Group>
@@ -282,7 +292,6 @@ export function SettingsView() {
 
                 <Disclosure title="Danger zone">
                   <div className="divide-y divide-border">
-                    <Row label="Reset to the demo set" hint="Restores the fictional invoices. Your preferences stay."><Button onClick={() => setConfirm("reset")}><RotateCcw className="size-4" aria-hidden />Reset demo data</Button></Row>
                     <Row label="Delete everything" hint="Permanently removes all records and your profile." danger><Button variant="danger" onClick={() => setConfirm("clear")}><Trash2 className="size-4" aria-hidden />Delete all data</Button></Row>
                   </div>
                 </Disclosure>
@@ -293,9 +302,9 @@ export function SettingsView() {
       </div>
 
       <ProfilePictureDialog open={picDialog} onClose={() => setPicDialog(false)} name={profile.name} />
-      <Modal open={confirm === "reset"} onClose={() => setConfirm(null)} title="Reset demo data?">
-        <p className="text-sm text-muted-foreground">This restores the original demo data. Your profile and preferences are kept.</p>
-        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setConfirm(null)}>Cancel</Button><Button variant="primary" onClick={() => { actions.resetDemo(); setConfirm(null); saved("Demo data restored."); }}>Reset demo data</Button></div>
+      <Modal open={confirm === "sample"} onClose={() => setConfirm(null)} title="Replace your data with sample data?">
+        <p className="text-sm text-muted-foreground">This swaps your invoices, credit notes, vendors, agreed rates, review decisions and recovery cases for the fictional sample set. Your profile and settings stay. Export a copy first if you want to keep what you have.</p>
+        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setConfirm(null)}>Cancel</Button><Button variant="primary" onClick={loadSample}>Load sample data</Button></div>
       </Modal>
       <Modal open={confirm === "clear"} onClose={() => { setConfirm(null); setTyped(""); }} title="Delete all data?">
         <p className="text-sm text-muted-foreground">This permanently removes all invoices, vendors and recovery cases, and blanks your profile. Export first if you want a copy.</p>
