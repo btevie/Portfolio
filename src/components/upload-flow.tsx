@@ -203,28 +203,14 @@ export function UploadFlow() {
         const xmlText = job.file && /\.xml$/i.test(job.name) ? await job.file.text() : undefined; // structured e-invoice: read exactly, never sent to an AI reader
         const fileData = job.file && /\.(pdf|eml|png|jpe?g|webp)$/i.test(job.name) ? await job.file.arrayBuffer() : undefined;
         patch(job.id, { progress: STAGES[1].at, stage: STAGES[1].label });
-        const isPdf = fileData && job.name.toLowerCase().endsWith(".pdf");
         const rawAiPayload = job.text ?? fileText;
-        // Only when the person switched the on-device AI reader on in Settings. Nothing is posted anywhere by default.
-        if ((rawAiPayload || isPdf) && isLocalAiOn()) {
+        // Only when the person switched the on-device AI reader on in Settings. Text only: the health screen cannot see into an encoded PDF, so PDFs never go to the model.
+        if (rawAiPayload && isLocalAiOn()) {
           try {
-            let contentToSend = rawAiPayload;
-            let fileTypeToSend: "text" | "csv" | "pdf" = job.text !== undefined ? "text" : "csv";
-            let isBase64 = false;
-
-            if (isPdf && fileData) {
-              const bytes = new Uint8Array(fileData);
-              let binary = "";
-              for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
-              contentToSend = btoa(binary);
-              fileTypeToSend = "pdf";
-              isBase64 = true;
-            }
-
             const aiRes = await fetch("/api/ai-audit", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ content: contentToSend, fileType: fileTypeToSend, isBase64 }),
+              body: JSON.stringify({ content: rawAiPayload, fileType: job.text !== undefined ? "text" : "csv" }),
             });
             if (aiRes.ok) extracted = await aiRes.json();
           } catch { /* the local AI reader is optional: the built-in reader below runs instead */ }

@@ -12,7 +12,7 @@ export default function Privacy() {
         <p>Making a <strong>dispute pack</strong> sends what is printed on it (vendor, invoice number, amounts, the lines and your message), your licence key if you have one, and, if you hide names, the words to hide. The server builds the file, sends it back and does not save it. <strong>Medical bills are not sent:</strong> their pack is built in your browser.</p>
       </Section>
       <Section title="Optional local AI reader">
-        <p>Off by default. If you switch it on in Settings, text of a bill the normal reader could not understand is sent to an AI model (Ollama) running on this same computer, through this app’s own local address. It never goes to the internet or to Overbill, only works when the app is opened on your own computer, and is never used for medical documents.</p>
+        <p>Off by default. If you switch it on in Settings, CSV files and pasted text are first given to an AI model (Ollama) running on this same computer, through this app’s own local address. It never goes to the internet or to Overbill, only works when the app is opened on your own computer, and is never used for medical documents.</p>
       </Section>
       <Section title="What is saved, and what is not">
         <ul>

@@ -34,7 +34,7 @@ export default function Pricing() {
           <li>Printable dispute pack with the evidence</li>
           <li>Track what you asked back in Recovery, including from bank statement matches</li>
         </ul>
-        <p>Pay once and keep it. The key is checked on your device, so nothing about your bills or your key is sent anywhere.</p>
+        <p>Pay once and keep it. The key is checked on your device. When you make a dispute pack, the key and the pack’s details are sent to our server, which builds the file and does not save them.</p>
         <Buy plan="Pro" />
       </Section>
       <Section title="Practice: €299 a year">
