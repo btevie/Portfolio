@@ -21,7 +21,7 @@ export default function Privacy() {
         </ul>
       </Section>
       <Section title="Encryption">
-        <p>Until you sign up with a password on this device or turn on the lock, the saved details are <strong>not encrypted</strong>. Anyone who can use this browser profile can read them, and so can browser extensions you have installed. Use a private device.</p>
+        <p>Unless you turn on the lock, or sign up with a password on this device without online sign-in or Google, the saved details are <strong>not encrypted</strong>. Anyone who can use this browser profile can read them, and so can browser extensions you have installed. Use a private device.</p>
       </Section>
       <Section title="If you clear your browser data">
         <p>Everything is lost. There is no copy anywhere else and nobody can recover it for you. Make a backup from <Link href="/data" className="font-semibold text-primary underline">Your data</Link> before you clear anything.</p>
