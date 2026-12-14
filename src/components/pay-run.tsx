@@ -23,7 +23,6 @@ import { dueDatesCalendar } from "@/lib/calendar";
 import { safeCsvRow } from "@/lib/csv-safe";
 import { recurringSignals } from "@/lib/recurring-watch";
 import { emptyMedical, missingShort, needsChecks } from "@/lib/medical-tracking";
-import { isSimulated } from "@/lib/evidence";
 import { cn } from "@/lib/cn";
 import type { Currency, Invoice } from "@/lib/types";
 import { Button, EmptyState, LinkButton } from "@/components/ui";
