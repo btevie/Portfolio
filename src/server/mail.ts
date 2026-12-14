@@ -17,3 +17,4 @@ export async function sendMail(to: string, subject: string, text: string): Promi
 
 /** The link is built from the configured address, never from the request's Host header. The token sits after #, so it is not logged. */
 export const confirmLink = (token: string) => `${new URL("/log-in", process.env.OVERBILL_PUBLIC_URL).href}#confirm=${token}`;
+export const resetLink = (token: string) => `${new URL("/log-in", process.env.OVERBILL_PUBLIC_URL).href}#reset=${token}`;

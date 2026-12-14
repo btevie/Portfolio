@@ -1,5 +1,5 @@
 "use client";
-import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { downloadBlob } from "@/lib/download";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, CalendarPlus, CheckCheck, Clock3, MessageCircle } from "lucide-react";

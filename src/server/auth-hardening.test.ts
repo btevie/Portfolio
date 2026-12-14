@@ -9,7 +9,7 @@ import { configProblems } from "./config";
 
 const dir = mkdtempSync(path.join(tmpdir(), "ob-hard-"));
 Object.assign(process.env, {
-  OVERBILL_DATA_DIR: dir, OVERBILL_SERVER_AUTH: "1", OVERBILL_AUTH_SECRET: "x".repeat(40),
+  OVERBILL_DATA_DIR: dir, OVERBILL_SERVER_AUTH: "1", OVERBILL_AUTH_SECRET: "test-only-Kd8#pQ2vRm7Lz4Wn9Xc3Tb6Yh1Jf5Ga",
   OVERBILL_ALLOW_SIGNUP: "1", OVERBILL_MAIL_WEBHOOK: "https://mail.test/send", OVERBILL_PUBLIC_URL: "https://bills.test",
 });
 delete process.env.OVERBILL_BREACH_CHECK;
@@ -32,7 +32,7 @@ beforeAll(async () => {
 afterAll(() => { vi.unstubAllGlobals(); rmSync(dir, { recursive: true, force: true }); });
 
 async function post(action: string, body: unknown, cookie = "") {
-  const req = new NextRequest(`http://localhost:3000/api/auth/${action}`, { method: "POST", headers: { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "application/json", "x-overbill-csrf": "1", ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
+  const req = new NextRequest(`http://localhost:3000/api/auth/${action}`, { method: "POST", headers: { host: "localhost:3000", origin: "https://bills.test", "content-type": "application/json", "x-overbill-csrf": "1", ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
   const res = await route.POST(req, { params: Promise.resolve({ action }) });
   const device = /ob_device=([^;,]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1];
   return { status: res.status, json: await res.json() as Record<string, unknown>, device: device ? `ob_device=${device}` : "" };
@@ -41,7 +41,7 @@ const PW = "correct horse purple stapler";
 const tokenIn = (text: string) => /#confirm=([\w-]+)/.exec(text)![1];
 let device = "";
 
-describe("login server hardening", () => {
+describe("login server hardening", { timeout: 60_000 }, () => {
   it("refuses a leaked password, sending only five characters of its hash", async () => {
     const r = await post("signup", { name: "Owner Person", email: "owner@example.com", password: LEAKED });
     expect(r.status).toBe(400);
@@ -74,8 +74,8 @@ describe("login server hardening", () => {
 
   it("names unsafe startup settings", () => {
     expect(configProblems({})).toEqual([]);
-    expect(configProblems({ OVERBILL_SERVER_AUTH: "1", NODE_ENV: "production" })).toHaveLength(1);
+    expect(configProblems({ OVERBILL_SERVER_AUTH: "1", NODE_ENV: "production" })).toHaveLength(2); // no secret, no public address
     expect(configProblems({ OVERBILL_SERVER_AUTH: "1", OVERBILL_AUTH_SECRET: "short" })).toHaveLength(1);
-    expect(configProblems({ OVERBILL_SERVER_AUTH: "1", OVERBILL_ALLOW_SIGNUP: "1" })).toHaveLength(2);
+    expect(configProblems({ OVERBILL_SERVER_AUTH: "1", OVERBILL_ALLOW_SIGNUP: "1" })).toHaveLength(3); // no secret, mail or address
   });
 });

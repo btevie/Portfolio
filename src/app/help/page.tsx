@@ -6,13 +6,13 @@ export const metadata: Metadata = { title: "Help" };
 
 const FAQ: [string, string][] = [
   ["What files can I check?", "CSV files, pasted invoice text and PDFs with selectable text are read in your browser (PDF layout is matched by pattern, so check the figures). Photos and scanned PDFs use on-device text recognition (OCR), which can misread figures; confirm the highlighted fields before the audit runs. If a PDF cannot be opened, Overbill may show a clearly labelled simulated example made from fictional data, not your bill."],
-  ["Where does my data go?", "Nowhere. It is saved in this browser only. Files are never uploaded or kept."],
+  ["Where does my data go?", "It is saved in this browser. The files you add are not kept. Making a dispute pack sends what is printed on it to our server, which builds it and does not save it. Medical bills are not sent."],
   ["What do “Likely error” and “Review needed” mean?", "Likely error means the evidence is strong, for example a duplicate or a sum that does not add up. Review needed means something looks unusual and is worth a look. Neither is confirmed until you decide."],
   ["A finding is wrong. What now?", "Open the invoice and choose “Dismiss, this is expected”. It stops counting toward the amounts at stake."],
   ["What if I clear my browser data?", "Everything is lost. Download a backup from Your data first, and restore it from the same page."],
   ["Does Overbill email vendors or pay bills?", "No. It never contacts vendors, banks or payment services. You copy a dispute note and send it yourself."],
   ["Does logging in protect my data?", "No. Log in and Sign up only set up a profile in this browser, and the password is not stored or checked. Anyone using the same browser profile can open your data. Use a private device and keep a backup."],
-  ["Is it free?", "Yes. There is no server to pay for."],
+  ["Is it free?", "Finding problems is free. Some features may need a Pro licence."],
   ["How do I report a problem?", "This demo has no support inbox yet."],
 ];
 

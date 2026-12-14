@@ -29,6 +29,7 @@ import { Sidebar, SidebarFooter, SidebarHeader, SidebarItem, SidebarNav, Sidebar
 
 function Mark({ className }: { className?: string }) {
   return (
+    // eslint-disable-next-line @next/next/no-img-element -- small local icon
     <img src="/owl.png" alt="" width={36} height={36} decoding="async" className={cn("owl-mascot object-contain", className)} />
   );
 }
@@ -38,6 +39,7 @@ import { useServerSession } from "@/lib/server-auth";
 import { MilestoneWatcher } from "@/components/milestone-watcher";
 import { GlobalDrop } from "@/components/global-drop";
 
+import { LockRequired } from "@/components/lock-required";
 const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
 
 const NAV = [
@@ -189,7 +191,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {persist.dropped > 0 && <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div>}
 
           <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-3 pb-32 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
-            <div key={path} className="slide-in-r">{children}</div>
+            <div key={path} className="slide-in-r"><LockRequired active={serverSession?.enabled === true && path !== "/settings" && hasOwnData(appState)}>{children}</LockRequired></div>
           </main>
 
           <Celebration />

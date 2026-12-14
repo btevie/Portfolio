@@ -3,19 +3,23 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { actions, useAppState } from "@/lib/data/store";
-import { GOOGLE_CLIENT_ID, signInWithGoogle } from "@/lib/google-signin";
+import { GOOGLE_CLIENT_ID, googleIdToken, signInWithGoogle } from "@/lib/google-signin";
 import { startGetStarted } from "@/lib/get-started";
 import { CleanMinimalSignIn } from "@/components/ui/clean-minimal-sign-in";
 import { Avatar } from "@/components/avatar";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Modal } from "@/components/ui";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { authPost, useServerSession } from "@/lib/server-auth";
+import { authPost, passkeySignIn, useServerSession } from "@/lib/server-auth";
+import { BotCheck, botCheckKey } from "@/components/bot-check";
 import { guessablePassword, hasPassword, setPassword as savePassword, verifyPassword, waitSeconds } from "@/lib/local-auth";
 import { enableVault, vaultEnabled } from "@/lib/data/vault-session";
 import { leakedPassword } from "@/lib/breach";
 import { getSnapshotState } from "@/lib/data/store";
 import { MIN_PASSPHRASE, passphraseProblem } from "@/lib/vault";
+
+/** The token from an emailed password-reset link (/log-in#reset=...), or "". */
+const resetLinkToken = () => /^#reset=([\w-]+)$/.exec(window.location.hash)?.[1] ?? "";
 
 /** Log in / sign up for a browser-only app: the "account" is the profile saved on this device. Signing up turns on the lock: the data is encrypted with the password, and the app asks for it again after a reload or a while away. There is no recovery, so sign-up makes the person confirm that. */
 const onHash = (cb: () => void) => { window.addEventListener("hashchange", cb); return () => window.removeEventListener("hashchange", cb); };
@@ -46,6 +50,11 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   const [reset, setReset] = useState(false);
   const [fresh, setFresh] = useState("");
   const token = useSyncExternalStore(onHash, linkToken, () => "");
+  const resetToken = useSyncExternalStore(onHash, resetLinkToken, () => "");
+  const [challenge, setChallenge] = useState("");
+  const [setupCode, setSetupCode] = useState("");
+  const [askBot, setAskBot] = useState(false);
+  const [botRound, setBotRound] = useState(0); // a bot-check answer works once: a new widget for the next try
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const clean = email.trim();
@@ -57,8 +66,9 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
     if (server?.enabled) {
       if (up && password !== again) { setError("The two passwords don’t match."); return; }
       // Server login: the password is checked by the server (Argon2id, rate limited). It never touches this browser's storage.
-      const r = await authPost(up ? "signup" : "login", { email: clean, password, ...(up ? { name: name.trim() } : {}), website });
-      setPassword("");
+      const r = await authPost(up ? "signup" : "login", { email: clean, password, ...(up ? { name: name.trim() } : {}), website, ...(challenge ? { challenge } : {}), ...(up && setupCode ? { setupCode: setupCode.trim() } : {}) });
+      setPassword(""); setChallenge(""); setBotRound((n) => n + 1);
+      if (r.code === "BOT_CHECK_REQUIRED") setAskBot(true);
       if (!r.ok) { setError(r.error ?? "Could not sign in."); return; }
       if (r.stage === "mfa") { setMfa(true); return; }
       if (r.stage === "reset") { setReset(true); return; }
@@ -124,9 +134,46 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
     finish();
   }
 
+  async function onPasskey() {
+    setError(""); setNotice("");
+    const r = await passkeySignIn();
+    if (!r.ok) { setError(r.error ?? "That passkey was not accepted."); return; }
+    if (r.user) actions.updateUser({ name: r.user.name, email: r.user.email, company: user.company });
+    finish();
+  }
+
+  async function sendResetLink() {
+    setError(""); setNotice("");
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { setError("Enter your email address first."); return; }
+    const r = await authPost("forgot", { email: email.trim(), ...(challenge ? { challenge } : {}) });
+    setChallenge(""); setBotRound((n) => n + 1);
+    if (r.code === "BOT_CHECK_REQUIRED") setAskBot(true);
+    if (r.ok) setNotice(r.message ?? "Check your email."); else setError(r.error ?? "Could not send the link.");
+  }
+
+  async function submitResetLink(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await authPost("forgot-confirm", { token: resetToken, next: fresh });
+    if (!r.ok) { setError(r.error ?? "Could not change the password."); return; }
+    setFresh(""); setError("");
+    window.history.replaceState(null, "", window.location.pathname);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    setNotice("Password changed. Log in with the new one.");
+  }
+
   async function onGoogle() {
     setError(""); setNotice("");
     try {
+      if (server?.enabled) {
+        // Server login: the server checks Google's token and only lets in an account that linked it first.
+        const start = await authPost("google/nonce", { purpose: "login" });
+        if (!start.ok || !start.nonce) { setError(start.error ?? "Google sign-in is not available."); return; }
+        const r = await authPost("google/login", { idToken: await googleIdToken(start.nonce) });
+        if (!r.ok) { setError(r.error ?? "Could not sign in."); return; }
+        if (r.stage === "mfa") { setMfa(true); return; }
+        if (r.user) actions.updateUser({ name: r.user.name, email: r.user.email, company: user.company });
+        finish(); return;
+      }
       const g = await signInWithGoogle();
       actions.updateUser({ name: g.name, email: g.email, company: user.company, ...(g.picture ? { picture: g.picture } : {}) });
       finish();
@@ -137,6 +184,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
     <div className="flex min-h-dvh flex-col bg-card px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-foreground sm:px-5 sm:py-6 dark:bg-background [font-family:var(--font-display),system-ui,sans-serif]">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
         <Link href="/" className="flex min-h-11 items-center gap-2.5" aria-label="Overbill home">
+          {/* eslint-disable-next-line @next/next/no-img-element -- small local icon */}
           <img src="/owl.png" alt="" width={36} height={36} className="size-9 object-contain" />
           <span className="text-2xl font-semibold tracking-tight">Overbill</span>
         </Link>
@@ -152,6 +200,14 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
             <input id="confirm-password" type="password" autoFocus autoComplete="current-password" maxLength={128} value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} className="h-12 w-full rounded-xl border bg-background px-3 text-base" />
             {error && <p role="alert" className="text-sm text-bad">{error}</p>}
             <Button type="submit" variant="primary" className="min-h-11 w-full" disabled={!password}>Confirm</Button>
+          </form>
+        ) : resetToken && server?.enabled ? (
+          <form onSubmit={submitResetLink} className="w-full max-w-sm space-y-3 rounded-2xl border bg-card p-6" data-testid="reset-link-form">
+            <h1 className="text-xl font-semibold">Choose a new password</h1>
+            <label htmlFor="reset-link-password" className="sr-only">New password</label>
+            <input id="reset-link-password" type="password" autoFocus autoComplete="new-password" maxLength={128} placeholder="12+ characters" value={fresh} onChange={(e) => { setFresh(e.target.value); setError(""); }} className="h-12 w-full rounded-xl border bg-background px-3 text-base" />
+            {error && <p role="alert" className="text-sm text-bad">{error}</p>}
+            <Button type="submit" variant="primary" className="min-h-11 w-full" disabled={fresh.length < 12}>Save password</Button>
           </form>
         ) : reset ? (
           <form onSubmit={submitReset} className="w-full max-w-sm space-y-3 rounded-2xl border bg-card p-6" data-testid="reset-form">
@@ -187,12 +243,23 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
             { id: "a-password", label: "Password", placeholder: up ? `At least ${MIN_PASSPHRASE} characters` : "Enter your password", type: "password", autoComplete: up ? "new-password" : "current-password", value: password, icon: "lock" as const, onChange: (v: string) => { setPassword(v); setError(""); } },
             ...(up ? [{ id: "a-again", label: "Repeat password", placeholder: "Type it again", type: "password", autoComplete: "new-password", value: again, icon: "lock" as const, onChange: (v: string) => { setAgain(v); setError(""); } }] : []),
           ]}
-          extra={up && !server?.enabled ? (
+          extra={server?.enabled ? (
+            <div className="space-y-2">
+              {up && server.setup && (
+                <div>
+                  <label htmlFor="a-setup" className="mb-1 block text-sm font-medium">Setup code, from the server’s settings</label>
+                  <input id="a-setup" type="password" autoComplete="off" maxLength={200} value={setupCode} onChange={(e) => { setSetupCode(e.target.value); setError(""); }} className="h-12 w-full rounded-xl border bg-background px-3 text-base" />
+                </div>
+              )}
+              {botCheckKey && (up || askBot) && <BotCheck key={botRound} onToken={setChallenge} />}
+              {!up && <Button type="button" className="min-h-11 w-full" onClick={() => void onPasskey()}>Sign in with a passkey</Button>}
+            </div>
+          ) : up ? (
             <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={understood} onChange={(e) => { setUnderstood(e.target.checked); setError(""); }} />I understand: if I forget this password, nobody can recover my bills.</label>
           ) : undefined}
           error={error}
-          onForgot={() => { setError(""); setNotice("There is no reset because there is no online account: nothing leaves this device. Sign up again to set a new local password (your saved data stays unless you clear it)."); }}
-          onGoogle={GOOGLE_CLIENT_ID ? onGoogle : undefined}
+          onForgot={server?.enabled ? () => void sendResetLink() : () => { setError(""); setNotice("There is no reset because there is no online copy of your data. Sign up again to set a new local password (your saved data stays unless you clear it)."); }}
+          onGoogle={GOOGLE_CLIENT_ID && !(server?.enabled && up) ? onGoogle : undefined}
           submitLabel={busy ? "Securing your data…" : up ? "Sign up" : "Log in"}
           onSubmit={submit}
           altAction={<Link href="/demo" className="inline-flex h-12 items-center justify-center rounded-xl border bg-background text-base font-semibold transition-colors hover:bg-muted">Try sample data</Link>}

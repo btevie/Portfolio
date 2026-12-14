@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 const dir = mkdtempSync(path.join(tmpdir(), "ob-auth-neg-"));
 process.env.OVERBILL_DATA_DIR = dir;
 process.env.OVERBILL_SERVER_AUTH = "1";
-process.env.OVERBILL_AUTH_SECRET = "x".repeat(40);
+process.env.OVERBILL_BREACH_CHECK = "0";
+process.env.OVERBILL_AUTH_SECRET = "test-only-Kd8#pQ2vRm7Lz4Wn9Xc3Tb6Yh1Jf5Ga";
 
 type Route = typeof import("@/app/api/auth/[action]/route");
 let route: Route;
@@ -53,10 +54,12 @@ describe("login server refuses", () => {
     const { codeAt } = await import("./totp");
     const other = await signIn(), mine = await signIn();
     const secret = (await post("totp-setup", { password: PW }, mine)).json.secret as string;
-    const recovery = (await post("totp-enable", { code: codeAt(secret, Math.floor(Date.now() / 30_000)) }, mine)).json.recoveryCodes as string[];
-    expect(await stage(mine)).toBe("full");
+    const enabled = await post("totp-enable", { code: codeAt(secret, Math.floor(Date.now() / 30_000)) }, mine);
+    const recovery = enabled.json.recoveryCodes as string[];
+    expect(await stage(enabled.cookie)).toBe("full");
+    expect(await stage(mine)).toBe("none"); // the session is replaced too
     expect(await stage(other)).toBe("none"); // turning 2FA on signs other devices out
-    expect((await post("totp-setup", {}, mine)).status).toBe(409);
+    expect((await post("totp-setup", { password: PW }, enabled.cookie)).status).toBe(409);
 
     // A code that is wrong for every step the server accepts.
     const now = Math.floor(Date.now() / 30_000);

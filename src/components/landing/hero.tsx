@@ -30,6 +30,7 @@ export function Hero() {
         <motion.header initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-14">
           <Link href="/" className="flex min-h-11 items-center gap-2.5" aria-label="Overbill home">
+            {/* eslint-disable-next-line @next/next/no-img-element -- small local icon */}
             <img src="/owl.png" alt="" width={36} height={36} className="size-9 object-contain" />
             <span className="text-2xl font-semibold tracking-tight max-[359px]:hidden">Overbill</span>
           </Link>
@@ -56,7 +57,7 @@ export function Hero() {
           </h1>
           </div>
           <motion.p initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.85 }} className="mt-5 max-w-[40ch] text-lg leading-relaxed text-muted-foreground sm:mt-6 sm:text-xl">
-            Overbill finds the overcharged line on your bill, shows the exact-cent proof, gives a plain-English verdict and drafts your dispute note. Free, no sign-up, and your bills never leave this device.
+            Overbill finds the overcharged line on your bill, shows the exact-cent proof, gives a plain-English verdict and drafts your dispute note. Free, no sign-up.
           </motion.p>
 
           <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 }} className="mt-7 grid gap-3 sm:mt-9 sm:flex sm:flex-wrap">

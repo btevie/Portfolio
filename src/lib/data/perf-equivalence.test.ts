@@ -8,7 +8,6 @@ import { normalizeVendor, parseISO } from "../audit/normalize";
 import { DEFAULT_CONFIG, type AuditContext } from "../audit/types";
 import { synth } from "./testref/synth";
 import { buildChain, sha256Sync, verifyChain } from "../tamper-log";
-import type { Invoice } from "../types";
 
 describe("perf refactors are behaviour-identical", () => {
   const invoices = synth(400, 6);

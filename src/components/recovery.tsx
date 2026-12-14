@@ -9,7 +9,6 @@ import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, Check, ChevronLeft, ChevronRight, Clock3, MessageCircle, PiggyBank, RotateCcw, type LucideIcon } from "lucide-react";
 import { D, formatMoney, isValidDecimal } from "@/lib/audit/money";
-import { daysBetween, parseISO } from "@/lib/audit/normalize";
 import { pendingCreditNote, recoveryStats, today } from "@/lib/data/selectors";
 import { Textarea } from "@/components/ui/textarea";
 import { CaseDetail } from "@/components/recovery-case";
@@ -57,11 +56,6 @@ const STATE: Record<Exclude<RecoveryStatus, "dismissed">, { label: string; Icon:
 
 const FILTERS = [{ value: "all", label: "All", tile: "Disputes" }, { value: "pending", label: "Pending", tile: "Pending" }, { value: "resolved", label: "Resolved", tile: "Resolved" }] as const;
 type Filter = (typeof FILTERS)[number]["value"];
-
-const ago = (iso: string) => {
-  const d = daysBetween(parseISO(iso) ?? 0, parseISO(today()) ?? 0);
-  return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
-};
 
 const PAGE_SIZE = 8;
 

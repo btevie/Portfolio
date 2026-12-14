@@ -11,8 +11,7 @@ import { annualLeakage } from "@/lib/insights/leakage";
 import type { Forecast } from "@/lib/insights/montecarlo";
 import { trackCap } from "@/lib/insights/out-of-pocket";
 import { renewalRadar } from "@/lib/insights/radar";
-import { triageQueue } from "@/lib/insights/triage";
-import { Button, Disclosure, Field, fieldClass, LinkButton } from "@/components/ui";
+import { Button, Disclosure, Field, fieldClass } from "@/components/ui";
 
 const WARN_DAYS = 60;
 

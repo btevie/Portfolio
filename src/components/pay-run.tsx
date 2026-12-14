@@ -5,7 +5,7 @@ import { privacyModeOn, redactForShare } from "@/security/share-redact";
 import { TimingOptimizer } from "@/components/ap/timing-optimizer";
 import { driftScan, isDriftHeld } from "@/lib/ap/payee-drift";
 import { payTiming } from "@/lib/quant/pay-timing";
-import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { downloadBlob } from "@/lib/download";
 import Link from "next/link";
 import { CashFlowView } from "@/components/cash-flow";
 import { useMemo } from "react";

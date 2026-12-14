@@ -267,7 +267,6 @@ import { checkSeal, keyFingerprint, newSealKey, sealChain } from "./evidenceSeal
 import { milestoneFromEvent } from "./evidenceMap";
 import { ownRateEvidence, ownRateLines } from "./rateCards";
 import { RATES_AS_OF, ratesStale } from "./vatAuditor";
-import { appendEntry } from "../tamper-log";
 import { parseLeverage, restoreLeverage, rawTimeline, readSeals } from "../leverage-store";
 import { rateCardStore, timelineStore } from "../prefs";
 import type { RecoveryRecord } from "../types";

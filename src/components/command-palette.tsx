@@ -6,7 +6,7 @@ import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Set
 import { openAuditProof } from "@/components/quant/quant-panel";
 import { openFrontier3 } from "@/components/quant/frontier3-open";
 import { openFrontier4 } from "@/components/quant/frontier4-open";
-import { actions, useAppState } from "@/lib/data/store";
+import { useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
 import { requestPaid } from "@/components/pay-guard";
 

@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const dir = mkdtempSync(path.join(tmpdir(), "ob-conc-"));
 process.env.OVERBILL_DATA_DIR = dir;
 process.env.OVERBILL_SERVER_AUTH = "1";
-process.env.OVERBILL_AUTH_SECRET = "x".repeat(40);
+process.env.OVERBILL_AUTH_SECRET = "test-only-Kd8#pQ2vRm7Lz4Wn9Xc3Tb6Yh1Jf5Ga";
 process.env.OVERBILL_BREACH_CHECK = "0";
 
 type Route = typeof import("@/app/api/auth/[action]/route");

@@ -73,7 +73,7 @@ function LocalAiGroup() {
   const change = async (v: boolean) => { setLocalAi(v); setStatus(v ? "Checking…" : ""); if (v) setStatus((await localAiStatus()).message); };
   return (
     <div>
-    <Group title="AI helper for messy bills" description="Optional, and off by default. Most people never need it. Nothing leaves your computer, and medical documents are never given to it.">
+    <Group title="AI helper for messy bills" description="Optional, and off by default. Most people never need it. Medical documents are never given to it.">
       <div className="px-4">
         <Toggle id="local-ai" checked={on} onChange={change} label="Let a helper on this computer try bills Overbill can't read" />
       </div>

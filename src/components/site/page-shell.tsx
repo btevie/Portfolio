@@ -20,6 +20,7 @@ export function PageShell({ title, intro, children }: { title: string; intro?: s
     <div className="flex min-h-dvh flex-col bg-white text-foreground dark:bg-background [font-family:var(--font-display),system-ui,sans-serif]">
       <header className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3 px-5 py-5">
         <Link href="/" className="flex min-h-11 items-center gap-2.5" aria-label="Overbill home">
+          {/* eslint-disable-next-line @next/next/no-img-element -- small local icon */}
           <img src="/owl.png" alt="" width={36} height={36} decoding="async" className="size-9 object-contain" />
           <span className="text-xl font-semibold tracking-tight">Overbill</span>
         </Link>

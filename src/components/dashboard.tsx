@@ -7,13 +7,12 @@ import { ContractCountdown } from "@/components/contract-countdown";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
 import { pendingWithVendor } from "@/lib/loop";
-import { FeeContrast } from "@/components/fee-contrast";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { AlertCircle, ArrowRight, CheckCircle2, ChevronRight, Clock3, HeartPulse } from "lucide-react";
 import { CuteBank, CuteJar, CuteShop, CuteTodo } from "@/components/ui/cute-icons";
 import { D, formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
-import { actionQueue, dashboardMetrics, nextActions, pastDueCount, pendingCreditNote, stakeByVendor, type NextAction } from "@/lib/data/selectors";
+import { actionQueue, dashboardMetrics, nextActions, pastDueCount, stakeByVendor, type NextAction } from "@/lib/data/selectors";
 import { SpendBars } from "@/components/spend-bars";
 import { VendorMark } from "@/components/vendor-mark";
 import { SnoozedList } from "@/components/snooze";
@@ -209,8 +208,6 @@ export function Dashboard() {
     );
   }
 
-  const rs = m.recoveryStats;
-  const otherCurrencyCases = state.recovery.filter((r) => r.currency !== cur && r.status !== "dismissed").length;
   const top = m.atStake[0];
   const headline = top ? formatMoney(top.amount, top.currency) : formatMoney(0, cur);
   const flagged = m.needsReview.length > 0;
@@ -220,7 +217,6 @@ export function Dashboard() {
     ? [...vendors.slice(0, 3).map((v) => ({ name: v.vendorName, amount: v.amount })), ...(vendors.length > 3 ? [{ name: `${vendors.length - 3} more`, amount: vendors.slice(3).reduce((a, v) => a.plus(v.amount), D(0)) }] : [])]
       .map((p) => ({ name: p.name, pct: p.amount.div(vendorTotal).times(100).toNumber() }))
     : [];
-  const recoveredNote = pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Disputes page.` : "Only what you marked as received");
   const pastDue = pastDueCount(state);
   const held = pendingWithVendor(state.recovery, state.invoices, cur);
 

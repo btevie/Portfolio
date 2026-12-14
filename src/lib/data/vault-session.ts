@@ -38,7 +38,7 @@ async function store(envelope: string) {
   }
   const x = JSON.parse(envelope);
   await kvSet(SEALED_IDB, envelope); // written first: the pointer is only switched once the data is safe
-  window.localStorage.setItem(SEALED_KEY, JSON.stringify({ format: FORMAT, version: VERSION, kdf: x.kdf, iterations: x.iterations, salt: x.salt, credentialId: x.credentialId, prfSalt: x.prfSalt, inIdb: true }));
+  window.localStorage.setItem(SEALED_KEY, JSON.stringify({ format: FORMAT, version: VERSION, kdf: x.kdf, iterations: x.iterations, salt: x.salt, credentialId: x.credentialId, prfSalt: x.prfSalt, rpId: x.rpId, inIdb: true }));
 }
 
 /** The full sealed envelope, wherever it is kept. */
@@ -52,7 +52,7 @@ async function readSealed(): Promise<string | null> {
 /** Handle to a key held inside the crypto worker. This thread never has the key itself. */
 let key: number | null = null;
 let kdf: Kdf = KDF_PASSPHRASE;
-let passkeyHeader: { credentialId: string; prfSalt: string } | null = null;
+let passkeyHeader: { credentialId: string; prfSalt: string; rpId?: string } | null = null;
 let saltB64 = "";
 let iters = ITERATIONS; // iteration count the in-memory key was derived with
 const listeners = new Set<() => void>();
@@ -154,10 +154,10 @@ export async function confirmOwner(passphrase: string): Promise<void> {
   const raw = window.localStorage.getItem(SEALED_KEY);
   const sealed = await readSealed();
   if (!raw || !sealed) throw new Error("The lock is not on.");
-  const x = safeJsonParse(raw) as { kdf?: string; iterations?: number; salt?: string; credentialId?: string; prfSalt?: string };
+  const x = safeJsonParse(raw) as { kdf?: string; iterations?: number; salt?: string; credentialId?: string; prfSalt?: string; rpId?: string };
   let k: number;
   if (x.kdf === KDF_PASSKEY) {
-    const secret = await passkeyPrf(x.credentialId!, x.prfSalt!).catch(() => { throw new Error("The passkey was not confirmed."); });
+    const secret = await passkeyPrf(x.credentialId!, x.prfSalt!, x.rpId).catch(() => { throw new Error("The passkey was not confirmed."); });
     k = await cryptoClient.derive({ kind: "prf", secret, salt: unb64(x.salt!), info: `${FORMAT}|v${VERSION}` });
   } else {
     const wait = lockWait();
@@ -282,7 +282,7 @@ export const setHiddenLockSeconds = (n: number) => { try { window.localStorage.s
 export async function enableVaultWithPasskey(snapshot: Snapshot): Promise<void> {
   const header = await createPasskey();
   const salt = randomBytes(16);
-  const secret = await passkeyPrf(header.credentialId, header.prfSalt);
+  const secret = await passkeyPrf(header.credentialId, header.prfSalt, header.rpId);
   kdf = KDF_PASSKEY; iters = 0; passkeyHeader = header; saltB64 = b64(salt);
   key = await cryptoClient.derive({ kind: "prf", secret, salt, info: `${FORMAT}|v${VERSION}` });
   const currentJson = snap(snapshot); // read only now: the passkey prompt can stay open for a long time, and another tab may have saved meanwhile
@@ -296,18 +296,18 @@ export async function enableVaultWithPasskey(snapshot: Snapshot): Promise<void> 
 export async function unlockVaultWithPasskey(): Promise<string> {
   const raw = window.localStorage.getItem(SEALED_KEY);
   if (!raw) throw new Error("Nothing is locked on this device.");
-  let x: { kdf?: string; salt?: string; credentialId?: string; prfSalt?: string };
+  let x: { kdf?: string; salt?: string; credentialId?: string; prfSalt?: string; rpId?: string };
   try { x = safeJsonParse(raw) as typeof x; } catch { throw new Error("The locked data on this device is damaged."); }
   if (x.kdf !== KDF_PASSKEY || !x.salt || !x.credentialId || !x.prfSalt) throw new Error("This lock does not use a passkey.");
   const sealed = await readSealed();
   if (!sealed) throw new Error("The locked data on this device is damaged.");
   let secret: Uint8Array;
-  try { secret = await passkeyPrf(x.credentialId, x.prfSalt); } catch (e) { throw new Error(e instanceof Error && /PRF/.test(e.message) ? e.message : "The passkey was not confirmed."); }
+  try { secret = await passkeyPrf(x.credentialId, x.prfSalt, x.rpId); } catch (e) { throw new Error(e instanceof Error && /PRF/.test(e.message) ? e.message : "The passkey was not confirmed."); }
   const k = await cryptoClient.derive({ kind: "prf", secret, salt: unb64(x.salt), info: `${FORMAT}|v${VERSION}` });
   let json: string;
   try { json = await open(sealed, k); } catch { void cryptoClient.drop(k); throw new Error("That passkey does not open this data."); }
   await clearBigPlaintext();
   dropKey();
-  key = k; saltB64 = x.salt; iters = 0; kdf = KDF_PASSKEY; passkeyHeader = { credentialId: x.credentialId, prfSalt: x.prfSalt };
+  key = k; saltB64 = x.salt; iters = 0; kdf = KDF_PASSKEY; passkeyHeader = { credentialId: x.credentialId, prfSalt: x.prfSalt, rpId: x.rpId };
   return json;
 }

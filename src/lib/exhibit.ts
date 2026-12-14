@@ -17,8 +17,10 @@ export interface Writer {
   redacted: boolean;
 }
 
-export function writer(state?: AppState, redact = false): Writer {
-  const res = redact && state ? matcher(privateTerms(state)) : null;
+export function writer(state?: AppState, redact = false, terms?: string[]): Writer {
+  // A server has no app state: it is handed only the words to mask.
+  const hidden = redact ? (terms ?? (state ? privateTerms(state) : null)) : null;
+  const res = hidden ? matcher(hidden) : null;
   const e = (s: string) => (res ? maskText(s, res) : s).replace(/[&<>"']/g, (c) => ESC[c]!);
   const table: Writer["table"] = (head, rows, opts) => {
     const num = new Set(opts?.numeric ?? []);

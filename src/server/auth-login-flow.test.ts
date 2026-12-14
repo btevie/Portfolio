@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 const dir = mkdtempSync(path.join(tmpdir(), "ob-flow-"));
 process.env.OVERBILL_DATA_DIR = dir;
 process.env.OVERBILL_SERVER_AUTH = "1";
-process.env.OVERBILL_AUTH_SECRET = "x".repeat(40);
+process.env.OVERBILL_AUTH_SECRET = "test-only-Kd8#pQ2vRm7Lz4Wn9Xc3Tb6Yh1Jf5Ga";
 delete process.env.OVERBILL_BREACH_CHECK;
 
 // The leak service is faked: whatever is in \`leaked\` counts as breached.
@@ -25,18 +25,20 @@ afterAll(() => { vi.unstubAllGlobals(); rmSync(dir, { recursive: true, force: tr
 const H = { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "application/json", "x-overbill-csrf": "1", "user-agent": "vitest" };
 async function post(action: string, body: unknown, cookie = "") {
   const res = await route.POST(new NextRequest(`http://localhost:3000/api/auth/${action}`, { method: "POST", headers: { ...H, ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) }), { params: Promise.resolve({ action }) });
-  const session = /ob_session=([^;]*)/.exec(res.headers.get("set-cookie") ?? "")?.[1];
-  return { status: res.status, json: await res.json() as Record<string, unknown>, cookie: session ? `ob_session=${session}` : "" };
+  const session = /(ob_session|ob_mfa_challenge)=[^;,]+/.exec(res.headers.get("set-cookie") ?? "")?.[0];
+  return { status: res.status, json: await res.json() as Record<string, unknown>, cookie: session ?? "" };
 }
 const stageOf = async (cookie: string) => (await (await route.GET(new NextRequest("http://localhost:3000/api/auth/session", { headers: { ...H, cookie } }), { params: Promise.resolve({ action: "session" }) })).json() as { stage: string }).stage;
 
 const EMAIL = "ada@example.com", PW = "correct horse purple stapler", PW2 = "velvet anchor mosaic lantern", PW3 = "quiet harbor orbit thimble";
 
 describe("sign-in flow", { timeout: 60_000 }, () => {
-  it("ignores extra fields and replaces whatever session the request arrived with", async () => {
-    const first = await post("signup", { name: "Ada Lovelace", email: EMAIL, password: PW, role: "admin", stage: "full" });
+  it("refuses extra fields and replaces whatever session the request arrived with", async () => {
+    expect((await post("signup", { name: "Ada Lovelace", email: EMAIL, password: PW, role: "admin", stage: "full" })).status).toBe(400);
+    const first = await post("signup", { name: "Ada Lovelace", email: EMAIL, password: PW });
     expect(first.status).toBe(200);
-    const next = await post("login", { email: EMAIL, password: PW, userId: "someone-else" }, first.cookie);
+    expect((await post("login", { email: EMAIL, password: PW, userId: "someone-else" })).status).toBe(400);
+    const next = await post("login", { email: EMAIL, password: PW }, first.cookie);
     expect(next.cookie).not.toBe(first.cookie);
     expect(await stageOf(first.cookie)).toBe("none");
     expect(await stageOf(next.cookie)).toBe("full");
@@ -44,7 +46,7 @@ describe("sign-in flow", { timeout: 60_000 }, () => {
 
   it("asks for the password again before adding an authenticator", async () => {
     const { cookie } = await post("login", { email: EMAIL, password: PW });
-    expect((await post("totp-setup", {}, cookie)).status).toBe(401);
+    expect((await post("totp-setup", {}, cookie)).status).toBe(400);
     expect((await post("totp-setup", { password: "not the password" }, cookie)).status).toBe(401);
     expect((await post("totp-setup", { password: PW }, cookie)).status).toBe(200);
   });
@@ -52,7 +54,7 @@ describe("sign-in flow", { timeout: 60_000 }, () => {
   it("holds a sign-in with a leaked password until it is replaced", async () => {
     leaked.add(PW);
     const held = await post("login", { email: EMAIL, password: PW });
-    expect(held.json).toEqual({ ok: true, stage: "reset" });
+    expect(held.json).toEqual({ ok: true, stage: "reset", code: "PASSWORD_COMPROMISED_RESET_REQUIRED" });
     expect((await post("totp-setup", { password: PW }, held.cookie)).status).toBe(401); // not signed in
     expect((await post("password-reset", { next: PW }, held.cookie)).status).toBe(400);
     const done = await post("password-reset", { next: PW2 }, held.cookie);
@@ -74,7 +76,7 @@ describe("sign-in flow", { timeout: 60_000 }, () => {
     expect(held.json.stage).toBe("mfa");
     expect((await post("password-reset", { next: PW3 }, held.cookie)).status).toBe(401);
     const second = await post("login-totp", { code: codeAt(secret, step) }, held.cookie);
-    expect(second.json).toEqual({ ok: true, stage: "reset" });
+    expect(second.json).toEqual({ ok: true, stage: "reset", code: "PASSWORD_COMPROMISED_RESET_REQUIRED" });
     expect((await post("password-reset", { next: PW3 }, second.cookie)).json.stage).toBe("full");
   });
 

@@ -923,7 +923,7 @@ describe("Z4 honeytoken canary", () => {
     expect(trips).toEqual([]);
     root.localStorage!.getItem(HONEY_KEY);
     expect(trips).toEqual(["getItem"]);
-    (root.localStorage as unknown as Record<string, unknown>)[HONEY_KEY];
+    void (root.localStorage as unknown as Record<string, unknown>)[HONEY_KEY];
     expect(trips).toEqual(["getItem"]); // one alarm per burst
   });
   it("installing twice (React strict mode) does not trip itself and still guards", () => {

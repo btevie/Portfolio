@@ -26,7 +26,8 @@ export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; in
   const search = useSearchParams();
   const wantsProof = search.get("proof") === "1";
   const [proofOpen, setProofOpen] = useState(wantsProof);
-  useEffect(() => { if (wantsProof) setProofOpen(true); }, [wantsProof]); // a link to the proof from this same bill
+  const [seenProof, setSeenProof] = useState(wantsProof); // a link to the proof from this same bill: adjusted while rendering, not in an effect
+  if (wantsProof !== seenProof) { setSeenProof(wantsProof); if (wantsProof) setProofOpen(true); }
   useEffect(() => { const open = () => setProofOpen(true); window.addEventListener(OPEN_AUDIT_PROOF, open); return () => window.removeEventListener(OPEN_AUDIT_PROOF, open); }, []);
   if (isSimulated(inv)) return null;
   const real = invoices.filter((i) => !i.isCredit && !isSimulated(i));

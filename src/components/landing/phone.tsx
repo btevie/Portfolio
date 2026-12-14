@@ -1,18 +1,10 @@
 "use client";
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "framer-motion";
+import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "framer-motion";
 import Image from "next/image";
-import { ArrowUpRight, Check } from "lucide-react";
-import { useEffect, useState } from "react";
 
 /** A phone drawn in code, in a hand, showing Overbill's real first screen. Tilts toward the pointer. */
 export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobile" }) {
   const reduce = useReducedMotion();
-  const [step, setStep] = useState(0);
-  useEffect(() => {
-    if (reduce) return;
-    const t = [setTimeout(() => setStep(1), 1400), setTimeout(() => setStep(2), 4200), setTimeout(() => setStep(3), 4800), setTimeout(() => setStep(4), 7600)];
-    return () => t.forEach(clearTimeout);
-  }, [reduce]);
   const mx = useMotionValue(0), my = useMotionValue(0);
   const sx = useSpring(mx, { stiffness: 120, damping: 18 }), sy = useSpring(my, { stiffness: 120, damping: 18 });
   const rotY = useTransform(sx, [-1, 1], [-8, 8]), rotX = useTransform(sy, [-1, 1], [6, -6]);
@@ -56,26 +48,6 @@ export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobi
           <Image src="/screens/hand.png" alt="A hand holding a phone" width={1536} height={2048} quality={95} priority sizes="(min-width:1024px) 560px, 500px" className="pointer-events-none absolute inset-0 h-full w-full" />
         </motion.div>
       </motion.div>
-
-      {/* Popups: each one appears, says its piece, then goes away for good */}
-      <AnimatePresence>
-        {step === 1 && (
-          <motion.div key="dup" className="absolute top-[26%] left-[1%] z-10 hidden sm:block" initial={{ opacity: 0, x: -24, scale: 0.9 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: -16, scale: 0.95 }} transition={{ type: "spring", stiffness: 160, damping: 16 }}>
-            <div className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-slate-900 shadow-lg">
-              <span className="grid size-7 place-items-center rounded-full bg-green-100 text-green-700"><Check className="size-4" /></span>
-              <div className="leading-tight"><p className="text-xs font-semibold">Duplicate caught</p><p className="text-[11px] text-slate-600">before you paid it</p></div>
-            </div>
-          </motion.div>
-        )}
-        {step === 3 && (
-          <motion.div key="back" className="absolute top-[52%] left-[0%] z-10 hidden sm:block" initial={{ opacity: 0, x: 24, scale: 0.9 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 16, scale: 0.95 }} transition={{ type: "spring", stiffness: 160, damping: 16 }}>
-            <div className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-slate-900 shadow-lg">
-              <span className="grid size-7 place-items-center rounded-full bg-slate-100 text-slate-700"><ArrowUpRight className="size-4" /></span>
-              <div className="leading-tight"><p className="text-xs font-semibold">Overcharge disputed</p><p className="text-[11px] text-slate-600">with a ready-to-send note</p></div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 import { SelectMenu } from "@/components/ui/select-menu";
-import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { downloadBlob } from "@/lib/download";
 import { useState, useSyncExternalStore } from "react";
 import { Download, LockKeyhole } from "lucide-react";
 import { markBackedUp } from "@/lib/backup";

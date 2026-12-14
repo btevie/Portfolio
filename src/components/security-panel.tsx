@@ -28,6 +28,8 @@ export function PanicPanel() {
     setBusy(false); setConfirm(null);
     if (scope === "lock") { setMsg({ ok: true, text: "Locked. The key and the decrypted copy were dropped from memory." }); return; }
     setMsg(r.failed.length ? { ok: false, text: `Wiped ${r.removed.length} stored item${r.removed.length === 1 ? "" : "s"}, but this could not be cleared: ${r.failed.join(", ")}. Clear this site's data in the browser settings.` } : { ok: true, text: `Wiped ${r.removed.length} stored item${r.removed.length === 1 ? "" : "s"}. Reloading…` });
+    // A full page load on purpose: nothing wiped may survive in memory.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     if (!r.failed.length) setTimeout(() => window.location.href = "/", 800);
   }
   return (

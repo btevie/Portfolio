@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cancelStake, disputeStake, payeeStake, PRESSURE_WORDS } from "./stakes";
-import { allSubs, EMPTY_STORE } from "./subs/engine";
+import { allSubs } from "./subs/engine";
 import type { Invoice } from "./types";
 
 const inv = (id: string, date: string, total: string): Invoice => ({ id, vendorId: "v1", vendorName: "Streamly", currency: "EUR", date, total, createdAt: Number(id), lineItems: [] } as unknown as Invoice);

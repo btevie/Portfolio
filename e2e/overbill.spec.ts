@@ -776,7 +776,8 @@ test("recovery case timeline: contact, reply, promise, credit applied and refund
   await expect(sheet.getByRole("region", { name: "Next action" })).toBeVisible();
 
   const record = async (kind: string, fields: Record<string, string>) => {
-    await sheet.getByRole("button", { name: kind }).click();
+    const pick = sheet.getByRole("button", { name: kind });
+    if ((await pick.getAttribute("aria-pressed")) !== "true") await pick.click(); // the usual next update is already chosen
     for (const [label, value] of Object.entries(fields)) await sheet.getByLabel(label).fill(value);
     await sheet.getByRole("button", { name: "Save to timeline" }).click();
   };

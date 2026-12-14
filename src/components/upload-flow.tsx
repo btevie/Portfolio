@@ -116,7 +116,7 @@ export function UploadFlow() {
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, []);
+  }, [setTab]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   // Overlapping runs (a paste during a batch) must not clear "busy" early, and a job is only ever read once.
@@ -303,7 +303,7 @@ export function UploadFlow() {
 
   return (
     <>
-      <PageHeader title="Check a bill" description="Upload or paste a bill. Overbill shows any overcharge to the cent, with a plain verdict and a dispute note. Nothing leaves this device." />
+      <PageHeader title="Check a bill" description="Upload or paste a bill. Overbill shows any overcharge to the cent, with a plain verdict and a dispute note." />
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
           {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
