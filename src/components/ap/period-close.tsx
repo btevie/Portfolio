@@ -86,7 +86,7 @@ export function PeriodClose() {
             {!list.ready && <p className="flex items-start gap-2 text-sm text-warn"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{list.openItems} item{list.openItems === 1 ? " is" : "s are"} still open. You can sign off anyway; the count is recorded.</p>}
             <label className="block text-xs">Note for the record (optional)<input className={cn(fieldClass, "mt-1")} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} /></label>
             <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={sign}>{signoff ? "Sign off again" : "Sign off this month"}</Button><Button onClick={recordEvaluations}>Record checks in workpaper</Button></div>
-            {bills.length === 0 && <p className="text-xs text-muted-foreground">No bills are dated in this month.</p>}
+            {bills.length === 0 && <p className="text-xs text-muted-foreground">No bills are dated in this month.{list.openItems > 0 ? " The open items above carry over from earlier months." : ""}</p>}
           </div>
         </Card>
       )}
