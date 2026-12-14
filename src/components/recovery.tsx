@@ -22,7 +22,6 @@ import { LoopSteps } from "@/components/loop-steps";
 import { AnimatePresence, motion } from "framer-motion";
 import { fmtDate } from "@/lib/format";
 import { VendorMark } from "@/components/vendor-mark";
-import { Rise } from "@/components/ui/rise";
 import { CountUpMoney } from "@/components/count-up";
 import { CycleAnalytics } from "@/components/quant/deep-analysis";
 import type { RecoveryRecord, RecoveryStatus } from "@/lib/types";
@@ -102,10 +101,10 @@ export function Recovery() {
 
   return (
     <div className="mx-auto max-w-xl lg:max-w-none">
-      <Rise className="mb-5">
+      <div className="mb-5">
         <h1 className="text-3xl font-semibold tracking-tight">Disputes</h1>
         <p className="mt-1 text-sm text-muted-foreground">See what you have asked for and what you got back.</p>
-      </Rise>
+      </div>
 
       <p className="mb-2 text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check quotes and statements</Link></p>
       <ClawbackWatch />
@@ -114,7 +113,7 @@ export function Recovery() {
           <div role="group" aria-label="Dispute counts" className={cn("grid grid-cols-3 gap-1 rounded-[1.5rem] bg-muted p-1.5", state.recovery.length === 0 && "lg:col-span-2")}>
             {([FILTERS[0], FILTERS[2], FILTERS[1]] as const).map((f) => (
               <motion.button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => show(f.value)} whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }}
-                initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING}
+                transition={SPRING}
                 className={cn("relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[1.15rem] py-4 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter !== f.value && "hover:bg-card/60")}>
                 {filter === f.value && <motion.span layoutId="case-tile" aria-hidden className="absolute inset-0 rounded-[1.15rem] bg-card shadow-xs" transition={SPRING} />}
                 <span className="num relative font-heading text-4xl leading-none font-medium">{groups[f.value].length}</span>
@@ -124,7 +123,7 @@ export function Recovery() {
           </div>
 
           {state.recovery.length > 0 && (
-            <motion.div role="region" aria-label="Recovery figures" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.08 }} className="flex flex-col justify-between rounded-xl bg-card p-4">
+            <div role="region" aria-label="Recovery figures" className="flex flex-col justify-between rounded-xl bg-card p-4">
               <dl className="grid grid-cols-2 gap-4">
                 <div><dt className="text-xs text-muted-foreground">Money back</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold text-ok"><CountUpMoney value={stats.recovered.toFixed(2)} currency={cur} /></dd></div>
                 <div><dt className="text-xs text-muted-foreground">Still to get. Not money in hand</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold"><CountUpMoney value={stats.potential.toFixed(2)} currency={cur} /></dd></div>
@@ -146,15 +145,15 @@ export function Recovery() {
                 <button type="button" onClick={() => openReport(true)} title="Vendor names and case titles are hidden" className="min-h-11 cursor-pointer text-sm font-semibold text-primary">Share-safe report</button>
               </div>
               </details>
-            </motion.div>
+            </div>
           )}
 
           {unfiled.length > 0 && (
-            <motion.div role="note" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.14 }} className="flex items-center gap-3 rounded-xl bg-card p-4 lg:col-span-2" data-testid="unfiled-note">
+            <div role="note" className="flex items-center gap-3 rounded-xl bg-card p-4 lg:col-span-2" data-testid="unfiled-note">
               <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-hero text-hero-foreground"><AlertCircle className="size-5" /></span>
               <p className="min-w-0 flex-1 text-sm"><span className="num block font-heading text-lg font-semibold">{unfiled.map((t) => formatMoney(t.noCase.toFixed(2), t.currency)).join(", ")}</span><span className="text-muted-foreground">Not disputed yet.</span></p>
               <LinkButton href="/invoices?status=attention" size="sm">Review<span className="sr-only"> those bills</span></LinkButton>
-            </motion.div>
+            </div>
           )}
 
           {otherCur.length > 0 && (
@@ -164,9 +163,9 @@ export function Recovery() {
           )}
         </div>
 
-        <Rise i={3} className="empty:hidden"><CycleAnalytics /></Rise>
+        <div className="empty:hidden"><CycleAnalytics /></div>
 
-        <motion.section aria-labelledby="history-h" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.22 }} className="mt-2 min-w-0">
+        <section aria-labelledby="history-h" className="mt-2 min-w-0">
           <div className="flex min-h-11 items-center justify-between gap-3">
             <h2 id="history-h" className="text-lg font-semibold">Dispute history</h2>
             <div className="hidden items-center gap-2 lg:flex">
@@ -199,7 +198,7 @@ export function Recovery() {
           ) : (
             <div className="mt-3 rounded-xl bg-card px-4">
               <ul aria-label="Cases" className="divide-y divide-border">
-                <AnimatePresence mode="popLayout">{list.map((r, n) => <CaseRow key={r.id} i={n} r={r} onOpen={() => setOpenId(r.id)} select={sel.on ? <RowCheck checked={sel.ids.has(r.id)} onChange={() => sel.toggle(r.id)} label={`Select case ${r.title}`} /> : null} />)}</AnimatePresence>
+                <AnimatePresence mode="popLayout" initial={false}>{list.map((r) => <CaseRow key={r.id} r={r} onOpen={() => setOpenId(r.id)} select={sel.on ? <RowCheck checked={sel.ids.has(r.id)} onChange={() => sel.toggle(r.id)} label={`Select case ${r.title}`} /> : null} />)}</AnimatePresence>
               </ul>
               {pages > 1 && (
                 <nav aria-label="History pages" className="flex items-center justify-between gap-3 border-t border-border py-2">
@@ -233,7 +232,7 @@ export function Recovery() {
           )}
 
           <div className="mt-4 lg:hidden"><MakeButton onClick={() => setAdding(true)} /></div>
-        </motion.section>
+        </section>
 
         <div className="empty:hidden [&>section]:mb-0"><SavingsCard /></div>
         <div className="empty:hidden"><WinsReport /></div>
@@ -251,7 +250,7 @@ function MakeButton({ onClick }: { onClick: () => void }) {
 }
 
 /** One dispute: vendor mark with a status badge, who and what, amount and when. The next step sits right under it. */
-function CaseRow({ r, i = 0, onOpen, select }: { r: RecoveryRecord; i?: number; onOpen: () => void; select?: React.ReactNode }) {
+function CaseRow({ r, onOpen, select }: { r: RecoveryRecord; onOpen: () => void; select?: React.ReactNode }) {
   const follow = followUpState(r, today());
   const status = r.status as Exclude<RecoveryStatus, "dismissed">;
   const { label, Icon, badge } = STATE[status];
@@ -262,7 +261,7 @@ function CaseRow({ r, i = 0, onOpen, select }: { r: RecoveryRecord; i?: number; 
   const still = r.status !== "recovered" && figs.resolved.gt(0) ? figs.outstanding.toFixed(2) : null;
   const hint = r.status !== "recovered" ? act : null;
   return (
-    <motion.li layout="position" initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }} transition={{ ...SPRING, delay: Math.min(i, 8) * 0.05 }} className="py-2.5 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4">
+    <motion.li layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="py-2.5 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4">
       {select}
       <button type="button" data-print-keep aria-label={r.title} aria-describedby={`case-${r.id}`} onClick={onOpen} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted lg:w-auto lg:min-w-0 lg:flex-1">
         <span className="relative shrink-0">

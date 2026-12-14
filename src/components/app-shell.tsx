@@ -20,7 +20,7 @@ import type { SampleKind } from "@/lib/data/seed";
 import { TopBar } from "@/components/top-bar";
 import { NotificationBell } from "@/components/notification-bell";
 import { UserMenu } from "@/components/user-menu";
-import { ShieldCheck, Upload } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { CuteBills, CuteChat, CuteHome, CutePurse, CuteScan, CuteSliders } from "@/components/ui/cute-icons";
 import { MotionConfig, motion } from "framer-motion";
 import { actions, hasOwnData, usePersistStatus, useAppState } from "@/lib/data/store";
@@ -82,7 +82,7 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
           href="/invoices/new" onClick={onNavigate} data-detent title={collapsed ? "Check a bill" : undefined}
           className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border hover:bg-muted")}
         >
-          <Upload className="size-4 shrink-0" aria-hidden />
+          <CuteScan className="size-4 shrink-0" aria-hidden />
           {!collapsed && <span>Check a bill</span>}
           {collapsed && <span className="sr-only">Check a bill</span>}
         </Link>

@@ -157,7 +157,7 @@ export function SettingsView() {
       )}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-8">
         <div className={cn("grid min-w-0 gap-5", view !== "menu" && "max-lg:hidden")}>
-          <motion.button type="button" onClick={() => openSection("account")} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} transition={{ type: "spring", stiffness: 380, damping: 26 }} className="flex cursor-pointer flex-col items-center rounded-xl py-3 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <motion.button type="button" onClick={() => openSection("account")} whileTap={{ scale: 0.97 }} transition={{ type: "spring", stiffness: 380, damping: 26 }} className="flex cursor-pointer flex-col items-center rounded-xl py-3 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <Avatar name={s.user.name} email={s.user.email} picture={s.user.picture} size={88} />
             <span className="mt-3 max-w-full truncate font-heading text-xl font-semibold">{s.user.name || "Your profile"}</span>
             <span className="max-w-full truncate text-sm text-muted-foreground">{s.user.email || "Add your name and email"}</span>

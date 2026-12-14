@@ -5,7 +5,6 @@ import { cn } from "@/lib/cn";
 import { useVendorStats } from "@/lib/data/hooks";
 import { continuationSteps, type ContinuationContext, type Step } from "@/lib/continuation";
 import { Owl } from "@/components/ui/owl";
-import { Rise } from "@/components/ui/rise";
 
 const ROW = "group flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left outline-none transition-colors active:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:hover:bg-muted/60";
 
@@ -30,13 +29,13 @@ export function ContinueOn({ steps, title = "Where to next", className, bare }: 
   if (!steps.length) return null;
   const list = (
     <ul className="space-y-0.5">
-      {steps.map((s, i) => (
+      {steps.map((s) => (
         <li key={s.id}>
-          <Rise i={i}>
+          <div>
             {s.href
               ? <Link href={s.href} data-detent className={ROW}><Body s={s} /></Link>
               : <button type="button" data-detent onClick={s.onClick} className={cn(ROW, "cursor-pointer")}><Body s={s} /></button>}
-          </Rise>
+          </div>
         </li>
       ))}
     </ul>
