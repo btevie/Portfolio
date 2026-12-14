@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Overbill",
     short_name: "Overbill",
-    description: "Check invoices for overcharges and track what you get back. Your data stays on this device.",
+    description: "Check invoices for overcharges and track what you get back. Bills are read and saved in your browser.",
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",

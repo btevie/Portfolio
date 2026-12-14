@@ -57,7 +57,7 @@ export function Hero() {
           </h1>
           </div>
           <motion.p initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.85 }} className="mt-5 max-w-[40ch] text-lg leading-relaxed text-muted-foreground sm:mt-6 sm:text-xl">
-            Overbill finds the overcharged line on your bill, shows the exact-cent proof, gives a plain-English verdict and drafts your dispute note. Free, no sign-up.
+            Overbill finds the overcharged line on your bill, shows the exact-cent proof, gives a plain-English verdict and drafts your dispute note. Bills are read in your browser, and we take 0% of what you get back. Free, no sign-up.
           </motion.p>
 
           <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 }} className="mt-7 grid gap-3 sm:mt-9 sm:flex sm:flex-wrap">

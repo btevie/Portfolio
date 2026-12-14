@@ -62,11 +62,11 @@ function Brand() {
 
 function Privacy() {
   const { collapsed } = useSidebar();
-  if (collapsed) return <ShieldCheck className="size-4 text-muted-foreground" aria-label="Your data stays in this browser" />;
+  if (collapsed) return <ShieldCheck className="size-4 text-muted-foreground" aria-label="Your bills are saved in this browser" />;
   return (
     <p className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
       <ShieldCheck className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
-      <span>Your data stays in this browser.</span>
+      <span>Your bills are saved in this browser.</span>
     </p>
   );
 }

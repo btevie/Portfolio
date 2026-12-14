@@ -250,7 +250,10 @@ export function InvoiceList() {
 
   const split = useMemo(() => {
     const t = stakeSplit(state, audits)[0];
-    return t ? `${formatMoney(t.disputed.toFixed(2), t.currency)} disputed · ${formatMoney(t.total.minus(t.disputed).toFixed(2), t.currency)} not disputed yet` : null;
+    if (!t) return null;
+    const m = (v: typeof t.total) => formatMoney(v.toFixed(2), t.currency);
+    // Same three buckets as Disputes: a drafted case is not "disputed", and not "not disputed" either.
+    return [`${m(t.disputed)} disputed`, ...(t.drafted.gt(0) ? [`${m(t.drafted)} drafted, not sent`] : []), `${m(t.noCase)} not disputed yet`].join(" · ");
   }, [state, audits]);
 
   // Month totals span all pages, so a month split across two pages shows the same honest count on both.

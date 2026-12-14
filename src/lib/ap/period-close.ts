@@ -2,7 +2,7 @@ import { D, str2 } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import { balanceDue } from "../bill-ops";
 import { isSimulated } from "../evidence";
-import { isOpen, type Audits } from "../data/selectors";
+import { dedupeCopies, isOpen, type Audits } from "../data/selectors";
 import { STATUS_LABEL } from "../format";
 import type { AppState, AuditFinding, Invoice, ISODate } from "../types";
 import { driftScan, isDriftHeld } from "./payee-drift";
@@ -39,7 +39,7 @@ export function closeChecklist(state: AppState, audits: Audits, period: string, 
   const uncoded = inPeriod.filter((i) => !state.ap?.coding?.[i.id]);
   const drift = driftScan(inPeriod, state.vendors, state.ap);
   const payee = inPeriod.filter((i) => isDriftHeld(drift[i.id]));
-  const overdue = bills.filter((i) => i.paymentStatus !== "paid" && parseISO(i.dueDate) !== null && i.dueDate <= end && i.date <= end && i.dueDate < today);
+  const overdue = dedupeCopies(bills.filter((i) => i.paymentStatus !== "paid" && parseISO(i.dueDate) !== null && i.dueDate <= end && i.date <= end && i.dueDate < today)).map((g) => g.invoice);
 
   const mk = (id: CloseItemId, title: string, hint: string, rows: CloseRow[]): CloseItem => ({ id, title, hint, count: rows.length, rows, done: rows.length === 0 });
   const items = [
@@ -48,7 +48,7 @@ export function closeChecklist(state: AppState, audits: Audits, period: string, 
     mk("credits", "Unmatched credits", "Credit notes not linked to a bill.", credits.map((i) => ({ id: i.id, label: label(i), detail: `${str2(D(i.total))} ${i.currency}`, href: `/invoices/${i.id}` }))),
     mk("uncoded", "Uncoded bills", "Bills with no bucket yet. Auto-code fills them from vendor history.", uncoded.map((i) => ({ id: i.id, label: label(i), detail: i.date, href: `/invoices/${i.id}` }))),
     mk("payee", "Payment details to verify", "Bills whose bank details differ from the confirmed ones.", payee.map((i) => ({ id: i.id, label: label(i), detail: drift[i.id].headline, href: `/invoices/${i.id}` }))),
-    mk("overdue", "Unpaid and due by month end", "Bills past their due date at the end of the month that are still unpaid.", overdue.map((i) => ({ id: i.id, label: label(i), detail: `${balanceDue(i)} ${i.currency} due ${i.dueDate}`, href: `/invoices/${i.id}` }))),
+    mk("overdue", "Unpaid and due by month end", "Bills past their due date at the end of the month that are still unpaid. A re-sent copy counts once.", overdue.map((i) => ({ id: i.id, label: label(i), detail: `${balanceDue(i)} ${i.currency} due ${i.dueDate}`, href: `/invoices/${i.id}` }))),
   ];
   const openItems = items.reduce((a, i) => a + i.count, 0);
   return { period, items, openItems, ready: items.every((i) => i.id === "disputes" || i.done), billsInPeriod: inPeriod.length };
