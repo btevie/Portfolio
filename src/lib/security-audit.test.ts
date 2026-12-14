@@ -141,7 +141,11 @@ describe("A5 headers, CSP and egress", () => {
   it("browser code never fetches a third-party URL", () => {
     for (const f of sourceFiles()) {
       const code = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, ""); // comments may mention hostile URLs as examples
-      for (const m of code.matchAll(/\bfetch\(\s*["'`](https?:\/\/[^"'`]+)/g)) expect(loopbackOllamaUrl(m[1]), `${f}: ${m[1]}`).not.toBeNull();
+      for (const m of code.matchAll(/\bfetch\(\s*["'`](https?:\/\/[^"'`]+)/g)) {
+        // One exception, server-only and never in the browser bundle: the leaked-password range lookup (5 hash characters).
+        if (f.endsWith("/src/server/breach.ts") && m[1].startsWith("https://api.pwnedpasswords.com/range/")) continue;
+        expect(loopbackOllamaUrl(m[1]), `${f}: ${m[1]}`).not.toBeNull();
+      }
     }
   });
 });

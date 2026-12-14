@@ -28,7 +28,7 @@ export function PageShell({ title, intro, children }: { title: string; intro?: s
           <Link href="/dashboard" className="inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-semibold whitespace-nowrap text-primary-foreground hover:bg-primary-hover">Open app</Link>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-16 sm:pt-12">
+      <main className="mx-auto w-full max-w-2xl flex-1 px-5 pt-8 pb-16 sm:pt-12">
         <h1 className="text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-5xl">{title}</h1>
         {intro && <p className="mt-4 text-lg leading-relaxed text-muted-foreground sm:text-xl">{intro}</p>}
         <div className="mt-8 space-y-10 sm:mt-10">{children}</div>

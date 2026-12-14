@@ -28,7 +28,7 @@ export function useSourceJump(show: () => void) {
   }, [show]);
 }
 
-const chip = "inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-left text-xs outline-none ring-1 ring-border transition-colors hover:bg-primary-soft/50 focus-visible:ring-2 focus-visible:ring-ring";
+const chip = "inline-flex min-h-11 max-w-full cursor-pointer items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-left text-xs outline-none ring-1 ring-border transition-colors hover:bg-primary-soft/50 focus-visible:ring-2 focus-visible:ring-ring";
 
 /** Each citation as a chip: the label, then the exact figure. Click jumps to the line, date or total; terms and earlier bills open their page. */
 export function CiteChips({ citations, className }: { citations: Citation[]; className?: string }) {

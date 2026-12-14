@@ -26,7 +26,7 @@ export default function Privacy() {
         <p>Everything is lost. There is no copy anywhere else and nobody can recover it for you. Make a backup from <Link href="/data" className="font-semibold text-primary underline">Your data</Link> before you clear anything.</p>
       </Section>
       <Section title="Profile, log in and passwords">
-        <p>Sign up and Log in set up or look up a <strong>local profile</strong> (name, email and an optional picture) saved in this browser. It is not an online account. The password is kept only as a salted hash on this device and is checked on the Log in screen, but it is <strong>a screen lock, not encryption</strong>: your saved invoices stay readable in this browser profile whatever the password. Do not reuse a real password here.</p>
+        <p>Sign up and Log in set up or look up a <strong>local profile</strong> (name, email and an optional picture) saved in this browser. It is not an online account. <strong>Signing up encrypts</strong> what is saved in this browser with your password (AES-256-GCM), and the app asks for it again after a reload or a while away. <strong>There is no reset</strong>: a forgotten password means the data cannot be opened. Without signing up, saved data is not encrypted unless you turn on the lock in Settings. When you sign up, the first 5 characters of a fingerprint of your password are checked against a public list of leaked passwords (Have I Been Pwned); the password itself is never sent. Do not reuse a real password here.</p>
         <p>To actually encrypt your saved data, turn on <strong>Lock</strong> in Settings (passphrase or passkey). There is no password reset, because nothing is stored anywhere else.</p>
       </Section>
       <Section title="Third parties">

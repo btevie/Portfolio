@@ -69,10 +69,10 @@
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   /* One elevation scale: a hairline edge plus a short, low shadow. No heavy drops. */
-  --shadow-sm: 0 2px 6px -2px rgb(192 74 118 / 0.14);
-  --shadow-md: 0 0 0 1px rgb(160 70 100 / 0.05), 0 4px 10px -4px rgb(160 70 100 / 0.12);
-  --shadow-lg: 0 0 0 1px rgb(160 70 100 / 0.06), 0 8px 20px -8px rgb(160 70 100 / 0.16);
-  --shadow-xl: 0 0 0 1px rgb(160 70 100 / 0.06), 0 12px 28px -10px rgb(160 70 100 / 0.18);
+  --shadow-sm: 0 2px 6px -2px rgb(59 99 232 / 0.14);
+  --shadow-md: 0 0 0 1px rgb(40 90 70 / 0.05), 0 4px 10px -4px rgb(40 90 70 / 0.12);
+  --shadow-lg: 0 0 0 1px rgb(40 90 70 / 0.06), 0 8px 20px -8px rgb(40 90 70 / 0.16);
+  --shadow-xl: 0 0 0 1px rgb(40 90 70 / 0.06), 0 12px 28px -10px rgb(40 90 70 / 0.18);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-xl: calc(var(--radius) * 1.1);
   --radius-2xl: calc(var(--radius) * 1.4);
@@ -82,40 +82,40 @@
 
 :root {
   color-scheme: dark;
-  --selected: #ffe6ee;
-  --stripe-a: #f4a9c0;
-  --stripe-b: #e88fac;
-  --background: #1f1519;
-  --foreground: #fbeff2;
-  --card: #2a1d23;
-  --card-foreground: #fbeff2;
-  --popover: #33242b;
-  --popover-foreground: #fbeff2;
-  --primary: #f4a9c0;
-  --primary-foreground: #4a1226;
-  --secondary: #3b2931;
-  --secondary-foreground: #fbeff2;
-  --muted: #3b2931;
-  --muted-foreground: #dbbdc8;
-  --accent: #4a343d;
-  --accent-foreground: #fbeff2;
+  --selected: #e6f4ea;
+  --stripe-a: #7f9bff;
+  --stripe-b: #a3b8ff;
+  --background: #10231b;
+  --foreground: #eaf6ee;
+  --card: #1a3328;
+  --card-foreground: #eaf6ee;
+  --popover: #21402f;
+  --popover-foreground: #eaf6ee;
+  --primary: #7f9bff;
+  --primary-foreground: #101a52;
+  --secondary: #244034;
+  --secondary-foreground: #eaf6ee;
+  --muted: #244034;
+  --muted-foreground: #b9d3c3;
+  --accent: #2d4d3e;
+  --accent-foreground: #eaf6ee;
   --destructive: oklch(0.75 0.13 32);
-  --border: #4a3540;
-  --input: #8c6b79;
-  --ring: #f4a9c0;
-  --chart-1: #f4a9c0;
+  --border: #2f4f40;
+  --input: #6f9580;
+  --ring: #7f9bff;
+  --chart-1: #7f9bff;
   --chart-2: #8b959c;
   --chart-3: #efd48a;
   --chart-4: #67bcdc;
   --chart-5: #3a4145;
-  --sidebar: #190f13;
-  --sidebar-foreground: #fbeff2;
-  --sidebar-primary: #f4a9c0;
-  --sidebar-primary-foreground: #4a1226;
-  --sidebar-accent: #3b2931;
-  --sidebar-accent-foreground: #fbeff2;
-  --sidebar-border: #3b2931;
-  --sidebar-ring: #f4a9c0;
+  --sidebar: #0c1a14;
+  --sidebar-foreground: #eaf6ee;
+  --sidebar-primary: #7f9bff;
+  --sidebar-primary-foreground: #101a52;
+  --sidebar-accent: #244034;
+  --sidebar-accent-foreground: #eaf6ee;
+  --sidebar-border: #244034;
+  --sidebar-ring: #7f9bff;
   --ok: oklch(0.86 0.12 135);
   --ok-bg: oklch(0.29 0.05 135);
   --ok-line: oklch(0.43 0.08 135);
@@ -130,46 +130,46 @@
   --hero-muted: #65531f;
   --hero-clear: #d4e6b0;
   --radius: 1.5rem;
-  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.04), 0 10px 24px -10px rgb(30 10 18 / 0.55);
+  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.04), 0 10px 24px -10px rgb(2 14 8 / 0.55);
 }
 
 /* Light is the default; dark only when the person picks it. */
 :root[data-theme="light"] {
   color-scheme: light;
-  --selected: #6b3346;
-  --stripe-a: #c04a76;
-  --stripe-b: #d4688f;
-  --background: #fff6f4;
-  --foreground: #4a2f3a;
-  --card: #fffcf9;
-  --card-foreground: #4a2f3a;
+  --selected: #1f3a2e;
+  --stripe-a: #3b63e8;
+  --stripe-b: #6f8ef5;
+  --background: #e9f4ea;
+  --foreground: #1f3a2e;
+  --card: #ffffff;
+  --card-foreground: #1f3a2e;
   --popover: #ffffff;
-  --popover-foreground: #4a2f3a;
-  --primary: #c04a76;
+  --popover-foreground: #1f3a2e;
+  --primary: #3b63e8;
   --primary-foreground: #ffffff;
-  --secondary: #fdecee;
-  --secondary-foreground: #4a2f3a;
-  --muted: #fdecee;
-  --muted-foreground: #7a5a66;
-  --accent: #fadce3;
-  --accent-foreground: #4a2f3a;
+  --secondary: #e3f0e4;
+  --secondary-foreground: #1f3a2e;
+  --muted: #e3f0e4;
+  --muted-foreground: #3b5345;
+  --accent: #d5ead8;
+  --accent-foreground: #1f3a2e;
   --destructive: oklch(0.55 0.15 30);
-  --border: #f3dce0;
-  --input: #b08595;
-  --ring: #c04a76;
-  --chart-1: #c04a76;
+  --border: #d3e6d6;
+  --input: #8aa896;
+  --ring: #3b63e8;
+  --chart-1: #3b63e8;
   --chart-2: #6b7680;
   --chart-3: #e2ad55;
   --chart-4: #5aa7c9;
   --chart-5: #e9d9d3;
-  --sidebar: #fff9f7;
-  --sidebar-foreground: #4a2f3a;
-  --sidebar-primary: #c04a76;
+  --sidebar: #f3faf3;
+  --sidebar-foreground: #1f3a2e;
+  --sidebar-primary: #3b63e8;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #fbe3e8;
-  --sidebar-accent-foreground: #4a2f3a;
-  --sidebar-border: #f3dce0;
-  --sidebar-ring: #c04a76;
+  --sidebar-accent: #dcefdf;
+  --sidebar-accent-foreground: #1f3a2e;
+  --sidebar-border: #d3e6d6;
+  --sidebar-ring: #3b63e8;
   --ok: oklch(0.5 0.1 142);
   --ok-bg: oklch(0.96 0.05 125);
   --ok-line: oklch(0.86 0.09 125);
@@ -185,7 +185,7 @@
   --hero-muted: #6e5a22;
   --hero-clear: #e4f1c4;
   --radius: 1.5rem;
-  --shadow-pop: 0 0 0 1px rgb(160 70 100 / 0.04), 0 10px 24px -10px rgb(160 70 100 / 0.2);
+  --shadow-pop: 0 0 0 1px rgb(40 90 70 / 0.04), 0 10px 24px -10px rgb(40 90 70 / 0.2);
 }
 
 @layer base {
@@ -246,10 +246,10 @@
 }
 
 /* Soft raised surfaces: a faint top highlight and a long, gentle shadow */
-.soft { background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 6px 16px -10px rgb(160 70 100 / 0.14); }
-.soft-pill { background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 3px 8px -5px rgb(160 70 100 / 0.16); }
-html:not([data-theme="light"]) .soft { box-shadow: 0 0 0 1px var(--border), 0 8px 20px -12px rgb(30 10 18 / 0.7); } /* shadows are tinted toward the slate background, never pure black */
-html:not([data-theme="light"]) .soft-pill { box-shadow: 0 0 0 1px var(--border), 0 4px 10px -6px rgb(30 10 18 / 0.6); }
+.soft { background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 6px 16px -10px rgb(40 90 70 / 0.14); }
+.soft-pill { background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 3px 8px -5px rgb(40 90 70 / 0.16); }
+html:not([data-theme="light"]) .soft { box-shadow: 0 0 0 1px var(--border), 0 8px 20px -12px rgb(2 14 8 / 0.7); } /* shadows are tinted toward the slate background, never pure black */
+html:not([data-theme="light"]) .soft-pill { box-shadow: 0 0 0 1px var(--border), 0 4px 10px -6px rgb(2 14 8 / 0.6); }
 
 /* Hatched fill: the "not there yet" part of a bar */
 .hatch { background-image: repeating-linear-gradient(135deg, color-mix(in oklch, var(--foreground) 24%, transparent) 0 1.5px, transparent 1.5px 6px); }
@@ -289,8 +289,8 @@ html { scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transpar
 /* Sliding views: full-width, directional. The outgoing view stays mounted and leaves by 100% while the incoming one arrives from the other side, over it, with scale and a shadow for depth. 300ms on the spring-like ease-out. Clipped only while a slide runs. Reduced motion (system or Calm) never mounts the outgoing view. */
 .slide-stage { overflow-x: clip; isolation: isolate; }
 .slide-layer { will-change: transform; backface-visibility: hidden; }
-@keyframes slide-in-r { from { transform: translate3d(8%, 0, 0) scale(0.995); box-shadow: -8px 0 20px -10px rgb(30 10 18 / 0.08); } to { transform: none; box-shadow: 0 0 0 transparent; } }
-@keyframes slide-in-l { from { transform: translate3d(-8%, 0, 0) scale(0.995); box-shadow: 8px 0 20px -10px rgb(30 10 18 / 0.08); } to { transform: none; box-shadow: 0 0 0 transparent; } }
+@keyframes slide-in-r { from { transform: translate3d(8%, 0, 0) scale(0.995); box-shadow: -8px 0 20px -10px rgb(2 14 8 / 0.08); } to { transform: none; box-shadow: 0 0 0 transparent; } }
+@keyframes slide-in-l { from { transform: translate3d(-8%, 0, 0) scale(0.995); box-shadow: 8px 0 20px -10px rgb(2 14 8 / 0.08); } to { transform: none; box-shadow: 0 0 0 transparent; } }
 @keyframes slide-out-l { from { transform: none; opacity: 1; } to { transform: translate3d(-8%, 0, 0) scale(0.995); opacity: 0.85; } }
 @keyframes slide-out-r { from { transform: none; opacity: 1; } to { transform: translate3d(8%, 0, 0) scale(0.995); opacity: 0.85; } }
 .slide-in-r { animation: slide-in-r var(--dur-3) var(--ease-out); position: relative; z-index: 1; background: var(--color-background, transparent); }
@@ -411,8 +411,8 @@ html { scroll-padding-top: calc(5rem + env(safe-area-inset-top)); scroll-padding
 
 
 /* Kawaii sticker-book layer. Plump corners, a cream highlight and a thin "sticker" lip under each card. Colour never carries meaning here: emerald stays for savings, amber/red for real problems. */
-:root[data-theme="light"] [data-slot="card"] { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(160 70 100 / 0.05); }
-:root:not([data-theme="light"]) [data-slot="card"] { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(30 10 18 / 0.25); }
+:root[data-theme="light"] [data-slot="card"] { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(40 90 70 / 0.05); }
+:root:not([data-theme="light"]) [data-slot="card"] { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(2 14 8 / 0.25); }
 :root { --blush: #fbe6e1; --mint: #dcebdf; --cream: #fffdf8; }
 
 /* Squish: a soft bounce on press for cards and chips that are tappable. Same detent as buttons, so the spring stays one family. */
@@ -463,10 +463,10 @@ a:hover > .owl-mascot { animation-duration: 1.2s; }
 .bar-gradient { background-color: var(--primary); } /* the selected month: one flat colour */
 
 /* Clean and premium: a quiet pastel wash behind everything, hairline cards with a soft layered shadow, glassy floating nav, gently lit primary buttons, tidy type. */
-:root { --shadow-card: 0 1px 1px rgb(160 70 100 / 0.04), 0 6px 18px -8px rgb(160 70 100 / 0.14); }
+:root { --shadow-card: 0 1px 1px rgb(40 90 70 / 0.04), 0 6px 18px -8px rgb(40 90 70 / 0.14); }
 /* Cards: one visible lavender edge on every box, plus a soft shadow. Rings are kept where a box already has one. */
-:root { --card-edge: #f0ccd5; --hairline: #f8e5e8; --card-spacing-lg: 1.5rem; }
-:root:not([data-theme="light"]) { --card-edge: #6e4b5a; --hairline: #3e2b34; }
+:root { --card-edge: transparent; --hairline: #e2efe3; --card-spacing-lg: 1.5rem; }
+:root:not([data-theme="light"]) { --card-edge: transparent; --hairline: #264236; }
 [data-slot="card"], section.rounded-3xl, section.rounded-2xl.bg-card, section.rounded-xl.bg-card, details.rounded-xl.bg-card { border: 1px solid var(--card-edge); }
 [data-slot="card"] { box-shadow: var(--shadow-card); --card-spacing: 1.5rem; }
 section[class*="ring-"] { border: 1px solid var(--tw-ring-color, var(--card-edge)); }
@@ -480,11 +480,11 @@ h1, h2, h3, .font-heading { letter-spacing: -0.012em; }
 hr, .divide-y > :not(:first-child) { border-color: color-mix(in oklch, var(--border) 35%, transparent); }
 /* Fewer lines: section rules inside cards and the pill outlines on filter chips fade to a whisper. */
 [data-slot="card"] :is(.border-t, .border-b) { border-color: color-mix(in oklch, var(--border) 35%, transparent); }
-.soft-pill, .soft { box-shadow: 0 1px 2px rgb(160 70 100 / 0.06); }
-html:not([data-theme="light"]) :is(.soft, .soft-pill) { box-shadow: 0 1px 2px rgb(30 10 18 / 0.4); }
+.soft-pill, .soft { box-shadow: 0 1px 2px rgb(40 90 70 / 0.06); }
+html:not([data-theme="light"]) :is(.soft, .soft-pill) { box-shadow: 0 1px 2px rgb(2 14 8 / 0.4); }
 :focus-visible { outline-offset: 3px; }
 @media (prefers-reduced-motion: no-preference) { [data-slot="card"] { transition: box-shadow var(--dur-2) var(--ease-out), translate var(--dur-3) var(--ease-spring); } }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) { :root:not([data-calm]) :is(a[data-slot="card"], [data-slot="card"][class*="cursor-pointer"]):hover { translate: 0 -2px; box-shadow: 0 2px 2px rgb(160 70 100 / 0.05), 0 14px 28px -12px rgb(160 70 100 / 0.2); } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { :root:not([data-calm]) :is(a[data-slot="card"], [data-slot="card"][class*="cursor-pointer"]):hover { translate: 0 -2px; box-shadow: 0 2px 2px rgb(40 90 70 / 0.05), 0 14px 28px -12px rgb(40 90 70 / 0.2); } }
 
 /* Extra cute: pills are little stickers, buttons squish, cards get a soft sparkle when opened. */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { :root:not([data-calm]) [data-slot="button"]:not(:disabled):hover { translate: 0 -1px; } }
@@ -545,8 +545,21 @@ a, [role="tab"], summary, input, select, textarea { transition: color var(--dur-
 @media (hover: hover) { .divide-y > :is(li, a):hover:has(:is(a, button)), a.divide-y-row:hover { background-color: color-mix(in oklch, var(--muted) 45%, transparent); } }
 .divide-y > :is(li, a) { transition: background-color 0.15s; }
 .divide-y > :is(li, a):active:has(:is(a, button)) { background-color: color-mix(in oklch, var(--muted) 70%, transparent); }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) { :root:not([data-theme="light"]):not([data-calm]) :is(a[data-slot="card"], [data-slot="card"][class*="cursor-pointer"]):hover { box-shadow: 0 14px 28px -12px rgb(30 10 18 / 0.55); } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { :root:not([data-theme="light"]):not([data-calm]) :is(a[data-slot="card"], [data-slot="card"][class*="cursor-pointer"]):hover { box-shadow: 0 14px 28px -12px rgb(2 14 8 / 0.55); } }
 .recharts-bar-rectangle path, .recharts-rectangle { transition: opacity 0.15s, filter 0.15s; }
 @media (hover: hover) { .recharts-bar-rectangle:hover path { filter: brightness(1.06); } }
 :root[data-calm] :is(.divide-y > :is(li, a), .recharts-bar-rectangle path) { transition: none; }
 @media (prefers-reduced-motion: reduce) { .divide-y > :is(li, a), .recharts-bar-rectangle path { transition: none; } }
+
+
+/* Floating nav: a soft green-tinted shadow, never black. */
+nav[aria-label="Main"].fixed { box-shadow: 0 10px 30px -12px rgb(40 90 70 / 0.35); }
+:root:not([data-theme="light"]) nav[aria-label="Main"].fixed { box-shadow: 0 10px 30px -12px rgb(2 14 8 / 0.6); }
+
+/* Scenery, flat shapes only: sky, sun, three hills, a path and a few trees. It sits behind the page and never moves. */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-repeat: no-repeat; background-size: 100% 100%; background-image: url(/scene/day-m.svg); }
+:root:not([data-theme="light"]) body::before { background-image: url(/scene/night-m.svg); }
+@media (min-width: 1024px) { body::before { background-image: url(/scene/day-d.svg); } :root:not([data-theme="light"]) body::before { background-image: url(/scene/night-d.svg); } }
+@media print { body::before { display: none; } }
+/* The page layer has no outgoing twin, so it needs no solid backing. Without this it hid the scenery behind one flat panel. */
+main > .slide-in-r { background: transparent; }

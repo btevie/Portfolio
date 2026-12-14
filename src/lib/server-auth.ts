@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 
 /** Browser side of the login server (src/app/api/auth). Every request is same-origin JSON with the header the server requires. */
-export type ServerSession = { enabled: boolean; stage: "none" | "mfa" | "full"; user?: { email: string; name: string; totpEnabled: boolean } };
-export type AuthReply = { ok: boolean; error?: string; stage?: "mfa" | "full"; user?: ServerSession["user"]; secret?: string; uri?: string; recoveryCodes?: string[] };
+export type ServerSession = { enabled: boolean; stage: "none" | "mfa" | "reset" | "full"; user?: { email: string; name: string; totpEnabled: boolean } };
+export type AuthReply = { ok: boolean; error?: string; stage?: "mfa" | "reset" | "full" | "verify"; user?: ServerSession["user"]; secret?: string; uri?: string; recoveryCodes?: string[] };
 
 export async function authPost(action: string, body: Record<string, unknown> = {}): Promise<AuthReply> {
   try {

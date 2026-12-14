@@ -17,6 +17,9 @@ export function getDb(): DatabaseSync {
   const fresh = !existsSync(file);
   const d = new DatabaseSync(file);
   if (fresh) try { chmodSync(file, 0o600); } catch { /* ignore */ }
+  // An older sessions table refuses the newer stages. Sessions are disposable, so it is rebuilt and everyone signs in again.
+  const old = d.prepare("SELECT sql FROM sqlite_master WHERE name = 'sessions'").get() as { sql: string } | undefined;
+  if (old && !old.sql.includes("'mfa-reset'")) d.exec("DROP TABLE sessions");
   d.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
@@ -35,7 +38,7 @@ export function getDb(): DatabaseSync {
     CREATE TABLE IF NOT EXISTS sessions (
       id_hash TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      stage TEXT NOT NULL CHECK (stage IN ('mfa','full')),
+      stage TEXT NOT NULL CHECK (stage IN ('mfa','mfa-reset','reset','full')),
       created_at INTEGER NOT NULL,
       expires_at INTEGER NOT NULL,
       last_seen INTEGER NOT NULL,
@@ -48,6 +51,7 @@ export function getDb(): DatabaseSync {
       code_hash TEXT NOT NULL,
       PRIMARY KEY (user_id, code_hash)
     );
+    CREATE TABLE IF NOT EXISTS pending_signups (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL, pw_hash TEXT NOT NULL, expires_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS rate (key TEXT PRIMARY KEY, n INTEGER NOT NULL, reset_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, event TEXT NOT NULL, user_id TEXT, ip_hash TEXT);
   `);

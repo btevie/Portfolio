@@ -26,6 +26,19 @@ describe("licence keys", () => {
     expect((await verifyLicense(k)).ok).toBe(true);
     expect(await verifyLicense(k, new Date(Date.now() + 40 * 864e5))).toEqual({ ok: false, reason: "expired" });
   });
+  it("a practice key lasts a year by default, through its last day; pro does not expire", async () => {
+    const r = await verifyLicense(make("practice"));
+    if (!r.ok || !r.license.exp) throw new Error("practice key has no expiry");
+    expect((Date.parse(r.license.exp) - Date.parse(r.license.issued)) / 864e5).toBe(365);
+    const key = make("practice");
+    expect((await verifyLicense(key, new Date(`${r.license.exp}T23:59:00Z`))).ok).toBe(true);
+    expect((await verifyLicense(key, new Date(Date.parse(r.license.exp) + 864e5))).ok).toBe(false);
+    const pro = await verifyLicense(make("pro"));
+    expect(pro.ok && pro.license.exp).toBeUndefined();
+  });
+  it("refuses a mistyped --days instead of making an endless key", () => {
+    for (const d of ["abc", "0", "-5", "1.5"]) expect(() => make("practice", "--days", d), d).toThrow();
+  });
   it("free plan gets no paid features; pro gets them", () => {
     expect(planAllows("free", "dispute-send")).toBe(false);
     expect(planAllows("pro", "bank-track")).toBe(true);

@@ -57,7 +57,7 @@ export default function HowItWorks() {
       </Section>
       <div className="flex flex-wrap gap-3">
         <Link href="/demo" className="inline-flex h-14 items-center rounded-full bg-primary px-7 text-base font-semibold text-primary-foreground hover:bg-primary-hover">Try with sample data</Link>
-        <Link href="/invoices/new" className="inline-flex h-14 items-center rounded-full border px-7 text-base font-semibold hover:bg-muted">Check an invoice</Link>
+        <Link href="/invoices/new" className="inline-flex h-14 items-center rounded-full border px-7 text-base font-semibold hover:bg-muted">Check a bill</Link>
       </div>
     </PageShell>
   );

@@ -26,7 +26,7 @@ import { copySensitive } from "@/lib/clipboard";
 import { AiSecondOpinionCard } from "@/components/ai-second-opinion";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
 import { CiteChips, useSourceJump } from "@/components/citations";
 import { PrimarySignalCard } from "@/components/primary-signal";
@@ -54,7 +54,7 @@ import { EscalationGenerator } from "@/components/domain/escalate";
 import { BillLab } from "@/components/parity/bill-lab";
 import { ThreeWayPanel } from "@/components/domain/three-way-panel";
 import { WhatIf } from "@/components/domain/what-if";
-import { QuantPanel } from "@/components/quant/quant-panel";
+import { OPEN_AUDIT_PROOF, QuantPanel } from "@/components/quant/quant-panel";
 import { FindingTelemetry } from "@/components/quant/telemetry";
 import { RateCapInput } from "@/components/quant/limited-fix";
 import { SplitBill } from "@/components/split-bill";
@@ -83,7 +83,10 @@ export function InvoiceDetail({ id }: { id: string }) {
   const [asked, setNoteFor] = useState<AuditFinding[] | null | undefined>(undefined);
   const wantsNote = useSearchParams().get("dispute") === "1"; // "New dispute" links open the note straight away
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false); // opens by itself in forensic mode
+  const wantsProof = useSearchParams().get("proof") === "1";
+  const [moreOpen, setMoreOpen] = useState(wantsProof); // the audit-proof links and palette commands open it, since the proof lives inside
+  useEffect(() => { if (wantsProof) setMoreOpen(true); }, [wantsProof]); // a link to the proof from this same bill
+  useEffect(() => { const show = () => setMoreOpen(true); window.addEventListener(OPEN_AUDIT_PROOF, show); return () => window.removeEventListener(OPEN_AUDIT_PROOF, show); }, []);
   const [tab, setTab] = useState("findings");
   const [allLines, setAllLines] = useState(false); // long itemised bills render the first rows only, until asked
   const showLines = useCallback(() => { setTab("lines"); setAllLines(true); }, []); // a cited line can be past the first window

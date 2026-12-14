@@ -40,7 +40,7 @@ export function SpendBars({ months: all, format, currency }: { months: Month[]; 
         ))}
       </div>
 
-      <div className="mt-3 flex h-20 items-stretch sm:h-24 gap-1 lg:mt-4 lg:h-auto lg:min-h-32 lg:flex-1">
+      <div className="mt-3 flex h-20 items-stretch gap-0 sm:h-24 sm:gap-1 lg:mt-4 lg:h-auto lg:min-h-32 lg:flex-1">
         {months.map((m) => {
           const on = m.label === sel.label;
           const height = `${m[metric] > 0 ? Math.max(4, (m[metric] / peak) * 100) : 0}%`;
@@ -48,7 +48,7 @@ export function SpendBars({ months: all, format, currency }: { months: Month[]; 
           return (
             <button key={m.label} type="button" aria-pressed={on} onClick={() => setPicked(m.label)}
               aria-label={`${m.label}: ${format(m.total)} invoiced, ${format(m.flagged)} on flagged bills`}
-              className="group flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-2 rounded-lg">
+              className="group flex min-w-11 flex-1 cursor-pointer flex-col items-center gap-2 rounded-lg">
               <span className="flex w-full flex-1 items-end justify-center">
                 <motion.span aria-hidden initial={reduce ? false : { height: 0 }} animate={{ height }} transition={SPRING}
                   className={cn("flex w-full max-w-7 flex-col overflow-hidden rounded-t-lg transition-opacity", on ? "bar-gradient" : metric === "flagged" ? "flag-fill" : "bg-primary", !on && "opacity-40 group-hover:opacity-70")}>

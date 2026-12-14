@@ -65,7 +65,7 @@ function BillHealth({ clear, review, overdue, stake, split, others, onReview }: 
       {split && <p className="num text-xs text-muted-foreground" data-testid="stake-split">{split}</p>}
       {others.length > 0 && <p className="num text-sm text-muted-foreground">Also {others.join(", ")}</p>}
       <ul className="mt-2 grid w-full flex-1 grid-cols-3 content-center divide-x divide-border rounded-lg bg-muted/60 py-1.5">
-        {([[overdue, "Flagged, past due", "text-bad"], [review, "To review", "text-warn"], [clear, "Nothing flagged", "text-ok"]] as const).map(([n, label, tone]) => (
+        {([[overdue, "Overdue, to check", "text-bad"], [review, "Other to check", "text-warn"], [clear, "Nothing flagged", "text-ok"]] as const).map(([n, label, tone]) => (
           <li key={label} className="px-1"><span className={cn("num block font-heading text-base leading-tight font-semibold", n > 0 ? tone : "text-muted-foreground")}>{n}</span><span className="block text-xs text-muted-foreground">{label}</span></li>
         ))}
       </ul>
@@ -281,7 +281,7 @@ export function InvoiceList() {
       </header>
 
       {state.invoices.length === 0 ? (
-        <EmptyState icon={FileText} title="No bills yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Audit a bill</LinkButton><LinkButton href={SAMPLE_AUDIT_HREF}>Try a sample audit</LinkButton></div>}>Your bill history starts here. Add a bill to start checking for overcharges.</EmptyState>
+        <EmptyState icon={FileText} title="No bills yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton><LinkButton href={SAMPLE_AUDIT_HREF}>Try a sample audit</LinkButton></div>}>Your bill history starts here. Add a bill to start checking for overcharges.</EmptyState>
       ) : (
         <>
           <div className="mb-5">
@@ -328,7 +328,7 @@ export function InvoiceList() {
               <label className="min-w-0"><span className="sr-only">Filter by vendor</span>
                 <SelectMenu compact label="Filter by vendor" value={vendorFilter} onChange={(v) => set("vendor", v)} options={[{ value: "", label: "All vendors" }, ...[...state.vendors].sort((a, b) => a.name.localeCompare(b.name)).map((v) => ({ value: v.id, label: v.name }))]} /></label>
               <label className="min-w-0"><span className="sr-only">Filter by payment status{status === "credits" ? " (not available for credit notes, which are not payable)" : ""}</span>
-                <SelectMenu compact label="Filter by payment status" disabled={status === "credits"} title={status === "credits" ? "Credit notes are not payable, so payment status does not apply" : undefined} value={payFilter} onChange={(v) => set("pay", v)} options={[{ value: "", label: "Any payment" }, { value: "unpaid", label: "Unpaid" }, { value: "overdue", label: "Past due" }, { value: "paid", label: "Paid (set by you)" }]} /></label>
+                <SelectMenu compact label="Filter by payment status" disabled={status === "credits"} title={status === "credits" ? "Credit notes are not payable, so payment status does not apply" : undefined} value={payFilter} onChange={(v) => set("pay", v)} options={[{ value: "", label: "Any payment" }, { value: "unpaid", label: "Unpaid" }, { value: "overdue", label: "Overdue" }, { value: "paid", label: "Paid (set by you)" }]} /></label>
               <label className="min-w-0"><span className="sr-only">Filter by date</span>
                 <SelectMenu compact label="Filter by date" value={period} onChange={(v) => set("period", v)} options={PERIODS.map((p) => ({ ...p }))} /></label>
               <input aria-label={`Total over (${minCur})`} inputMode="decimal" placeholder={`Over (${minCur})`} value={minText} onChange={(e) => setMany({ min: e.target.value, cur: e.target.value ? minCur : "" })} aria-invalid={Boolean(minText.trim()) && min === null}
@@ -376,7 +376,7 @@ export function InvoiceList() {
                               const overdue = !invoice.isCredit && !isSimulated(invoice) && paymentStatusAt(invoice) === "overdue";
                               const flagged = !invoice.isCredit && !isSimulated(invoice) && classification !== "CLEAR";
                               const Mark = invoice.isCredit ? ArrowDownLeft : overdue ? Clock3 : flagged || isSimulated(invoice) ? AlertCircle : Check;
-                              const word = invoice.isCredit ? `Credit, ${credit === "settled" ? "settled" : credit === "unmatched" ? "unmatched" : "to confirm"}` : isSimulated(invoice) ? "Simulated" : overdue ? "Past due" : flagged ? "Review" : invoice.paymentStatus === "paid" ? "Paid" : "Unpaid";
+                              const word = invoice.isCredit ? `Credit, ${credit === "settled" ? "settled" : credit === "unmatched" ? "unmatched" : "to confirm"}` : isSimulated(invoice) ? "Simulated" : overdue ? "Overdue" : flagged ? "Review" : invoice.paymentStatus === "paid" ? "Paid" : "Unpaid";
                               return (
                                 <Link href={`/invoices/${invoice.id}`} className="flex items-center gap-3 border-b border-border py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted">
                                   <span aria-hidden className={cn("grid size-12 shrink-0 place-items-center rounded-lg", overdue ? "bg-bad-bg text-bad" : flagged || isSimulated(invoice) || invoice.isCredit ? "bg-warn-bg text-warn" : "bg-ok-bg text-ok")}><Mark className="size-5" /></span>
@@ -410,7 +410,7 @@ export function InvoiceList() {
                       <MotionRow key={invoice.id} i={i} href={`/invoices/${invoice.id}`} className="group cursor-pointer transition-colors hover:bg-primary-soft/35">
                         {sel.on && <td data-no-print className="pl-2" onClick={(e) => e.stopPropagation()}><RowCheck checked={sel.ids.has(invoice.id)} onChange={() => sel.toggle(invoice.id)} label={`Select ${invoice.vendorName} ${invoice.number}`} /></td>}
                         <td className="px-5 py-4"><Link href={`/invoices/${invoice.id}`} className="font-semibold text-ink hover:text-primary hover:underline">{invoice.vendorName}</Link>{invoice.medical && <span className="ml-2"><span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-foreground ring-1 ring-primary/30"><HeartPulse className="size-3" aria-hidden />Medical</span></span>}<div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground"><span>{invoice.number}, {fmtDate(invoice.date)}</span>{invoice.extraction === "mock" ? <Pill tone="warn" title="Figures are a scripted demo example, not read from your file">Simulated</Pill> : invoice.source === "upload" && <Pill tone="primary">Uploaded</Pill>}</div></td>
-                        <td className="max-w-[320px] px-3 py-4"><p className="truncate text-sm text-ink">{invoice.isCredit ? "Credit note, not payable, not counted as spend" : finding?.title ?? "Nothing flagged"}</p>{!invoice.isCredit && paymentStatusAt(invoice) === "overdue" && <p className="mt-0.5 text-xs font-medium text-bad">Past due</p>}</td>
+                        <td className="max-w-[320px] px-3 py-4"><p className="truncate text-sm text-ink">{invoice.isCredit ? "Credit note, not payable, not counted as spend" : finding?.title ?? "Nothing flagged"}</p>{!invoice.isCredit && paymentStatusAt(invoice) === "overdue" && <p className="mt-0.5 text-xs font-medium text-bad">Overdue</p>}</td>
                         <td className="num px-3 py-4 text-right"><span className="font-semibold">{formatMoney(invoice.total, invoice.currency)}</span>{amountAtRisk.gt(0) && <p className="mt-0.5 text-xs font-medium text-warn">{formatMoney(amountAtRisk, invoice.currency)} possible overcharge</p>}</td>
                         <td className="px-5 py-4"><Link href={`/invoices/${invoice.id}`} className="inline-flex items-center gap-2">{invoice.isCredit ? (creditPos.get(invoice.id) ? <CreditStatusPill status={creditPos.get(invoice.id)!.status} /> : <Pill tone="info">Credit note</Pill>) : isSimulated(invoice) ? <Pill tone="bad">Simulated</Pill> : <ClassBadge value={classification} size="sm" />}<ArrowUpRight className="size-3.5 text-subtle opacity-0 transition-opacity group-hover:opacity-100" aria-hidden /></Link></td>
                       </MotionRow>

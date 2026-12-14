@@ -33,7 +33,7 @@ export function proxy(request: NextRequest) {
   // Server login (opt-in): a page that is not public needs a session cookie. This is only a quick turn-away; the server checks the session itself.
   if (process.env.OVERBILL_SERVER_AUTH === "1") {
     const p = request.nextUrl.pathname;
-    const open = OPEN_PATHS.has(p) || p.startsWith("/api/auth/") || p === "/sw.js" || p === "/manifest.webmanifest";
+    const open = OPEN_PATHS.has(p) || p.startsWith("/api/auth/") || p === "/api/breach" || p === "/sw.js" || p === "/manifest.webmanifest";
     const cookie = request.cookies.get(process.env.NODE_ENV === "production" ? "__Host-ob_session" : "ob_session");
     if (!open && !cookie) { const r = NextResponse.redirect(new URL("/log-in", request.url)); r.headers.set("Cache-Control", "no-store"); r.headers.set("Content-Security-Policy", csp); return r; }
   }

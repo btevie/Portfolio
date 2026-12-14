@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#020617",
     orientation: "portrait",
     shortcuts: [
-      { name: "Check an invoice", url: "/invoices/new" },
+      { name: "Check a bill", url: "/invoices/new" },
       { name: "Bills to pay", url: "/pay-run" },
       { name: "Recovery", url: "/disputes" },
     ],

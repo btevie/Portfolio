@@ -44,7 +44,7 @@ export function PiggyBank({ compact = false }: { compact?: boolean }) {
 
   return (
     // No outline anywhere: a soft lavender blob, a filled pig and gold coins. (The odd radius keeps the global card border rules off it.)
-    <section aria-labelledby="piggy-h" data-testid="piggy-bank" className="relative min-w-0 overflow-hidden rounded-[2rem] px-4 py-3 sm:px-5" style={{ background: "color-mix(in oklch, var(--primary) 9%, var(--card))" }}>
+    <section aria-labelledby="piggy-h" data-testid="piggy-bank" className="relative min-w-0 overflow-hidden rounded-[2rem] bg-card/80 px-4 py-3 ring-1 ring-foreground/25 sm:px-5" >
       <div className="flex items-center gap-3">
         <div className="relative shrink-0 pt-4">
           <Owl size={compact ? 28 : 32} mood={waiting > 0 ? "scan" : "idle"} className="absolute top-0 left-4 z-10" />

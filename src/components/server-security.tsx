@@ -20,8 +20,8 @@ export function ServerSecurity() {
 
   async function begin() {
     setMsg("");
-    const r = await authPost("totp-setup");
-    if (r.ok && r.secret && r.uri) setSetup({ secret: r.secret, qr: qrDataUrl(r.uri) }); else setMsg(r.error ?? "Could not start setup.");
+    const r = await authPost("totp-setup", { password: pw });
+    if (r.ok && r.secret && r.uri) { setSetup({ secret: r.secret, qr: qrDataUrl(r.uri) }); setPw(""); } else setMsg(r.error ?? "Could not start setup.");
   }
   async function confirm() {
     const r = await authPost("totp-enable", { code });
@@ -39,7 +39,12 @@ export function ServerSecurity() {
   return (
     <div className="space-y-4 rounded-xl border border-line p-4 text-sm" data-testid="server-security">
       <div><p className="font-semibold">Sign-in security</p><p className="text-muted-foreground">Signed in as {session.user?.email}. Two-step sign-in asks for a code from an authenticator app after your password.</p></div>
-      {!on && !setup && <Button onClick={() => void begin()}>Set up two-step sign-in</Button>}
+      {!on && !setup && (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-48 flex-1"><label htmlFor="totp-on-pw" className="mb-1 block font-medium">Password, to set up two-step sign-in</label><input id="totp-on-pw" type="password" autoComplete="current-password" className={fieldClass} value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+          <Button disabled={!pw} onClick={() => void begin()}>Set up two-step sign-in</Button>
+        </div>
+      )}
       {setup && (
         <div className="space-y-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}

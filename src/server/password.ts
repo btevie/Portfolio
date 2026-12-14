@@ -2,7 +2,17 @@ import { argon2, randomBytes, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { keyed } from "./secrets";
 
-const argon2Async = promisify(argon2) as (alg: string, p: object) => Promise<Buffer>;
+const argon2Raw = promisify(argon2) as (alg: string, p: object) => Promise<Buffer>;
+
+/** Each check holds 64 MiB, so only a few run at once and the rest wait: a flood of sign-ins cannot exhaust memory. */
+const AT_ONCE = 4;
+let running = 0;
+const waiting: (() => void)[] = [];
+async function argon2Async(alg: string, p: object): Promise<Buffer> {
+  if (running >= AT_ONCE) await new Promise<void>((go) => waiting.push(go));
+  else running++;
+  try { return await argon2Raw(alg, p); } finally { const next = waiting.shift(); if (next) next(); else running--; }
+}
 
 /** Argon2id, 64 MiB, 3 passes (OWASP's guidance). The password is first run through a keyed hash, so a stolen database alone cannot be attacked offline. */
 const PARAMS = { memory: 65_536, passes: 3, parallelism: 1, tagLength: 32 };

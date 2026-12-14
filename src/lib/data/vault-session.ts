@@ -137,11 +137,34 @@ export async function unlockVault(passphrase: string): Promise<string> {
   if (!sealed) { void cryptoClient.drop(k); throw new Error("The locked data on this device is damaged."); }
   let json: string;
   try { json = await open(sealed, k); } catch { void cryptoClient.drop(k); noteFail(); throw new Error("Wrong passphrase."); }
+  failedSinceOpen = failures.count();
   try { window.localStorage.removeItem(FAIL_KEY); } catch { /* ignore */ }
   await clearBigPlaintext(); // left behind by locks turned on before this was cleared
   dropKey();
   key = k; saltB64 = x.salt; iters = x.iterations!; kdf = KDF_PASSPHRASE; // the caller loads the data, then calls announceUnlocked(), so the app never renders before its data is in
   return json;
+}
+
+let failedSinceOpen = 0;
+/** Wrong passwords tried before the last successful unlock. Read once. */
+export function takeFailedTries(): number { const n = failedSinceOpen; failedSinceOpen = 0; return n; }
+
+/** Asks for the password (or passkey) again before a security setting is changed. Throws a message safe to show. */
+export async function confirmOwner(passphrase: string): Promise<void> {
+  const raw = window.localStorage.getItem(SEALED_KEY);
+  const sealed = await readSealed();
+  if (!raw || !sealed) throw new Error("The lock is not on.");
+  const x = safeJsonParse(raw) as { kdf?: string; iterations?: number; salt?: string; credentialId?: string; prfSalt?: string };
+  let k: number;
+  if (x.kdf === KDF_PASSKEY) {
+    const secret = await passkeyPrf(x.credentialId!, x.prfSalt!).catch(() => { throw new Error("The passkey was not confirmed."); });
+    k = await cryptoClient.derive({ kind: "prf", secret, salt: unb64(x.salt!), info: `${FORMAT}|v${VERSION}` });
+  } else {
+    const wait = lockWait();
+    if (wait > 0) throw new Error(`Too many wrong attempts. Try again in ${wait} seconds.`);
+    k = await cryptoClient.derive({ kind: "pbkdf2", secret: passphrase, salt: unb64(x.salt!), iterations: x.iterations! });
+  }
+  try { await open(sealed, k); } catch { noteFail(); throw new Error("Wrong password."); } finally { void cryptoClient.drop(k).catch(() => {}); }
 }
 
 const FAIL_KEY = "overbill:vault-fail";

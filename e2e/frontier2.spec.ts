@@ -3,8 +3,7 @@ import { expect, test } from "@playwright/test";
 test("forensic mode shows the level-2 frontier card", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem("overbill.quant-mode", "1"));
-  await page.goto("/invoices/inv-northwind-7");
+  await page.goto("/invoices/inv-northwind-7?proof=1");
   await page.waitForSelector("html[data-hydrated]");
   await page.getByRole("button", { name: /Forensic: paths/ }).click();
   const panel = page.getByTestId("frontier2-panel");

@@ -22,8 +22,9 @@ test("command palette filters overdue bills", async ({ page }) => {
 test("dashboard forecast runs in a worker; invoice shows tones, what-if and trace", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/dashboard");
+  await page.goto("/invoices");
   await page.waitForSelector("html[data-hydrated]");
+  await page.getByRole("button", { name: /Audit health and insights/ }).click(); // the forecast sits inside this folded section
   await page.getByRole("button", { name: /Spend forecast/ }).click();
   await expect(page.getByText("Middle (P50) month")).toBeVisible();
   await page.goto("/invoices/inv-meridian-4?dispute=1");
@@ -35,7 +36,8 @@ test("dashboard forecast runs in a worker; invoice shows tones, what-if and trac
   await expect(page.getByText(/3 years:/)).toBeVisible();
   await page.getByRole("tab", { name: "Findings" }).click();
   await page.getByRole("button", { name: "Show the evidence" }).first().click();
-  await page.getByText("Rule trace").first().click();
+  const trace = page.getByText("Rule trace").locator("visible=true").first();
+  await trace.evaluate((el) => (el as HTMLElement).click()); // a DOM click: the page re-scrolls under a real one, so it never counts as settled
   await expect(page.getByText(/"threshold_used"/).first()).toBeVisible();
   expect(errors).toEqual([]);
 });

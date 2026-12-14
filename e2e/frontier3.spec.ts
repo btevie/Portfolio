@@ -3,8 +3,7 @@ import { expect, test } from "@playwright/test";
 test("forensic mode shows the level-3 frontier card", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem("overbill.quant-mode", "1"));
-  await page.goto("/invoices/inv-northwind-7");
+  await page.goto("/invoices/inv-northwind-7?proof=1");
   await page.waitForSelector("html[data-hydrated]");
   await page.getByRole("button", { name: /Forensic: robust PCA/ }).click();
   const panel = page.getByTestId("frontier3-panel");
@@ -21,13 +20,14 @@ test("the command palette opens the level-3 card, and typed assumptions stay", a
   await page.goto("/invoices/inv-northwind-7");
   await page.waitForSelector("html[data-hydrated]");
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByLabel("Type a command").fill("robust PCA");
+  await page.getByLabel("Type a command").fill("line-pattern checks");
+  await expect(page.getByRole("dialog").getByText("Open detailed line-pattern checks")).toBeVisible();
   await page.keyboard.press("Enter");
   const field = page.getByTestId("frontier3-panel").getByLabel(/Your cost to contest/);
   await field.fill("500");
   await expect(page.getByTestId("frontier3-panel")).toContainText("No credible demand");
   await page.reload();
   await page.waitForSelector("html[data-hydrated]");
-  await page.getByRole("button", { name: /Forensic: robust PCA/ }).click();
+  // the palette link keeps the card open after a reload, so the typed value is simply still there
   await expect(field).toHaveValue("500");
 });
