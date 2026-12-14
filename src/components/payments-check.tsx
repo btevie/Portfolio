@@ -136,7 +136,7 @@ export function PaymentsCheck() {
         <label htmlFor="stmt-paste" className="sr-only">Statement rows</label>
         <Textarea id="stmt-paste" rows={6} value={pasteText} onChange={(e) => setPasteText(e.target.value)} placeholder={"03/11/2026   NORTHWIND HOSTING NW-47   -166.98\n10/11/2026   NORTHWIND HOSTING NW-47   -166.98"} className="mt-2 text-sm" />
         <div className="mt-2 flex justify-end"><Button variant="primary" disabled={!pasteText.trim()} onClick={() => { setFromClipboard(false); loadText(pasteText); }}>Check pasted rows</Button></div>
-        <p className="mt-2 text-xs text-muted-foreground">Dates, amounts and descriptions are found automatically, with or without a header row. Nothing leaves this device.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Dates, amounts and descriptions are found automatically, with or without a header row.</p>
       </details>
       {fromClipboard && file && <p role="status" className="mt-2 inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-xs">Pasted from clipboard</p>}
       {error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}

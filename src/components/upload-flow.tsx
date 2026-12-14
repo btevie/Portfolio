@@ -116,7 +116,7 @@ export function UploadFlow() {
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, []);
+  }, [setTab]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   // Overlapping runs (a paste during a batch) must not clear "busy" early, and a job is only ever read once.
@@ -303,7 +303,7 @@ export function UploadFlow() {
 
   return (
     <>
-      <PageHeader title="Check an invoice" description="Upload or paste a bill. Overbill shows any overcharge to the cent, with a plain verdict and a dispute note. Nothing leaves this device." />
+      <PageHeader title="Check a bill" description="Upload or paste a bill. Overbill shows any overcharge to the cent, with a plain verdict and a dispute note." />
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
           {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
@@ -329,10 +329,10 @@ export function UploadFlow() {
                 <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of an invoice" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
               <FileDropzone
-                onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml,.xml,.zip" inputLabel="Choose invoice files" label="Drag invoices here" status={dropStatus(jobs)}
+                onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml,.xml,.zip" inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
                 hint={`PDF, photo, email, CSV or ZIP · up to ${MAX_FILES} files`}
               />
-              <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Overbill checks the arithmetic and patterns on a bill or EOB. It is not legal, tax or medical-coding advice. Files are read on this device.</p>
+              <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">We check the maths, tax, duplicates and price changes. This is not legal, tax or medical advice.</p>
               <details className="rounded-lg bg-muted/60 px-3 py-2 text-sm" data-testid="email-tip">
                 <summary className="min-h-9 cursor-pointer font-medium">Tip: check a whole year of bills in seconds</summary>
                 <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
@@ -342,7 +342,6 @@ export function UploadFlow() {
                 </ol>
               </details>
               <div className="pointer-fine:block hidden"><PhoneLink onFile={(f) => void addFiles([f])} /></div>
-              <p role="note" className="text-xs leading-relaxed text-muted-foreground">Nothing is uploaded. For photos, you check the numbers before anything is tested.</p>
             </>
           ) : (
             <Card className="p-4">
@@ -386,7 +385,6 @@ export function UploadFlow() {
           <Card className="p-4 sm:p-5">
             <h2 id="privacy-demo-limits" className="display flex items-center gap-2 text-base font-semibold"><ShieldCheck className="size-4 text-primary" aria-hidden />Private on this device</h2>
             <p className="mt-2 text-sm text-muted-foreground">Your bills are read here in your browser and never uploaded. What we read from them is saved on this device only, unencrypted unless you turn on the lock.</p>
-            <p className="mt-2 text-sm text-muted-foreground">We check the maths, tax, duplicates, prices against your history, and unexpected fees.</p>
           </Card>
           <details className="rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-line max-sm:hidden sm:p-5">
             <summary className="cursor-pointer text-base font-semibold text-ink">Using a spreadsheet (CSV)?</summary>

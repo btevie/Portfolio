@@ -5,7 +5,7 @@ import { privacyModeOn, redactForShare } from "@/security/share-redact";
 import { TimingOptimizer } from "@/components/ap/timing-optimizer";
 import { driftScan, isDriftHeld } from "@/lib/ap/payee-drift";
 import { payTiming } from "@/lib/quant/pay-timing";
-import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { downloadBlob } from "@/lib/download";
 import Link from "next/link";
 import { CashFlowView } from "@/components/cash-flow";
 import { useMemo } from "react";
@@ -16,7 +16,6 @@ import { balanceDue } from "@/lib/bill-ops";
 import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification, invoiceExposure, isOpen, today, dedupeCopies } from "@/lib/data/selectors";
 import { addCleanRun } from "@/lib/prefs";
-import { annualImpact } from "@/lib/loop";
 import { play } from "@/lib/sound";
 import { actions } from "@/lib/data/store";
 import { fmtDate } from "@/lib/format";
@@ -133,7 +132,7 @@ export function PayRun() {
       <>
         <header className="mb-4"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Bills to pay</h1></header>
         {credits.length > 0 && <p className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">You have {credits.length} credit note{credits.length === 1 ? "" : "s"} worth {totals(credits)}. They are not subtracted here. <Link href="/invoices?status=credits" className="font-medium text-primary hover:underline">Check whether each was applied or refunded</Link>.</p>}
-        <EmptyState icon={Wallet} title="Nothing to pay" action={<LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton>}>{state.invoices.some((i) => !i.isCredit) ? "Every bill is marked paid. New invoices you check will show up here." : "No bills have been added yet. Credit notes are tracked separately and are not payable."}</EmptyState>
+        <EmptyState icon={Wallet} title="Nothing to pay" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>{state.invoices.some((i) => !i.isCredit) ? "Every bill is marked paid. New invoices you check will show up here." : "No bills have been added yet. Credit notes are tracked separately and are not payable."}</EmptyState>
       </>
     );
   }
@@ -142,7 +141,7 @@ export function PayRun() {
     <div className="mx-auto max-w-3xl lg:max-w-none">
       <header className="mb-4 sm:mb-6">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Bills to pay</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Before you pay this batch: what is clear, and what to hold.</p>
+        <p className="mt-1 text-sm text-muted-foreground">What you can pay now, and what to wait on.</p>
         <div className="mt-1 flex flex-wrap gap-x-5 text-sm"><Link href="/payments" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check a bank statement for double payments</Link><Link href="/close" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Month-end close checklist</Link>
         <button type="button" onClick={exportCalendar} className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary hover:underline">Add due dates to your calendar (.ics)</button></div>
       </header>
@@ -171,7 +170,7 @@ export function PayRun() {
                 <motion.li key={i.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(k, 8) * 0.03, duration: 0.25 }}>
                   <Link href={`/invoices/${i.id}`} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border transition-transform active:scale-[0.98]">
                     <div className="min-w-0"><p className="truncate text-sm font-semibold">{i.vendorName} <span className="num font-normal text-muted-foreground">{i.number}</span></p><p className={cn("truncate text-xs", drift ? "font-medium text-bad" : "text-muted-foreground")}>{drift ? drift.headline : wait.length ? `Medical bill, waiting on you: ${wait.join(" and ")}` : open[0]?.title ?? (i.medical ? "Medical bill: checked by you, with open findings" : i.number)}</p><p className={cn("text-xs font-medium", due.late ? "text-bad" : "text-muted-foreground")}>{due.text}</p></div>
-                    <div className="shrink-0 text-right"><p className="num text-sm font-semibold">{formatMoney(balanceDue(i), i.currency)}</p>{i.paidAmount && <p className="num text-xs text-muted-foreground">{formatMoney(i.paidAmount, i.currency)} already paid</p>}{exposure.gt(0) && <p className="num text-xs font-medium text-warn">{formatMoney(exposure, i.currency)} possible overcharge</p>}{(() => { const y = open.map((f) => annualImpact(f, i, state.invoices)).reduce<ReturnType<typeof D>>((t, v) => (v ? t.plus(v) : t), D(0)); return y.gt(0) ? <p className="num text-xs text-muted-foreground">= {formatMoney(y, i.currency)}/yr if uncorrected</p> : null; })()}</div>
+                    <div className="shrink-0 text-right"><p className="num text-sm font-semibold">{formatMoney(balanceDue(i), i.currency)}</p>{i.paidAmount && <p className="num text-xs text-muted-foreground">{formatMoney(i.paidAmount, i.currency)} already paid</p>}{exposure.gt(0) && <p className="num text-xs font-medium text-warn">{formatMoney(exposure, i.currency)} possible overcharge</p>}</div>
                   </Link>
                 </motion.li>
               );

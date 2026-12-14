@@ -1,4 +1,3 @@
-import { RULES } from "./audit/engine";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 

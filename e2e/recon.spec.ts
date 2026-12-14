@@ -21,6 +21,6 @@ for (const width of [390, 1280]) {
     await expect(page.getByTestId("snapshot")).toContainText("0% platform fee");
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     await page.goto("/disputes");
-    await expect(page.getByRole("link", { name: /Reconcile, late-fee guard/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Check quotes and statements/ })).toBeVisible();
   });
 }

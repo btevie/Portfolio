@@ -7,7 +7,7 @@ import { ContinueOn } from "@/components/continue-on";
 import { SAMPLE_AUDIT_HREF } from "@/lib/sample-href";
 import Link from "next/link";
 import { DuplicateVendors } from "@/components/vendor-extras";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, LayoutGrid, Rows3, Search, Store } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
@@ -30,7 +30,6 @@ const STATUSES = ["Needs review", "Price change", "Stable", "Building baseline",
 export function VendorList() {
   const { state, stats } = useVendorStats();
   const sp = useSearchParams();
-  const router = useRouter();
   const q = useSearch("vendors"), dq = useDeferredValue(q), category = sp.get("category") ?? "all", status = sp.get("status") ?? "all", sort = (sp.get("sort") ?? "name") as keyof typeof SORTS;
   const set = (k: string, v: string) => { const n = new URLSearchParams(window.location.search); if (v && !((k === "category" || k === "status") && v === "all") && !(k === "sort" && v === "name")) n.set(k, v); else n.delete(k); window.history.replaceState(null, "", `/vendors${n.toString() ? `?${n}` : ""}`); };
   const view = sp.get("view") === "table" ? "table" : "grid";
@@ -47,7 +46,7 @@ export function VendorList() {
     return stats
       .filter((s) => (!needle || s.vendor.name.toLowerCase().includes(needle)) && (category === "all" || vendorCategory(s.vendor, state.invoices) === category) && (status === "all" || s.status === status))
       .sort((a, b) => sort === "change" ? (b.changePct ?? -999) - (a.changePct ?? -999) : sort === "recent" ? (b.lastInvoiceDate ?? "").localeCompare(a.lastInvoiceDate ?? "") : sort === "average" ? D(b.average).comparedTo(D(a.average)) : a.vendor.name.localeCompare(b.vendor.name));
-  }, [stats, dq, category, status, sort]);
+  }, [stats, dq, category, status, sort, state.invoices]);
 
   const [limit, setLimit] = useState(VENDOR_WINDOW); // long vendor ledgers render progressively
   const shown = rows.slice(0, limit);
@@ -80,7 +79,7 @@ export function VendorList() {
           <div role="group" aria-label="View" className="hidden rounded-lg border bg-card p-0.5 sm:flex">{([["grid", LayoutGrid, "Cards"], ["table", Rows3, "Table"]] as const).map(([v, Icon, label]) => <button key={v} type="button" aria-pressed={view === v} aria-label={`${label} view`} onClick={() => setView(v)} className={cn("grid size-8 cursor-pointer place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}><Icon className="size-4" aria-hidden /></button>)}</div>
         </div>
         {state.vendors.length === 0 ? (
-          <EmptyState icon={Store} title="No vendors yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton><LinkButton href={SAMPLE_AUDIT_HREF}>Try a sample bill</LinkButton></div>}>Vendors are added automatically when you check an invoice. Upload a bill to begin.</EmptyState>
+          <EmptyState icon={Store} title="No vendors yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton><LinkButton href={SAMPLE_AUDIT_HREF}>Try a sample bill</LinkButton></div>}>Vendors are added automatically when you check an invoice. Upload a bill to begin.</EmptyState>
         ) : rows.length === 0 ? (
           <EmptyState icon={Search} title="No vendor by that name" action={<div className="flex w-full flex-col items-center gap-3"><button type="button" className={buttonClass("secondary")} onClick={() => { setSearch("vendors", ""); set("category", "all"); set("status", "all"); }}>Clear filters</button><ContinueOn bare title="Or try" steps={[
             ...(category !== "all" ? [{ id: "cat", label: "Show every category", count: state.vendors.length, onClick: () => set("category", "all") }] : []),

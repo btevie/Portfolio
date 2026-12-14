@@ -9,7 +9,6 @@ import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, Check, ChevronLeft, ChevronRight, Clock3, MessageCircle, PiggyBank, RotateCcw, type LucideIcon } from "lucide-react";
 import { D, formatMoney, isValidDecimal } from "@/lib/audit/money";
-import { daysBetween, parseISO } from "@/lib/audit/normalize";
 import { pendingCreditNote, recoveryStats, today } from "@/lib/data/selectors";
 import { Textarea } from "@/components/ui/textarea";
 import { CaseDetail } from "@/components/recovery-case";
@@ -58,11 +57,6 @@ const STATE: Record<Exclude<RecoveryStatus, "dismissed">, { label: string; Icon:
 const FILTERS = [{ value: "all", label: "All", tile: "Disputes" }, { value: "pending", label: "Pending", tile: "Pending" }, { value: "resolved", label: "Resolved", tile: "Resolved" }] as const;
 type Filter = (typeof FILTERS)[number]["value"];
 
-const ago = (iso: string) => {
-  const d = daysBetween(parseISO(iso) ?? 0, parseISO(today()) ?? 0);
-  return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
-};
-
 const PAGE_SIZE = 8;
 
 export function Recovery() {
@@ -110,10 +104,10 @@ export function Recovery() {
     <div className="mx-auto max-w-xl lg:max-w-none">
       <Rise className="mb-5">
         <h1 className="text-3xl font-semibold tracking-tight">Disputes</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Track flagged charges, vendor replies and recovered amounts. Open a linked bill to review its line-item findings and draft a message; Overbill never sends it for you.</p>
+        <p className="mt-1 text-sm text-muted-foreground">See what you have asked for and what you got back.</p>
       </Rise>
 
-      <p className="mb-2 text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Reconcile, late-fee guard and 90-day rate hold</Link></p>
+      <p className="mb-2 text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check quotes and statements</Link></p>
       <ClawbackWatch />
       <div className="grid grid-cols-1 gap-3">
         <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
@@ -132,12 +126,12 @@ export function Recovery() {
           {state.recovery.length > 0 && (
             <motion.div role="region" aria-label="Recovery figures" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.08 }} className="flex flex-col justify-between rounded-xl bg-card p-4">
               <dl className="grid grid-cols-2 gap-4">
-                <div><dt className="text-xs text-muted-foreground">Money received</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold text-ok"><CountUpMoney value={stats.recovered.toFixed(2)} currency={cur} /></dd></div>
-                <div><dt className="text-xs text-muted-foreground">Potential savings. Not money in hand</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold"><CountUpMoney value={stats.potential.toFixed(2)} currency={cur} /></dd></div>
+                <div><dt className="text-xs text-muted-foreground">Money back</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold text-ok"><CountUpMoney value={stats.recovered.toFixed(2)} currency={cur} /></dd></div>
+                <div><dt className="text-xs text-muted-foreground">Still to get. Not money in hand</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold"><CountUpMoney value={stats.potential.toFixed(2)} currency={cur} /></dd></div>
               </dl>
-              {held.gt(0) && <p className="num mt-3 text-sm font-semibold">{money(held)} of your money pending recovery</p>}
+              {held.gt(0) && <p className="num mt-3 text-sm font-semibold">{money(held)} promised, not received yet</p>}
               <details className="mt-2 border-t border-border">
-                <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">Breakdown and reports</summary>
+                <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">More details</summary>
               <dl aria-label="Potential savings by stage" className="mt-3 space-y-1 text-xs">
                 {([["Not raised with the vendor yet", stats.notRaised], ["Disputed with the vendor", stats.disputed], ["Credit promised, not received", stats.promisedOutstanding]] as const).map(([label, v]) => <div key={label} className="flex justify-between gap-3"><dt className="text-muted-foreground">{label}</dt><dd className="num font-medium">{money(v)}</dd></div>)}
               </dl>
@@ -158,7 +152,7 @@ export function Recovery() {
           {unfiled.length > 0 && (
             <motion.div role="note" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.14 }} className="flex items-center gap-3 rounded-xl bg-card p-4 lg:col-span-2" data-testid="unfiled-note">
               <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-hero text-hero-foreground"><AlertCircle className="size-5" /></span>
-              <p className="min-w-0 flex-1 text-sm"><span className="num block font-heading text-lg font-semibold">{unfiled.map((t) => formatMoney(t.noCase.toFixed(2), t.currency)).join(", ")}</span><span className="text-muted-foreground">Possible overcharges with no case yet.</span></p>
+              <p className="min-w-0 flex-1 text-sm"><span className="num block font-heading text-lg font-semibold">{unfiled.map((t) => formatMoney(t.noCase.toFixed(2), t.currency)).join(", ")}</span><span className="text-muted-foreground">Not disputed yet.</span></p>
               <LinkButton href="/invoices?status=attention" size="sm">Review<span className="sr-only"> those bills</span></LinkButton>
             </motion.div>
           )}
@@ -199,7 +193,7 @@ export function Recovery() {
           {sel.on && <BulkBar selected={picked.length} total={matched.length} onAll={sel.all} onClear={sel.clear} actions={bulkActions} />}
 
           {state.recovery.length === 0 ? (
-            <Card className="mt-3"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton><LinkButton href="/demo?to=top">See a sample dispute</LinkButton></div>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
+            <Card className="mt-3"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton><LinkButton href="/demo?to=top">See a sample dispute</LinkButton></div>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
           ) : list.length === 0 ? (
             <div className="mt-3 space-y-3 rounded-xl bg-card px-4 py-6"><p className="text-center text-sm text-muted-foreground">{lateOnly ? "No overdue follow-ups here." : `No ${filter === "resolved" ? "resolved" : "pending"} disputes.`}</p><ContinueOn bare title="Try this instead" steps={[...(lateOnly ? [{ id: "all-open", label: "Show every case in this list", count: groups[filter].length, onClick: () => setLateOnly(false) }] : []), ...(filter !== "all" && groups.all.length ? [{ id: "all", label: "Show all disputes", count: groups.all.length, onClick: () => show("all") }] : []), ...(filter === "resolved" && groups.pending.length ? [{ id: "pending", label: "See your pending disputes", count: groups.pending.length, onClick: () => show("pending") }] : []), ...(filter === "pending" && groups.resolved.length ? [{ id: "resolved", label: "Look back at closed cases", count: groups.resolved.length, onClick: () => show("resolved") }] : []), { id: "upload", label: "Check another bill", href: "/invoices/new" }].slice(0, 3)} /></div>
           ) : (
@@ -284,8 +278,7 @@ function CaseRow({ r, i = 0, onOpen, select }: { r: RecoveryRecord; i?: number; 
           </span>
           <span className="shrink-0 text-right">
             <span className="num block font-heading text-base leading-snug font-semibold">{formatMoney(r.amount, r.currency)}</span>
-            <span className="num block text-xs text-muted-foreground">{still ? `${formatMoney(still, r.currency)} still to come` : "claimed"}</span>
-            <span className="block text-xs text-muted-foreground">updated {ago(r.updatedAt.slice(0, 10))}</span>
+            <span className="num block text-xs text-muted-foreground">{still ? `${formatMoney(still, r.currency)} still to come` : "asked for"}</span>
           </span>
         </span>
       </button>

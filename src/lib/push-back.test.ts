@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSeedState } from "./data/seed";
 import { auditAll } from "./data/selectors";
-import { actions, getSnapshotState, setRepository } from "./data/store";
+import { getSnapshotState, setRepository } from "./data/store";
 import type { AppState, Invoice } from "./types";
 
 vi.mock("./clipboard", () => ({ copySensitive: vi.fn(async () => {}) }));

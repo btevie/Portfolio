@@ -1,5 +1,5 @@
 "use client";
-import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { downloadBlob } from "@/lib/download";
 import Link from "next/link";
 import { useState } from "react";
 import { CalendarPlus, ClipboardCheck, Copy, FileText, Lock, Trash2 } from "lucide-react";

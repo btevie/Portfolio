@@ -1,6 +1,6 @@
 "use client";
 
-import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { downloadBlob } from "@/lib/download";
 import { useMemo, useState } from "react";
 import { BadgeCheck, Download, Share2 } from "lucide-react";
 import { useAppState } from "@/lib/data/store";

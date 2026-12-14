@@ -114,7 +114,6 @@ function nth(ms: number, cadence: Cadence, n: number): number {
   r.setUTCDate(Math.min(x.getUTCDate(), new Date(Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + 1, 0)).getUTCDate()));
   return r.getTime();
 }
-const step = (ms: number, cadence: Cadence) => nth(ms, cadence, 1);
 
 /** First renewal on the rhythm that is not before `asOf`; `minN` skips occurrences up to that index (1 = the one after the anchor). */
 export function rollForward(from: ISODate, cadence: Cadence, asOf: ISODate, minN = 0): ISODate {
