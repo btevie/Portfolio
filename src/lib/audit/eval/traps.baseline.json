@@ -1,0 +1,103 @@
+{
+  "perCode": {
+    "ADDON_DEVICE_INS": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 47
+    },
+    "ADDON_PAPER_BILL": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 43
+    },
+    "ADDON_SAAS_UPSELL": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 40
+    },
+    "ADDON_WEEE_DISPOSAL": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 41
+    },
+    "DRIFT_POST_LEASE_RENTAL": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 44
+    },
+    "DRIFT_PROMO_EXPIRED": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 38
+    },
+    "DRIFT_VAST_VARIABEL": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 51
+    },
+    "ERR_DIGITAL_ADMIN_FEE": {
+      "precision": 0,
+      "recall": 1,
+      "f1": 0,
+      "support": 0
+    },
+    "ERR_PREMATURE_COLLECTION": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 53
+    },
+    "MED_UNBUNDLED_HYGIENE": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 43
+    },
+    "SUR_CUSTOMS_ADMIN": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 56
+    },
+    "SUR_FUEL_ENERGY": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 43
+    },
+    "SUR_SHOP_SUPPLIES": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 41
+    },
+    "ZOMBIE_CARRIER_BILLING": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 39
+    },
+    "ZOMBIE_OVERLAP": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 35
+    }
+  },
+  "cleanFalsePositiveRate": 0,
+  "cleanRows": 160,
+  "outOfScope": [
+    "ERR_LINE_MATH",
+    "ERR_UNAPPLIED_CREDIT",
+    "TAX_DCC_MARKUP",
+    "TAX_REVERSE_CHARGE_MISSING",
+    "TAX_WRONG_VAT_RATE"
+  ]
+}
