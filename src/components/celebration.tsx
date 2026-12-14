@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import type { Celebration } from "@/lib/celebrate";
 
 const rnd = (i: number) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
-const COLORS = ["#e88fac", "#f7c4d4", "#f3d77a", "#c9e48a", "#ffb4c8"];
+const COLORS = ["#a3b8ff", "#c9d6ff", "#f3d77a", "#c9e48a", "#ffb4c8"];
 const GLYPHS = ["♥", "✦", "●", "★", "♥"];
 
 function Burst({ big }: { big: boolean }) {

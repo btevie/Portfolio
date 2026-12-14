@@ -43,7 +43,7 @@ export function ContinueOn({ steps, title = "Where to next", className, bare }: 
   );
   if (bare) return <nav aria-label={title} data-testid="continue-on" className={cn("w-full text-left", className)}>{list}</nav>;
   return (
-    <nav aria-label={title} data-testid="continue-on" className={cn("mx-auto w-full max-w-md rounded-2xl bg-card p-3 ring-1 ring-border", className)}>
+    <nav aria-label={title} data-testid="continue-on" className={cn("mx-auto w-full max-w-md rounded-2xl p-3", className)}>
       <div className="mb-1 flex items-center gap-2 px-3 pt-1"><Owl size={28} mood="idle" /><h2 className="eyebrow">{title}</h2></div>
       {list}
     </nav>

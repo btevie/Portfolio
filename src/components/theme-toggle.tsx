@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 
 const KEY = "overbill:theme";
-const THEME_COLOR = { dark: "#1f1519", light: "#fff6f4" } as const;
+const THEME_COLOR = { dark: "#10231b", light: "#e9f4ea" } as const;
 const listeners = new Set<() => void>();
 const get = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 const setThemeColor = (t: string) => {

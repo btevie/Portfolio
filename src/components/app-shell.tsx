@@ -29,6 +29,7 @@ import { Sidebar, SidebarFooter, SidebarHeader, SidebarItem, SidebarNav, Sidebar
 
 function Mark({ className }: { className?: string }) {
   return (
+    // eslint-disable-next-line @next/next/no-img-element -- small local icon
     <img src="/owl.png" alt="" width={36} height={36} decoding="async" className={cn("owl-mascot object-contain", className)} />
   );
 }
@@ -38,12 +39,13 @@ import { useServerSession } from "@/lib/server-auth";
 import { MilestoneWatcher } from "@/components/milestone-watcher";
 import { GlobalDrop } from "@/components/global-drop";
 
+import { LockRequired } from "@/components/lock-required";
 const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
 
 const NAV = [
-  { href: "/invoices", label: "Bills", full: "Bill audits", icon: CuteBills, match: ["/invoices", "/vendors", "/subscriptions"] },
+  { href: "/invoices", label: "Bills", icon: CuteBills, match: ["/invoices", "/vendors", "/subscriptions"] },
   { href: "/dashboard", label: "Home", icon: CuteHome, match: ["/dashboard", "/pay-run", "/todo", "/close"] },
-  { href: "/money", label: "Money", icon: CutePurse, match: ["/money"] },
+  { href: "/outlook", label: "Outlook", icon: CutePurse, match: ["/outlook"] },
   { href: "/disputes", label: "Disputes", icon: CuteChat, match: ["/disputes", "/reconcile"] },
   { href: "/settings", label: "Settings", icon: CuteSliders, match: ["/settings"] },
 ];
@@ -77,18 +79,18 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
     <>
       <div className="px-2 pb-2">
         <Link
-          href="/invoices/new" onClick={onNavigate} data-detent title={collapsed ? "Audit a bill" : undefined}
+          href="/invoices/new" onClick={onNavigate} data-detent title={collapsed ? "Check a bill" : undefined}
           className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border hover:bg-muted")}
         >
           <Upload className="size-4 shrink-0" aria-hidden />
-          {!collapsed && <span>Audit a bill</span>}
-          {collapsed && <span className="sr-only">Audit a bill</span>}
+          {!collapsed && <span>Check a bill</span>}
+          {collapsed && <span className="sr-only">Check a bill</span>}
         </Link>
       </div>
       <SidebarSection label="Menu">
-        {NAV.map(({ href, label, full, icon: Icon, match }) => (
+        {NAV.map(({ href, label, icon: Icon, match }) => (
           <SidebarItem key={href} asChild icon={<Icon className="size-[18px]" aria-hidden />} active={match.some(isActive) && path !== "/invoices/new"} label={label} onClick={onNavigate}>
-            <Link href={href}>{full ?? label}</Link>
+            <Link href={href}>{label}</Link>
           </SidebarItem>
         ))}
       </SidebarSection>
@@ -175,21 +177,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="min-w-0 flex-1">
           <TopBar />
           {/* Mobile header. Home greets the person; every other screen carries the brand. */}
-          <div data-no-print className="sticky top-0 z-30 flex h-[calc(4.25rem+env(safe-area-inset-top))] items-center justify-between gap-3 bg-background px-5 pt-[env(safe-area-inset-top)] lg:hidden">
+          <div data-no-print className="sticky top-0 z-30 flex h-[calc(3.25rem+env(safe-area-inset-top))] items-center justify-between gap-3 bg-background px-5 pt-[env(safe-area-inset-top)] lg:hidden">
             {path === "/dashboard"
-              ? <div className="flex min-w-0 items-center gap-3"><UserMenu size={44} align="left" /><Greeting className="min-w-0 text-base" /></div>
+              ? <div className="flex min-w-0 items-center gap-3"><UserMenu size={38} align="left" /><Greeting short className="min-w-0 text-sm" /></div>
               : <Link href="/dashboard" className="flex min-h-11 items-center gap-2.5"><Mark className="size-8" /><span className="font-heading text-lg font-semibold tracking-tight">Overbill</span></Link>}
-            <div className="flex shrink-0 items-center gap-2"><PrivacyToggle className="size-11 bg-card" /><NotificationBell className="size-11 bg-card" />{path !== "/dashboard" && <UserMenu size={44} />}</div>
+            <div className="flex shrink-0 items-center gap-2"><PrivacyToggle className="size-10 bg-card ring-1 ring-foreground/70" /><NotificationBell className="size-10 bg-card ring-1 ring-foreground/70" />{path !== "/dashboard" && <UserMenu size={38} />}</div>
           </div>
 
           <BackupNudge className="mx-4 mt-2 w-fit lg:hidden" />
-          {hasSample && <SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} hasOwnBills={hasOwnData(appState)} />}
+          {hasSample && <div className={path === "/dashboard" ? "max-lg:hidden" : undefined}><SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} hasOwnBills={hasOwnData(appState)} /></div>}
           <QuickStrip path={path} />
           {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. Export a copy from Settings to keep your data.</div>}
           {persist.dropped > 0 && <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div>}
 
-          <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-4 pb-32 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
-            <div key={path} className="slide-in-r">{children}</div>
+          <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-3 pb-32 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
+            <div key={path} className="slide-in-r"><LockRequired active={serverSession?.enabled === true && path !== "/settings" && hasOwnData(appState)}>{children}</LockRequired></div>
           </main>
 
           <Celebration />
@@ -199,11 +201,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <CommandPalette />
           <GlobalDrop />
           <MilestoneWatcher />
-          <nav aria-label="Main" data-typing={typing} className="fixed inset-x-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between rounded-full transition-transform duration-200 data-[typing=true]:translate-y-[200%] bg-card p-1.5 shadow-[0_10px_30px_-12px_rgb(0_0_0/0.3)] ring-1 ring-border lg:hidden">
-            {[NAV[0], NAV[1], { href: "/invoices/new", label: "Audit", icon: CuteScan, match: ["/invoices/new"] }, NAV[2], NAV[3]].map((n) => {
+          <nav aria-label="Main" data-typing={typing} className="fixed inset-x-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between rounded-full transition-transform duration-200 data-[typing=true]:translate-y-[200%] bg-card p-1.5 ring-1 ring-foreground/20 lg:hidden">
+            {[NAV[0], NAV[1], { href: "/invoices/new", label: "Check", icon: CuteScan, match: ["/invoices/new"] }, NAV[2], NAV[3]].map((n) => {
               const active = n.href === "/invoices/new" ? path === n.href : n.match.some((m) => path.startsWith(m)) && path !== "/invoices/new";
               return (
-                <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} aria-label={n.href === "/invoices/new" ? "Audit a bill" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", n.href === "/invoices/new" ? "-mt-5 text-primary-foreground" : active ? "text-background" : "text-muted-foreground active:bg-muted")}>
+                <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} aria-label={n.href === "/invoices/new" ? "Check a bill" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", n.href === "/invoices/new" ? "-mt-5 text-primary-foreground" : active ? "text-background" : "text-muted-foreground active:bg-muted")}>
                   {n.href === "/invoices/new" && <span aria-hidden className="absolute top-0 left-1/2 size-14 -translate-x-1/2 rounded-full bg-primary ring-4 ring-background" />}
                   {active && n.href !== "/invoices/new" && <motion.span layoutId="bottom-pill" className="absolute inset-0 rounded-full bg-selected" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
                   <n.icon className="relative size-6" aria-hidden />

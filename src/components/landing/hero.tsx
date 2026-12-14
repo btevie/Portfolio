@@ -26,10 +26,11 @@ export function Hero() {
       </div>
       <PhoneMock variant="desktop" />
 
-      <div className="relative z-10 flex flex-col px-5 lg:min-h-dvh pt-5 pb-8 sm:px-10 lg:w-[58%] lg:px-14 lg:pt-8 lg:pb-0">
+      <div className="relative z-10 flex flex-col px-5 lg:min-h-dvh pt-7 pb-8 sm:px-10 lg:w-[58%] lg:px-14 lg:pt-8 lg:pb-0">
         <motion.header initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-14">
           <Link href="/" className="flex min-h-11 items-center gap-2.5" aria-label="Overbill home">
+            {/* eslint-disable-next-line @next/next/no-img-element -- small local icon */}
             <img src="/owl.png" alt="" width={36} height={36} className="size-9 object-contain" />
             <span className="text-2xl font-semibold tracking-tight max-[359px]:hidden">Overbill</span>
           </Link>
@@ -42,7 +43,7 @@ export function Hero() {
           <div className="flex items-center gap-1 lg:hidden"><ThemeToggle className="size-11 rounded-full" /><Link href="/log-in" className="inline-flex h-11 items-center rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap">Log in</Link><Link href="/sign-up" className="inline-flex h-11 items-center rounded-full bg-primary px-3.5 text-sm font-semibold whitespace-nowrap text-primary-foreground">Sign up</Link></div>
         </motion.header>
 
-        <div id="top" className="flex flex-col justify-center py-8 lg:flex-1 lg:pt-0 lg:pb-28">
+        <div id="top" className="flex flex-col justify-center py-8 lg:flex-1">
           <div className="relative w-fit">
           <h1 className="-ml-[0.03em] text-[2.6rem] leading-[1.08] font-semibold tracking-tight sm:text-6xl xl:text-[4.25rem]">
             {LINES.map((line, li) => (
@@ -56,7 +57,7 @@ export function Hero() {
           </h1>
           </div>
           <motion.p initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.85 }} className="mt-5 max-w-[40ch] text-lg leading-relaxed text-muted-foreground sm:mt-6 sm:text-xl">
-            Overbill finds the overcharged line on your bill, shows the exact-cent proof, gives a plain-English verdict and drafts your dispute note. Free, no sign-up, and your bills never leave this device.
+            Overbill finds the overcharged line on your bill, shows the exact-cent proof, gives a plain-English verdict and drafts your dispute note. Free, no sign-up.
           </motion.p>
 
           <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 }} className="mt-7 grid gap-3 sm:mt-9 sm:flex sm:flex-wrap">
@@ -84,7 +85,7 @@ export function Hero() {
 
       <Modal open={how} onClose={() => setHow(false)} title="How it works">
         <ol className="list-decimal space-y-3 pl-5 text-base">{STEPS.map((s) => <li key={s}>{s}</li>)}</ol>
-        <div className="mt-5 flex flex-wrap gap-3"><Link href="/invoices/new" className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover">Check an invoice<ArrowRight className="size-4" aria-hidden /></Link><Link href="/how-it-works" className="inline-flex h-11 items-center rounded-full border px-5 text-sm font-semibold hover:bg-muted">Read the details</Link></div>
+        <div className="mt-5 flex flex-wrap gap-3"><Link href="/invoices/new" className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover">Check a bill<ArrowRight className="size-4" aria-hidden /></Link><Link href="/how-it-works" className="inline-flex h-11 items-center rounded-full border px-5 text-sm font-semibold hover:bg-muted">Read the details</Link></div>
       </Modal>
     </div>
   );

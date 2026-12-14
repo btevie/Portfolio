@@ -48,6 +48,7 @@ export function Owl({ size = 48, mood = "idle", className, sparkles = mood === "
   const shown: Mood = mood === "idle" ? chosen : mood;
   return (
     <span ref={ref} aria-hidden className={cn("owl relative inline-block shrink-0 select-none", `owl-${shown}`, className)} style={{ width: size, height: size }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- small local icon */}
       <img src="/owl.png" alt="" width={size} height={size} decoding="async" draggable={false} className="owl-img size-full object-contain" />
       {sparkles && <>
         <Sparkles className="owl-spark owl-spark-a absolute -top-1 -right-1 size-3.5 text-warn" />

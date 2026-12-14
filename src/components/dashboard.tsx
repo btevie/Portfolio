@@ -7,13 +7,12 @@ import { ContractCountdown } from "@/components/contract-countdown";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
 import { pendingWithVendor } from "@/lib/loop";
-import { FeeContrast } from "@/components/fee-contrast";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { AlertCircle, ArrowRight, CheckCircle2, ChevronRight, Clock3, HeartPulse } from "lucide-react";
 import { CuteBank, CuteJar, CuteShop, CuteTodo } from "@/components/ui/cute-icons";
 import { D, formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
-import { actionQueue, dashboardMetrics, nextActions, pastDueCount, pendingCreditNote, stakeByVendor, type NextAction } from "@/lib/data/selectors";
+import { actionQueue, dashboardMetrics, nextActions, pastDueCount, stakeByVendor, type NextAction } from "@/lib/data/selectors";
 import { SpendBars } from "@/components/spend-bars";
 import { VendorMark } from "@/components/vendor-mark";
 import { SnoozedList } from "@/components/snooze";
@@ -94,7 +93,7 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
       {shown.length === 0 ? (
         <div className="space-y-3"><p className="flex gap-3 rounded-xl bg-card p-4 text-sm"><CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden />Nothing flagged and no follow-ups waiting. Our checks are not a guarantee, so keep reading bills before you pay.</p><ContinueFromData ctx={{ skip: ["/todo"] }} className="max-w-none" /></div>
       ) : (
-        <ol className="flex-1 divide-y divide-line rounded-xl bg-card px-4">
+        <ol className="flex-1 divide-y divide-foreground/10 rounded-2xl bg-card/80 px-3 ring-1 ring-foreground/25">
           {shown.map((a, i) => {
             const amount = a.amount ? formatMoney(a.amount.value, a.amount.currency) : null;
             const lead = i === 0;
@@ -135,7 +134,7 @@ const SHORTCUTS = [
 
 function Shortcuts() {
   return (
-    <nav aria-label="Shortcuts" className="rounded-2xl bg-card px-2 py-4">
+    <nav aria-label="Shortcuts" className="px-2 py-2">
       <ul className="grid grid-cols-4 gap-1">
         {SHORTCUTS.map(({ href, label, icon: Icon }) => (
           <li key={href}>
@@ -150,7 +149,7 @@ function Shortcuts() {
   );
 }
 
-const SHADE = ["bg-hero-foreground", "bg-hero-foreground/55", "bg-hero-foreground/30", "bg-hero-foreground/15"];
+const SHADE = ["bg-primary", "bg-primary/60", "bg-primary/35", "bg-primary/20"];
 
 /** Who the possible overcharge sits with: one split bar and a short key. */
 function StakeSplit({ parts }: { parts: { name: string; pct: number }[] }) {
@@ -209,8 +208,6 @@ export function Dashboard() {
     );
   }
 
-  const rs = m.recoveryStats;
-  const otherCurrencyCases = state.recovery.filter((r) => r.currency !== cur && r.status !== "dismissed").length;
   const top = m.atStake[0];
   const headline = top ? formatMoney(top.amount, top.currency) : formatMoney(0, cur);
   const flagged = m.needsReview.length > 0;
@@ -220,52 +217,49 @@ export function Dashboard() {
     ? [...vendors.slice(0, 3).map((v) => ({ name: v.vendorName, amount: v.amount })), ...(vendors.length > 3 ? [{ name: `${vendors.length - 3} more`, amount: vendors.slice(3).reduce((a, v) => a.plus(v.amount), D(0)) }] : [])]
       .map((p) => ({ name: p.name, pct: p.amount.div(vendorTotal).times(100).toNumber() }))
     : [];
-  const recoveredNote = pendingCreditNote(rs, (d) => formatMoney(d, cur)) ?? (otherCurrencyCases ? `Only ${cur}. ${otherCurrencyCases} case${otherCurrencyCases === 1 ? "" : "s"} in other currencies are on the Disputes page.` : "Only what you marked as received");
   const pastDue = pastDueCount(state);
   const held = pendingWithVendor(state.recovery, state.invoices, cur);
 
-  const figures = (
-        <div className="grid min-w-0 grid-cols-1 content-start gap-4 lg:gap-6">
-          <section aria-label="Key figures" className="grid min-w-0 grid-cols-1 gap-3">
-            <div className={cn("rounded-3xl p-4 text-hero-foreground sm:rounded-[1.75rem] sm:p-7", flagged || top ? "bg-hero" : "bg-hero-clear")}>
-              <p className="flex items-center justify-between gap-3 text-sm font-medium"><span className="inline-flex items-center gap-2"><Owl size={32} mood={flagged || top ? "alert" : "win"} sparkles={!(flagged || top)} />{flagged || top ? "Possible overcharges to review" : "Bills checked for overcharges"}</span><span className="rounded-full bg-hero-foreground/10 px-2.5 py-1 text-xs">{top?.currency ?? cur}</span></p>
-              <Link href="/invoices?status=attention" className={cn("num mt-2 block min-h-11 w-fit content-center sm:mt-3 max-w-full font-heading leading-none font-semibold tracking-tight break-words", headline.length > 11 ? "text-3xl sm:text-5xl" : "text-[2.25rem] sm:text-6xl")}>
-                <CountUpMoney value={top ? top.amount.toString() : "0"} currency={top?.currency ?? cur} />
-              </Link>
-              <p className="mt-1.5 text-sm max-sm:line-clamp-2 sm:mt-2" data-testid="plain-summary">
-                {flagged ? <>{m.needsReview.length} bill{m.needsReview.length === 1 ? " needs" : "s need"} a closer look. Possible overcharges are not confirmed.</> : "No overcharges flagged. That is not a guarantee, so keep reviewing each bill."}
-                {m.atStake.length > 1 && <span className="max-sm:hidden"> Also {m.atStake.slice(1).map((t) => formatMoney(t.amount, t.currency)).join(", ")}, kept separate by currency.</span>}
-              </p>
-              {wide && parts.length > 1 && <StakeSplit parts={parts} />}
-              <div className="mt-2.5 grid grid-cols-2 gap-2 sm:mt-5">
-                <TriageButton label="Review findings" className="flex h-auto min-h-11 items-center justify-center rounded-full border-0 bg-hero-foreground px-3 text-sm font-semibold text-white transition-transform hover:bg-hero-foreground active:scale-[0.98] sm:min-h-12" fallback={<Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex h-auto min-h-11 items-center justify-center rounded-full border-0 bg-hero-foreground px-3 text-sm font-semibold text-white transition-transform hover:bg-hero-foreground active:scale-[0.98] sm:min-h-12">{flagged ? "Review flagged bills" : "Audit a bill"}</Link>} />
-                <Link href="/pay-run" className="flex min-h-11 items-center justify-center rounded-full px-3 text-sm font-medium text-hero-foreground/75 underline-offset-4 hover:text-hero-foreground hover:underline sm:min-h-12">Bills to pay</Link>
-              </div>
-              <p className="mt-2 text-xs text-hero-foreground/75">Findings point to bill evidence and exact-cent differences. Nothing is disputed or sent automatically.</p>
-            </div>
-            <div className="grid grid-cols-[1.4fr_1fr] divide-x divide-line rounded-xl bg-card">
-              <Link href="/disputes" className="block rounded-l-xl px-4 py-2.5 active:bg-muted sm:py-3 sm:hover:bg-muted/60">
-                <span className="block text-xs text-muted-foreground">Received or credited</span>
-                <span className="num mt-0.5 block font-heading text-xl font-semibold text-ok sm:mt-1 sm:text-2xl"><CountUpMoney value={m.recovered.toFixed(2)} currency={cur} /></span>
-                <span className="mt-0.5 block text-xs text-muted-foreground max-sm:hidden">{recoveredNote}</span>
-                {m.recovered.gt(0) && <FeeContrast amount={m.recovered.toFixed(2)} currency={cur} className="mt-1.5 max-sm:hidden" />}
-                {held.gt(0) && <span className="num mt-1 block text-xs font-semibold">{formatMoney(held.toFixed(2), cur)} of your money pending recovery</span>}
-              </Link>
-              <Link href="/invoices" className="block rounded-r-xl px-4 py-2.5 active:bg-muted sm:py-3 sm:hover:bg-muted/60">
-                <span className="block text-xs text-muted-foreground">Past due</span>
-                <span className={cn("num mt-0.5 block font-heading text-xl font-semibold sm:mt-1 sm:text-2xl", pastDue > 0 && "text-bad")}>{pastDue}</span>
-                <span className="mt-0.5 block text-xs text-muted-foreground max-sm:hidden">{pastDue === 1 ? "unpaid bill" : "unpaid bills"}</span>
-              </Link>
-            </div>
-          </section>
-
-        </div>
-  );
   const spending = (
           <div className="flex flex-col lg:flex-1 lg:[&>section]:flex lg:[&>section]:flex-1 lg:[&>section]:flex-col">
             <SpendBars months={m.monthly} format={exactSpend} currency={m.spendCurrency} />
             {m.otherCurrencySpendInvoices > 0 && <p className="mt-2 text-xs text-muted-foreground">Chart shows {m.spendCurrency} only. {m.otherCurrencySpendInvoices} invoice{m.otherCurrencySpendInvoices === 1 ? "" : "s"} in other currencies {m.otherCurrencySpendInvoices === 1 ? "is" : "are"} not included and never added in.</p>}
           </div>
+  );
+  const figures = (
+        <div className="grid min-w-0 grid-cols-1 content-start gap-4">
+          <section aria-label="Key figures" className="grid min-w-0 grid-cols-1 gap-4 text-foreground">
+            <div className="text-center">
+              <p className="inline-flex items-center justify-center gap-2 text-sm font-medium text-muted-foreground"><Owl size={28} mood={flagged || top ? "alert" : "win"} sparkles={!(flagged || top)} />{flagged || top ? "Possible overcharges to review" : "Bills checked for overcharges"}<span className="rounded-full bg-muted px-2.5 py-1 text-xs">{top?.currency ?? cur}</span></p>
+              <Link href="/invoices?status=attention" className={cn("num mx-auto mt-1 block min-h-11 w-fit max-w-full content-center font-heading leading-none font-semibold tracking-tight break-words", headline.length > 11 ? "text-5xl sm:text-6xl" : "text-[3.5rem] sm:text-7xl")}>
+                <CountUpMoney value={top ? top.amount.toString() : "0"} currency={top?.currency ?? cur} />
+              </Link>
+              <p className="mx-auto mt-3 inline-flex items-center gap-2 rounded-full bg-card/60 py-2 pr-4 pl-3 text-sm font-semibold ring-[1.5px] ring-foreground/70">
+                {flagged || top ? <AlertCircle className="size-5 text-warn" aria-hidden /> : <CheckCircle2 className="size-5 text-ok" aria-hidden />}
+                <span data-testid="plain-summary">{flagged ? <>{m.needsReview.length} bill{m.needsReview.length === 1 ? " needs" : "s need"} a closer look</> : "Nothing flagged"}</span>
+              </p>
+            </div>
+            <div className="rounded-[2rem] bg-card p-4 shadow-[0_12px_30px_-14px_rgb(40_90_70/0.35)] ring-1 ring-foreground/15 sm:p-5">
+              <div className="grid grid-cols-2 divide-x divide-line/60 text-center">
+                <Link href="/disputes" className="block min-w-0 rounded-lg px-1 py-1 active:bg-muted">
+                  <span className="block text-xs text-muted-foreground">Money back</span>
+                  <span className="num mt-0.5 block font-heading text-base font-semibold text-ok sm:text-xl"><CountUpMoney value={m.recovered.toFixed(2)} currency={cur} /></span>
+                </Link>
+                <Link href="/invoices" className="block min-w-0 rounded-lg px-1 py-1 active:bg-muted">
+                  <span className="block text-xs text-muted-foreground">Overdue</span>
+                  <span className={cn("num mt-0.5 block font-heading text-base font-semibold sm:text-xl", pastDue > 0 && "text-bad")}>{pastDue}</span>
+                </Link>
+              </div>
+              {held.gt(0) && <p className="num mt-3 text-center text-xs font-semibold">{formatMoney(held.toFixed(2), cur)} promised, not received yet</p>}
+              <details className="group mt-3 border-t border-foreground/10 pt-1">
+                <summary className="flex min-h-11 cursor-pointer items-center justify-between px-1 text-sm font-semibold">Spending by month<ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden /></summary>
+                <div className="pt-2 [&_section]:rounded-none [&_section]:bg-transparent [&_section]:p-0 [&_section]:border-0! [&_section]:shadow-none!">{spending}</div>
+              </details>
+            </div>
+            <TriageButton className="flex h-auto min-h-14 w-full items-center justify-center rounded-full border-0 bg-primary px-3 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition-transform hover:bg-primary active:scale-[0.98]" fallback={<Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex h-auto min-h-14 w-full items-center justify-center rounded-full border-0 bg-primary px-3 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition-transform hover:bg-primary active:scale-[0.98]">{flagged ? "Check flagged bills" : "Check a bill"}</Link>} />
+            <p className="mx-auto w-fit rounded-full bg-card/80 px-4 py-2 text-center text-xs text-muted-foreground ring-1 ring-foreground/25"><Link href="/pay-run" className="font-medium text-foreground underline-offset-4 hover:underline">Bills to pay</Link> · Nothing is sent without you.</p>
+          </section>
+        </div>
   );
   const reminders = (
         <div className="grid min-w-0 grid-cols-1 gap-4 [&:not(:has(>:not(:empty)))]:hidden">
@@ -284,25 +278,23 @@ export function Dashboard() {
         </div>
   );
 
-  // Laptop: paired rows, so both columns start and end on the same lines. Anything without a partner spans the full width.
   if (wide) return (
     <div className="grid w-full min-w-0 grid-cols-1 gap-6">
       <h1 className="sr-only">Home</h1>
       <Greeting className="text-3xl" />
-      <div className="grid min-w-0 grid-cols-2 gap-x-8">
+      <div className="grid min-w-0 grid-cols-2 items-start gap-x-8">
         {figures}
-        <div className="flex min-w-0 flex-col gap-4">{spending}</div>
+        <NextActions actions={actions} />
       </div>
-      <NextActions actions={actions} />
+      {parts.length > 1 && <StakeSplit parts={parts} />}
       <GetStarted />
       <PiggyBank />
       <RadarBanner />
       {reminders}
-      <p className="text-sm text-muted-foreground">Trends and the spending outlook are under <Link href="/money?tab=outlook" className="font-medium text-primary hover:underline">Money</Link>. Audit health and insights are on <Link href="/invoices" className="font-medium text-primary hover:underline">Bills</Link>.</p>
+      <p className="rounded-2xl bg-card/80 px-4 py-3 text-sm text-muted-foreground ring-1 ring-foreground/25">Trends and the spending outlook are under <Link href="/money?tab=outlook" className="font-medium text-primary hover:underline">Money</Link>. Audit health and insights are on Bills.</p>
     </div>
   );
 
-  // Phone: the amount, money received, the next bill. Shortcuts and spending follow; reminders stay out because they can matter today.
   return (
     <div className="grid w-full min-w-0 grid-cols-1 gap-7">
       <h1 className="sr-only">Home</h1>
@@ -312,7 +304,6 @@ export function Dashboard() {
       <PiggyBank compact />
       {reminders}
       <Shortcuts />
-      {spending}
       <RadarBanner />
     </div>
   );
