@@ -7,6 +7,7 @@ import { timingSafeEqualStrings } from "@/lib/crypto/constant-time";
 import { CLOUD_REFUSAL, DEFAULT_MODEL, NOT_INSTALLED, isCloudModel, isInstalled, modelName, readTags, runsRemotely, type OllamaTag } from "@/lib/extraction/model-name";
 import { MAX_TEXT_CHARS } from "@/lib/extraction/types";
 import { makeLimiter } from "@/lib/rate-window";
+import { requireFull } from "@/server/auth";
 
 /** The local AI reader is slow and heavy: 20 bills a minute is far more than a person sends, and stops a runaway loop. */
 const allow = makeLimiter(20, 60_000);
@@ -39,6 +40,9 @@ const tokenOk = (req: NextRequest) => {
   return !want || timingSafeEqualStrings(req.headers.get("x-overbill-token") ?? "", want);
 };
 const refuse = () => NextResponse.json({ ok: false, error: "The local AI reader only works when Overbill is opened on this computer (localhost).", message: "Only available when Overbill runs on this computer." }, { status: 403 });
+/** With server login on, the proxy only sees that a session cookie exists, so the session itself is checked here. */
+const signedOut = (req: NextRequest) => process.env.OVERBILL_SERVER_AUTH === "1" && !requireFull(req);
+const signInFirst = () => NextResponse.json({ ok: false, error: "Sign in first.", message: "Sign in first." }, { status: 401 });
 
 async function readCapped(req: NextRequest, max: number): Promise<string | null> {
   const reader = req.body?.getReader();
@@ -56,6 +60,7 @@ async function readCapped(req: NextRequest, max: number): Promise<string | null>
 
 export async function GET(req: NextRequest) {
   if (!isLocal(req) || !tokenOk(req)) return refuse();
+  if (signedOut(req)) return signInFirst();
   if (isCloudModel(req.nextUrl.searchParams.get("model") ?? "")) return NextResponse.json({ ok: false, message: CLOUD_REFUSAL });
   const model = modelName(req.nextUrl.searchParams.get("model")) ?? (process.env.OVERBILL_LOCAL_MODEL || DEFAULT_MODEL);
   try {
@@ -72,6 +77,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   if (!isLocal(req) || !tokenOk(req)) return refuse();
+  if (signedOut(req)) return signInFirst();
   const rate = allow();
   if (!rate.ok) return NextResponse.json({ error: "Too many requests. Try again shortly." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
   if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return NextResponse.json({ error: "Unsupported content type." }, { status: 415 });

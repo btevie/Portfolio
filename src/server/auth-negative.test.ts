@@ -52,7 +52,7 @@ describe("login server refuses", () => {
   it("replacing an authenticator, stale sessions, and guessing codes across sign-ins", async () => {
     const { codeAt } = await import("./totp");
     const other = await signIn(), mine = await signIn();
-    const secret = (await post("totp-setup", {}, mine)).json.secret as string;
+    const secret = (await post("totp-setup", { password: PW }, mine)).json.secret as string;
     const recovery = (await post("totp-enable", { code: codeAt(secret, Math.floor(Date.now() / 30_000)) }, mine)).json.recoveryCodes as string[];
     expect(await stage(mine)).toBe("full");
     expect(await stage(other)).toBe("none"); // turning 2FA on signs other devices out

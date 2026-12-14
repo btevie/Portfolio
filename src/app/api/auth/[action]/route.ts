@@ -2,9 +2,10 @@ import { randomBytes } from "node:crypto";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/server/db";
-import { audit, blocked, clearRate, clearSessionCookie, createSession, destroyAllSessions, destroySession, hashRecovery, hit, knownDevice, newId, noteMfaFailure, normaliseEmail, readSession, requireFull, setDeviceCookie, setSessionCookie, validEmail } from "@/server/auth";
+import { audit, blocked, clearRate, clearSessionCookie, destroyAllSessions, destroySession, hashRecovery, hit, newId, noteMfaFailure, normaliseEmail, openSession, readSession, refund, requireFull, setDeviceCookie, setSessionCookie, validEmail } from "@/server/auth";
 import { BREACHED, isBreached } from "@/server/breach";
 import { clientIp, fail, guardedBody, ipHash, isResponse, json, str } from "@/server/http";
+import { passwordLogin, resetRequired, userByEmail, userById, type LoginOutcome, type UserRow } from "@/server/login";
 import { confirmLink, mailConfigured, sendMail } from "@/server/mail";
 import { dummyHash, hashPassword, MAX_PASSWORD, passwordProblem, verifyPassword } from "@/server/password";
 import { keyed, open, seal } from "@/server/secrets";
@@ -36,16 +37,22 @@ const Change = z.object({ current: password, next: password });
 /** Without a trusted proxy every visitor looks the same, so per-address limits would be shared by everyone. */
 const hasAddress = (req: NextRequest) => clientIp(req) !== "direct";
 
-type UserRow = { id: string; email: string; name: string; pw_hash: string; totp_secret: string | null; totp_pending: string | null; totp_enabled: number; totp_last_step: number };
-const userByEmail = (email: string) => getDb().prepare("SELECT * FROM users WHERE email = ?").get(email) as UserRow | undefined;
-const userById = (id: string) => getDb().prepare("SELECT * FROM users WHERE id = ?").get(id) as UserRow | undefined;
 const publicUser = (u: { id: string; email: string; name: string; totpEnabled?: boolean; totp_enabled?: number }) => ({ email: u.email, name: u.name, totpEnabled: u.totpEnabled ?? u.totp_enabled === 1 });
 
-/** A signed-in reply: a new session, and the mark that this browser has signed in to the account. */
-function signedIn(req: NextRequest, u: UserRow, body: Record<string, unknown> = {}) {
-  const s = createSession(req, u.id, "full");
-  return setDeviceCookie(setSessionCookie(json({ ok: true, stage: "full", user: publicUser(u), ...body }), s.token, s.maxAge), u);
+/** The one place a sign-in result becomes a reply. */
+function reply(req: NextRequest, o: LoginOutcome): Response {
+  switch (o.kind) {
+    case "AUTHENTICATED": {
+      const u = userById(o.userId)!;
+      return setDeviceCookie(setSessionCookie(json({ ok: true, stage: "full", user: publicUser(u) }), o.token, o.maxAge), u);
+    }
+    case "MFA_REQUIRED": return setSessionCookie(json({ ok: true, stage: "mfa" }), o.token, o.maxAge);
+    case "PASSWORD_COMPROMISED_RESET_REQUIRED": return setSessionCookie(json({ ok: true, stage: "reset" }), o.token, o.maxAge);
+    case "DENIED": return o.code === "RATE_LIMITED" ? fail(429, "Too many attempts. Try again in a few minutes.") : fail(401, BAD);
+    default: { const never: never = o; return never; }
+  }
 }
+const signedIn = (req: NextRequest, u: UserRow) => reply(req, openSession(req, u.id));
 
 async function signup(req: NextRequest) {
   const b = await guardedBody(req); if (isResponse(b)) return b;
@@ -108,32 +115,13 @@ async function login(req: NextRequest) {
   const b = await guardedBody(req); if (isResponse(b)) return b;
   const { email, password: pw } = Login.parse(b);
   if (!email || !pw) return fail(401, BAD);
-  const e = normaliseEmail(email), ip = ipHash(req);
-  const u = userByEmail(e);
-  const device = u ? knownDevice(req, u) : null;
-  // A browser that has signed in before has its own allowance. Everyone else is limited per address-and-account, per account,
-  // and per address; with no address to go on, the last of these becomes one generous ceiling for the whole server.
-  const limits: [key: string, max: number, windowMs: number][] = device ? [[`fail:dev:${device}`, 5, WINDOW]]
-    : [[`fail:pair:${e}:${ip}`, 5, WINDOW], [`fail:acct:${e}`, 25, 3_600_000], hasAddress(req) ? [`fail:ip:${ip}`, 40, WINDOW] : ["fail:anon", 300, WINDOW]];
-  // Checked before any password work.
-  if (limits.some(([k, max]) => blocked(k, max)) || (!device && hasAddress(req) && !hit(`login:ip:${ip}`, 60, WINDOW))) { audit("login_throttled", req); return fail(429, "Too many attempts. Try again in a few minutes."); }
-  const ok = await verifyPassword(pw, u?.pw_hash ?? (await dummyHash())); // always runs, found or not
-  if (!u || !ok) {
-    for (const [k, max, windowMs] of limits) hit(k, max, windowMs);
-    audit("login_failed", req, u?.id);
-    return fail(401, BAD);
-  }
-  clearRate(limits[0][0]);
-  audit(u.totp_enabled ? "login_password_ok" : "login", req, u.id);
-  if (!u.totp_enabled) return signedIn(req, u);
-  const s = createSession(req, u.id, "mfa");
-  return setSessionCookie(json({ ok: true, stage: "mfa" }), s.token, s.maxAge);
+  return reply(req, await passwordLogin(req, email, pw));
 }
 
 async function loginTotp(req: NextRequest) {
   const b = await guardedBody(req); if (isResponse(b)) return b;
   const sess = readSession(req);
-  if (!sess || sess.stage !== "mfa") return fail(401, "Sign in again.");
+  if (!sess || (sess.stage !== "mfa" && sess.stage !== "mfa-reset")) return fail(401, "Sign in again.");
   const code = Code.parse(b).code?.trim();
   if (!code) return fail(400, "Enter the code.");
   const u = userById(sess.user.id)!;
@@ -161,10 +149,10 @@ async function loginTotp(req: NextRequest) {
     return noteMfaFailure(sess.idHash) ? fail(401, "That code is not right.") : clearSessionCookie(fail(401, "Too many wrong codes. Sign in again."));
   }
   clearRate(kMfa);
-  destroySession(sess.idHash); // the half-signed-in session is replaced by a new full one
-  const s = createSession(req, u.id, "full");
+  // Either way the half-signed-in session is destroyed and replaced.
+  if (sess.stage === "mfa-reset") return reply(req, resetRequired(req, u.id));
   audit("login", req, u.id);
-  return setSessionCookie(json({ ok: true, stage: "full", user: publicUser(u) }), s.token, s.maxAge);
+  return signedIn(req, u);
 }
 
 async function logout(req: NextRequest) {
@@ -176,7 +164,7 @@ async function logout(req: NextRequest) {
 
 async function session(req: NextRequest) {
   const sess = readSession(req);
-  return json({ ok: true, enabled: true, stage: sess?.stage ?? "none", ...(sess?.stage === "full" ? { user: publicUser(sess.user) } : {}) });
+  return json({ ok: true, enabled: true, stage: sess?.stage === "mfa-reset" ? "mfa" : sess?.stage ?? "none", ...(sess?.stage === "full" ? { user: publicUser(sess.user) } : {}) });
 }
 
 async function totpSetup(req: NextRequest) {
@@ -184,6 +172,11 @@ async function totpSetup(req: NextRequest) {
   const sess = requireFull(req); if (!sess) return fail(401, "Sign in first.");
   // A borrowed session must not be able to swap in its own authenticator: turning it off (which needs the password) comes first.
   if (sess.user.totpEnabled) return fail(409, "Two-factor sign-in is already on. Turn it off first.");
+  // Fresh proof of the password, so a borrowed session cannot add an authenticator and lock the owner out.
+  if (!hit(`sensitive:${sess.user.id}`, 5, WINDOW)) return fail(429, "Too many attempts. Try again in a few minutes.");
+  const { password: pw } = Current.parse(b);
+  if (!pw || !(await verifyPassword(pw, userById(sess.user.id)!.pw_hash))) { audit("totp_setup_denied", req, sess.user.id); return fail(401, "Password is incorrect."); }
+  refund(`sensitive:${sess.user.id}`);
   const secret = newSecret();
   getDb().prepare("UPDATE users SET totp_pending = ? WHERE id = ?").run(seal(secret, `totp|${sess.user.id}`), sess.user.id);
   return json({ ok: true, secret, uri: otpauthUri(secret, sess.user.email) });
@@ -194,7 +187,7 @@ async function totpEnable(req: NextRequest) {
   const sess = requireFull(req); if (!sess) return fail(401, "Sign in first.");
   if (!hit(`totp-enable:${sess.user.id}`, 10, WINDOW)) return fail(429, "Too many attempts. Try again in a few minutes.");
   if (sess.user.totpEnabled) return fail(409, "Two-factor sign-in is already on. Turn it off first.");
-  const u = userById(sess.user.id)!, code = str(b.code, 10)?.trim() ?? "";
+  const u = userById(sess.user.id)!, code = Code.parse(b).code?.trim() ?? "";
   const secret = u.totp_pending ? open(u.totp_pending, `totp|${u.id}`) : null;
   const step = secret ? verifyTotp(secret, code, 0) : null;
   if (!secret || step === null) return fail(400, "That code is not right. Check the time on your phone and try again.");
@@ -211,7 +204,7 @@ async function totpDisable(req: NextRequest) {
   const b = await guardedBody(req); if (isResponse(b)) return b;
   const sess = requireFull(req); if (!sess) return fail(401, "Sign in first.");
   if (!hit(`sensitive:${sess.user.id}`, 5, WINDOW)) return fail(429, "Too many attempts. Try again in a few minutes.");
-  const u = userById(sess.user.id)!, pw = str(b.password, MAX_PASSWORD + 1);
+  const u = userById(sess.user.id)!, pw = Current.parse(b).password;
   if (!pw || !(await verifyPassword(pw, u.pw_hash))) { audit("totp_disable_denied", req, u.id); return fail(401, "Password is incorrect."); }
   const db = getDb();
   db.prepare("UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_enabled = 0, totp_last_step = 0 WHERE id = ?").run(u.id);
@@ -225,18 +218,40 @@ async function changePassword(req: NextRequest) {
   const b = await guardedBody(req); if (isResponse(b)) return b;
   const sess = requireFull(req); if (!sess) return fail(401, "Sign in first.");
   if (!hit(`sensitive:${sess.user.id}`, 5, WINDOW)) return fail(429, "Too many attempts. Try again in a few minutes.");
-  const u = userById(sess.user.id)!, cur = str(b.current, MAX_PASSWORD + 1), next = str(b.next, MAX_PASSWORD + 1);
+  const u = userById(sess.user.id)!, { current: cur, next } = Change.parse(b);
   if (!cur || !next || !(await verifyPassword(cur, u.pw_hash))) { audit("password_change_denied", req, u.id); return fail(401, "Current password is incorrect."); }
   const problem = passwordProblem(next, u.email, u.name);
   if (problem) return fail(400, problem);
-  getDb().prepare("UPDATE users SET pw_hash = ? WHERE id = ?").run(await hashPassword(next), u.id);
-  destroyAllSessions(u.id); // every device is signed out, this one included, and a new session replaces it
-  const s = createSession(req, u.id, "full");
-  audit("password_changed", req, u.id);
-  return setSessionCookie(json({ ok: true }), s.token, s.maxAge);
+  if (await isBreached(next)) return fail(400, BREACHED);
+  return replacePassword(req, u, next);
 }
 
-const POST: Record<string, (r: NextRequest) => Promise<Response>> = { signup, confirm, login, "login-totp": loginTotp, logout, "totp-setup": totpSetup, "totp-enable": totpEnable, "totp-disable": totpDisable, password: changePassword };
+async function replacePassword(req: NextRequest, u: UserRow, next: string) {
+  const hash = await hashPassword(next);
+  // Only over the password that was checked: of two changes made at once, the second is refused instead of overwriting the first.
+  const changed = getDb().prepare("UPDATE users SET pw_hash = ? WHERE id = ? AND pw_hash = ?").run(hash, u.id, u.pw_hash).changes;
+  if (Number(changed) !== 1) return fail(409, "The password was changed just now. Sign in again.");
+  destroyAllSessions(u.id); // every device is signed out, this one included, and a new session replaces it
+  audit("password_changed", req, u.id);
+  return signedIn(req, userById(u.id)!);
+}
+
+/** Finishes a sign-in that was held because the password is in a known leak. */
+async function passwordReset(req: NextRequest) {
+  const b = await guardedBody(req); if (isResponse(b)) return b;
+  const sess = readSession(req);
+  if (!sess || sess.stage !== "reset") return fail(401, "Sign in again.");
+  if (!hit(`reset:${sess.user.id}`, 10, WINDOW)) return fail(429, "Too many attempts. Try again in a few minutes.");
+  const u = userById(sess.user.id)!, next = str(b.next, MAX_PASSWORD + 1);
+  if (!next) return fail(400, "Enter a new password.");
+  const problem = passwordProblem(next, u.email, u.name);
+  if (problem) return fail(400, problem);
+  if (await verifyPassword(next, u.pw_hash)) return fail(400, "Choose a password you have not been using here.");
+  if (await isBreached(next)) return fail(400, BREACHED);
+  return replacePassword(req, u, next);
+}
+
+const POST: Record<string, (r: NextRequest) => Promise<Response>> = { signup, confirm, login, "login-totp": loginTotp, logout, "totp-setup": totpSetup, "totp-enable": totpEnable, "totp-disable": totpDisable, password: changePassword, "password-reset": passwordReset };
 
 export async function POST_(req: NextRequest, ctx: { params: Promise<{ action: string }> }) {
   if (!ENABLED()) return fail(404, "Not found.");

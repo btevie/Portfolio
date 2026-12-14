@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
  */
 export async function isBreached(pw: string): Promise<boolean> {
   if (process.env.OVERBILL_BREACH_CHECK === "0") return false;
-  const digest = createHash("sha1").update(pw).digest("hex").toUpperCase();
+  const digest = createHash("sha1").update(pw.normalize("NFKC")).digest("hex").toUpperCase();
   try {
     const r = await fetch(`https://api.pwnedpasswords.com/range/${digest.slice(0, 5)}`, { headers: { "Add-Padding": "true" }, cache: "no-store", signal: AbortSignal.timeout(2_500) });
     if (!r.ok) return false;

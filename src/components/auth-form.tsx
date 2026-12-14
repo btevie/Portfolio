@@ -43,6 +43,8 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   const server = useServerSession();
   const [mfa, setMfa] = useState(false);
   const [code, setCode] = useState("");
+  const [reset, setReset] = useState(false);
+  const [fresh, setFresh] = useState("");
   const token = useSyncExternalStore(onHash, linkToken, () => "");
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -59,6 +61,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
       setPassword("");
       if (!r.ok) { setError(r.error ?? "Could not sign in."); return; }
       if (r.stage === "mfa") { setMfa(true); return; }
+      if (r.stage === "reset") { setReset(true); return; }
       if (r.stage === "verify") { setAgain(""); setNotice("Check your email to finish signing up. The link works for one hour."); return; }
       if (r.user) actions.updateUser({ name: r.user.name, email: r.user.email, company: user.company });
       finish(); return;
@@ -97,6 +100,16 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
     const r = await authPost("login-totp", { code: code.trim() });
     setCode("");
     if (!r.ok) { setError(r.error ?? "That code is not right."); if (/sign in again/i.test(r.error ?? "")) setMfa(false); return; }
+    if (r.stage === "reset") { setMfa(false); setReset(true); return; }
+    if (r.user) actions.updateUser({ name: r.user.name, email: r.user.email, company: user.company });
+    finish();
+  }
+
+  async function submitReset(e: React.FormEvent) {
+    e.preventDefault();
+    const r = await authPost("password-reset", { next: fresh });
+    if (!r.ok) { setError(r.error ?? "Could not change the password."); if (/sign in again/i.test(r.error ?? "")) setReset(false); return; }
+    setFresh("");
     if (r.user) actions.updateUser({ name: r.user.name, email: r.user.email, company: user.company });
     finish();
   }
@@ -139,6 +152,15 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
             <input id="confirm-password" type="password" autoFocus autoComplete="current-password" maxLength={128} value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} className="h-12 w-full rounded-xl border bg-background px-3 text-base" />
             {error && <p role="alert" className="text-sm text-bad">{error}</p>}
             <Button type="submit" variant="primary" className="min-h-11 w-full" disabled={!password}>Confirm</Button>
+          </form>
+        ) : reset ? (
+          <form onSubmit={submitReset} className="w-full max-w-sm space-y-3 rounded-2xl border bg-card p-6" data-testid="reset-form">
+            <h1 className="text-xl font-semibold">Choose a new password</h1>
+            <p className="text-sm text-muted-foreground">Your password has appeared in a known data leak. Pick a new one to finish signing in.</p>
+            <label htmlFor="reset-password" className="sr-only">New password</label>
+            <input id="reset-password" type="password" autoFocus autoComplete="new-password" maxLength={128} placeholder="12+ characters" value={fresh} onChange={(e) => { setFresh(e.target.value); setError(""); }} className="h-12 w-full rounded-xl border bg-background px-3 text-base" />
+            {error && <p role="alert" className="text-sm text-bad">{error}</p>}
+            <Button type="submit" variant="primary" className="min-h-11 w-full" disabled={fresh.length < 12}>Save and sign in</Button>
           </form>
         ) : mfa ? (
           <form onSubmit={submitCode} className="w-full max-w-sm space-y-3 rounded-2xl border bg-card p-6" data-testid="mfa-form">

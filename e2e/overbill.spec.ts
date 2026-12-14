@@ -96,7 +96,7 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
   await expect(page.getByText("Likely error").first()).toBeVisible();
 
   await pasteAndCheck(page, bill({ vendor: "Brightline Telecom", number: "BT-88200", lines: ["Business fibre 500/500 | 1 | 58.80 | 58.80", "Static IP address | 1 | 5.00 | 5.00 | fee", "Network administration fee | 1 | 7.50 | 7.50 | fee"], subtotal: "58.80", tax: "13.89", total: "85.19" }));
-  await expect(page.getByText(/\(\+20\.0%\) with Brightline Telecom/)).toBeVisible();
+  await expect(page.getByText(/\(\+20\.0%\) with Brightline Telecom/).first()).toBeVisible();
 
   await pasteAndCheck(page, bill({ vendor: "Orbit Workspace", number: "OW-1", lines: ["Dedicated desk – monthly | 1 | 280.00 | 280.00", "Cleaning surcharge | 1 | 12.00 | 12.00 | fee"], subtotal: "280.00", tax: "58.80", total: "350.80" }));
   await expect(page.getByText(/New fee that wasn't on earlier invoices: "Cleaning surcharge"/)).toBeVisible();
@@ -234,7 +234,7 @@ test("12. vendor search, filter, sort and detail", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Expected amount saved.")).toBeVisible();
   await page.goto("/invoices/inv-northwind-7");
-  await expect(page.getByText("Total differs from the amount you expect from this vendor")).toBeVisible();
+  await expect(page.getByText("Total differs from the amount you expect from this vendor").first()).toBeVisible();
 });
 
 test("13. settings can be changed and persist", async ({ page }) => {

@@ -68,7 +68,7 @@ describe("login server", () => {
 
   it("enforces TOTP, one-time codes and recovery codes", async () => {
     const { codeAt } = await import("./totp");
-    const setup = await post("totp-setup", {});
+    const setup = await post("totp-setup", { password: PW });
     const secret = setup.json.secret as string;
     expect((await post("totp-enable", { code: "000000" })).res.status).toBe(400);
     const step = Math.floor(Date.now() / 30_000);

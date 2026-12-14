@@ -13,7 +13,10 @@ export const MFA_MS = 5 * 60_000;          // time allowed to enter the second f
 const MFA_ATTEMPTS = 5;
 
 export interface SessionUser { id: string; email: string; name: string; totpEnabled: boolean }
-export interface Session { stage: "mfa" | "full"; user: SessionUser; idHash: string }
+/** "mfa": password accepted, code still owed. "mfa-reset": the same, and the password must then be replaced. "reset": only a new password is accepted. */
+export type PendingStage = "mfa" | "mfa-reset" | "reset";
+export type Stage = PendingStage | "full";
+export interface Session { stage: Stage; user: SessionUser; idHash: string }
 
 export const normaliseEmail = (e: string) => e.trim().normalize("NFKC").toLowerCase();
 export const validEmail = (e: string) => e.length <= 254 && /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/.test(e);
@@ -27,6 +30,8 @@ export function hit(key: string, limit: number, windowMs: number): boolean {
   db.prepare("UPDATE rate SET n = n + 1 WHERE key = ?").run(key);
   return true;
 }
+/** Gives back one hit, for an attempt that was counted before it was known to be good. */
+export const refund = (key: string) => { getDb().prepare("UPDATE rate SET n = n - 1 WHERE key = ? AND n > 0").run(key); };
 export const clearRate = (key: string) => { getDb().prepare("DELETE FROM rate WHERE key = ?").run(key); };
 /** True when `limit` is already used up, without counting this call. */
 export function blocked(key: string, limit: number): boolean {
@@ -46,14 +51,30 @@ function sweep() {
   db.prepare("DELETE FROM audit WHERE at <= ?").run(now - 90 * 86_400_000);
 }
 
-/** A fresh random token (256 bits). Only its keyed hash is stored. A new one is made at every sign-in, so a session id never survives a login. */
-export function createSession(req: NextRequest, userId: string, stage: "mfa" | "full"): { token: string; maxAge: number } {
+/**
+ * A fresh random token (256 bits). Only its keyed hash is stored. A new one is made at every step of signing in, and whatever
+ * session the request arrived with is destroyed, so nothing from before the sign-in carries over.
+ */
+function mint(req: NextRequest, userId: string, stage: Stage) {
   if (randomInt(20) === 0) sweep();
-  const token = randomBytes(32).toString("base64url"), now = Date.now();
-  const life = stage === "mfa" ? MFA_MS : ABSOLUTE_MS;
+  const prior = req.cookies.get(COOKIE)?.value;
+  if (prior) destroySession(keyed("session", prior));
+  const token = randomBytes(32).toString("base64url"), idHash = keyed("session", token), now = Date.now();
+  const life = stage === "full" ? ABSOLUTE_MS : MFA_MS;
   getDb().prepare("INSERT INTO sessions (id_hash, user_id, stage, created_at, expires_at, last_seen, ua_hash) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(keyed("session", token), userId, stage, now, now + life, now, keyed("ua", req.headers.get("user-agent") ?? ""));
-  return { token, maxAge: Math.floor(life / 1000) };
+    .run(idHash, userId, stage, now, now + life, now, keyed("ua", req.headers.get("user-agent") ?? ""));
+  return { token, idHash, maxAge: Math.floor(life / 1000), expiresAt: new Date(now + life) };
+}
+/** A short-lived session that can only finish signing in. `requireFull` never accepts it. */
+export const createPendingSession = (req: NextRequest, userId: string, stage: PendingStage) => mint(req, userId, stage);
+
+declare const verified: unique symbol;
+/** A signed-in result. The brand is not exported, so no other module can build one: `openSession` is the only source. */
+export type Authenticated = { kind: "AUTHENTICATED"; userId: string; sessionId: string; token: string; maxAge: number; readonly [verified]: true };
+/** The only place a full session is made. Call it only once every factor the account asks for has been checked. */
+export function openSession(req: NextRequest, userId: string): Authenticated {
+  const s = mint(req, userId, "full");
+  return { kind: "AUTHENTICATED", userId, sessionId: s.idHash, token: s.token, maxAge: s.maxAge } as Authenticated;
 }
 
 export function setSessionCookie(res: NextResponse, token: string, maxAge: number): NextResponse {
@@ -93,7 +114,7 @@ export function readSession(req: NextRequest): Session | null {
   if (!token || token.length > 128) return null;
   const db = getDb(), idHash = keyed("session", token), now = Date.now();
   const row = db.prepare(`SELECT s.stage, s.expires_at, s.last_seen, s.ua_hash, u.id, u.email, u.name, u.totp_enabled
-    FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?`).get(idHash) as { stage: "mfa" | "full"; expires_at: number; last_seen: number; ua_hash: string | null; id: string; email: string; name: string; totp_enabled: number } | undefined;
+    FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?`).get(idHash) as { stage: Stage; expires_at: number; last_seen: number; ua_hash: string | null; id: string; email: string; name: string; totp_enabled: number } | undefined;
   if (!row) return null;
   const stale = row.expires_at <= now || row.last_seen + IDLE_MS <= now;
   // A stolen cookie replayed from a different browser build is refused (a cheap extra check, not a replacement for HttpOnly).
