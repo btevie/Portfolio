@@ -6,6 +6,18 @@ import { timingSafeEqualStrings as timingSafeEqual } from "./crypto/constant-tim
  * not encryption and not an account: the saved data is readable in localStorage regardless. Only the Lock feature in Settings
  * (src/lib/vault.ts) encrypts it. Copy that mentions this password must say so. Failed attempts are rate-limited.
  */
+/** Words attackers try first, with or without digits and symbols around them. */
+const COMMON = ["password", "passw0rd", "qwerty", "letmein", "iloveyou", "welcome", "admin", "changeme", "overbill", "123456", "abcdef"];
+/** Returns why a long enough password is still easy to guess, or null. Checked on this device: nothing is sent to a breach service. */
+export function guessablePassword(pw: string, email: string, name: string): string | null {
+  const flat = pw.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (COMMON.some((c) => flat.startsWith(c))) return "That password starts with a very common word. Try a few unrelated words.";
+  const mail = email.split("@")[0]?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
+  if (mail.length >= 4 && flat.includes(mail)) return "Don’t use your email name in your password.";
+  const first = name.trim().split(/\s+/)[0]?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
+  if (first.length >= 4 && flat.includes(first)) return "Don’t use your name in your password.";
+  return null;
+}
 const KEY = "overbill:pw";
 const FAIL = "overbill:pw-fail";
 const ITER = 600_000; // new passwords; a stored hash keeps the count it was made with (field `i`), older ones used 310,000

@@ -1,8 +1,8 @@
 /**
  * Offline licence keys. A key is `OB1.<payload>.<signature>` (base64url): the payload says which plan it unlocks, the signature is Ed25519
- * over the payload bytes. Checking happens on this device against the public key below, so there is no account, server or phone-home.
- * The private key lives outside the repo (scripts/make-license.mjs signs with it). A shared or copied key will work: that is accepted
- * on purpose, because enforcing it would need a server and would break the "nothing leaves your computer" promise.
+ * over the payload bytes. The screen checks it against the public key below, and the server checks it again before making a paid file.
+ * The private key lives outside the repo (scripts/make-license.mjs signs with it). A shared or copied key still works: the server
+ * checks that a key is genuine and unexpired, not who is using it.
  *
  * The paywall is off until NEXT_PUBLIC_PAYWALL=1, so nothing is locked before there is somewhere to buy a key.
  */
@@ -40,11 +40,14 @@ export async function verifyLicense(key: string, now = new Date(), publicKey = L
     const k = await crypto.subtle.importKey("raw", b64u(publicKey), { name: "Ed25519" }, false, ["verify"]);
     if (!(await crypto.subtle.verify({ name: "Ed25519" }, k, sig, body))) return { ok: false, reason: "signature" };
   } catch { return { ok: false, reason: "unsupported" }; }
-  if (payload.exp && !(Date.parse(payload.exp) >= now.getTime())) return { ok: false, reason: "expired" };
+  // A date-only expiry is good through the end of that day (UTC), not only until it starts.
+  if (payload.exp && !(Date.parse(payload.exp) + (/^\d{4}-\d{2}-\d{2}$/.test(payload.exp) ? 86_399_999 : 0) >= now.getTime())) return { ok: false, reason: "expired" };
   return { ok: true, license: payload };
 }
 
 const KEY = "overbill.license";
+/** The key as typed, to send with a request the server has to check. */
+export const storedLicenseKey = (): string => { try { return localStorage.getItem(KEY) ?? ""; } catch { return ""; } };
 const listeners = new Set<() => void>();
 let cached: LicensePayload | null = null;
 const emit = () => listeners.forEach((l) => l());

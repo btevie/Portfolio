@@ -1,11 +1,11 @@
 "use client";
 import { SelectMenu } from "@/components/ui/select-menu";
-import { downloadBlob, openBlobInTab } from "@/lib/download";
+import { downloadBlob } from "@/lib/download";
 import { useState, useSyncExternalStore } from "react";
 import { Download, LockKeyhole } from "lucide-react";
 import { markBackedUp } from "@/lib/backup";
 import { getSnapshotState } from "@/lib/data/store";
-import { disableVault, enableVault, enableVaultWithPasskey, hiddenLockSeconds, idleMinutes, setHiddenLockSeconds, setIdleMinutes, subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
+import { confirmOwner, disableVault, vaultKdf, enableVault, enableVaultWithPasskey, hiddenLockSeconds, idleMinutes, setHiddenLockSeconds, setIdleMinutes, subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
 import { encryptBackup, MIN_PASSPHRASE, passphraseProblem } from "@/lib/vault";
 import { Button, fieldClass } from "@/components/ui";
 import { lockNow } from "@/components/lock-gate";
@@ -22,6 +22,8 @@ export function LockSettings() {
   const [again, setAgain] = useState("");
   const [saved, setSaved] = useState(false);
   const [understood, setUnderstood] = useState(false);
+  const [offPass, setOffPass] = useState("");
+  const byPasskey = useSyncExternalStore(subscribeLock, () => vaultKdf() === "passkey", () => false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const weak = pass ? passphraseProblem(pass) : null;
@@ -50,7 +52,7 @@ export function LockSettings() {
   }
   async function turnOff() {
     setBusy(true); setMsg(null);
-    try { await disableVault(JSON.stringify(getSnapshotState())); setMsg({ ok: true, text: "The lock is off. Your data is stored unencrypted again." }); }
+    try { await confirmOwner(offPass); await disableVault(JSON.stringify(getSnapshotState())); setOffPass(""); setMsg({ ok: true, text: "The lock is off. Your data is stored unencrypted again." }); }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't turn the lock off." }); }
     setBusy(false);
   }
@@ -70,7 +72,8 @@ export function LockSettings() {
               <label className="block text-sm font-medium" htmlFor="hidden-lock">When this tab is out of sight
                 <SelectMenu id="hidden-lock" label="When this tab is out of sight" className="mt-1.5 max-w-64" value={String(hiddenSecs)} onChange={(v) => setHiddenLockSeconds(Number(v))} options={[{ value: "0", label: "Lock at once" }, { value: "60", label: "Lock after a minute" }, { value: "300", label: "Lock after 5 minutes" }]} />
               </label>
-              <div className="flex flex-wrap gap-2"><Button variant="primary" data-haptic="heavy" className="min-h-11" onClick={() => void lockNow()}>Lock now</Button><Button data-haptic="heavy" className="min-h-11" disabled={busy} onClick={turnOff}>Turn the lock off</Button></div>
+              {!byPasskey && <label className="block max-w-64 text-sm font-medium" htmlFor="lock-off-pw">Password, to turn the lock off<input id="lock-off-pw" type="password" autoComplete="current-password" className={`${fieldClass} mt-1.5`} value={offPass} onChange={(e) => setOffPass(e.target.value)} /></label>}
+              <div className="flex flex-wrap gap-2"><Button variant="primary" data-haptic="heavy" className="min-h-11" onClick={() => void lockNow()}>Lock now</Button><Button data-haptic="heavy" className="min-h-11" disabled={busy || (!byPasskey && !offPass)} onClick={turnOff}>Turn the lock off</Button></div>
             </div>
           ) : (
             <div className="mt-3 space-y-3">

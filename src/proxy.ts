@@ -13,14 +13,17 @@ export function proxy(request: NextRequest) {
   const google = !!process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
   // Ollama on this computer is reachable from the page only when the owner switched the local AI reader on (always in dev).
   const localAi = isDev || process.env.OVERBILL_LOCAL_AI === "1";
+  // Cloudflare's bot check, only when the login server has it switched on.
+  const turnstile = process.env.OVERBILL_SERVER_AUTH === "1" && !!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? " https://challenges.cloudflare.com" : "";
+  const frames = `${google ? " https://accounts.google.com/gsi/" : ""}${turnstile}`;
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}`,
     `style-src 'self' 'unsafe-inline'${google ? " https://accounts.google.com/gsi/style" : ""}`,
     `img-src 'self' data: blob:${google ? " https://lh3.googleusercontent.com" : ""}`,
-    ...(google ? ["frame-src 'self' https://accounts.google.com/gsi/"] /* 'self' keeps the email parser frame working */ : []),
+    ...(frames ? [`frame-src 'self'${frames}`] /* 'self' keeps the email parser frame working */ : []),
     "font-src 'self' data:",
-    `connect-src 'self'${localAi ? " http://localhost:11434 http://127.0.0.1:11434" : ""}${isDev ? " ws: wss:" : ""}${google ? " https://accounts.google.com/gsi/" : ""}`,
+    `connect-src 'self'${localAi ? " http://localhost:11434 http://127.0.0.1:11434" : ""}${isDev ? " ws: wss:" : ""}${google ? " https://accounts.google.com/gsi/" : ""}${turnstile}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
@@ -33,8 +36,10 @@ export function proxy(request: NextRequest) {
   // Server login (opt-in): a page that is not public needs a session cookie. This is only a quick turn-away; the server checks the session itself.
   if (process.env.OVERBILL_SERVER_AUTH === "1") {
     const p = request.nextUrl.pathname;
-    const open = OPEN_PATHS.has(p) || p.startsWith("/api/auth/") || p === "/sw.js" || p === "/manifest.webmanifest";
-    const cookie = request.cookies.get(process.env.NODE_ENV === "production" ? "__Host-ob_session" : "ob_session");
+    const open = OPEN_PATHS.has(p) || p.startsWith("/api/auth/") || p === "/api/breach" || p === "/manifest.webmanifest"
+      // Files from public/ (scripts, images): the sign-in pages need them before anyone has a session.
+      || /^\/[\w.-]+\.(js|mjs|png|jpg|svg|ico)$/.test(p) || /^\/(brand|scene|screens)\//.test(p);
+    const cookie = request.cookies.get(process.env.NODE_ENV === "production" ? "__Host-session" : "ob_session");
     if (!open && !cookie) { const r = NextResponse.redirect(new URL("/log-in", request.url)); r.headers.set("Cache-Control", "no-store"); r.headers.set("Content-Security-Policy", csp); return r; }
   }
   const requestHeaders = new Headers(request.headers);

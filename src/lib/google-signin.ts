@@ -13,7 +13,7 @@ type Credential = { credential?: string };
 type GsiNotification = { isNotDisplayed(): boolean; isSkippedMoment(): boolean; isDismissedMoment?(): boolean; getDismissedReason?(): string };
 declare global {
   interface Window {
-    google?: { accounts: { id: { initialize(o: { client_id: string; callback: (c: Credential) => void; use_fedcm_for_prompt?: boolean }): void; prompt(cb?: (n: GsiNotification) => void): void } } };
+    google?: { accounts: { id: { initialize(o: { client_id: string; nonce?: string; callback: (c: Credential) => void; use_fedcm_for_prompt?: boolean }): void; prompt(cb?: (n: GsiNotification) => void): void } } };
   }
 }
 
@@ -39,6 +39,22 @@ function decode(jwt: string): Record<string, unknown> | null {
     const json = decodeURIComponent(atob(part.replace(/-/g, "+").replace(/_/g, "/")).split("").map((c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0")).join(""));
     return safeJsonParse(json) as Record<string, unknown>;
   } catch { return null; }
+}
+
+/** Google's signed ID token carrying `nonce`, for the server to check. Nothing in it is trusted here. */
+export async function googleIdToken(nonce: string): Promise<string> {
+  allowGoogleSignIn();
+  if (!GOOGLE_CLIENT_ID) throw new Error("Google sign-in is not set up yet.");
+  await loadGsi();
+  return new Promise<string>((resolve, reject) => {
+    const giveUp = setTimeout(() => reject(new Error("Google sign-in was closed or timed out. Try again.")), 90_000);
+    const fail = (message: string) => { clearTimeout(giveUp); reject(new Error(message)); };
+    window.google!.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, nonce, callback: ({ credential }) => { if (!credential) { fail("Google sign-in did not finish. Try again."); return; } clearTimeout(giveUp); resolve(credential); } });
+    window.google!.accounts.id.prompt((n) => {
+      if (n.isDismissedMoment?.() && n.getDismissedReason?.() !== "credential_returned") fail("Google sign-in was closed. Try again.");
+      else if (n.isNotDisplayed() || n.isSkippedMoment()) fail("Google did not open. Check that pop-ups and third-party sign-in are allowed, then try again.");
+    });
+  });
 }
 
 /** Opens Google's prompt. Resolves with the signed-in profile, or rejects with a message fit to show the user. */

@@ -191,14 +191,14 @@ export function safeMailto(subject: string, body: string, maxBody = 1800): strin
   return `mailto:?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b.length > maxBody ? `${b.slice(0, maxBody)}\n…` : b)}`;
 }
 
-export interface PackOptions { /** Mask names, numbers and addresses. Needs `state`. */ redact?: boolean; state?: AppState }
+export interface PackOptions { /** Mask names, numbers and addresses. Needs `state`. */ redact?: boolean; state?: AppState; /** Words to mask, when there is no `state` (on the server). */ terms?: string[] }
 
 /**
  * A printable one-finding dispute pack: the message (as edited), then the invoice, line, calculation, sources and evidence as lettered exhibits.
  * Standalone HTML to open and print or save as PDF. It states plainly that the finding is automated and unconfirmed.
  */
-export function disputePackHtml(invoice: Invoice, finding: AuditFinding, kit: DisputeKit, message: string, now = new Date(), opts: PackOptions = {}): string {
-  const w = writer(opts.state, opts.redact);
+export function disputePackHtml(invoice: Pick<Invoice, "number" | "vendorName" | "currency" | "total">, finding: Pick<AuditFinding, "amountAtRisk" | "confidence">, kit: DisputeKit, message: string, now = new Date(), opts: PackOptions = {}): string {
+  const w = writer(opts.state, opts.redact, opts.terms);
   const { e, table } = w;
   const facts = (pairs: [string, string][]) => `<table><tbody>${pairs.map(([k, v]) => `<tr><th>${e(k)}</th><td>${e(v)}</td></tr>`).join("")}</tbody></table>`;
   const lines = kit.lines.length ? table(["Line", "Qty", "Unit price", "Total"], kit.lines.map((l) => [`${l.description}${l.kind === "fee" ? " (fee)" : ""}`, l.quantity, l.unitPrice, l.total]), { numeric: [1, 2, 3] }) : "<p>This finding concerns the whole invoice rather than a single line.</p>";

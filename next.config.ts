@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   devIndicators: false, // the floating "N" badge looked like a second profile and covered the sidebar footer
   async redirects() {
-    return [{ source: "/recovery", destination: "/disputes", permanent: false }];
+    return [{ source: "/recovery", destination: "/disputes", permanent: false }, { source: "/money", destination: "/outlook", permanent: false }];
   },
   poweredByHeader: false, // no "X-Powered-By: Next.js" banner
   productionBrowserSourceMaps: false, // never ship readable source to browsers

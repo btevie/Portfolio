@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { LockKeyhole } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { triggerHaptic } from "@/lib/haptics";
 import { actions, flushSave, getSnapshotState, setRepository } from "@/lib/data/store";
 import { localRepository } from "@/lib/data/repository";
-import { announceUnlocked, eraseVault, flushSeal, hiddenLockSeconds, idleMinutes, lastSealFailed, isLocked, lockVault, subscribeLock, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
+import { announceUnlocked, eraseVault, flushSeal, hiddenLockSeconds, idleMinutes, lastSealFailed, isLocked, lockVault, subscribeLock, takeFailedTries, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
 import { notify } from "@/lib/toast";
 import { Button, fieldClass, Modal } from "@/components/ui";
 
@@ -48,6 +49,7 @@ function useAutoLock(active: boolean) {
 }
 
 function UnlockScreen() {
+  const router = useRouter();
   const [pass, setPass] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,6 +72,9 @@ function UnlockScreen() {
       if (!actions.restore(json)) { lockVault(); throw new Error("The unlocked data could not be read."); }
       setPass("");
       triggerHaptic("heavy"); announceUnlocked();
+      const tries = takeFailedTries();
+      if (tries > 0) notify({ message: `${tries} wrong password attempt${tries === 1 ? " was" : "s were"} made before this unlock.`, tone: "bad" });
+      if (["/log-in", "/sign-up"].includes(window.location.pathname)) router.replace("/dashboard"); // client-side: a full load would drop the key
     } catch (err) {
       const n = fails + 1;
       setFails(n); setWait(Math.min(2 ** n, 30)); // each wrong try waits longer
@@ -83,15 +88,15 @@ function UnlockScreen() {
       <form onSubmit={unlock} className="w-full max-w-sm rounded-xl bg-card p-6 ring-1 ring-line">
         <LockKeyhole className="size-7 text-primary" aria-hidden />
         <h1 className="mt-3 text-xl font-semibold tracking-tight">Overbill is locked</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Your data is encrypted on this device. {passkey ? "Confirm with your passkey (Touch ID, Face ID or security key) to open it." : "Enter your passphrase to open it."}</p>
-        {!passkey && <><label htmlFor="unlock-pass" className="mt-4 mb-1.5 block text-sm font-medium">Passphrase</label>
+        <p className="mt-1 text-sm text-muted-foreground">Your data is encrypted on this device. {passkey ? "Confirm with your passkey (Touch ID, Face ID or security key) to open it." : "Enter your password to open it."}</p>
+        {!passkey && <><label htmlFor="unlock-pass" className="mt-4 mb-1.5 block text-sm font-medium">Password</label>
         <input id="unlock-pass" type="password" autoComplete="current-password" autoFocus className={fieldClass} value={pass} onChange={(e) => setPass(e.target.value)} /></>}
         {error && <p role="alert" className="mt-2 text-sm text-bad">{error}{wait > 0 ? ` Try again in ${wait}s.` : ""}</p>}
         <Button type="button" variant="primary" className="mt-4 min-h-11 w-full" disabled={busy || wait > 0 || (!passkey && !pass)} onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>{busy ? "Unlocking…" : passkey ? "Unlock with passkey" : "Unlock"}</Button>
-        <button type="button" disabled={busy} onClick={() => setErase(true)} className="mt-4 disabled:opacity-50 min-h-11 w-full cursor-pointer text-sm text-muted-foreground hover:text-bad hover:underline">{passkey ? "Lost the passkey?" : "Forgot the passphrase?"} Erase this device’s data</button>
+        <button type="button" disabled={busy} onClick={() => setErase(true)} className="mt-4 disabled:opacity-50 min-h-11 w-full cursor-pointer text-sm text-muted-foreground hover:text-bad hover:underline">{passkey ? "Lost the passkey?" : "Forgot the password?"} Erase this device’s data</button>
       </form>
       <Modal open={erase} onClose={() => setErase(false)} title="Erase everything on this device?">
-        <p className="text-sm text-muted-foreground">Nobody can recover locked data without {passkey ? "the passkey" : "the passphrase"}, including us. Erasing removes it permanently from this browser. A backup file you saved elsewhere still works.</p>
+        <p className="text-sm text-muted-foreground">Nobody can recover locked data without {passkey ? "the passkey" : "the password"}, including us. Erasing removes it permanently from this browser. A backup file you saved elsewhere still works.</p>
         <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setErase(false)}>Cancel</Button><Button variant="danger" onClick={() => { erased.current += 1; void eraseVault().then((ok) => { if (!ok) notify({ message: "Some saved data could not be removed. Clear this site’s data in your browser settings.", tone: "bad" }); }); setRepository(localRepository); setErase(false); }}>Erase everything</Button></div>
       </Modal>
     </main>

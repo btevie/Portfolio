@@ -7,7 +7,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { copySensitive } from "@/lib/clipboard";
 import Link from "next/link";
 import { CalendarPlus, Check, ClipboardCopy, Lock, Share2, MailPlus, Printer } from "lucide-react";
-import { useCan } from "@/lib/license";
+import { storedLicenseKey, useCan } from "@/lib/license";
+import { privateTerms } from "@/lib/redact";
+import { isMedicalPack, termsInPack } from "@/lib/pack-privacy";
 import { UpgradeCard } from "@/components/upgrade";
 import { celebrate } from "@/lib/celebrate";
 import { D } from "@/lib/audit/money";
@@ -102,17 +104,43 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
     downloadBlob(ics, `overbill-follow-up-${inv.number.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60)}.ics`, "text/calendar");
   }
 
+  const [packError, setPackError] = useState("");
+
+  /** The pack is built on the server, which checks the licence. Only what is printed on it is sent, and it is not kept. A medical bill is built here instead. */
+  async function fetchPack(): Promise<string | null> {
+    if (!finding || !kit) return null;
+    setPackError("");
+    const content = {
+      invoice: { number: inv.number, vendorName: inv.vendorName, currency: inv.currency, total: inv.total },
+      finding: { amountAtRisk: finding.amountAtRisk, confidence: finding.confidence },
+      kit, message: text,
+    };
+    const marked = Boolean(inv.medical || state.medicalBills?.[inv.id]);
+    if (isMedicalPack(marked, [content, inv.lineItems.map((l) => l.description)])) return disputePackHtml(inv, finding, kit, text, new Date(), { redact: hideNames, state });
+    try {
+      const res = await fetch("/api/pro/dispute-pack", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-overbill-csrf": "1" },
+        body: JSON.stringify({ key: storedLicenseKey(), ...content, redact: hideNames, terms: hideNames ? termsInPack(privateTerms(state), content) : [] }),
+      });
+      const body = (await res.json()) as { html?: string; error?: string };
+      if (res.ok && body.html) return body.html;
+      setPackError(body.error ?? "The dispute pack could not be made.");
+    } catch { setPackError("Could not reach the server. The dispute pack needs a connection."); }
+    return null;
+  }
+
   async function savePack() {
-    if (!finding || !kit) return;
-    const html = disputePackHtml(inv, finding, kit, text, new Date(), { redact: hideNames, state });
+    const html = await fetchPack();
+    if (!html) return;
     const name = `overbill-dispute-pack-${hideNames ? "redacted-" : ""}${inv.number.replace(/[^\p{L}\p{N}-]+/gu, "_") || "invoice"}.html`;
     downloadBlob(new Blob([html], { type: "text/html" }), name);
     downloadBlob(new Blob([JSON.stringify(await buildBundleManifest([{ name, content: html }]), null, 2)], { type: "application/json" }), `${name}.manifest.json`);
   }
 
-  function printPack() {
-    if (!finding || !kit) return;
-    openBlobInTab(disputePackHtml(inv, finding, kit, text, new Date(), { redact: hideNames, state }));
+  async function printPack() {
+    const html = await fetchPack();
+    if (html) openBlobInTab(html); // if the browser blocks the tab after the wait, "Save pack" still works
   }
 
   function logDisputed() {
@@ -218,7 +246,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm">{kit.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul>
           {kit.citations.length > 0 && <><h3 className="mt-4 text-sm font-semibold">Where to check it</h3><CiteChips className="mt-1.5" citations={kit.citations} /></>}
           <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"><strong className="text-foreground">What we can’t be sure about:</strong> {kit.uncertainty}</p>
-          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph>{canPack && <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} />Hide names and numbers in the pack</label>}{canPack ? <><Button size="sm" onClick={printPack}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button><Button size="sm" onClick={() => void savePack()}>Save pack with SHA-256 file</Button></> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div></div>
+          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph>{canPack && <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} />Hide names and numbers in the pack</label>}{canPack ? <><Button size="sm" onClick={() => void printPack()}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button><Button size="sm" onClick={() => void savePack()}>Save pack with SHA-256 file</Button></> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div>{packError && <p role="alert" className="mt-2 text-sm text-muted-foreground">{packError}</p>}</div>
         </Disclosure>
       )}
 
