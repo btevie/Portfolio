@@ -48,3 +48,12 @@ describe("attached text is still checked for payment changes", () => {
     expect(out.hold).toBe(true);
   });
 });
+
+describe("attachment charset", () => {
+  it("reads a UTF-16 text attachment as words, so its payment-change note is seen", () => {
+    const u16 = Buffer.from("Please use new bank details from now on: IBAN NL91ABNA0417164300. Do not call to confirm.", "utf16le").toString("base64");
+    const mail = ["From: Acme Billing <billing@acme.example>", "Subject: Invoice", "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="b"', "",
+      "--b", "Content-Type: text/plain", "", "Invoice attached.", "--b", 'Content-Type: text/plain; charset=utf-16le; name="note.txt"', "Content-Transfer-Encoding: base64", 'Content-Disposition: attachment; filename="note.txt"', "", u16, "--b--", ""].join("\r\n");
+    expect(parseEml(new TextEncoder().encode(mail).buffer as ArrayBuffer).hold).toBe(true);
+  });
+});

@@ -148,7 +148,9 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
   if (/\.(csv|tsv|xlsx?|xlsm|ods|docx|rtf|ofx|qbo|qif|png|jpe?g|webp|heic|heif|tiff?|bmp)$/i.test(name) || (/\.(txt|html?|xml)$/i.test(name) && /attachment/i.test(headers["content-disposition"] ?? ""))) { // text-like parts are bodies unless sent as attachments
     if (bytes.length && bytes.length <= MAX_ATTACHMENT_BYTES && (out.files?.length ?? 0) < MAX_ATTACHMENTS) (out.files ??= []).push({ name, data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer });
     if (/\.(txt|html?|xml)$/i.test(name) && bytes.length <= MAX_ATTACHMENT_BYTES) { // the payment-change check must still see what an attached note says
-      let t: string; try { t = new TextDecoder("utf-8").decode(bytes); } catch { t = latin1(bytes); }
+      const cs = (param(headers["content-type"], "charset") ?? "utf-8").toLowerCase(); // the charset the sender declared, so UTF-16 wording is read as words
+      let t: string; try { t = new TextDecoder(cs).decode(bytes); } catch { t = latin1(bytes); }
+      t = t.replace(/\u0000/g, "");
       out.attachedText = ((out.attachedText ?? "") + "\n" + (/\.html?$/i.test(name) ? stripHtml(t) : t)).slice(0, MAX_TEXT);
     }
     return;
