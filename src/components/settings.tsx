@@ -10,7 +10,7 @@ import { AlarmClock, ArrowLeft, Bell, BookOpen, CalendarClock, Download, FileTex
 import { RULE_META } from "@/lib/audit/engine";
 import { openShortcuts } from "@/components/shortcuts";
 import { actions, hasOwnData, useAppState } from "@/lib/data/store";
-import type { Currency, RuleId, Sensitivity } from "@/lib/types";
+import type { Currency, RuleId } from "@/lib/types";
 import { CURRENCIES, currencyName } from "@/lib/currencies";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { EncryptedBackup } from "@/components/encrypted-backup";
@@ -24,18 +24,17 @@ import { FilteredExport, RestoreSnapshots } from "@/components/data-safety";
 import { DataView } from "@/components/data-view";
 import { SovereigntyCard } from "@/components/guard/sovereignty-card";
 import { LocalAiHelp } from "@/components/local-ai-help";
-import { Avatar } from "@/components/avatar";
 import { localAiStatus, setLocalAi, useLocalAi } from "@/lib/extraction/local-ai";
 import { setSound, useSound } from "@/lib/sound";
 import { setTactile, useTactile } from "@/lib/haptics";
 import { setCalm, useCalm } from "@/lib/prefs";
-import { forgetLocalFlags } from "@/lib/get-started";
-import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
+import { EraseDialog } from "@/components/erase-dialog";
 import { Button, Disclosure, Field, fieldClass, Modal, Toggle } from "@/components/ui";
 import { DarkModeRow } from "@/components/theme-toggle";
 import { cn } from "@/lib/cn";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Group, menuRow, MenuRowBody, Row, Segmented, SettingsNav } from "@/components/settings-parts";
+import { QuantControls } from "@/components/quant/quant-controls";
 import { DiagnosticsPanel } from "@/components/diagnostics-panel";
 import { WorkspaceGroup } from "@/components/workspace-group";
 import { PlanGroup } from "@/components/plan-group";
@@ -60,12 +59,6 @@ const MORE = [
   { href: "/how-it-works", label: "How it works", icon: BookOpen },
   { href: "/privacy", label: "Privacy policy", icon: ScrollText },
   { href: "/terms", label: "Terms", icon: FileText },
-];
-
-const SENS: { id: Sensitivity; label: string; desc: string }[] = [
-  { id: "relaxed", label: "Relaxed", desc: "Only larger changes are flagged (thresholds ×1.5)." },
-  { id: "balanced", label: "Balanced", desc: "A change of 5% is noted, 10% is worth investigating, 20% is high priority." },
-  { id: "strict", label: "Strict", desc: "Smaller changes are flagged (thresholds ×0.6)." },
 ];
 
 function LocalAiGroup() {
@@ -121,9 +114,7 @@ export function SettingsView() {
     setView(v); window.scrollTo({ top: 0 });
   };
   const back = () => { if (pushed.current) { pushed.current = false; window.history.back(); } else setView("menu"); };
-  const [picDialog, setPicDialog] = useState(false);
   const [confirm, setConfirm] = useState<null | "sample" | "clear">(null);
-  const [typed, setTyped] = useState("");
   const st = s.settings;
   const hasSample = s.invoices.some((i) => i.source === "demo");
   const loadSample = () => { actions.resetDemo(); setConfirm(null); saved("Sample data loaded."); };
@@ -157,11 +148,6 @@ export function SettingsView() {
       )}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-8">
         <div className={cn("grid min-w-0 gap-5", view !== "menu" && "max-lg:hidden")}>
-          <motion.button type="button" onClick={() => openSection("account")} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} transition={{ type: "spring", stiffness: 380, damping: 26 }} className="flex cursor-pointer flex-col items-center rounded-xl py-3 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <Avatar name={s.user.name} email={s.user.email} picture={s.user.picture} size={88} />
-            <span className="mt-3 max-w-full truncate font-heading text-xl font-semibold">{s.user.name || "Your profile"}</span>
-            <span className="max-w-full truncate text-sm text-muted-foreground">{s.user.email || "Add your name and email"}</span>
-          </motion.button>
           <SettingsNav items={TABS} value={tab} onChange={openSection} />
           <div>
             <p className="mb-2 px-1 text-sm text-muted-foreground">More</p>
@@ -178,10 +164,6 @@ export function SettingsView() {
             <motion.div key={tab} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }} className="space-y-10">
               {tab === "account" && (<>
                 <Group title="Your details" onSubmit={(e) => { e.preventDefault(); actions.updateUser(profile); setDraft({}); saved("Profile saved."); }}>
-                  <div className="flex items-center gap-4 px-4 py-4">
-                    <Avatar name={profile.name} email={profile.email} picture={s.user.picture} size={56} />
-                    <Button type="button" onClick={() => setPicDialog(true)}>Change picture</Button>
-                  </div>
                   <div className="grid gap-4 px-4 py-4 sm:grid-cols-2">
                     <Field label="Name" htmlFor="p-name"><input id="p-name" maxLength={200} className={fieldClass} value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} /></Field>
                     <Field label="Company" htmlFor="p-company"><input id="p-company" maxLength={200} className={fieldClass} value={profile.company} onChange={(e) => setProfile({ ...profile, company: e.target.value })} /></Field>
@@ -214,12 +196,7 @@ export function SettingsView() {
               )}
 
               {tab === "monitoring" && (<>
-                <Group title="Sensitivity" description="How big a price change has to be before Overbill flags it. Balanced suits most people.">
-                  <div className="p-4">
-                    <Segmented name="sens" label="Monitoring sensitivity" value={st.sensitivity === "custom" ? "balanced" : st.sensitivity} options={SENS}
-                      onChange={(id) => { actions.updateSettings({ sensitivity: id }); saved(`Sensitivity set to ${SENS.find((o) => o.id === id)?.label.toLowerCase()}.`); }} />
-                  </div>
-                </Group>
+                <QuantControls />
 
                 <Group title="Your checks" description="Set up the way you want them. Turning a check off means it never flags anything.">
                   {RULE_META.map((r) => (
@@ -301,16 +278,11 @@ export function SettingsView() {
         </div>
       </div>
 
-      <ProfilePictureDialog open={picDialog} onClose={() => setPicDialog(false)} name={profile.name} />
       <Modal open={confirm === "sample"} onClose={() => setConfirm(null)} title="Replace your data with sample data?">
         <p className="text-sm text-muted-foreground">This swaps your invoices, credit notes, vendors, agreed rates, review decisions and recovery cases for the fictional sample set. Your profile and settings stay. Export a copy first if you want to keep what you have.</p>
         <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setConfirm(null)}>Cancel</Button><Button variant="primary" onClick={loadSample}>Load sample data</Button></div>
       </Modal>
-      <Modal open={confirm === "clear"} onClose={() => { setConfirm(null); setTyped(""); }} title="Delete all data?">
-        <p className="text-sm text-muted-foreground">This permanently removes all invoices, vendors and recovery cases, and blanks your profile. Export first if you want a copy.</p>
-        <label htmlFor="delete-word" className="mt-4 block text-sm font-medium">Type DELETE to confirm<input id="delete-word" autoComplete="off" className={`${fieldClass} mt-1.5`} value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
-        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => { setConfirm(null); setTyped(""); }}>Cancel</Button><Button variant="danger" disabled={typed.trim() !== "DELETE"} onClick={() => { void actions.clearAll().then((ok) => saved(ok ? "All data deleted." : "Data erased, but a copy from before an update could not be removed. Clear this site’s data in your browser settings.")); forgetLocalFlags(); setTyped(""); setConfirm(null); }}>Delete everything</Button></div>
-      </Modal>
+      {confirm === "clear" && <EraseDialog action="Delete everything" onClose={() => setConfirm(null)} onBackup={exportData} hasOwnData={hasOwnData(s)} onDone={(ok) => saved(ok ? "All data deleted." : "Data erased, but a copy from before an update could not be removed. Clear this site’s data in your browser settings.")} />}
     </>
   );
 }

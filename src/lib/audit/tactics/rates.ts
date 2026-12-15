@@ -1,3 +1,4 @@
+import { quantOf } from "../quant-config";
 import type { AuditFinding, Invoice, InvoiceLineItem } from "../../types";
 import { scaled } from "../currency-scale";
 import { earlierSameVendor, priorInvoices } from "../history";
@@ -7,7 +8,7 @@ import { isTaxInclusive, roundingAllowance, taxFactor, withTax } from "../rules/
 import type { AuditContext } from "../types";
 import { daysInMonth, isoOf, parsePeriod, serviceIndex, serviceKey, tactic } from "./util";
 
-const PRORATE = /\b(pro[- ]?rat(a|ed|ion)|naar rato|mid[- ]cycle|part[- ]period|upgrade|downgrade|plan change|gedeeltelijk)\b/i;
+export const PRORATE = /\b(pro[- ]?rat(a|ed|ion)|naar rato|mid[- ]cycle|part[- ]period|upgrade|downgrade|plan change|gedeeltelijk)\b/i;
 const PROMO = /\b(promo(tion(al)?)?|introductory|intro (price|rate|offer)|welcome (price|rate)|actie(prijs)?|welkomstkorting)\b/i;
 const PROMO_END = /(?:until|through|valid (?:to|until)|ends?(?: on)?|tot en met|t\/m|tot)\s+(\d{4}-\d{2}-\d{2})/i;
 const CLOSING = /\b(final|closing|termination|cancellation|early[- ]termination|eindafrekening|slotfactuur|opzeg\w*|refund)\b/i;
@@ -17,7 +18,7 @@ export function rateFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
   if (inv.isCredit) return [];
   const out: AuditFinding[] = [];
   const m = (v: Decimal.Value) => formatMoney(v, inv.currency);
-  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency);
+  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency, 1, quantOf(ctx.config).slackMinor);
   const prior = priorInvoices(inv, ctx).filter((p) => !p.isCredit);
   const earlier = earlierSameVendor(inv, ctx).filter((p) => !p.isCredit);
   const items = inv.lineItems.filter((l) => l.kind === "item" && D(l.quantity).gt(0) && D(l.total).gt(0));

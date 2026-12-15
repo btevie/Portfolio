@@ -43,7 +43,7 @@ describe("citations", () => {
   });
   it("the dispute kit, its summary and its pack carry the sources", () => {
     const f = open[0] ?? audits[inv.id].findings[0];
-    const kit = buildDisputeKit(inv, f, undefined, "Sam", undefined, { tone: "polite", cite });
+    const kit = buildDisputeKit(inv, f, undefined, "Sam", undefined, { tone: "friendly", cite });
     expect(kit.citations.length).toBeGreaterThan(0);
     expect(kitSummaryText(inv, f, kit)).toContain("SOURCES");
     expect(disputePackHtml(inv, f, kit, kit.message)).toContain("Where to check it");

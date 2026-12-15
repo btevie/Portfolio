@@ -65,7 +65,7 @@ describe("dispute kit", () => {
     const f = all[0];
     const k = buildDisputeKit(inv(f), f, "open", "Sam Tester");
     expect(k.message.trimEnd().endsWith("Sam Tester")).toBe(true);
-    expect(k.message.split("\n").length).toBeLessThan(16);
+    expect(k.message.split("\n").length).toBeLessThan(21);
   });
 });
 

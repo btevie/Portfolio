@@ -75,8 +75,8 @@ export function GlobalDrop() {
             className="relative flex w-full max-w-xl flex-col items-center gap-4 overflow-hidden rounded-xl border border-primary/40 bg-card px-8 py-14 text-center">
             <svg aria-hidden className="pointer-events-none absolute inset-[0.5px] size-[calc(100%-1px)] overflow-visible"><rect width="100%" height="100%" rx="11.5" fill="none" strokeWidth="1.5" strokeDasharray="7 6" className="animate-[dash-march_0.6s_linear_infinite] stroke-primary/70" /></svg>
             <span className="grid size-14 place-items-center rounded-xl bg-primary text-primary-foreground"><UploadCloud className="size-7" aria-hidden /></span>
-            <p className="font-heading text-xl font-semibold tracking-tight text-balance sm:text-2xl">Drop your bill, receipt, CSV, .eml or ZIP anywhere to audit</p>
-            <p className="text-sm text-muted-foreground">PDF, photo, CSV, .eml or ZIP. It is read on this device.</p>
+            <p className="font-heading text-xl font-semibold tracking-tight text-balance sm:text-2xl">Drop your bills, scans, spreadsheets, emails or a ZIP anywhere to audit</p>
+            <p className="text-sm text-muted-foreground">PDF, photo or scan, Excel or CSV, Word, bank file, email or ZIP, mixed together. It is read on this device.</p>
           </motion.div>
         </motion.div>
       )}

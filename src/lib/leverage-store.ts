@@ -80,6 +80,11 @@ export type { Seal, SealResult };
 /** Everything this file keeps beside the main data, so an encrypted backup carries it. */
 export const leverageSnapshot = () => ({ timeline: rawTimeline(), rateCards: rateCardStore.get(), settings: leverageStore.get(), seals: readSeals(sealStore.get()) });
 
+/** Erase everything: empties the side stores this file keeps, so a reload finds nothing. */
+export function clearLeverage(): void {
+  timelineStore.set("[]"); rateCardStore.set("[]"); sealStore.set("[]"); leverageStore.set(JSON.stringify(parseLeverage("")));
+}
+
 /** Restores only what checks out: a timeline must verify end to end, cards pass the card check, settings are re-parsed. */
 export async function restoreLeverage(v: unknown): Promise<{ timeline: number; cards: number; skipped: string[] }> {
   const out = { timeline: 0, cards: 0, skipped: [] as string[] };

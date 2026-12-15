@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { isTypingTarget } from "@/lib/keys";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, CheckCircle2, Clock3, ListChecks, MailPlus, Undo2, X } from "lucide-react";
@@ -70,7 +71,7 @@ function Deck({ items, onClose }: { items: QueueItem[]; onClose: () => void }) {
   useEffect(() => { keys.current = { choose, undo }; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable='true']"))) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || isTypingTarget(e.target) || document.querySelector('[role="dialog"],[role="alertdialog"]')) return;
       const act = KEYS[e.key.toLowerCase()];
       if (!act) return;
       e.preventDefault();

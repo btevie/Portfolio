@@ -1,3 +1,4 @@
+import { quantOf } from "../quant-config";
 import type { AuditFinding } from "../../types";
 import { scaled } from "../currency-scale";
 import { priorInvoices } from "../history";
@@ -31,7 +32,7 @@ export const taxRule: Rule = (inv, ctx) => {
   }
 
   // Tax-inclusive prices ("inclusief BTW"): the tax is rate / (100 + rate) of the price, not rate / 100 on top of it.
-  const inclusive = isTaxInclusive(inv, roundingAllowance(ctx.config.roundingTolerance, inv.currency));
+  const inclusive = isTaxInclusive(inv, roundingAllowance(ctx.config.roundingTolerance, inv.currency, 1, quantOf(ctx.config).slackMinor));
   let expected = D(0);
   const parts: string[] = [];
   for (const [rate, base] of groups) {
@@ -43,7 +44,7 @@ export const taxRule: Rule = (inv, ctx) => {
     expected = expected.plus(tax);
     parts.push(`${rate}% ${inclusive ? "included in" : "on"} ${str2(taxable)} = ${str2(tax)}`);
   }
-  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency, groups.size + 1);
+  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency, groups.size + 1, quantOf(ctx.config).slackMinor);
   const diff = D(inv.taxAmount).minus(expected);
   const m = (v: Parameters<typeof D>[0]) => formatMoney(D(v), inv.currency);
 

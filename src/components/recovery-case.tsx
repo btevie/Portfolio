@@ -59,7 +59,10 @@ function ReplyCoach({ r, sender }: { r: RecoveryRecord; sender: string }) {
   );
 }
 
-export function CaseDetail({ r }: { r: RecoveryRecord }) {
+/** The money-back note sits above the form that was just used, so bring it (and the next case) into view. Defined once, so it runs only when the note appears. */
+const reveal = (el: HTMLElement | null) => { el?.scrollIntoView({ block: "nearest" }); };
+
+export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another case, so a finished one leads on to the next. */ onNext?: (id: string) => void }) {
   const app = useAppState();
   const userName = app.user.name;
   const vendorExists = app.vendors.some((v) => v.id === r.vendorId); // removing sample data can leave a case whose vendor page no longer exists
@@ -71,6 +74,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
   const [saved, setSaved] = useState(false);
   const events = [...(r.events ?? [])].reverse();
   const done = r.status === "recovered" || r.status === "dismissed";
+  const next = app.recovery.find((x) => x.id !== r.id && x.status !== "recovered" && x.status !== "dismissed");
   const suggested = suggestedUpdate(r.status, !!f.promised);
   const availableKinds = r.status === "credit_issued"
     ? KINDS // a late promise still needs "I chased them" and "they replied": those entries keep the promised and received totals as they are
@@ -94,8 +98,11 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <CaseProgress r={r} replyAfterDays={app.settings.reminders.replyAfterDays} />
         {r.status === "recovered" && f.outstanding.lte(0) && (
-          <motion.p role="status" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-3 rounded-xl bg-ok-bg px-4 py-3 text-sm font-semibold text-ok ring-1 ring-ok-line"><Owl size={40} mood="win" /><span>Case Closed · Protected<span className="block text-xs font-normal">Recorded by you as returned. Listed under Resolved.</span></span></motion.p>
+          <motion.p ref={reveal} role="status" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex scroll-mt-24 items-center gap-3 rounded-xl bg-ok-bg px-4 py-3 text-sm font-semibold text-ok ring-1 ring-ok-line"><Owl size={40} mood="win" /><span><span className="num">{fmt(f.resolved)}</span> back · case closed<span className="block text-xs font-normal">Recorded by you as returned. Listed under Resolved.</span></span></motion.p>
         )}
+        {r.status === "recovered" && f.outstanding.lte(0) && (next && onNext
+          ? <Button variant="primary" className="h-auto min-h-11 w-full py-2 whitespace-normal" onClick={() => onNext(next.id)}>Next case: {next.vendorName}, {formatMoney(next.amount, next.currency)}</Button>
+          : !next && <p className="text-sm text-muted-foreground">No other cases are open.</p>)}
         {(() => {
           const ag = disputeAging(r, today(), { invoice: app.invoices.find((i) => i.id === r.invoiceId), sender: userName });
           if (!ag) return null;

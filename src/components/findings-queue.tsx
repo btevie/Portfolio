@@ -1,0 +1,117 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ListChecks } from "lucide-react";
+import { BulkBar, RowCheck, useSelection, type BulkAction } from "@/components/bulk-bar";
+import { Card, EmptyState, PageHeader, Pill, PillTabs } from "@/components/ui";
+import { formatMoney } from "@/lib/audit/money";
+import { useAudited } from "@/lib/data/hooks";
+import { actions } from "@/lib/data/store";
+import { downloadBlob } from "@/lib/download";
+import { DECISION_FOR, planBulk, queueCsv, queueKey, rankFindings, type BulkKind, type QueueItem, type QueueView } from "@/lib/findings-queue";
+import { isTypingTarget } from "@/lib/keys";
+import { proofFor } from "@/lib/proof";
+import { cn } from "@/lib/cn";
+
+const VIEWS = [{ value: "decide" as const, label: "Decide now" }, { value: "held" as const, label: "On hold" }, { value: "all" as const, label: "All" }];
+const WORDS: Record<Exclude<BulkKind, "export">, { label: string; ask: string; done: string }> = {
+  confirm: { label: "Approve", ask: "marked as real errors. This only records your view: nothing is sent to anyone.", done: "approved" },
+  hold: { label: "Hold", ask: "put on hold. They leave this list until you take them off hold.", done: "held" },
+  dismiss: { label: "Dismiss", ask: "dismissed as fine. You can undo this straight afterwards.", done: "dismissed" },
+};
+
+/** Every open finding on every bill, ranked by amount at stake × confidence, one lane per currency. */
+export function FindingsQueue() {
+  const { state, audits } = useAudited();
+  const [view, setView] = useState<QueueView>("decide");
+  const lanes = useMemo(() => rankFindings(state, audits, view), [state, audits, view]);
+  const items = useMemo(() => lanes.flatMap((l) => l.items), [lanes]);
+  const sel = useSelection(items.map((i) => i.id));
+  const byInvoice = useMemo(() => new Map(state.invoices.map((i) => [i.id, i])), [state.invoices]);
+  const itemsRef = useRef(items); useEffect(() => { itemsRef.current = items; }, [items]);
+  const selRef = useRef(sel); useEffect(() => { selRef.current = sel; }, [sel]);
+  const [notice, setNotice] = useState("");
+
+  const exportRows = (ids: ReadonlySet<string>) => { downloadBlob(queueCsv(itemsRef.current, ids, state.invoices), "overbill-findings.csv", "text/csv"); setNotice(`${ids.size} finding${ids.size === 1 ? "" : "s"} exported.`); };
+  const runKind = (kind: Exclude<BulkKind, "export">, ids: string[]) => { actions.bulkDecide(ids, DECISION_FOR[kind]); setNotice(`${ids.length} ${WORDS[kind].done}. Undo is in the message at the bottom.`); sel.clear(); };
+
+  const plans = (["confirm", "hold", "dismiss", "export"] as const).map((k) => planBulk(items, sel.ids, k));
+  const bulk: BulkAction[] = [
+    ...plans.filter((p) => p.kind !== "export").map((p): BulkAction => {
+      const k = p.kind as Exclude<BulkKind, "export">;
+      return { id: k, label: WORDS[k].label, count: p.ids.length, confirm: `${p.ids.length} finding${p.ids.length === 1 ? "" : "s"} will be ${WORDS[k].ask}${p.skipped.length ? ` ${p.skipped.length} left alone: ${[...new Set(p.skipped.map((s) => s.why.toLowerCase()))].join(", ")}.` : ""}`, run: () => runKind(k, p.ids) };
+    }),
+    { id: "export", label: "Export CSV", count: plans[3].ids.length, run: () => exportRows(new Set(plans[3].ids)) },
+  ];
+
+  // Single keys: x selects the focused row; c / h / d / e act on the ticked rows, or on the focused row when none are ticked.
+  // j / k / Enter come from the shared list handler. Nothing fires while typing, in a menu or while a dialog is open.
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const act = queueKey(e, { typing: isTypingTarget(e.target), dialogOpen: !!document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"][data-open]') });
+      if (!act) return;
+      const rows = [...document.querySelectorAll<HTMLElement>("[data-queue-id]")].filter((r) => r.offsetParent !== null);
+      const here = rows.findIndex((r) => r === document.activeElement || r.contains(document.activeElement));
+      const id = here >= 0 ? rows[here].dataset.queueId! : null, s = selRef.current;
+      if (act.type === "all") { e.preventDefault(); s.all(); return; }
+      if (act.type === "clear") { if (s.ids.size) { e.preventDefault(); s.clear(); } return; }
+      if (act.type === "select") { if (id) { e.preventDefault(); s.toggle(id); } return; }
+      if (s.ids.size) { const b = document.querySelector<HTMLElement>(`[data-bulk="${act.kind}"]`); if (b && !(b as HTMLButtonElement).disabled) { e.preventDefault(); b.click(); } return; }
+      if (!id) return;
+      e.preventDefault();
+      const one = new Set([id]);
+      if (act.kind === "export") { downloadBlob(queueCsv(itemsRef.current, one, state.invoices), "overbill-findings.csv", "text/csv"); return; }
+      const p = planBulk(itemsRef.current, one, act.kind);
+      if (!p.ids.length) { setNotice(p.skipped[0]?.why ?? "Nothing to change."); return; }
+      actions.bulkDecide(p.ids, DECISION_FOR[act.kind]);
+      requestAnimationFrame(() => { const next = [...document.querySelectorAll<HTMLElement>("[data-queue-id]")]; next[Math.min(here, next.length - 1)]?.focus(); });
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [state.invoices]);
+
+  const total = items.length;
+  return (
+    <div>
+      <PageHeader title="Findings" description="Every open finding on every bill, biggest and most certain first. Each currency has its own list, and amounts are never added across currencies." />
+      <PillTabs id="queue-view" label="Show" value={view} onChange={(v) => { setView(v); sel.clear(); }} items={VIEWS} />
+      {total > 0 && <BulkBar selected={sel.ids.size} total={total} onAll={sel.all} onClear={sel.clear} actions={bulk} />}
+      <p className="sr-only" role="status" aria-live="polite">{notice}</p>
+      {total > 0 && <p className="mt-2 text-xs text-muted-foreground">Keys: J/K move · X tick · C approve · H hold · D dismiss · E export · Shift+A tick all · Esc clear</p>}
+      {total === 0 ? (
+        <EmptyState icon={ListChecks} title={view === "held" ? "Nothing on hold" : "No open findings"}>{view === "held" ? "Findings you hold wait here until you take them off hold." : "When a bill is checked and something looks wrong, it is listed here."}</EmptyState>
+      ) : lanes.map((lane) => (
+        <section key={lane.currency} aria-label={`${lane.currency} findings`} className="mt-5">
+          <h2 className="flex items-baseline justify-between gap-3 font-heading text-base font-semibold"><span>{lane.currency} · {lane.items.length} finding{lane.items.length === 1 ? "" : "s"}</span><span className="num text-sm text-muted-foreground">{formatMoney(lane.atStake, lane.currency)} at stake</span></h2>
+          <ul className="mt-2 space-y-2">
+            {lane.items.map((it, n) => <Row key={it.id} it={it} rank={n + 1} checked={sel.ids.has(it.id)} onToggle={() => sel.toggle(it.id)} proof={byInvoice.get(it.invoiceId) ? proofFor(it.finding, byInvoice.get(it.invoiceId)!).formula : ""} />)}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function Row({ it, rank, checked, onToggle, proof }: { it: QueueItem; rank: number; checked: boolean; onToggle: () => void; proof: string }) {
+  const f = it.finding;
+  return (
+    <li data-nav-row data-queue-id={it.id} tabIndex={-1} className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Card className={cn("flex items-start gap-1 p-2 pr-4", checked && "ring-2 ring-primary/50")}>
+        <RowCheck checked={checked} onChange={onToggle} label={`Select ${f.title} on ${it.vendorName} ${it.number}`} />
+        <div className="min-w-0 flex-1 py-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="num text-xs text-muted-foreground">#{rank}</span>
+            <Pill tone={f.classification === "LIKELY_ERROR" ? "bad" : "warn"}>{f.classification === "LIKELY_ERROR" ? "Likely error" : "Review"}</Pill>
+            <Pill title="How sure the rule is">{f.confidence} confidence</Pill>
+            {it.decision === "held" && <Pill tone="warn">On hold</Pill>}
+            {it.decision === "confirmed" && <Pill tone="bad">Approved</Pill>}
+            {it.hasCase && <Pill tone="info">Dispute running</Pill>}
+          </div>
+          <Link href={`/invoices/${it.invoiceId}?finding=${encodeURIComponent(f.id)}`} className="mt-1 block min-h-11 text-sm font-semibold hover:underline">{f.title}<span className="block text-xs font-normal text-muted-foreground">{it.vendorName} {it.number}</span></Link>
+          {proof && <p className="num text-xs text-muted-foreground">{proof}</p>}
+        </div>
+        <div className="shrink-0 py-1.5 text-right"><p className="num font-heading text-base font-semibold">{formatMoney(f.amountAtRisk, it.currency)}</p><p className="num text-xs text-muted-foreground" title="Amount at stake × confidence weight">score {it.score.replace(/\.?0+$/, "")}</p></div>
+      </Card>
+    </li>
+  );
+}

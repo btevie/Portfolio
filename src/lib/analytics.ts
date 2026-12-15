@@ -75,7 +75,7 @@ export function billBridge(prior: Invoice, current: Invoice): BillBridge | null 
 
 export interface CreepImpact { monthlyDelta: string; annual: string; currency: Currency; sentence: string }
 
-const ordered = (invs: Invoice[]) => invs.filter((i) => !i.isCredit && !isSimulated(i) && parseISO(i.date) !== null).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
+const ordered = (invs: Invoice[]) => invs.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided && parseISO(i.date) !== null).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
 
 /** Compares the totals of the last 3 monthly bills with the 3 before them. This is a bill-total trend, not a unit-price finding; annual impact is a conditional ×12 estimate. Needs 6 comparable bills of one vendor and currency. */
 export function annualizedCreep(invoices: Invoice[]): CreepImpact | null {
@@ -136,7 +136,7 @@ const GROUPS: { group: string; re: RegExp }[] = [
 
 /** The same kind of cover or tool on bills from different vendors. A prompt to check, never a finding. Device cover and contents insurance are treated as one overlap. */
 export function overlappingCoverage(invoices: Invoice[]): Overlap[] {
-  const live = invoices.filter((i) => !i.isCredit && !isSimulated(i));
+  const live = invoices.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided);
   const latest = live.map((i) => i.date).sort().pop();
   const end = latest ? parseISO(latest) : null;
   const byGroup = new Map<string, Overlap["lines"]>();
@@ -166,7 +166,7 @@ export interface SpendSeries { currency: Currency; months: MonthPoint[] }
 /** Monthly spend per currency: currencies are never added together. A month is flagged when one of its bills has an open or confirmed finding. */
 export function monthlySpend(invoices: Invoice[], findingsByInvoice: Record<string, AuditFinding[]> = {}, decisions: Record<string, string> = {}, credits: AppState["credits"] = []): SpendSeries[] {
   const by = new Map<Currency, Map<string, MonthPoint>>();
-  const real = invoices.filter((i) => !i.isCredit && !isSimulated(i) && parseISO(i.date) !== null);
+  const real = invoices.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided && parseISO(i.date) !== null);
   const flaggedBy = new Set(real.filter((i) => (findingsByInvoice[i.id] ?? []).some((f) => {
     const decision = decisions[f.id];
     return !f.informational && (decision === undefined || decision === "open" || decision === "confirmed");

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { formatMoney } from "@/lib/audit/money";
 import { compareLines } from "@/lib/audit/line-compare";
 import { configFromSettings } from "@/lib/audit/engine";
+import { normalizeQuant } from "@/lib/audit/quant-config";
 import { isSimulated, uncertainFieldLabels } from "@/lib/evidence";
 import { today } from "@/lib/data/selectors";
 import { varianceBridge } from "@/lib/quant/bridge";
@@ -30,6 +31,7 @@ export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; in
   if (wantsProof !== seenProof) { setSeenProof(wantsProof); if (wantsProof) setProofOpen(true); }
   useEffect(() => { const open = () => setProofOpen(true); window.addEventListener(OPEN_AUDIT_PROOF, open); return () => window.removeEventListener(OPEN_AUDIT_PROOF, open); }, []);
   if (isSimulated(inv)) return null;
+  const panels = normalizeQuant(settings.quant).panels; // Level 1 to 4 panels the person chose to show (Settings > Checks)
   const real = invoices.filter((i) => !i.isCredit && !isSimulated(i));
   const previous = compareLines(inv, { today: today(), invoices: real, contractRates: [], config: configFromSettings(settings) })?.previous;
   const bridge = previous ? varianceBridge(previous, inv) : null;
@@ -50,7 +52,7 @@ export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; in
         <section><h3 className="mb-1 text-sm font-semibold">Usual bill range</h3><p className="text-sm text-muted-foreground">{base ? `Normal range ${money(Math.max(0, priceBand(base)[0]))} to ${money(priceBand(base)[1])}, based on ${history.length} earlier bills.` : "Needs at least 3 earlier bills from this vendor."}</p></section>
         {ranked.length > 0 && <section><h3 className="mb-1 text-sm font-semibold">Recovery priority estimate</h3><p className="mb-2 text-xs text-muted-foreground">Rough estimates from fixed assumptions, not measured odds.</p><ol className="list-decimal space-y-1 pl-5 text-sm">{ranked.map((r) => <li key={r.finding.id}>{r.finding.title}: about {money(r.expected)} for ~{r.minutes} min</li>)}</ol></section>}
         <ForensicTelemetry key={inv.id} inv={inv} open={open} /><ExtraChecks inv={inv} />
-        <FrontierPanel inv={inv} open={open} /><Frontier2Panel inv={inv} /><Frontier3Panel inv={inv} open={open} /><Frontier4Panel inv={inv} open={open} />
+        {panels.l1 && <FrontierPanel inv={inv} open={open} />}{panels.l2 && <Frontier2Panel inv={inv} />}{panels.l3 && <Frontier3Panel inv={inv} open={open} />}{panels.l4 && <Frontier4Panel inv={inv} open={open} />}
         <Fingerprint inv={inv} />
         <section><h3 className="mb-1 text-sm font-semibold">Capture details</h3><p className="text-xs text-muted-foreground">Read from: {inv.extraction ?? "manual entry"}.{inv.uncertainFields?.length ? ` Uncertain fields: ${uncertainFieldLabels(inv).join(", ")}.` : ""}</p>
           <ul className="mt-2 space-y-2 text-xs">{open.map((f) => <li key={f.id}><span className="font-medium">{f.ruleId} · {f.confidence} confidence</span><ul className="list-disc pl-5 text-muted-foreground">{f.evidence.map((e, n) => <li key={n}>{e}</li>)}</ul></li>)}</ul></section>

@@ -4,6 +4,7 @@ import { balanceDue, converted } from "./bill-ops";
 import { isTaxInclusive } from "./audit/rules/util";
 import type { Signal } from "./longitudinal";
 import { exhibitHtml, writer, type ExhibitSection } from "./exhibit";
+import { dayOf } from "./calendar-date";
 import type { AppState, AuditFinding, FindingDecision, Invoice, RecoveryRecord } from "./types";
 
 export interface BundleInput {
@@ -45,7 +46,7 @@ function timeline({ invoice: i, findings, allFindings = findings, decisions = {}
   for (const f of allFindings) { const d = decisions[f.id]; if (d && d !== "open") rows.push(["", `Finding “${f.title}” marked ${d}${reasons[f.id] ? `: ${reasons[f.id]}` : ""}`]); }
   for (const c of cases) {
     rows.push([c.createdAt, `Case opened: ${c.title} (${c.amount} ${c.currency})`]);
-    for (const e of c.events ?? []) rows.push([e.date ?? e.at.slice(0, 10), `${c.title}: ${e.text}${e.amount ? ` (${e.amount} ${c.currency})` : ""}${e.reference ? `, ref ${e.reference}` : ""}`]);
+    for (const e of c.events ?? []) rows.push([e.date ?? dayOf(e.at), `${c.title}: ${e.text}${e.amount ? ` (${e.amount} ${c.currency})` : ""}${e.reference ? `, ref ${e.reference}` : ""}`]);
     if (c.followUpDate) rows.push([c.followUpDate, `${c.title}: follow-up date`]);
   }
   return rows.sort((a, b) => (a[0] || "9999").localeCompare(b[0] || "9999")).map(([d, t]) => [d || "date not recorded", t]);
@@ -61,7 +62,7 @@ export function evidenceBundleHtml(input: BundleInput, now = new Date(), opts: B
   const m = (v: string) => formatMoney(v, i.currency);
   const prior = history.filter((o) => o.id !== i.id && o.vendorId === i.vendorId && o.currency === i.currency && !o.isCredit && o.date <= i.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12);
   const edits = Object.entries(i.edits ?? {}).map(([k, ed]) => [k.replace(/^line:(.+):/, (_, id) => `${i.lineItems.find((l) => l.id === id)?.description ?? "line"}: `), ed.from, ed.to, ed.at]);
-  const caseRows = cases.flatMap((c) => [...(c.notes ? [[c.createdAt, c.title, c.notes]] : []), ...(c.events ?? []).filter((ev) => ev.kind !== "status").map((ev) => [ev.date ?? ev.at.slice(0, 10), c.title, `${ev.text}${ev.amount ? ` (${m(ev.amount)})` : ""}${ev.reference ? `, ref ${ev.reference}` : ""}`])]);
+  const caseRows = cases.flatMap((c) => [...(c.notes ? [[c.createdAt, c.title, c.notes]] : []), ...(c.events ?? []).filter((ev) => ev.kind !== "status").map((ev) => [ev.date ?? dayOf(ev.at), c.title, `${ev.text}${ev.amount ? ` (${m(ev.amount)})` : ""}${ev.reference ? `, ref ${ev.reference}` : ""}`])]);
   const amounts: [string, string][] = [["Invoice total", m(i.total)], ...(i.paidAmount ? [["Already paid", m(i.paidAmount)], ["Held", m(balanceDue(i))]] as [string, string][] : []),
     ...(i.fx ? [[`Total in ${i.fx.to} (rate ${i.fx.rate} pinned ${i.fx.date})`, formatMoney(converted(i.total, i.fx), i.fx.to)]] as [string, string][] : [])];
   const flagged = findings.map((f, n) => `<h3>${n + 1}. ${e(f.title)}</h3><p>${e(f.explanation)}</p>${table(["Expected", "Billed", "Difference", "At stake"], [[f.expected, f.actual, f.difference, m(f.amountAtRisk)]], { numeric: [0, 1, 2, 3] })}<ul>${f.evidence.map((x) => `<li>${e(x)}</li>`).join("")}</ul>${(opts.sources?.[f.id] ?? []).length ? `<p class="src">Where to check it: ${(opts.sources![f.id]).map(e).join(" · ")}</p>` : ""}<p class="s">${e(f.confidence)} confidence: ${e(f.confidenceReason)} ${e(f.uncertainty)}</p><p>Next step: ${e(f.recommendedAction)}</p>${reasons[f.id] ? `<p>My note: ${e(reasons[f.id])}</p>` : ""}`).join("") || "<p>No open findings.</p>";

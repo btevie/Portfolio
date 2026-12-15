@@ -1,6 +1,7 @@
 import { normalizeInvoiceNumber, normalizeVendor, parseISO } from "../audit/normalize";
 import type { EventInput } from "../recovery";
 import type { ISODate, Invoice, RecoveryRecord } from "../types";
+import { dayOf } from "../calendar-date";
 
 export interface Mail { subject: string; from: string; text: string; date?: string }
 export interface ReplyMatch { record: RecoveryRecord; strong: boolean; why: string }
@@ -41,7 +42,7 @@ export function matchReply(mail: Mail, records: RecoveryRecord[], invoices: Invo
 
 export function replyEvent(mail: Mail, today: ISODate): EventInput {
   const parsed = mail.date ? new Date(mail.date) : null;
-  const day = parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : today;
+  const day = parsed && !Number.isNaN(parsed.getTime()) ? dayOf(parsed) : today;
   return { kind: "reply", date: parseISO(day) !== null && day <= today ? day : today, text: `Email "${mail.subject.slice(0, 150)}": ${mail.text.replace(/\s+/g, " ").trim()}`.slice(0, 1000).trim() };
 }
 

@@ -20,3 +20,9 @@ export function useBackupAge(): number | null | undefined {
   const days = useSyncExternalStore(subscribe, ageDays, () => undefined);
   return days === undefined ? undefined : days < 0 ? null : days;
 }
+
+const stamp = (): number | null => { const n = Number(read()); return read() && Number.isFinite(n) ? n : null; };
+/** When the last backup was downloaded (epoch ms), `null` if never, `undefined` before the browser has been read. */
+export function useBackupStamp(): number | null | undefined {
+  return useSyncExternalStore(subscribe, stamp, () => undefined);
+}

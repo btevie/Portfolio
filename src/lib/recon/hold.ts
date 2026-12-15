@@ -3,6 +3,7 @@ import { normalizeDescription } from "../audit/normalize";
 import { caseFigures } from "../recovery";
 import { realBills } from "../parity/bills";
 import type { Invoice, ISODate, RecoveryRecord } from "../types";
+import { dayOf } from "../calendar-date";
 import { addDays, cents, dayDiff, fromCents, make, money, type ReconFinding } from "./common";
 
 export const HOLD_DAYS = 90;
@@ -14,7 +15,7 @@ export interface HoldStatus { hold: RateHold; endsOn: ISODate; daysLeft: number;
 /** Day the vendor confirmed the rollback or credit: the first applied, received or credit event, else the last update. */
 export function confirmedOn(r: RecoveryRecord): ISODate {
   const e = (r.events ?? []).find((x) => x.kind === "credit_issued" || x.kind === "applied" || x.kind === "received");
-  return e ? (e.date ?? e.at.slice(0, 10)) : r.updatedAt;
+  return e ? (e.date ?? dayOf(e.at)) : r.updatedAt;
 }
 export const confirmedCases = (recovery: RecoveryRecord[]) => recovery.filter((r) => r.source !== "demo" && caseFigures(r).resolved.gt(0));
 

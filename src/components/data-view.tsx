@@ -10,24 +10,21 @@ const noopSubscribe = () => () => {};
 import { chooseBackupFile, currentBackupFile, fileBackupSupported, reconnectBackupFile, stopBackupFile, writeBackupFile } from "@/lib/file-backup";
 import { actions, hasOwnData, useAppState } from "@/lib/data/store";
 import { parseStoredState } from "@/lib/data/validate-state";
-import { forgetLocalFlags } from "@/lib/get-started";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Button, Modal } from "@/components/ui";
 import { decryptBackup, encryptBackup, isEncryptedBackup, MIN_PASSPHRASE } from "@/lib/crypto-backup";
 import { auditAll } from "@/lib/data/selectors";
 import { buildManifest, findingsCsv } from "@/lib/export-pack";
-import { readWorkspace, workspaceFile } from "@/lib/guard/sovereignty";
+import { inspectWorkspace, workspaceFile } from "@/lib/guard/sovereignty";
 import { subActions, useSubStore } from "@/lib/subs/store";
 import { moneyActions, useMoneyStore } from "@/lib/money/store";
 import { restoreLeverage, useLeverage, useRateCards, useSeals, useTimeline } from "@/lib/leverage-store";
+import { exportWarning, type ExportWarning } from "@/security/export-guard";
 import { VerifyExport } from "@/components/security-panel";
 import { yearEndHtml } from "@/lib/year-end";
-
-/** Plain words for why a file could not be used: cut off or edited, as opposed to some other file. */
-function notBackup(raw: string) {
-  try { JSON.parse(raw); } catch { if (raw.trimStart().startsWith("{")) return "That file looks damaged or incomplete. Try another copy of your backup. Nothing was changed."; }
-  return "That file is not an Overbill backup. Nothing was changed.";
-}
+import { explainBadBackup } from "@/lib/import-check";
+import { dayOf } from "@/lib/calendar-date";
+import { EraseDialog } from "@/components/erase-dialog";
 
 function download(name: string, text: string, type: string) {
   downloadBlob(text, name, type);
@@ -42,10 +39,9 @@ export function DataView({ embedded }: { embedded?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const [typed, setTyped] = useState("");
   const [confirmSample, setConfirmSample] = useState(false);
   const [includeMedical, setIncludeMedical] = useState(false);
-  const [pending, setPending] = useState<{ raw: string; invoices: number; vendors: number; cases: number; dropped: number } | null>(null);
+  const [pending, setPending] = useState<{ raw: string; invoices: number; vendors: number; cases: number; dropped: number; note?: string } | null>(null);
   const [passphrase, setPassphrase] = useState("");
   const [locked, setLocked] = useState<string | null>(null); // an encrypted file waiting for its passphrase
   const [unlockWith, setUnlockWith] = useState("");
@@ -71,7 +67,11 @@ export function DataView({ embedded }: { embedded?: boolean }) {
   }
   async function autoBackupOff() { await stopBackupFile(); setAutoFile(null); setMsg({ ok: true, text: "Automatic file backup is off. The file you chose was left where it is." }); }
 
-  function backup() {
+  const [exportWarn, setExportWarn] = useState<{ w: ExportWarning; go: () => void } | null>(null);
+  /** A readable backup first says what is in it. The second click, from the notice, downloads it. */
+  function backup(confirmed = false) {
+    if (!confirmed) { const w = exportWarning("backup", stateJson, s); if (w.warn) { setExportWarn({ w, go: () => backup(true) }); return; } }
+    setExportWarn(null);
     const blob = new Blob([stateJson], { type: "application/json" });
     downloadBlob(blob, "overbill-backup.json"); markBackedUp();
     setMsg({ ok: true, text: "Backup downloaded." });
@@ -86,14 +86,17 @@ export function DataView({ embedded }: { embedded?: boolean }) {
 
   const [yearEnd, setYearEnd] = useState(String(new Date().getFullYear()));
   const [hideYearEnd, setHideYearEnd] = useState(false);
-  function yearEndPack() {
+  function yearEndPack(confirmed = false) {
     if (!/^\d{4}$/.test(yearEnd)) { setMsg({ ok: false, text: "Enter a four-digit year, such as 2026." }); return; }
-    download(`overbill-year-end-${yearEnd}${hideYearEnd ? "-redacted" : ""}.html`, yearEndHtml(s, auditAll(s), { year: yearEnd, redact: hideYearEnd, includeMedical }), "text/html");
+    const html = yearEndHtml(s, auditAll(s), { year: yearEnd, redact: hideYearEnd, includeMedical });
+    if (!confirmed) { const w = exportWarning("year_end", html, s, { redacted: hideYearEnd, includeMedical }); if (w.warn) { setExportWarn({ w, go: () => { setExportWarn(null); yearEndPack(true); } }); return; } }
+    download(`overbill-year-end-${yearEnd}${hideYearEnd ? "-redacted" : ""}.html`, html, "text/html");
     setMsg({ ok: true, text: `Year-end pack for ${yearEnd} downloaded. Open it and print or save as PDF.${includeMedical ? "" : " Medical bills were left out."}` });
   }
 
-  async function accountantPack() {
+  async function accountantPack(confirmed = false) {
     const { csv: plain, rows, medicalLeftOut, redacted, flagged } = findingsCsv(s, auditAll(s), { includeMedical, redact: hideYearEnd });
+    if (!confirmed) { const w = exportWarning("findings", plain, s, { redacted, includeMedical }); if (w.warn) { setExportWarn({ w, go: () => { setExportWarn(null); void accountantPack(true); } }); return; } }
     const csv = withBom(plain); // hash exactly the bytes that are saved
     download("overbill-findings.csv", csv, "text/csv");
     download("overbill-manifest.json", await buildManifest(csv, rows, new Date(), { redacted, totals: flagged }), "application/json");
@@ -115,12 +118,15 @@ export function DataView({ embedded }: { embedded?: boolean }) {
   }
 
   function stage(raw: string) {
-    const ws = readWorkspace(raw);
+    const insp = inspectWorkspace(raw);
+    if (!insp.ok && insp.reason !== "not-a-workspace") { setMsg({ ok: false, text: insp.message }); return; }
+    const ws = insp.ok ? insp.ws : null;
     workspaceExtras.current = ws ? { subscriptions: ws.subscriptions, money: ws.money, leverage: ws.leverage } : null;
     if (ws) raw = ws.state;
     const parsed = parseStoredState(raw);
-    if (!parsed) setMsg({ ok: false, text: notBackup(raw) });
-    else { setMsg(null); setPending({ raw, invoices: parsed.state.invoices.length, vendors: parsed.state.vendors.length, cases: parsed.state.recovery.length, dropped: parsed.dropped }); }
+    const note = ws ? [ws.integrity === "verified" ? "Checksum verified." : "This older backup has no checksum to verify.", ws.exportedAt ? `Saved ${ws.exportedAt.slice(0, 10)}.` : "", ws.problem ?? ""].filter(Boolean).join(" ") : undefined;
+    if (!parsed) setMsg({ ok: false, text: explainBadBackup(raw) });
+    else { setMsg(null); setPending({ raw, invoices: parsed.state.invoices.length, vendors: parsed.state.vendors.length, cases: parsed.state.recovery.length, dropped: parsed.dropped, note }); }
   }
 
   async function restore(f: File | undefined) {
@@ -130,12 +136,15 @@ export function DataView({ embedded }: { embedded?: boolean }) {
     let raw = await f.text();
     if (mine !== selection.current) return;
     if (isEncryptedBackup(raw)) { setLocked(raw); setMsg(null); if (file.current) file.current.value = ""; return; }
-    const ws = readWorkspace(raw);
+    const insp = inspectWorkspace(raw);
+    if (!insp.ok && insp.reason !== "not-a-workspace") { setMsg({ ok: false, text: insp.message }); return; }
+    const ws = insp.ok ? insp.ws : null;
     workspaceExtras.current = ws ? { subscriptions: ws.subscriptions, money: ws.money, leverage: ws.leverage } : null;
     if (ws) raw = ws.state;
     const parsed = parseStoredState(raw);
-    if (!parsed) setMsg({ ok: false, text: notBackup(raw) });
-    else { setMsg(null); setPending({ raw, invoices: parsed.state.invoices.length, vendors: parsed.state.vendors.length, cases: parsed.state.recovery.length, dropped: parsed.dropped }); }
+    const note = ws ? [ws.integrity === "verified" ? "Checksum verified." : "This older backup has no checksum to verify.", ws.exportedAt ? `Saved ${ws.exportedAt.slice(0, 10)}.` : "", ws.problem ?? ""].filter(Boolean).join(" ") : undefined;
+    if (!parsed) setMsg({ ok: false, text: explainBadBackup(raw) });
+    else { setMsg(null); setPending({ raw, invoices: parsed.state.invoices.length, vendors: parsed.state.vendors.length, cases: parsed.state.recovery.length, dropped: parsed.dropped, note }); }
     if (file.current) file.current.value = "";
   }
 
@@ -146,16 +155,16 @@ export function DataView({ embedded }: { embedded?: boolean }) {
   useEffect(() => { if (autoFile?.ready) void writeBackupFile(stateJson).catch(() => setAutoFile((f) => f ? { ...f, ready: false } : f)); }, [autoFile?.ready, stateJson]);
 
   const rows = [
-    { icon: Download, title: "Download a backup", text: "One file with your invoices, vendors, recovery cases and settings.", action: <Button variant="primary" onClick={backup}>Download backup</Button> },
+    { icon: Download, title: "Download a backup", text: "One file with your invoices, vendors, recovery cases and settings.", action: <Button variant="primary" onClick={() => backup()}>Download backup</Button> },
     { icon: Lock, title: "Download an encrypted backup", text: "Locked with a passphrase you choose, in your browser. Overbill cannot recover a forgotten passphrase.", action: (
       <div className="flex w-full flex-col gap-2 sm:w-64"><label htmlFor="bk-pass" className="sr-only">Passphrase for the encrypted backup</label><input id="bk-pass" type="password" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder={`Passphrase (${MIN_PASSPHRASE}+ characters)`} className="h-11 rounded-xl border bg-card px-3 text-sm" /><Button onClick={backupEncrypted}>Download encrypted backup</Button></div>) },
-    { icon: FileSpreadsheet, title: "Export findings for your accountant", text: "A CSV of every finding with its figures and your decisions, plus a manifest with the file's hash. Findings are possible problems, not confirmed errors. Medical bills are left out unless you tick the box.", action: <div className="flex flex-col gap-2"><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={includeMedical} onChange={(e) => setIncludeMedical(e.target.checked)} />Include medical bills (health information)</label><Button onClick={accountantPack}>Export findings (CSV)</Button></div> },
+    { icon: FileSpreadsheet, title: "Export findings for your accountant", text: "A CSV of every finding with its figures and your decisions, plus a manifest with the file's hash. Findings are possible problems, not confirmed errors. Medical bills are left out unless you tick the box.", action: <div className="flex flex-col gap-2"><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={includeMedical} onChange={(e) => setIncludeMedical(e.target.checked)} />Include medical bills (health information)</label><Button onClick={() => void accountantPack()}>Export findings (CSV)</Button></div> },
     { icon: FileSpreadsheet, title: "Verify an export", text: "Choose an evidence summary or dispute pack together with its .manifest.json. Overbill checks the SHA-256 of every file.", action: <VerifyExport /> },
-    { icon: FileSpreadsheet, title: "Year-end pack for your accountant", text: "Totals, tax, vendors, months, every finding with your decision, and recoveries, as one printable document. Amounts stay per currency. Uses the medical-bills box above.", action: <div className="flex flex-col gap-2"><label className="flex items-center gap-2 text-sm">Year<input inputMode="numeric" maxLength={4} value={yearEnd} onChange={(e) => setYearEnd(e.target.value)} aria-label="Year for the year-end pack" className="num h-11 w-24 rounded-xl border bg-card px-3 text-sm" /></label><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={hideYearEnd} onChange={(e) => setHideYearEnd(e.target.checked)} />Hide names and numbers</label><Button onClick={yearEndPack}>Download year-end pack</Button></div> },
+    { icon: FileSpreadsheet, title: "Year-end pack for your accountant", text: "Totals, tax, vendors, months, every finding with your decision, and recoveries, as one printable document. Amounts stay per currency. Uses the medical-bills box above.", action: <div className="flex flex-col gap-2"><label className="flex items-center gap-2 text-sm">Year<input inputMode="numeric" maxLength={4} value={yearEnd} onChange={(e) => setYearEnd(e.target.value)} aria-label="Year for the year-end pack" className="num h-11 w-24 rounded-xl border bg-card px-3 text-sm" /></label><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={hideYearEnd} onChange={(e) => setHideYearEnd(e.target.checked)} />Hide names and numbers</label><Button onClick={() => yearEndPack()}>Download year-end pack</Button></div> },
     ...(canFileBackup ? [{ icon: Download, title: "Keep a backup file up to date", text: autoFile ? `Saving to ${autoFile.name} after every change${autoFile.ready ? "." : ", but your browser needs your permission again."}` : "Pick a file once and Overbill rewrites it after every change, so clearing browser data cannot erase your invoices. The file is not encrypted: keep it somewhere private. Not available while the app lock is on.", action: autoFile ? <div className="flex flex-wrap gap-2">{!autoFile.ready && <Button variant="primary" onClick={autoBackupReconnect}>Allow again</Button>}<Button onClick={autoBackupOff}>Turn off</Button></div> : <Button variant="primary" onClick={autoBackupOn}>Choose backup file</Button> }] : []),
     { icon: Upload, title: "Restore from a backup", text: "Replaces what is here with the file you choose.", action: <Button onClick={() => file.current?.click()}>Choose backup file</Button> },
     { icon: RotateCcw, title: "Load sample data", text: "Fictional vendors and invoices, so you can look around. This replaces what is here now, so you will be asked first if you have your own data.", action: <Button onClick={() => { if (hasOwnData(s)) setConfirmSample(true); else { actions.resetDemo(); setMsg({ ok: true, text: "Sample data loaded." }); } }}>Load sample data</Button> },
-    ...(snapshot ? [{ icon: RotateCcw, title: "Copy from before an update", text: `Saved ${snapshot.at.slice(0, 10)}${snapshot.dropped ? `, when ${snapshot.dropped} unreadable record(s) were skipped` : ", before this version first saved your data"}. Restoring replaces what is here.`, action: <Button onClick={() => setConfirmSnapshot(true)}>Restore earlier copy</Button> }] : []),
+    ...(snapshot ? [{ icon: RotateCcw, title: "Copy from before an update", text: `Saved ${dayOf(snapshot.at)}${snapshot.dropped ? `, when ${snapshot.dropped} unreadable record(s) were skipped` : ", before this version first saved your data"}. Restoring replaces what is here.`, action: <Button onClick={() => setConfirmSnapshot(true)}>Restore earlier copy</Button> }] : []),
     { icon: Trash2, title: "Erase everything", text: "Removes every invoice, vendor and case, and blanks your profile.", action: <Button variant="danger" onClick={() => setConfirm(true)}>Erase all data</Button> },
   ];
 
@@ -170,7 +179,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
       </p>
       <input ref={file} type="file" accept="application/json,.json" aria-label="Choose backup file" className="sr-only" onChange={(e) => restore(e.target.files?.[0])} />
       <div className="divide-y rounded-xl border">
-        {rows.filter((r) => !(embedded && r.title === "Erase everything")).map((r) => (
+        {rows.filter((r) => !(embedded && (r.title === "Erase everything" || r.title === "Download an encrypted backup"))).map((r) => (
           <div key={r.title} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex gap-3"><r.icon className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden /><div><p className="flex items-center gap-1 text-sm font-semibold">{r.title}<InfoTip label={r.title}>{r.text}</InfoTip></p></div></div>
             <div className="[&_button]:w-full sm:[&_button]:w-auto">{r.action}</div>
@@ -179,19 +188,26 @@ export function DataView({ embedded }: { embedded?: boolean }) {
       </div>
       <div role="status" aria-live="polite" className="min-h-6">{msg && <p className={msg.ok ? "text-base font-medium text-ok" : "text-base font-medium text-bad"}>{msg.text}</p>}</div>
 
-      <Modal open={!!pending} onClose={() => setPending(null)} title="Replace your data with this backup?">
-        {pending && <p className="text-sm text-muted-foreground">The backup holds {pending.invoices} invoices, {pending.vendors} vendors and {pending.cases} recovery cases{pending.dropped ? `, and ${pending.dropped} invalid or repeated record${pending.dropped === 1 ? "" : "s"} will be skipped` : ""}. It replaces what is here now. Download a backup of your current data first if you want to keep it.</p>}
+      <Modal open={exportWarn !== null} onClose={() => setExportWarn(null)} title={exportWarn?.w.title ?? ""}>
+        {exportWarn && <div className="grid gap-2 text-sm text-muted-foreground">{exportWarn.w.lines.map((l) => <p key={l}>{l}</p>)}</div>}
+        <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
+          <Button onClick={() => setExportWarn(null)}>Cancel</Button>
+          <Button variant="primary" onClick={() => exportWarn?.go()}>Download anyway</Button>
+        </div>
+      </Modal>
+      <Modal open={!!pending && !exportWarn} onClose={() => setPending(null)} title="Replace your data with this backup?">
+        {pending && <p className="text-sm text-muted-foreground">The backup holds {pending.invoices} invoices, {pending.vendors} vendors and {pending.cases} recovery cases{pending.dropped ? `, and ${pending.dropped} invalid or repeated record${pending.dropped === 1 ? "" : "s"} will be skipped` : ""}. It replaces what is here now. A copy of what is here now is kept first, and Undo brings it back.{pending.note ? ` ${pending.note}` : ""}</p>}
         <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
           <Button onClick={() => setPending(null)}>Cancel</Button>
-          <Button onClick={backup}>Download current data first</Button>
+          <Button onClick={() => backup()}>Download current data first</Button>
           <Button variant="primary" onClick={() => { if (!pending) return; const res = actions.importBackup(pending.raw); const extra = workspaceExtras.current; if (res && extra) { if (extra.subscriptions !== undefined && extra.subscriptions !== null) subActions.replace(extra.subscriptions); if (extra.money !== undefined) moneyActions.replace(extra.money); if (extra.leverage !== undefined) void restoreLeverage(extra.leverage); } workspaceExtras.current = null; setMsg(res ? { ok: true, text: res.dropped ? `Backup restored. ${res.dropped} invalid or repeated record${res.dropped === 1 ? " was" : "s were"} skipped.` : "Backup restored." } : { ok: false, text: "That file is not an Overbill backup. Nothing was changed." }); setPending(null); }}>Replace my data</Button>
         </div>
       </Modal>
-      <Modal open={confirmSnapshot} onClose={() => setConfirmSnapshot(false)} title="Replace your data with the earlier copy?">
+      <Modal open={confirmSnapshot && !exportWarn} onClose={() => setConfirmSnapshot(false)} title="Replace your data with the earlier copy?">
         <p className="text-sm text-muted-foreground">This replaces what is here now. Download a backup of your current data first if you want to keep it.</p>
         <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
           <Button onClick={() => setConfirmSnapshot(false)}>Cancel</Button>
-          <Button onClick={backup}>Download current data first</Button>
+          <Button onClick={() => backup()}>Download current data first</Button>
           <Button variant="primary" onClick={() => { setConfirmSnapshot(false); void actions.restoreSnapshot().then((r) => setMsg(r ? { ok: true, text: "Earlier copy restored." } : { ok: false, text: "That copy could not be read. Nothing was changed." })); }}>Replace my data</Button>
         </div>
       </Modal>
@@ -200,15 +216,11 @@ export function DataView({ embedded }: { embedded?: boolean }) {
         <input id="bk-unlock" type="password" autoComplete="current-password" value={unlockWith} onChange={(e) => setUnlockWith(e.target.value)} className="mt-2 h-11 w-full rounded-xl border bg-card px-3 text-sm" />
         <div className="mt-5 flex justify-end gap-2"><Button onClick={cancelUnlock}>Cancel</Button><Button variant="primary" onClick={unlock}>Unlock</Button></div>
       </Modal>
-      <Modal open={confirmSample} onClose={() => setConfirmSample(false)} title="Replace your data with sample data?">
+      <Modal open={confirmSample && !exportWarn} onClose={() => setConfirmSample(false)} title="Replace your data with sample data?">
         <p className="text-sm text-muted-foreground">Loading the sample set replaces your invoices, credit notes, vendors, agreed rates, review decisions and recovery cases with fictional ones. Your profile and settings stay. Download a backup first if you want to keep what you have.</p>
-        <div className="mt-5 grid gap-2 sm:flex sm:justify-end"><Button onClick={() => setConfirmSample(false)}>Cancel</Button><Button onClick={backup}>Download backup first</Button><Button variant="danger" onClick={() => { actions.resetDemo(); setConfirmSample(false); setMsg({ ok: true, text: "Sample data loaded." }); }}>Replace with sample data</Button></div>
+        <div className="mt-5 grid gap-2 sm:flex sm:justify-end"><Button onClick={() => setConfirmSample(false)}>Cancel</Button><Button onClick={() => backup()}>Download backup first</Button><Button variant="danger" onClick={() => { actions.resetDemo(); setConfirmSample(false); setMsg({ ok: true, text: "Sample data loaded." }); }}>Replace with sample data</Button></div>
       </Modal>
-      <Modal open={confirm} onClose={() => { setConfirm(false); setTyped(""); }} title="Erase all data?">
-        <p className="text-sm text-muted-foreground">This permanently removes all invoices, vendors and recovery cases, and blanks your profile. Download a backup first if you want a copy.</p>
-        <label htmlFor="erase-word" className="mt-4 block text-sm font-medium">Type DELETE to confirm<input id="erase-word" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-1.5 h-11 w-full rounded-xl border bg-card px-3 text-sm" /></label>
-        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => { setConfirm(false); setTyped(""); }}>Cancel</Button><Button variant="danger" disabled={typed.trim() !== "DELETE"} onClick={() => { void actions.clearAll().then((ok) => setMsg(ok ? { ok: true, text: "All data erased." } : { ok: false, text: "Data erased, but a copy from before an update could not be removed. Clear this site’s data in your browser settings." })); forgetLocalFlags(); setTyped(""); setConfirm(false); }}>Erase everything</Button></div>
-      </Modal>
+      {confirm && <EraseDialog suspended={exportWarn !== null} onClose={() => setConfirm(false)} onBackup={() => backup()} hasOwnData={hasOwnData(s)} onDone={(ok) => setMsg(ok ? { ok: true, text: "All data erased." } : { ok: false, text: "Data erased, but a copy from before an update could not be removed. Clear this site’s data in your browser settings." })} />}
     </div>
   );
 }

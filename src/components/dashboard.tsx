@@ -200,10 +200,10 @@ export function Dashboard() {
               <Link href="/invoices?status=attention" className={cn("num mx-auto mt-1 block min-h-11 w-fit max-w-full content-center font-heading leading-none font-semibold tracking-tight break-words", headline.length > 11 ? "text-5xl sm:text-6xl" : "text-[3.5rem] sm:text-7xl")}>
                 <CountUpMoney value={top ? top.amount.toString() : "0"} currency={top?.currency ?? cur} />
               </Link>
-              <p className="mx-auto mt-3 inline-flex items-center gap-2 rounded-full bg-card/60 py-2 pr-4 pl-3 text-sm font-semibold ring-[1.5px] ring-foreground/70">
+              <Link href={flagged ? "/invoices?status=attention" : "/invoices"} className="mx-auto mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-card/60 py-2 pr-4 pl-3 text-sm font-semibold transition-transform hover:bg-card active:scale-[0.98]">
                 {flagged || top ? <AlertCircle className="size-5 text-warn" aria-hidden /> : <CheckCircle2 className="size-5 text-ok" aria-hidden />}
                 <span data-testid="plain-summary">{flagged ? <>{m.needsReview.length} bill{m.needsReview.length === 1 ? " needs" : "s need"} a closer look</> : "Nothing flagged"}</span>
-              </p>
+              </Link>
               <p className="mt-2 text-xs text-muted-foreground">Based on {m.invoicesChecked} bill{m.invoicesChecked === 1 ? "" : "s"} checked</p>
             </div>
             {spending}
@@ -220,7 +220,12 @@ export function Dashboard() {
         {figures}
         <NextActions actions={actions} />
       </div>
-      {parts.length > 1 && <StakeSplit parts={parts} />}
+      {parts.length > 1 && (
+        <details>
+          <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold">Who the possible overcharge is with</summary>
+          <StakeSplit parts={parts} />
+        </details>
+      )}
     </div>
   );
 

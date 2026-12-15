@@ -240,7 +240,7 @@ export function Recovery() {
         <div className="empty:hidden"><DisputeOutcomes /></div>
       </div>
 
-      <CaseSheet id={openId} onClose={() => setOpenId(null)} />
+      <CaseSheet id={openId} onOpen={setOpenId} onClose={() => setOpenId(null)} />
       <Modal open={adding} onClose={() => setAdding(false)} title="Make a dispute"><AddForm onDone={() => setAdding(false)} /></Modal>
     </div>
   );
@@ -291,13 +291,13 @@ function CaseRow({ r, i = 0, onOpen, select }: { r: RecoveryRecord; i?: number; 
   );
 }
 
-function CaseSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
+function CaseSheet({ id, onOpen, onClose }: { id: string | null; onOpen: (id: string) => void; onClose: () => void }) {
   const state = useAppState();
   const r = id ? state.recovery.find((x) => x.id === id) : undefined;
   return (
     <Sheet open={!!r} onOpenChange={(o) => { if (!o) onClose(); }}>
       <SheetContent side="right" className="w-full gap-0 overflow-hidden p-0 sm:max-w-md">
-        {r && <CaseDetail key={r.id} r={r} />}
+        {r && <CaseDetail key={r.id} r={r} onNext={onOpen} />}
       </SheetContent>
     </Sheet>
   );

@@ -1,5 +1,7 @@
 import { detectDelimiter, splitCsv } from "./parsers";
-import { safeJsonParse } from "../safe-json";
+import { inferColumns } from "./csv-infer";
+import { toAmount } from "../payments/match";
+import { isForbiddenKey, safeJsonParse } from "../safe-json";
 
 /**
  * Lets a CSV with other column names (qty, price, supplier...) be read. Nothing is guessed silently: a header that is
@@ -39,7 +41,7 @@ export interface CsvAnalysis {
   sample: string[][];
   map: CsvMap;
   /** Why confirmation is needed, or "remembered" / "exact" when it is not. */
-  basis: "exact" | "remembered" | "guessed";
+  basis: "exact" | "remembered" | "inferred" | "guessed";
   signature: string;
   /** The file exactly as read. `map` indexes columns of this text, never of a remembered mapping's rewritten `text`. */
   source: string;
@@ -48,13 +50,27 @@ export interface CsvAnalysis {
 }
 
 const KEY = "overbill:csv-maps";
-const readSaved = (): Record<string, Record<string, string>> => { try { return (safeJsonParse(localStorage.getItem(KEY) ?? "{}") as Record<string, Record<string, string>> | null) ?? {}; } catch { return {}; } };
+/** Saved column mappings, checked strictly: a signature maps to {field key -> normalised header name}, nothing else survives. Unknown fields, non-text names and oversized entries are dropped. */
+export type SavedMaps = Record<string, Record<string, string>>;
+const FIELD_KEYS = new Set(CSV_FIELDS.map((f) => f.key));
+export function cleanSavedMaps(v: unknown): SavedMaps {
+  const out: SavedMaps = Object.create(null);
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
+  for (const [sig, m] of Object.entries(v).slice(0, 30)) {
+    if (sig.length > 2000 || isForbiddenKey(sig) || typeof m !== "object" || m === null || Array.isArray(m)) continue;
+    const byName: Record<string, string> = {};
+    for (const [k, name] of Object.entries(m)) if (FIELD_KEYS.has(k) && typeof name === "string" && name.length > 0 && name.length <= 120) byName[k] = name;
+    if (Object.keys(byName).length) out[sig] = byName;
+  }
+  return { ...out };
+}
+export const readSavedMaps = (): SavedMaps => { try { return cleanSavedMaps(safeJsonParse(localStorage.getItem(KEY) ?? "{}")); } catch { return {}; } };
 
 export function rememberMapping(a: Pick<CsvAnalysis, "signature" | "headers">, map: CsvMap) {
   try {
     const byName: Record<string, string> = {};
     for (const [k, i] of Object.entries(map)) if (i !== null && a.headers[i] !== undefined) byName[k] = norm(a.headers[i]);
-    const all = readSaved();
+    const all = readSavedMaps();
     const keys = Object.keys(all);
     if (keys.length >= 30 && !(a.signature in all)) delete all[keys[0]];
     all[a.signature] = byName;
@@ -62,7 +78,7 @@ export function rememberMapping(a: Pick<CsvAnalysis, "signature" | "headers">, m
   } catch { /* storage unavailable: the mapping just is not remembered */ }
 }
 
-export function analyzeCsv(text: string): CsvAnalysis {
+export function analyzeCsv(text: string, savedMaps?: SavedMaps): CsvAnalysis {
   const content = text.replace(/^﻿/, "");
   const rows = splitCsv(content, detectDelimiter(content)).filter((r) => r.some((c) => c.trim() !== ""));
   const headers = (rows[0] ?? []).map((h) => h.trim());
@@ -72,17 +88,29 @@ export function analyzeCsv(text: string): CsvAnalysis {
   const exact: CsvMap = {};
   const used = new Set<number>();
   for (const f of CSV_FIELDS) { const i = heads.indexOf(f.key); if (i >= 0 && !used.has(i)) { exact[f.key] = i; used.add(i); } else exact[f.key] = null; }
-  const requiredOk = (m: CsvMap) => CSV_FIELDS.filter((f) => f.required).every((f) => m[f.key] !== null);
+  const requiredOk = (m: CsvMap) => neededKeys(m).length === 0;
   if (rows.length < 2 || (requiredOk(exact) && CSV_FIELDS.every((f) => exact[f.key] !== null || !heads.some((h, i) => !used.has(i) && f.aliases.includes(h))))) {
-    return { ...base, status: "ready", map: exact, basis: "exact" };
+    // One amount per row (no description, quantity or price columns) still has to be rewritten into Overbill's own layout.
+    const complete = rows.length >= 2 && ["description", "quantity", "unit_price"].every((k) => exact[k] !== null && exact[k] !== undefined);
+    return { ...base, status: "ready", map: exact, basis: "exact", ...(rows.length >= 2 && !complete ? { text: applyCsvMapping(text, headers, rows, exact) } : {}) };
   }
-  const saved = readSaved()[signature];
+  const saved = (savedMaps ?? readSavedMaps())[signature];
   // Repeated header names make a remembered column name ambiguous (which "Price"?), so ask again instead of guessing.
   if (saved && new Set(heads).size === heads.length) {
     const m: CsvMap = {};
     for (const f of CSV_FIELDS) { const name = saved[f.key]; const i = name === undefined ? -1 : heads.indexOf(name); m[f.key] = i >= 0 ? i : null; }
     if (requiredOk(m)) return { ...base, status: "ready", map: m, basis: "remembered", text: applyCsvMapping(text, headers, rows, m) };
   }
+  // Not Overbill's own names and not seen before: work the columns out from their header words and what is in them. Only a clear answer is used silently.
+  const inf = inferColumns(rows);
+  // Columns the inference does not model (discounts, subtotal, kind and so on) are kept when their header is one of Overbill's own names.
+  const usedByInf = new Set(Object.values(inf.map).filter((i): i is number => typeof i === "number"));
+  for (const f of CSV_FIELDS) {
+    if (inf.map[f.key] !== null && inf.map[f.key] !== undefined) continue;
+    const i = heads.findIndex((h, n) => !usedByInf.has(n) && f.aliases.includes(h));
+    if (i >= 0) { inf.map[f.key] = i; usedByInf.add(i); }
+  }
+  if (inf.confident && neededKeys(inf.map).length === 0) return { ...base, status: "ready", map: inf.map, basis: "inferred", text: applyCsvMapping(text, headers, rows, inf.map) };
   const guess: CsvMap = {};
   const taken = new Set<number>();
   for (const f of CSV_FIELDS) {
@@ -90,17 +118,82 @@ export function analyzeCsv(text: string): CsvAnalysis {
     guess[f.key] = i >= 0 ? i : null;
     if (i >= 0) taken.add(i);
   }
+  for (const f of CSV_FIELDS) { const i = inf.map[f.key]; if (guess[f.key] === null && i !== null && i !== undefined && !taken.has(i)) { guess[f.key] = i; taken.add(i); } }
   return { ...base, status: "confirm", map: guess, basis: "guessed" };
 }
 
 const quote = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
-/** Rewrites the file with Overbill's own header names, keeping only the mapped columns. */
+const TOTAL_ROW = /^(?:grand\s+)?total(?:en|s)?\b|^totaal\b|^summe\b|^gesamt/i;
+/** A subtotal is neither a charge nor the invoice total: it is dropped, and never read as the total. */
+const SUBTOTAL_ROW = /^sub\s*-?\s*total(?:en|s)?\b|^subtotaal\b|^zwischensumme\b/i;
+
+/**
+ * Rewrites the file with Overbill's own header names, keeping only the mapped columns. A sheet with one amount per row (no quantity or unit
+ * price) is read as one charge per row: quantity 1, and the amount as the unit price. A printed totals row is taken out of the lines and
+ * kept as the invoice total instead of being counted twice.
+ */
 export function applyCsvMapping(_text: string, _headers: string[], rows: string[][], map: CsvMap): string {
-  const cols = CSV_FIELDS.filter((f) => map[f.key] !== null && map[f.key] !== undefined);
-  const out = [cols.map((f) => f.key).join(",")];
-  for (const r of rows.slice(1)) out.push(cols.map((f) => quote((r[map[f.key] as number] ?? "").trim())).join(","));
+  const has = (k: string) => map[k] !== null && map[k] !== undefined;
+  const cell = (r: string[], k: string) => (has(k) ? (r[map[k] as number] ?? "").trim() : "");
+  const body = rows.slice(1);
+  // A last row that says "Total" with an amount is the document's own total, not a charge.
+  let printedTotal = "";
+  const last = body[body.length - 1];
+  const labelOf = (r: string[]) => cell(r, "description") || cell(r, "vendor") || cell(r, "invoice_number") || r.find((c) => c.trim())?.trim() || "";
+  const several = new Set(body.map((r) => cell(r, "invoice_number")).filter(Boolean)).size > 1; // a footer over many invoices belongs to none of them
+  if (last && body.length > 1 && (cell(last, "line_total") || cell(last, "unit_price"))) {
+    if (SUBTOTAL_ROW.test(labelOf(last))) body.pop();
+    else if (!has("invoice_total") && TOTAL_ROW.test(labelOf(last))) { if (!several) printedTotal = cell(last, "line_total") || cell(last, "unit_price"); body.pop(); }
+  }
+  const synth = (k: string) => (k === "description" || k === "quantity" || k === "unit_price") && !has(k) && (has("line_total") || (k === "description" && (has("vendor") || has("invoice_number"))));
+  const keys = CSV_FIELDS.map((f) => f.key).filter((k) => has(k) || synth(k));
+  if (printedTotal && !keys.includes("invoice_total")) keys.push("invoice_total");
+  const out = [keys.join(",")];
+  for (const r of body) out.push(keys.map((k) => {
+    if (k === "description" && !has(k)) return quote(cell(r, "vendor") || cell(r, "invoice_number") || "Charge");
+    if (k === "quantity" && !has(k)) return cell(r, "line_total") ? "1" : "";
+    if (k === "unit_price" && !has(k)) return quote(cell(r, "line_total"));
+    if (k === "invoice_total" && !has(k)) return r === body[0] ? quote(printedTotal) : "";
+    return quote(cell(r, k));
+  }).join(","));
   return out.join("\n");
+}
+
+/** Which of the fields that must be known are still unset. One amount per row is enough: quantity then defaults to 1. */
+export function neededKeys(map: CsvMap): string[] {
+  const has = (k: string) => map[k] !== null && map[k] !== undefined;
+  const keys: string[] = [];
+  if (!has("description") && !has("vendor") && !has("invoice_number")) keys.push("description");
+  if (!has("unit_price") && !has("line_total")) keys.push("unit_price");
+  if (!has("quantity") && has("unit_price") && !has("line_total")) keys.push("quantity");
+  return keys;
+}
+
+/**
+ * A sheet that lists many invoices, one row each (or several rows per invoice), becomes one CSV per invoice, grouped by invoice number
+ * (or vendor and date when there are no numbers). A group whose amounts are all negative is a credit note: its amounts are made positive
+ * and it is marked as one, so it is tracked rather than audited as a bill. A single-row invoice's amount is its total as printed.
+ */
+export function splitInvoices(csv: string): { label: string; csv: string }[] {
+  const rows = splitCsv(csv, ",").filter((r) => r.some((c) => c.trim() !== ""));
+  if (rows.length < 2) return [{ label: "", csv }];
+  const head = rows[0], at = (k: string) => head.indexOf(k);
+  const num = at("invoice_number"), ven = at("vendor"), date = at("invoice_date");
+  const keyOf = (r: string[]) => num >= 0 && r[num]?.trim() ? `${(ven >= 0 ? r[ven] : "").trim().toLowerCase()}|${r[num].trim().toLowerCase()}` : ven >= 0 && r[ven]?.trim() ? `${r[ven].trim().toLowerCase()}|${date >= 0 ? r[date].trim() : ""}` : "";
+  const groups = new Map<string, string[][]>();
+  for (const r of rows.slice(1)) { const k = keyOf(r); groups.set(k, [...(groups.get(k) ?? []), r]); }
+  const amountCols = ["line_total", "unit_price"].map(at).filter((i) => i >= 0);
+  const hasTotalCol = at("invoice_total") >= 0;
+  return [...groups.entries()].map(([k, g]) => {
+    const amounts = g.flatMap((r) => amountCols.map((i) => r[i]?.trim() ?? "")).filter(Boolean);
+    const negative = amounts.length > 0 && amounts.every((a) => /^\(.*\)$|^[-−]/.test(a) || a.endsWith("-"));
+    const fix = (v: string) => { const a = negative ? toAmount(v) : null; return a === null ? v : a.replace(/^-/, ""); };
+    let header = head, body = g.map((r) => r.map((c, i) => (negative && amountCols.includes(i) ? fix(c.trim()) : c)));
+    if (negative) { header = [...header, "document_type"]; body = body.map((r) => [...r, "credit_note"]); }
+    if (!hasTotalCol && g.length === 1 && at("line_total") >= 0 && body[0][at("line_total")]) { header = [...header, "invoice_total"]; body = body.map((r) => [...r, r[at("line_total")]]); }
+    return { label: [g[0][num >= 0 ? num : ven]?.trim(), g[0][ven]?.trim()].filter(Boolean)[0] ?? k, csv: [header, ...body].map((r) => r.map(quote).join(",")).join("\n") };
+  });
 }
 
 export function mappedText(a: CsvAnalysis, map: CsvMap): string {
@@ -109,4 +202,4 @@ export function mappedText(a: CsvAnalysis, map: CsvMap): string {
   return applyCsvMapping(a.source, a.headers, rows, map);
 }
 
-export const missingRequired = (map: CsvMap) => CSV_FIELDS.filter((f) => f.required && (map[f.key] === null || map[f.key] === undefined)).map((f) => f.label);
+export const missingRequired = (map: CsvMap) => neededKeys(map).map((k) => CSV_FIELDS.find((f) => f.key === k)!.label + (k === "description" ? " (or Vendor)" : k === "unit_price" ? " (or Line total)" : ""));

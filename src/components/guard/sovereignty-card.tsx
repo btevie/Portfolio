@@ -10,6 +10,8 @@ import { useAppState } from "@/lib/data/store";
 import { downloadBlob } from "@/lib/download";
 import { sovereigntyLedgers, workspaceFile } from "@/lib/guard/sovereignty";
 import { subActions } from "@/lib/subs/store";
+import { getMoneyState } from "@/lib/money/store";
+import { leverageSnapshot } from "@/lib/leverage-store";
 import { markBackedUp } from "@/lib/backup";
 
 /** What you kept against what a negotiation app would have taken, plus the way out: one-click export and a clean reset. */
@@ -18,7 +20,7 @@ export function SovereigntyCard({ onErase }: { onErase?: () => void }) {
   const ledgers = useMemo(() => sovereigntyLedgers(state, today()), [state]);
   const top = ledgers.find((l) => l.currency === state.settings.currency) ?? ledgers[0];
   const fmt = (n: string, c: string) => formatMoney(n, c as never);
-  function exportAll() { downloadBlob(workspaceFile(state, subActions.read()), "overbill-workspace.json", "application/json"); markBackedUp(); }
+  function exportAll() { downloadBlob(workspaceFile(state, subActions.read(), getMoneyState(), leverageSnapshot()), "overbill-workspace.json", "application/json"); markBackedUp(); }
   return (
     <Card className="mb-4" data-testid="sovereignty-card">
       <SectionHeader title="100% yours" action={<ZeroFeeShield className="size-5 text-ok" aria-hidden />} description="Negotiation apps typically keep 35% to 60% of what they save you. Overbill keeps nothing: it runs in this browser and has no share of your savings. The 35% to 60% range is an assumption about those apps, not a measured figure." />

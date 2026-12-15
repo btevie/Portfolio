@@ -6,6 +6,8 @@ import { D } from "../../audit/money";
 import type { ExtractedInvoice } from "../types";
 import { looseAmount } from "../loose";
 import { ollamaFetch } from "../ollama-fetch";
+import { todayISO } from "../../calendar-date";
+import { EnrichAnswerSchema, applyDescriptions, vetRules, type RuleProposal } from "./enrich";
 import { AiInvoiceSchema, GUARD_SYSTEM_RULES, assertAiAllowed, cleanAiText, loopbackOllamaUrl, wrapBillText } from "../ai-guard";
 
 /** Locale-safe amount: "14,50" is 14.50 (parseFloat would silently read it as 14). */
@@ -66,6 +68,38 @@ export async function extractBillText(input: string, fileType: "text" | "csv"): 
   return String(input).trim();
 }
 
+/**
+ * The only thing the app asks the local model to do. Figures are never sent for reading or returned: the model gets the bill text and the line
+ * descriptions, and may only (1) reword descriptions in plain language and (2) propose agreed rates or a renewal date quoted from the text.
+ * What comes back is checked by `applyDescriptions` / `vetRules`; every amount in the result is the one the on-device reader already found.
+ */
+export async function aiEnrich(
+  input: string,
+  descriptions: string[],
+  meta: { medical?: boolean; model?: string } = {},
+): Promise<{ descriptions: { line: number; from: string; to: string }[]; proposals: RuleProposal[] }> {
+  assertAiAllowed({ text: input, medical: meta.medical });
+  assertAiAllowed({ text: descriptions.join("\n") });
+  const completion = await openai.chat.completions.parse({
+    model: meta.model ?? MODEL,
+    temperature: 0,
+    messages: [
+      { role: "system", content: `You tidy invoice wording. Do exactly two things.\n1. For line descriptions that are cryptic (codes, abbreviations, jargon), return a clearer description in the same language, keeping every number exactly as written. Skip lines that are already clear. "i" is the line's index from the list.\n2. If the bill text states an agreed unit rate (a contract or tariff price per unit) or a renewal date and notice period, report them exactly as printed. Otherwise return empty lists and null.\nNever calculate, correct, add up or report totals, taxes or quantities.\n\n${GUARD_SYSTEM_RULES}` },
+      { role: "user", content: `Line descriptions:\n${descriptions.map((d, i) => `${i}: ${d}`).join("\n")}\n\nBill text:\n${wrapBillText(input)}` },
+    ],
+    response_format: zodResponseFormat(EnrichAnswerSchema, "invoice_enrichment"),
+  });
+  const parsed = completion.choices[0]?.message.parsed;
+  const checked = parsed ? EnrichAnswerSchema.safeParse(parsed) : null;
+  if (!checked?.success) return { descriptions: [], proposals: [] };
+  const lines = descriptions.map((description) => ({ description }));
+  return { descriptions: applyDescriptions(lines, checked.data).changed, proposals: vetRules(checked.data, input) };
+}
+
+/**
+ * @deprecated Reads figures with a model, so the app no longer uses it (the on-device reader and the person's confirmation decide every amount).
+ * Kept only for the offline extraction eval and its medical-text guard test.
+ */
 export async function aiExtractInvoice(
   input: string,
   fileType: "text" | "csv" = "text",
@@ -75,7 +109,7 @@ export async function aiExtractInvoice(
   assertAiAllowed({ text: input, medical: meta.medical });
   const cleanText = await extractBillText(input, fileType);
   assertAiAllowed({ text: cleanText });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO(); // the person's own calendar day, not the UTC day
 
   const completion = await openai.chat.completions.parse({
     model: meta.model ?? MODEL,

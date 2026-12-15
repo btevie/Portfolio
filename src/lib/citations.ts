@@ -1,3 +1,4 @@
+import { ratesOn } from "./ledger/rates";
 import { findingNamesLine } from "./audit/engine";
 import { D, formatMoney } from "./audit/money";
 import { centCheck } from "./evidence-bundle";
@@ -49,7 +50,7 @@ export function citationsFor(f: AuditFinding, inv: Invoice, ctx: CiteContext = {
   }
   if (f.ruleId === "contract_rate" || f.ruleId === "price_history" || /:cap|dom-tariff|dom-promo|renewal/.test(f.id)) {
     const text = lines.map((l) => l.description.toLowerCase()).join(" ");
-    const rates = (ctx.contractRates ?? []).filter((r) => r.vendorId === inv.vendorId && text.includes(r.match.toLowerCase()));
+    const rates = ratesOn(ctx.contractRates ?? [], inv.date).filter((r) => r.vendorId === inv.vendorId && text.includes(r.match.toLowerCase()));
     for (const r of rates) out.push({ kind: "contract", label: `Agreed rate “${r.match}”`, detail: `${r.unitPrice} ${r.currency} per ${r.unit}${r.note ? `, ${r.note}` : ""}`, href: `/vendors/${inv.vendorId}` });
     const c = ctx.vendor?.contract;
     if (c?.upliftCapPct && /:cap/.test(f.id)) out.push({ kind: "contract", label: "Price-rise cap", detail: `at most ${c.upliftCapPct}% at renewal${c.renewalDate ? `, renewal ${c.renewalDate}` : ""}`, href: `/vendors/${inv.vendorId}` });

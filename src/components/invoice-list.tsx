@@ -33,6 +33,7 @@ import { inPeriod, overMinimum, PERIODS } from "@/lib/list-filters";
 import { localISODate, normalizeAmountInput } from "@/lib/parse-guards";
 import { usePrinting } from "@/lib/print";
 import { SAMPLE_AUDIT_HREF } from "@/components/sample-audit-cta";
+import { categoryOptions, codingOf, hasTag, inCategory, tagOptions, tagsOf, UNCODED } from "@/lib/ap/category";
 import { ClassBadge, EmptyState, LinkButton, MotionItem, MotionRow, Pill } from "@/components/ui";
 import { ContinueOn } from "@/components/continue-on";
 
@@ -129,13 +130,15 @@ function InvoiceBulkBar({ state, audits, listed, sel }: { state: AppState; audit
   const findingIds = openFindingIds(state, audits, sel.ids);
   const bills = (n: number) => `${n} bill${n === 1 ? "" : "s"}`;
   const found = `${findingIds.length} open finding${findingIds.length === 1 ? "" : "s"} on ${bills(sel.ids.size)}`;
-  const done = (run: () => void) => () => { run(); sel.clear(); };
+  const done = (run: (v?: string) => void) => (v?: string) => { run(v); sel.clear(); };
   const bulkActions = [
     { id: "paid", label: "Mark paid", count: toPaid.length, confirm: `${bills(toPaid.length)} will be marked paid.${flaggedToPay(toPaid) ? ` ${flaggedToPay(toPaid)} of them still ${flaggedToPay(toPaid) === 1 ? "has" : "have"} an unresolved possible overcharge.` : ""} This only records what you did.`, run: done(() => actions.bulkSetPayment(toPaid, "paid")) },
     { id: "unpaid", label: "Mark unpaid", count: toUnpaid.length, confirm: `${bills(toUnpaid.length)} will be marked unpaid.`, run: done(() => actions.bulkSetPayment(toUnpaid, "unpaid")) },
     { id: "dismiss", label: "Dismiss findings", count: findingIds.length, confirm: `${found} will be dismissed.`, run: done(() => actions.bulkDecide(findingIds, "dismissed")) },
     { id: "resolve", label: "Resolve findings", count: findingIds.length, confirm: `${found} will be marked resolved.`, run: done(() => actions.bulkDecide(findingIds, "resolved")) },
-    { id: "export", label: "Export CSV", count: sel.ids.size, run: () => downloadBlob(invoicesCsv(listed.filter((i) => sel.ids.has(i.id))), "overbill-invoices.csv", "text/csv") },
+    { id: "category", label: "Set category", count: [...sel.ids].filter((id) => !state.invoices.find((i) => i.id === id)?.isCredit).length, input: { label: "Category or GL code", options: categoryOptions(state) }, confirm: "Sets this category on the ticked bills (credit notes are skipped). Anything already coded is replaced.", run: done((v) => { actions.setCodingMany([...sel.ids], v ?? ""); }) },
+    { id: "tag", label: "Add tag", count: sel.ids.size, input: { label: "Tag", options: tagOptions(state) }, confirm: "Adds this tag to the ticked bills.", run: done((v) => { actions.editTags([...sel.ids], [v ?? ""]); }) },
+    { id: "export", label: "Export CSV", count: sel.ids.size, run: () => downloadBlob(invoicesCsv(listed.filter((i) => sel.ids.has(i.id)), state.ap?.coding, state.ap?.tags), "overbill-invoices.csv", "text/csv") },
   ];
   return <BulkBar selected={sel.ids.size} total={listed.length} onAll={sel.all} onClear={sel.clear} actions={bulkActions} />;
 }
@@ -153,6 +156,12 @@ export function InvoiceList() {
   const sort = Object.prototype.hasOwnProperty.call(SORTS, requestedSort) ? (requestedSort as keyof typeof SORTS) : "date_desc";
   const requestedPeriod = sp.get("period") ?? "";
   const period = PERIODS.some((p) => p.value === requestedPeriod) ? requestedPeriod : "";
+  const catOptions = useMemo(() => categoryOptions(state), [state]);
+  const tagChoices = useMemo(() => tagOptions(state), [state]);
+  const requestedTag = sp.get("tag") ?? "";
+  const tagFilter = tagChoices.find((t) => t.toLowerCase() === requestedTag.toLowerCase()) ?? "";
+  const requestedCat = sp.get("cat") ?? "";
+  const catFilter = requestedCat === UNCODED || catOptions.some((o) => o.toLowerCase() === requestedCat.toLowerCase()) ? requestedCat : ""; // a stale link cannot filter invisibly
   const minText = sp.get("min") ?? "";
   const min = normalizeAmountInput(minText);
   const minCur = `${sp.get("cur") || state.settings.currency}`;
@@ -179,7 +188,7 @@ export function InvoiceList() {
     for (const [k, v] of Object.entries(patch)) if (v && !(k === "status" && v === "all") && !(k === "sort" && v === "date_desc")) next.set(k, v); else next.delete(k);
     window.history.replaceState(null, "", `/invoices${next.toString() ? `?${next}` : ""}`);
   };
-  const clearFilters = () => { setQ(""); setMany({ status: "", vendor: "", pay: "", period: "", min: "", cur: "", quick: "" }); };
+  const clearFilters = () => { setQ(""); setMany({ status: "", vendor: "", pay: "", period: "", min: "", cur: "", quick: "", cat: "", tag: "" }); };
 
   const creditPos = useMemo(() => new Map(allCreditPositions(state).map((p) => [p.credit.id, p])), [state]);
   const creditsToDo = useMemo(() => creditsToResolve(state), [state]);
@@ -211,11 +220,12 @@ export function InvoiceList() {
           classification: effectiveClassification(state, audits[invoice.id], audits),
           finding: open[0],
           amountAtRisk: isSimulated(invoice) ? D(0) : invoiceExposure(open, invoice.total), // an invented bill has no real money at stake
-          searchText: `${invoice.vendorName} ${invoice.number} ${invoice.isCredit ? "credit note" : ""} ${invoice.medical ? "medical" : ""} ${open.map((finding) => finding.title).join(" ")}`.toLowerCase(),
+          searchText: `${invoice.vendorName} ${invoice.number} ${codingOf(state, invoice)?.bucket ?? ""} ${tagsOf(state, invoice).join(" ")} ${invoice.date} ${invoice.dueDate} ${invoice.total} ${invoice.isCredit ? "credit note" : ""} ${invoice.medical ? "medical" : ""} ${open.map((finding) => finding.title).join(" ")}`.toLowerCase(),
         };
       })
       .filter(({ classification, searchText, invoice }) =>
         (!vendorFilter || invoice.vendorId === vendorFilter) &&
+        inCategory(state, invoice, catFilter) && hasTag(state, invoice, tagFilter) &&
         extraMatch(invoice) &&
         (!needle || searchText.includes(needle)) &&
         (!payFilter || status === "credits" || (!invoice.isCredit && !isSimulated(invoice) && paymentStatusAt(invoice) === payFilter)) &&
@@ -233,7 +243,7 @@ export function InvoiceList() {
       awaiting: state.recovery.some((c) => c.invoiceId === r.invoice.id && c.status === "disputed") });
     const all = matched.map(facts);
     return { rows: matched.filter((_, i) => matchesChips(all[i], active)), chipTotals: chipCounts(all, active) };
-  }, [state, audits, dq, status, sort, vendorFilter, payFilter, quick, encrypted, period, minText, minCur]);
+  }, [state, audits, dq, status, sort, vendorFilter, payFilter, quick, encrypted, period, minText, minCur, catFilter, tagFilter]);
 
   const pageCount = printing ? 1 : Math.max(1, Math.ceil(rows.length / pageSize));
   const page = Math.min(requestedPage, pageCount);
@@ -242,7 +252,7 @@ export function InvoiceList() {
   const sel = useSelection(rows.map((r) => r.invoice.id));
   // Extra filters stay folded until asked for, but open by themselves when one is already narrowing the list.
   const [filtersShown, setFiltersShown] = useState<boolean | null>(null);
-  const narrowed = Boolean(vendorFilter || payFilter || quick || period || minText) || status === "clear" || status === "credits";
+  const narrowed = Boolean(vendorFilter || payFilter || quick || period || minText || catFilter || tagFilter) || status === "clear" || status === "credits";
   const filtersOpen = filtersShown ?? narrowed;
   // Money at stake per currency (never summed across currencies); duplicate-counting of overlapping findings is handled in the selector.
   const stakeAll = useMemo(() => atStakeByCurrency(state, audits), [state, audits]);
@@ -292,7 +302,7 @@ export function InvoiceList() {
             <div className="mb-4 flex min-h-11 flex-wrap items-start justify-between gap-2">
             <h2 className="font-heading text-base font-semibold leading-5">Bill register</h2>
             <div data-no-print className="ml-auto flex flex-wrap items-center justify-end gap-2">
-              <SavedViews scope="invoices" current={{ status: status === "all" ? "" : status, vendor: vendorFilter, pay: payFilter, period, min: minText, cur: minText ? minCur : "", sort: sort === "date_desc" ? "" : sort, quick }} onApply={(f) => { setQ(""); setMany({ status: "", vendor: "", pay: "", period: "", min: "", cur: "", sort: "", quick: "", ...f }); }} />
+              <SavedViews scope="invoices" current={{ status: status === "all" ? "" : status, vendor: vendorFilter, pay: payFilter, period, min: minText, cur: minText ? minCur : "", sort: sort === "date_desc" ? "" : sort, quick, cat: catFilter, tag: tagFilter }} onApply={(f) => { setQ(""); setMany({ status: "", vendor: "", pay: "", period: "", min: "", cur: "", sort: "", quick: "", cat: "", tag: "", ...f }); }} />
               <button type="button" aria-pressed={sel.on} onClick={sel.toggleMode} className="ml-auto inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full px-3 text-sm font-semibold leading-none text-primary">{sel.on ? "Done selecting" : "Select"}</button>
             </div>
             </div>
@@ -327,6 +337,10 @@ export function InvoiceList() {
             <div className="mt-2 grid grid-cols-2 gap-2 lg:flex lg:[&>label]:w-56">
               <label className="min-w-0"><span className="sr-only">Filter by vendor</span>
                 <SelectMenu compact label="Filter by vendor" value={vendorFilter} onChange={(v) => set("vendor", v)} options={[{ value: "", label: "All vendors" }, ...[...state.vendors].sort((a, b) => a.name.localeCompare(b.name)).map((v) => ({ value: v.id, label: v.name }))]} /></label>
+              <label className="min-w-0"><span className="sr-only">Filter by category</span>
+                <SelectMenu compact label="Filter by category" value={catFilter} onChange={(v) => set("cat", v)} options={[{ value: "", label: "All categories" }, { value: UNCODED, label: "No category yet" }, ...catOptions.map((o) => ({ value: o, label: o }))]} /></label>
+              {tagChoices.length > 0 && <label className="min-w-0"><span className="sr-only">Filter by tag</span>
+                <SelectMenu compact label="Filter by tag" value={tagFilter} onChange={(v) => set("tag", v)} options={[{ value: "", label: "All tags" }, ...tagChoices.map((o) => ({ value: o, label: o }))]} /></label>}
               <label className="min-w-0"><span className="sr-only">Filter by payment status{status === "credits" ? " (not available for credit notes, which are not payable)" : ""}</span>
                 <SelectMenu compact label="Filter by payment status" disabled={status === "credits"} title={status === "credits" ? "Credit notes are not payable, so payment status does not apply" : undefined} value={payFilter} onChange={(v) => set("pay", v)} options={[{ value: "", label: "Any payment" }, { value: "unpaid", label: "Unpaid" }, { value: "overdue", label: "Overdue" }, { value: "paid", label: "Paid (set by you)" }]} /></label>
               <label className="min-w-0"><span className="sr-only">Filter by date</span>
@@ -340,7 +354,7 @@ export function InvoiceList() {
             )}
             {sel.on && <InvoiceBulkBar state={state} audits={audits} listed={rows.map((r) => r.invoice)} sel={sel} />}
 
-            {rows.length > 0 && (q.trim() || status !== "all" || vendorFilter || payFilter || minText || quick || (period && period !== "all")) && (
+            {rows.length > 0 && (q.trim() || status !== "all" || vendorFilter || payFilter || minText || quick || catFilter || tagFilter || (period && period !== "all")) && (
               <button type="button" onClick={clearFilters} className="mt-2 min-h-11 cursor-pointer text-sm font-semibold text-primary hover:underline">Reset filters</button>
             )}
             {status === "credits" && (

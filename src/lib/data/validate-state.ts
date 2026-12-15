@@ -2,6 +2,7 @@ import { bracketDepth, within } from "../../security/budget";
 import { isCurrency } from "../currencies";
 import { cleanAp, cleanDetails } from "../ap/validate";
 import { cleanGuard } from "../guard/validate";
+import { cleanActivity, cleanRetainers } from "../pro/validate";
 import { MAX_CREDIT_EVENTS } from "../credits";
 import { isValidDecimal, MAX_INT_DIGITS } from "../audit/money";
 import { parseISO } from "../audit/normalize";
@@ -28,7 +29,7 @@ const optDec = (x: unknown) => x === undefined || dec(x);
 const CATEGORIES = ["Medical", "Infrastructure", "Cloud usage", "Telecom", "Workspace", "Software", "Professional services", "Other"] as const;
 const PAYMENT = ["unpaid", "paid", "overdue"] as const;
 const RECOVERY = ["flagged", "disputed", "vendor_responded", "credit_issued", "recovered", "dismissed"] as const;
-const DECISIONS = ["open", "confirmed", "dismissed", "resolved"] as const;
+const DECISIONS = ["open", "confirmed", "dismissed", "resolved", "held"] as const;
 const SENS = ["relaxed", "balanced", "strict"] as const;
 const RULES = ["arithmetic", "tax", "duplicate_invoice", "duplicate_line", "dates", "price_history", "contract_rate", "unexpected_fee"] as const;
 const DATE_FORMATS = ["dmy", "mdy", "iso", "long"] as const;
@@ -65,6 +66,11 @@ function invoice(x: unknown): x is Invoice {
     && (x.isCredit === undefined || typeof x.isCredit === "boolean");
 }
 
+function originOk(o: unknown): boolean {
+  return isObj(o) && str(o.file, 200) && (o.read === undefined || oneOf(o.read, ["csv", "text", "pdf", "ocr"] as const))
+    && Array.isArray(o.snippets) && o.snippets.length <= 20 && o.snippets.every((n) => isObj(n) && str(n.field, 40) && str(n.text, 400));
+}
+
 const amount = (v: unknown) => typeof v === "string" && /^\d{1,9}(\.\d{1,6})?$/.test(v);
 const tariff = (t: unknown) => isObj(t) && str(t.match, 120) && isCurrency(t.currency) && (t.included === undefined || amount(t.included))
   && (t.promoPrice === undefined || amount(t.promoPrice)) && (t.promoEnds === undefined || (typeof t.promoEnds === "string" && parseISO(t.promoEnds) !== null))
@@ -73,6 +79,7 @@ const tariff = (t: unknown) => isObj(t) && str(t.match, 120) && isCurrency(t.cur
 function vendor(x: unknown): x is Vendor {
   return isObj(x) && recordId(x.id) && str(x.name, 200) && x.name.trim().length > 0 && oneOf(x.category, CATEGORIES) && oneOf(x.billing, ["fixed", "variable"] as const)
     && optDec(x.expectedAmount) && (x.expectedCurrency === undefined || isCurrency(x.expectedCurrency))
+    && (x.aliases === undefined || (Array.isArray(x.aliases) && x.aliases.length <= 20 && x.aliases.every((a) => str(a, 120) && a.trim().length > 0)))
     && isObj(x.monitoring) && typeof x.monitoring.enabled === "boolean" && typeof x.monitoring.notify === "boolean"
     && (x.contract === undefined || (isObj(x.contract)
       && (x.contract.renewalDate === undefined || (typeof x.contract.renewalDate === "string" && parseISO(x.contract.renewalDate) !== null))
@@ -86,7 +93,8 @@ function vendor(x: unknown): x is Vendor {
 }
 
 function rate(x: unknown): x is ContractRate {
-  return isObj(x) && recordId(x.id) && recordId(x.vendorId) && str(x.match, 200) && x.match.trim().length > 0 && dec(x.unitPrice) && str(x.unit, 50) && isCurrency(x.currency);
+  return isObj(x) && recordId(x.id) && recordId(x.vendorId) && str(x.match, 200) && x.match.trim().length > 0 && dec(x.unitPrice) && str(x.unit, 50) && isCurrency(x.currency)
+    && [x.validFrom, x.validTo].every((d) => d === undefined || (str(d, 10) && parseISO(d) !== null));
 }
 
 function recovery(x: unknown): x is RecoveryRecord {
@@ -98,19 +106,35 @@ function recovery(x: unknown): x is RecoveryRecord {
 const EVENT_KINDS = ["opened", "note", "status", "disputed", "vendor_response", "counter_offer", "credit_issued", "applied", "received", "correction", "next_step", "deadline", "edit", "closed", "reopened"] as const;
 const isoDate = (x: unknown): x is string => str(x, 40) && parseISO(x) !== null;
 
+const qtyOk = (x: unknown) => x === undefined || (typeof x === "string" && /^\d{1,9}(\.\d{1,6})?$/.test(x));
+function validApproved(x: unknown): boolean {
+  return Array.isArray(x) && x.length <= 6 && x.every((d) => isObj(d) && str(d.id, 80) && oneOf(d.kind, ["quote", "po", "timesheet", "rate_card"] as const) && str(d.name, 120) && isoDate(d.addedOn)
+    && Array.isArray(d.lines) && d.lines.length <= 300 && d.lines.every((l) => isObj(l) && str(l.match, 120) && l.match.length > 0 && qtyOk(l.quantity) && qtyOk(l.unitPrice) && (l.unit === undefined || str(l.unit, 20))));
+}
+
 /** Optional bill fields added later: a malformed one is removed, the bill itself is kept. */
 export function cleanInvoiceExtras(i: Invoice): Invoice {
   const bad: (keyof Invoice)[] = [];
   if (i.paidAmount !== undefined && !(dec(i.paidAmount) && Number(i.paidAmount) > 0 && Number(i.paidAmount) < Number(i.total))) bad.push("paidAmount");
   const fx: unknown = i.fx;
   if (fx !== undefined && !(isObj(fx) && isCurrency(fx.to) && dec(fx.rate) && Number(fx.rate) > 0 && str(fx.date, 12) && parseISO(fx.date) !== null && (fx.nowRate === undefined || (dec(fx.nowRate) && Number(fx.nowRate) > 0)) && (fx.nowDate === undefined || (str(fx.nowDate, 12) && parseISO(fx.nowDate) !== null)))) bad.push("fx");
+  const fc: unknown = i.fxCharged;
+  if (fc !== undefined && !(isObj(fc) && isCurrency(fc.from) && fc.from !== i.currency && dec(fc.amount) && Number(fc.amount) > 0 && dec(fc.rate) && Number(fc.rate) > 0 && (fc.refRate === undefined || (dec(fc.refRate) && Number(fc.refRate) > 0)) && (fc.refDate === undefined || isoDate(fc.refDate)))) bad.push("fxCharged");
   const ed: unknown = i.edits;
   if (ed !== undefined && !(isObj(ed) && Object.keys(ed).length <= 2000 && Object.entries(ed).every(([k, v]) => k !== "__proto__" && k.length <= 200 && isObj(v) && str(v.from, 300) && str(v.to, 300) && str(v.at, 12)))) bad.push("edits");
   if (i.excludeFromHistory !== undefined && typeof i.excludeFromHistory !== "boolean") bad.push("excludeFromHistory");
   if (i.paidOn !== undefined && !isoDate(i.paidOn)) bad.push("paidOn");
+  if (i.paymentTerms !== undefined && !str(i.paymentTerms, 200)) bad.push("paymentTerms");
+  const vd: unknown = i.voided;
+  if (vd !== undefined && !(isObj(vd) && isoDate(vd.on) && (vd.reason === undefined || str(vd.reason, 300)) && (vd.supersededBy === undefined || recordId(vd.supersededBy)))) bad.push("voided");
   if (i.recordKind !== undefined && !oneOf(i.recordKind, ["bill", "card", "statement"])) bad.push("recordKind");
   if (i.payDetails !== undefined && cleanDetails(i.payDetails) === null) bad.push("payDetails");
   if (i.integrity !== undefined && !validInvoiceIntegrity(i.integrity)) bad.push("integrity");
+  if (i.approved !== undefined && !validApproved(i.approved)) bad.push("approved");
+  if (i.origin !== undefined && !originOk(i.origin)) bad.push("origin");
+  if (i.sourceSha256 !== undefined && !(typeof i.sourceSha256 === "string" && /^[a-f0-9]{64}$/.test(i.sourceSha256))) bad.push("sourceSha256");
+  const rs: unknown = i.resends;
+  if (rs !== undefined && !(Array.isArray(rs) && rs.length <= 50 && rs.every((r) => isObj(r) && isoDate(r.on) && (r.file === undefined || str(r.file, 200)) && (r.sha256 === undefined || (typeof r.sha256 === "string" && /^[a-f0-9]{64}$/.test(r.sha256)))))) bad.push("resends");
   if (!bad.length) return i;
   const out = { ...i };
   for (const k of bad) delete out[k];
@@ -164,7 +188,7 @@ function creditRecord(x: unknown): x is CreditRecord {
 function settings(x: unknown): x is UserSettings {
   if (!isObj(x) || !isCurrency(x.currency) || !(oneOf(x.sensitivity, SENS) || x.sensitivity === "custom")
     || !isObj(x.thresholds) || ![x.thresholds.info, x.thresholds.review, x.thresholds.high].every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 1000)
-    || !dec(x.tolerance) || !isObj(x.privacy) || typeof x.privacy.analytics !== "boolean"
+    || !dec(x.tolerance) || (x.quant !== undefined && !isObj(x.quant)) || !isObj(x.privacy) || typeof x.privacy.analytics !== "boolean"
     || !Array.isArray(x.disabledRules) || x.disabledRules.length > RULES.length || !x.disabledRules.every((r) => oneOf(r, RULES))
     || !Array.isArray(x.exceptions) || x.exceptions.length > 1000
     || !x.exceptions.every((e) => isObj(e) && str(e.id) && str(e.vendorId) && oneOf(e.ruleId, RULES)
@@ -308,9 +332,12 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
 
   const apClean = cleanAp(x.ap);
   dropped += apClean.dropped;
+  const retainerClean = cleanRetainers(x.retainers, new Set(vendorItems.map((v) => v.id)));
+  const activityClean = cleanActivity(x.activity);
+  dropped += retainerClean.dropped + activityClean.dropped;
   const guardClean = cleanGuard(x.guard, new Set(vendorItems.map((v) => v.id)));
   dropped += guardClean.dropped;
-  return { state: { ...(apClean.ap ? { ap: apClean.ap } : {}), ...(guardClean.guard ? { guard: guardClean.guard } : {}), ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
+  return { state: { ...(apClean.ap ? { ap: apClean.ap } : {}), ...(retainerClean.retainers ? { retainers: retainerClean.retainers } : {}), ...(activityClean.activity ? { activity: activityClean.activity } : {}), ...(guardClean.guard ? { guard: guardClean.guard } : {}), ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
 }
 
 export const LIMITS = { MAX_LINES, MAX_INT_DIGITS };

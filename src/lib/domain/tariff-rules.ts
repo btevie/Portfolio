@@ -1,3 +1,4 @@
+import { ratesOn } from "../ledger/rates";
 import { D, Decimal, formatMoney, round2, str2, sum } from "../audit/money";
 import { normalizeDescription } from "../audit/normalize";
 import { earlierSameVendor } from "../audit/history";
@@ -61,7 +62,7 @@ export const tariffRules: Rule = (inv: Invoice, ctx) => {
       const used = Number(part[1]), days = Number(part[2]);
       if (days >= 28 && days <= 31 && used >= 0 && used <= days) {
         const prior = priorLine(baseService(l.description), (x) => !PRORATE.test(x.description) && D(x.quantity).eq(l.quantity));
-        const rate = ctx.contractRates.find((r) => r.vendorId === inv.vendorId && r.currency === inv.currency && normalizeDescription(l.description).includes(normalizeDescription(r.match)));
+        const rate = ratesOn(ctx.contractRates, inv.date).find((r) => r.vendorId === inv.vendorId && r.currency === inv.currency && normalizeDescription(l.description).includes(normalizeDescription(r.match)));
         const full = rate ? D(l.quantity).times(D(rate.unitPrice)) : prior ? D(prior.l.total) : null;
         if (full) {
           const expected = round2(full.times(used).div(days));

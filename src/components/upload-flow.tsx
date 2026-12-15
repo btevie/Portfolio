@@ -1,5 +1,7 @@
 "use client";
+import type { RuleProposal } from "@/lib/extraction/ai/enrich";
 import { SourceCheck } from "@/components/source-check";
+import { sourceSnippet } from "@/lib/extraction/source-marks";
 import { Owl } from "@/components/ui/owl";
 import { notify } from "@/lib/toast";
 import { pushBack } from "@/lib/push-back";
@@ -13,7 +15,7 @@ import { downloadBlob, openFileInTab } from "@/lib/download";
 import { useUrlParam } from "@/lib/url-state";
 import { celebrate, haptic } from "@/lib/celebrate";
 import { catchMoment } from "@/lib/catch-kinds";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { PastePreview } from "@/components/paste-preview";
 import { splitBills } from "@/lib/extraction/split";
 import { shrinkIfHuge } from "@/lib/extraction/shrink-image";
@@ -23,6 +25,8 @@ import Link from "next/link";
 import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import { subscribe, takePending, type Dropped } from "@/lib/drop-inbox";
 import { expandBundle } from "@/lib/ingest/expand";
+import { INTAKE_ACCEPT } from "@/lib/ingest/convert";
+import { handOverStatement } from "@/lib/ingest/statement-handoff";
 import { alreadyRecorded, matchReply, replyEvent, type Mail } from "@/lib/ingest/reply-link";
 import { today } from "@/lib/data/selectors";
 import { AnimatePresence, motion } from "framer-motion";
@@ -34,14 +38,14 @@ import { effectiveClassification } from "@/lib/data/selectors";
 import { isSimulated } from "@/lib/evidence";
 import { isValidDecimal } from "@/lib/audit/money";
 import { amountOrRaw, localISODate } from "@/lib/parse-guards";
-import { parseISO } from "@/lib/audit/normalize";
+import { otherReading, readTypedDate, spelledDate, type TypedDate } from "@/lib/date-reading";
 import { CURRENCIES, currencyName, isCurrency } from "@/lib/currencies";
 import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
 import { buildInvoice } from "@/lib/extraction/build";
-import { extractInvoice } from "@/lib/extraction";
-import { isLocalAiOn } from "@/lib/extraction/local-ai";
+import { extractInvoice, splitPdfInvoices } from "@/lib/extraction";
 import { CSV_TEMPLATE, MESSY_EXAMPLES, SAMPLE_TEXT } from "@/lib/extraction/parsers";
-import { analyzeCsv, CSV_FIELDS, mappedText, missingRequired, rememberMapping, type CsvAnalysis, type CsvMap } from "@/lib/extraction/csv-map";
+import { analyzeCsvOffThread } from "@/lib/compute-offthread";
+import { CSV_FIELDS, mappedText, missingRequired, neededKeys, rememberMapping, splitInvoices, type CsvAnalysis, type CsvMap } from "@/lib/extraction/csv-map";
 import { MAX_FILES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey, MAX_DESC_CHARS } from "@/lib/extraction/types";
 import { sniffFile, validateFile } from "@/lib/extraction/validate";
 import { RULES } from "@/lib/audit/engine";
@@ -55,23 +59,33 @@ import { KNOWN_UTILITIES, suggestVendor } from "@/lib/extraction/vendor-suggest"
 import { checkLine } from "@/lib/extraction/line-repair";
 import { crossFoot, fieldKey, nextUncertain, TAG_LABEL, type FieldTag, type Repair } from "@/lib/extraction/cross-foot";
 import { useStill } from "@/lib/use-still";
+import { bytesFingerprint, findImportDupe, textFingerprint, type DupeChoice, type ImportDupe } from "@/lib/import-dupes";
 
-type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping";
+type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping" | "duplicate" | "skipped" | "linked";
 interface Job {
   id: string; name: string; size?: number; type?: string; file?: File; text?: string;
   /** The file as the person added it, kept in this tab only (never saved or sent) so it can be viewed and downloaded next to its result. */
   blob?: Blob;
+  /** Read notes carried over from the step that made this job (one invoice out of a multi-invoice PDF), and whether the total must be confirmed. */
+  readNotes?: string[]; confirmTotal?: boolean;
+  /** CSV text of one invoice split off a multi-invoice sheet. */
+  csvText?: string;
   state: JobState; progress: number; stage: string; error?: string; extracted?: ExtractedInvoice; invoiceId?: string; csv?: CsvAnalysis;
+  /** Fingerprint of the file or text, kept so the same bill added again can be noticed. */
+  sha?: string;
+  /** Set when this bill repeats one already saved: the person decides before anything is stored. */
+  dupe?: ImportDupe;
+  /** Rates or a renewal date the local AI proposed from the bill's text. Each needs the person's yes before it is saved. */
+  proposals?: RuleProposal[];
 }
 
 const STAGES = [
   { at: 12, label: "Reading document" }, { at: 40, label: "Extracting fields" },
-  { at: 70, label: `Running ${RULES.length} checks` }, { at: 92, label: "Comparing with vendor history" },
 ];
+
 function downloadCsvTemplate() {
   downloadBlob(CSV_TEMPLATE, "overbill-invoice-template.csv", "text/csv");
 }
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const kb = (n: number) => (n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 
 function Icon({ name, type }: { name: string; type?: string }) {
@@ -85,8 +99,8 @@ function dropStatus(jobs: Job[]): { title: string; detail?: string } | undefined
   if (!jobs.length) return undefined;
   const n = jobs.length;
   const count = (s: Job["state"][]) => jobs.filter((j) => s.includes(j.state)).length;
-  const done = count(["done"]), working = count(["running"]), waiting = count(["ready"]), review = count(["review", "mapping"]), bad = count(["failed", "invalid"]);
-  const parts = [done && `${done} checked`, working && `${working} reading`, waiting && `${waiting} waiting`, review && `${review} need${review === 1 ? "s" : ""} your confirmation`, bad && `${bad} couldn't be read`].filter(Boolean) as string[];
+  const done = count(["done"]), working = count(["running"]), waiting = count(["ready"]), review = count(["review", "mapping", "duplicate"]), bad = count(["failed", "invalid"]), repeats = count(["skipped", "linked"]);
+  const parts = [done && `${done} checked`, working && `${working} reading`, waiting && `${waiting} waiting`, review && `${review} need${review === 1 ? "s" : ""} your confirmation`, repeats && `${repeats} repeat${repeats === 1 ? "" : "s"} not added`, bad && `${bad} couldn't be read`].filter(Boolean) as string[];
   return { title: `${n} file${n === 1 ? "" : "s"} added`, detail: parts.join(", ") };
 }
 
@@ -119,6 +133,8 @@ export function UploadFlow() {
     return () => window.removeEventListener("paste", onPaste);
   }, [setTab]);
   const [notice, setNotice] = useState("");
+  const router = useRouter();
+  const [statements, setStatements] = useState<{ name: string; csv: string; rows: number }[]>([]);
   const [busy, setBusy] = useState(false);
   // Overlapping runs (a paste during a batch) must not clear "busy" early, and a job is only ever read once.
   const active = useRef(0);
@@ -136,11 +152,14 @@ export function UploadFlow() {
     return alreadyRecorded(r, event) ? "that reply is already on the timeline." : actions.recordRecoveryEvent(id, event);
   }
   const asBill = useRef(new WeakSet<File>());
-  async function unpack(list: File[]): Promise<{ files: File[]; notes: string[] }> {
-    if (list.every((f) => asBill.current.has(f))) return { files: list, notes: [] };
-    if (!list.some((f) => /\.(zip|eml)$/i.test(f.name))) return { files: list, notes: [] };
-    const x = await expandBundle(list);
+  type Unpacked = { files: File[]; notes: string[]; texts: { name: string; text: string }[]; rejected: { name: string; reason: string }[] };
+  async function unpack(list: File[]): Promise<Unpacked> {
+    if (list.every((f) => asBill.current.has(f))) return { files: list, notes: [], texts: [], rejected: [] };
+    // Native bill files go straight on; everything else (spreadsheets, bank files, documents, pictures from a camera, emails, ZIPs) is opened on this device first.
+    if (list.every((f) => /\.(pdf|csv|xml|png|jpe?g|webp)$/i.test(f.name))) return { files: list, notes: [], texts: [], rejected: [] };
+    const x = await expandBundle(list, { onProgress: (p) => setNotice(p.done < p.total ? `Opening ${Math.min(p.done + 1, p.total)} of ${p.total}: ${p.name}` : "") });
     const files = [...x.files], notes = [...x.notes];
+    if (x.statements.length) setStatements((p) => [...p, ...x.statements]);
     for (const { name, mail, file, taken } of x.mails) {
       const s = getSnapshotState();
       const hit = mail.billLines?.length ? null : matchReply(mail, s.recovery, s.invoices);
@@ -148,11 +167,11 @@ export function UploadFlow() {
       if (hit.strong) { const err = record(hit.record.id, mail); notes.push(err ? `${name}: ${err}` : `${name}: added as a reply to "${hit.record.title}" (${hit.why}).`); }
       else setSuggested((p) => [...p, { name, mail, file, id: hit.record.id, title: hit.record.title, why: hit.why }]);
     }
-    return { files, notes };
+    return { files, notes, texts: x.texts, rejected: x.rejected };
   }
 
   async function addFiles(list: FileList | File[]) {
-    const { files: incoming, notes } = await unpack(Array.from(list));
+    const { files: incoming, notes, texts, rejected } = await unpack(Array.from(list));
     const room = MAX_FILES - jobs.length;
     if (incoming.length > room) notes.unshift(`You can check up to ${MAX_FILES} files at once; ${incoming.length - Math.max(room, 0)} were skipped.`);
     setNotice(notes.join(" "));
@@ -164,7 +183,10 @@ export function UploadFlow() {
       const error = validateFile(f) ?? (await sniffFile(f));
       return { id: newId(), name: f.name, size: f.size, type: f.type, file: f, blob: f, state: error ? "invalid" : "ready", progress: 0, stage: "", error: error ?? undefined } as Job;
     }));
-    setJobs((js) => [...js, ...next]);
+    // Documents read to text become bills like pasted text (one text may hold several bills); a file that could not be read is listed with the reason.
+    const fromDocs: Job[] = texts.flatMap((t) => { const bills = splitBills(t.text); return bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `${t.name} · bill ${n + 1} of ${bills.length}` : t.name, text: b, blob: new Blob([b], { type: "text/plain" }), type: "text/plain", state: "ready", progress: 0, stage: "" }) as Job); });
+    const failed: Job[] = rejected.map((r) => ({ id: newId(), name: r.name, state: "invalid", progress: 0, stage: "", error: r.reason }) as Job);
+    setJobs((js) => [...js, ...next, ...fromDocs, ...failed]);
     if (shrunk) setNotice([...notes, `${shrunk} large photo${shrunk === 1 ? " was" : "s were"} made smaller on this device so it can be read. Nothing was uploaded.`].join(" "));
   }
 
@@ -174,6 +196,13 @@ export function UploadFlow() {
     const gone = jobs[at];
     setJobs((js) => js.filter((j) => j.id !== id));
     if (gone && gone.state !== "done") notify({ message: `Removed ${gone.name}`, actionLabel: "Undo", restore: () => setJobs((js) => (js.some((j) => j.id === gone.id) ? js : [...js.slice(0, at), gone, ...js.slice(at)])) });
+  }
+
+  /** The person's answer to "you already have this": skip it, remember it as a re-sent copy of the saved bill, or keep both. */
+  function resolveDupe(job: Job, choice: DupeChoice) {
+    if (choice === "keep") { if (job.extracted) { begin(); process(job, job.extracted, undefined, "keep").finally(end); } return; }
+    if (choice === "link" && job.dupe) actions.linkResend(job.dupe.match.id, { on: today(), file: job.name.slice(0, 200), ...(job.sha ? { sha256: job.sha } : {}) });
+    patch(job.id, { state: choice === "link" ? "linked" : "skipped", progress: 100, stage: "", extracted: undefined, file: undefined });
   }
 
   /** After a failure: run the same file or text again, without adding it a second time. */
@@ -188,53 +217,81 @@ export function UploadFlow() {
   }
 
   /** Extract → (optional human review) → store. The File reference is dropped as soon as processing finishes or needs review. */
-  async function process(job: Job, override?: ExtractedInvoice, csvText?: string) {
+  async function process(job: Job, override?: ExtractedInvoice, csvText?: string, choice?: DupeChoice) {
     if (override === undefined && csvText === undefined) { if (claimed.current.has(job.id)) return; claimed.current.add(job.id); }
     patch(job.id, { state: "running", error: undefined, progress: 4, stage: STAGES[0].label });
     try {
+      // The fingerprint is taken once, before the file is let go, so a repeat of this exact file can be recognised later.
+      let sha: string | null = job.sha ?? null;
+      if (!sha) {
+        sha = job.text !== undefined ? textFingerprint(job.text) : job.file ? await bytesFingerprint(await job.file.arrayBuffer()) : null;
+        if (sha) patch(job.id, { sha });
+      }
       let extracted = override;
+      // One PDF can hold several invoices: each is checked on its own, so none is read as part of another.
+      let pdfData: ArrayBuffer | undefined;
+      if (!extracted && job.file && /\.pdf$/i.test(job.name)) {
+        pdfData = await job.file.arrayBuffer();
+        const parts = await splitPdfInvoices(pdfData);
+        if (parts) {
+          const made: Job[] = parts.map((p) => ({ id: newId(), name: `${job.name} · ${p.label}`, text: p.text, blob: job.blob ?? new Blob([p.text], { type: "text/plain" }), type: job.blob ? job.type : "text/plain", state: "ready", progress: 0, stage: "", readNotes: p.notes, confirmTotal: p.incomplete }));
+          setJobs((js) => { const at = js.findIndex((j) => j.id === job.id); return at < 0 ? [...js, ...made] : [...js.slice(0, at), ...made, ...js.slice(at + 1)]; });
+          notify({ message: `${job.name} holds ${parts.length} invoices. Each is checked on its own.` });
+          for (const m of made) await process(m);
+          return;
+        }
+      }
       if (!extracted) {
-        let fileText = csvText ?? (job.file && job.name.toLowerCase().endsWith(".csv") ? await job.file.text() : undefined);
-        if (fileText !== undefined && csvText === undefined) {
+        let fileText = csvText ?? job.csvText ?? (job.file && job.name.toLowerCase().endsWith(".csv") ? await job.file.text() : undefined);
+        let mapped = csvText !== undefined && job.csvText === undefined; // text that came out of the column-mapping step; a group already split off is not split again
+        if (fileText !== undefined && csvText === undefined && job.csvText === undefined) {
           // Column names that are not Overbill's own need the user's confirmation before anything is read from them.
-          const a = analyzeCsv(fileText);
+          const a = await analyzeCsvOffThread(fileText);
           if (a.status === "confirm") { patch(job.id, { state: "mapping", progress: 0, stage: "", csv: a, file: undefined }); return; }
           fileText = a.text;
+          mapped = a.basis !== "exact";
+        }
+        // A sheet that lists several invoices (one per row, or grouped by invoice number) is checked as one invoice each.
+        if (fileText !== undefined && mapped) {
+          const groups = splitInvoices(fileText);
+          if (groups.length === 1) fileText = groups[0].csv;
+          if (groups.length > 1) {
+            const made: Job[] = groups.map((g) => ({ id: newId(), name: `${job.name.replace(/\.csv$/i, "")} · ${g.label}.csv`, text: undefined, csvText: g.csv, blob: new Blob([g.csv], { type: "text/csv" }), type: "text/csv", state: "ready", progress: 0, stage: "" }));
+            setJobs((js) => { const at = js.findIndex((j) => j.id === job.id); return at < 0 ? [...js, ...made] : [...js.slice(0, at), ...made, ...js.slice(at + 1)]; });
+            notify({ message: `${job.name} lists ${groups.length} invoices. Each is checked on its own.` });
+            for (const m of made) await process(m);
+            return;
+          }
         }
         const xmlText = job.file && /\.xml$/i.test(job.name) ? await job.file.text() : undefined; // structured e-invoice: read exactly, never sent to an AI reader
-        const fileData = job.file && /\.(pdf|eml|png|jpe?g|webp)$/i.test(job.name) ? await job.file.arrayBuffer() : undefined;
+        const fileData = pdfData ?? (job.file && /\.(pdf|eml|png|jpe?g|webp)$/i.test(job.name) ? await job.file.arrayBuffer() : undefined);
         patch(job.id, { progress: STAGES[1].at, stage: STAGES[1].label });
-        const rawAiPayload = job.text ?? fileText;
-        // Only when the person switched the on-device AI reader on in Settings. Text only: the health screen cannot see into an encoded PDF, so PDFs never go to the model.
-        if (rawAiPayload && isLocalAiOn()) {
-          try {
-            const aiRes = await fetch("/api/ai-audit", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ content: rawAiPayload, fileType: job.text !== undefined ? "text" : "csv" }),
-            });
-            if (aiRes.ok) extracted = await aiRes.json();
-          } catch { /* the local AI reader is optional: the built-in reader below runs instead */ }
-        }
         if (!extracted) {
           // Photos and scans report how far the text reader has got, so the bar moves instead of sitting still.
           const onOcr = (e: Event) => { const d = (e as CustomEvent<{ fraction: number; stage: string }>).detail; patch(job.id, { progress: Math.round(12 + d.fraction * 33), stage: d.stage }); };
           window.addEventListener("overbill:ocr-progress", onOcr);
           try { extracted = await extractInvoice(job.text !== undefined ? { kind: "text", text: job.text } : { kind: "file", name: job.name, type: job.type ?? "", size: job.size ?? 0, text: fileText ?? xmlText, data: fileData }, { defaultCurrency: state.settings.currency }); } finally { window.removeEventListener("overbill:ocr-progress", onOcr); }
         }
+        if (job.readNotes?.length || job.confirmTotal) extracted = { ...extracted, notes: [...(job.readNotes ?? []), ...(extracted.notes ?? [])], ...(job.confirmTotal ? { lowConfidence: [...new Set([...extracted.lowConfidence, "total" as const])] } : {}) };
         extracted = applyVendorMemory(extracted, getSnapshotState());
         // A medical bill is always confirmed by the person first: a misread figure here costs the most.
         if (extracted.medical) extracted = { ...extracted, lowConfidence: [...new Set([...extracted.lowConfidence, "vendorName", "date", "total"])] as ExtractedInvoice["lowConfidence"] };
         // A scanned name that is close to, but not exactly, a vendor you already have (or a common utility) is probably a misread: ask instead of saving it.
-        if (suggestVendor(extracted.vendorName, [...getSnapshotState().vendors.map((x) => x.name), ...KNOWN_UTILITIES]) && !extracted.lowConfidence.includes("vendorName")) extracted = { ...extracted, lowConfidence: [...extracted.lowConfidence, "vendorName"] };
+        if (suggestVendor(extracted.vendorName, [...getSnapshotState().vendors.flatMap((x) => [x.name, ...(x.aliases ?? [])]), ...KNOWN_UTILITIES]) && !extracted.lowConfidence.includes("vendorName")) extracted = { ...extracted, lowConfidence: [...extracted.lowConfidence, "vendorName"] };
         if (extracted.lowConfidence.length) { patch(job.id, { state: "review", progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
       }
-      for (const s of STAGES.slice(2)) { patch(job.id, { progress: s.at, stage: s.label }); await sleep(60); }
-      const { invoice, newVendor } = buildInvoice(extracted, getSnapshotState());
+      const built = buildInvoice(extracted, getSnapshotState(), undefined, job.name);
+      const { newVendor } = built;
+      const invoice = sha ? { ...built.invoice, sourceSha256: sha } : built.invoice;
+      // The same bill arriving twice is the person's call, never a silent second record.
+      if (choice !== "keep") {
+        const dupe = findImportDupe(invoice, getSnapshotState().invoices, sha);
+        if (dupe) { patch(job.id, { state: "duplicate", progress: 100, stage: "Already saved?", dupe, extracted, file: undefined }); return; }
+      }
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
       // A contract end date printed on the bill becomes the vendor's renewal date, unless the person already set one.
       if (extracted.contractEnd && extracted.contractEnd >= localISODate()) { const v = getSnapshotState().vendors.find((x) => x.id === invoice.vendorId); if (v && !v.contract?.renewalDate) actions.updateVendor(v.id, { contract: { ...v.contract, renewalDate: extracted.contractEnd } }); }
-      patch(job.id, { state: "done", progress: 100, stage: "Done", invoiceId: invoice.id, file: undefined, extracted: undefined });
+      patch(job.id, { state: "done", progress: 100, stage: "Done", invoiceId: invoice.id, file: undefined, extracted: undefined, proposals: extracted.ruleProposals });
     } catch (e) {
       haptic([40, 60, 40]); // a short double buzz: this one did not work
       patch(job.id, { state: "failed", progress: 0, stage: "", file: undefined, error: e instanceof Error ? e.message : "Something went wrong reading this invoice." });
@@ -293,7 +350,7 @@ export function UploadFlow() {
       <PageHeader title="Audit a bill" description="Add a bill. We’ll check the numbers and show any charges worth reviewing, with the evidence and a ready-to-copy question." />
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
-          {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
+          {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping", "duplicate"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
           <ol aria-label="How it works" className="hidden grid-cols-3 gap-2 sm:grid">
             {["Add your bill", "We check it against your history", "See what we found"].map((s, n) => (
               <motion.li key={s} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.08 * n, ease: [0.23, 1, 0.32, 1] }}
@@ -316,8 +373,8 @@ export function UploadFlow() {
                 <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of an invoice" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
               <FileDropzone
-                onFiles={addFiles} accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.eml,.xml,.zip" inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
-                hint={`PDF, photo, email, CSV or ZIP · up to ${MAX_FILES} files`}
+                onFiles={addFiles} accept={INTAKE_ACCEPT} inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
+                hint={`Drop anything: PDF, photo or scan, spreadsheet, bank file, Word, email or ZIP, mixed together · up to ${MAX_FILES} files`}
               />
               <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Your bill stays on this device. We check totals, line items, tax and price changes; you review any flagged charges before acting.</p>
               <details className="rounded-lg bg-muted/60 px-3 py-2 text-sm" data-testid="email-tip">
@@ -345,6 +402,12 @@ export function UploadFlow() {
           )}
 
           <p role="status" className="min-h-5 text-sm text-warn">{notice}</p>
+          {statements.map((st, i) => (
+            <div key={`${st.name}-${i}`} role="status" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/50 px-4 py-3 text-sm">
+              <p><strong>{st.name}</strong> looks like a bank statement ({st.rows} row{st.rows === 1 ? "" : "s"}), not a bill. It is checked for payments made twice, on this device.</p>
+              <Button size="sm" variant="primary" onClick={() => { handOverStatement({ name: st.name, csv: st.csv }); router.push("/payments"); }}>Check it for double payments</Button>
+            </div>
+          ))}
           {suggested.map((x) => (
             <div key={`${x.name}-${x.id}`} role="group" aria-label="Possible vendor reply" className="rounded-xl border border-line bg-card p-3 text-sm">
               <p className="break-words">{x.name} may be a reply on &ldquo;{x.title}&rdquo; ({x.why}).</p>
@@ -359,7 +422,7 @@ export function UploadFlow() {
             <Card>
               <SectionHeader title={`${jobs.length} item${jobs.length === 1 ? "" : "s"}`} description="Files are read on this device and never sent to a server." />
               <ul className="divide-y divide-line">
-                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onRetry={() => retry(j)} onConfirm={(e) => process(j, e)} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
+                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onRetry={() => retry(j)} onConfirm={(e) => process(j, e)} onDupe={(c) => resolveDupe(j, c)} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
               </ul>
               {ready.length > 0 && (
                 <div className="flex justify-end border-t border-line p-4"><Button variant="primary" disabled={busy} onClick={runAll}>{busy ? <LoaderCircle className="ig-spin size-4" aria-hidden /> : null}Read and check {ready.length} invoice{ready.length === 1 ? "" : "s"}</Button></div>
@@ -384,6 +447,33 @@ export function UploadFlow() {
   );
 }
 
+/** Terms the local AI quoted from the bill. Nothing is saved until you press Save; the line it came from is shown so you can check it. */
+function RuleProposals({ invoiceId, proposals }: { invoiceId: string; proposals: RuleProposal[] }) {
+  const state = useAppState();
+  const [gone, setGone] = useState<number[]>([]);
+  const inv = state.invoices.find((i) => i.id === invoiceId);
+  if (!inv) return null;
+  const vendor = state.vendors.find((v) => v.id === inv.vendorId);
+  const save = (p: RuleProposal, n: number) => {
+    if (p.kind === "contract_rate") actions.addContractRate({ vendorId: inv.vendorId, match: p.match, unitPrice: p.unitPrice, unit: p.unit, currency: inv.currency, note: "Proposed by the local AI, confirmed by you" });
+    else actions.updateVendor(inv.vendorId, { contract: { ...vendor?.contract, renewalDate: p.date, ...(p.noticeDays !== undefined ? { noticeDays: p.noticeDays } : {}) } });
+    setGone([...gone, n]);
+  };
+  const left = proposals.map((p, n) => ({ p, n })).filter((x) => !gone.includes(x.n));
+  if (!left.length) return null;
+  return (
+    <section aria-label="Terms found in this bill" data-testid="rule-proposals" className="mt-2 rounded-lg bg-muted/60 p-3 text-sm">
+      <p className="font-medium">The local AI found terms in this bill. Check the quoted line, then save or skip.</p>
+      <ul className="mt-1 divide-y divide-line">{left.map(({ p, n }) => (
+        <li key={n} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+          <span className="min-w-0 flex-1"><strong>{p.kind === "contract_rate" ? `Agreed rate: ${p.match} at ${p.unitPrice} per ${p.unit}` : `Renews ${p.date}${p.noticeDays !== undefined ? `, ${p.noticeDays} days notice` : ""}`}</strong><span className="block break-words text-xs text-muted-foreground">From: “{p.evidence}”</span></span>
+          <Button size="sm" onClick={() => save(p, n)}>Save</Button>
+          <button type="button" className="min-h-9 cursor-pointer text-xs text-muted-foreground hover:text-foreground" onClick={() => setGone([...gone, n])}>Skip</button>
+        </li>))}</ul>
+    </section>
+  );
+}
+
 function ResultChip({ id }: { id: string }) {
   const { state, audits } = useAudited();
   const a = audits[id];
@@ -400,6 +490,7 @@ function ResultChip({ id }: { id: string }) {
     celebrate({ kind: m.severe ? "alert" : "catch", message: m.message });
   }, [a, invoice, id, state]);
   if (!a || !c) return null;
+  const others = invoice ? state.invoices.filter((i) => i.id !== id && i.vendorId === invoice.vendorId && !i.isCredit && !isSimulated(i)).length : 0;
   // The biggest open overcharge on this bill, one tap from a copied dispute message.
   const top = invoice && !invoice.isCredit && !isSimulated(invoice)
     ? a.findings.filter((f) => !f.informational && isOpen(state, f) && D(f.amountAtRisk).gt(0)).sort((x, y) => D(y.amountAtRisk).comparedTo(D(x.amountAtRisk)))[0]
@@ -408,8 +499,9 @@ function ResultChip({ id }: { id: string }) {
     <div className="flex flex-wrap items-center gap-3">
       {invoice?.isCredit ? <Pill tone="info">Credit note</Pill> : invoice && isSimulated(invoice) ? <Pill tone="bad">Simulated: not your bill</Pill> : <ClassBadge value={c} size="sm" />}
       <span className="text-sm text-muted-foreground">{invoice?.isCredit ? "Tracked separately, not audited or payable" : invoice && isSimulated(invoice) ? "Your file was not read. This is a demo example, not an audit." : a.findings.some((f) => !f.informational) ? `${a.findings.filter((f) => !f.informational).length} finding${a.findings.filter((f) => !f.informational).length === 1 ? "" : "s"}` : a.findings.length ? "Nothing flagged. One check could not run (see the notice)" : "Nothing flagged by our checks (not a guarantee)"}</span>
-      <Link href={`/invoices/${id}`} className="inline-flex min-h-11 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">{a.findings.length ? "See what we found" : "Open invoice"}</Link>
-      {top && invoice && <button type="button" data-testid="push-back-top" onClick={() => { void pushBack(invoice, top, state.user.name); }} className="num inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border border-primary/40 px-3 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"><Check className="size-4" aria-hidden />Dispute {formatMoney(top.amountAtRisk, invoice.currency)}</button>}
+      <Link href={`/invoices/${id}`} className="inline-flex min-h-11 items-center rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">{a.findings.length ? "See what we found" : "Open invoice"}</Link>
+      {top && invoice && <button type="button" data-testid="push-back-top" onClick={() => { void pushBack(invoice, top, state.user.name); }} className="num inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-primary/40 px-3 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"><Check className="size-4" aria-hidden />Dispute {formatMoney(top.amountAtRisk, invoice.currency)}</button>}
+      {invoice && !invoice.isCredit && !isSimulated(invoice) && <p className="num w-full text-xs text-muted-foreground">{others ? `${others} other bill${others === 1 ? "" : "s"} from ${invoice.vendorName} on file to compare with.` : `No other bills from ${invoice.vendorName} on file to compare with yet.`}</p>}
       {invoice && !invoice.isCredit && !isSimulated(invoice) && <ScanSweep inv={invoice} findings={a.findings.filter((f) => isOpen(state, f))} />}
     </div>
   );
@@ -426,7 +518,7 @@ function ScanProgress({ job }: { job: Job }) {
     `Running ${RULES.length} checks`,
   ];
   // "Document received" is real and already done, so the tracker starts at 1 of 4 and the pipeline fills the rest.
-  const active = job.state === "review" ? 2 : job.progress < 40 ? 1 : job.progress < 70 ? 2 : 3;
+  const active = job.state === "review" ? 2 : job.progress < 40 ? 1 : 2; // the checks themselves run the moment the bill is saved
   const shown = job.state === "review" ? blendedPct(active, steps.length, 0) : blendedPct(1, steps.length, job.progress / 100);
   const cheer = encouragement(active, steps.length);
   return (
@@ -490,7 +582,7 @@ function Attachment({ job }: { job: Job }) {
   );
 }
 
-function JobRow({ job, busy, onRemove, onRetry, onConfirm, onMap }: { job: Job; busy: boolean; onRemove: () => void; onRetry: () => void; onConfirm: (e: ExtractedInvoice) => void; onMap: (m: CsvMap) => void }) {
+function JobRow({ job, busy, onRemove, onRetry, onConfirm, onDupe, onMap }: { job: Job; busy: boolean; onRemove: () => void; onRetry: () => void; onConfirm: (e: ExtractedInvoice) => void; onDupe: (c: DupeChoice) => void; onMap: (m: CsvMap) => void }) {
   return (
     <motion.li layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }} className="px-5 py-4 max-sm:px-3" data-state={job.state}>
       <div className="flex items-start gap-3">
@@ -508,12 +600,32 @@ function JobRow({ job, busy, onRemove, onRetry, onConfirm, onMap }: { job: Job; 
           )}
           {job.state === "mapping" && job.csv && <MappingForm a={job.csv} onMap={onMap} />}
           {job.state === "review" && job.extracted && <div className="max-sm:-ml-[3.25rem]"><SourceCheck blob={job.blob} name={job.name} extracted={job.extracted} /><ReviewForm e={job.extracted} onConfirm={onConfirm} /></div>}
-          {job.state === "done" && job.invoiceId && <div className="mt-1.5"><ResultChip id={job.invoiceId} /></div>}
+          {job.state === "duplicate" && job.dupe && <DupePrompt dupe={job.dupe} onChoose={onDupe} />}
+          {job.state === "skipped" && <p role="status" className="mt-1 text-sm text-muted-foreground">Skipped. Nothing was added: you already have this bill.</p>}
+          {job.state === "linked" && <p role="status" className="mt-1 text-sm text-muted-foreground">Linked as a re-sent copy of the bill you already have. Nothing was added or counted twice.</p>}
+          {job.state === "done" && job.invoiceId && <div className="mt-1.5"><ResultChip id={job.invoiceId} />{job.proposals?.length ? <RuleProposals invoiceId={job.invoiceId} proposals={job.proposals} /> : null}</div>}
           {job.state !== "invalid" && <Attachment job={job} />}
           {job.state === "done" && <p className="mt-1 text-xs text-muted-foreground">The file itself is not saved: only the extracted fields are kept (unencrypted, this browser). View or download it here before you close this page.</p>}
         </div>
       </div>
     </motion.li>
+  );
+}
+
+/** Asks what to do when a bill repeats one already saved. Nothing is stored until the person answers. */
+function DupePrompt({ dupe, onChoose }: { dupe: ImportDupe; onChoose: (c: DupeChoice) => void }) {
+  const m = dupe.match;
+  return (
+    <div role="group" aria-label="This bill may already be saved" data-testid="dupe-prompt" className="mt-2 rounded-xl bg-warn-bg p-4 text-sm text-warn ring-1 ring-warn-line">
+      <p className="flex items-start gap-2 font-semibold"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{dupe.headline}</p>
+      <p className="mt-1 pl-6">{dupe.detail} <Link href={`/invoices/${m.id}`} className="font-medium underline underline-offset-2">Open the saved bill</Link></p>
+      <div className="mt-3 flex flex-wrap gap-2 pl-6">
+        <Button size="sm" variant="primary" className="min-h-11" onClick={() => onChoose("skip")}>Skip this copy</Button>
+        {dupe.canLink && <Button size="sm" className="min-h-11" onClick={() => onChoose("link")}>Link as re-sent copy</Button>}
+        <Button size="sm" className="min-h-11" onClick={() => onChoose("keep")}>Keep both bills</Button>
+      </div>
+      <p className="mt-2 pl-6 text-xs">{dupe.canLink ? "Skip adds nothing. Link adds nothing too, but notes on the saved bill that it arrived again. Keep saves this as a second bill, and the checks will flag the repeat." : "Skip adds nothing. Keep saves this as a separate bill."}</p>
+    </div>
   );
 }
 
@@ -536,6 +648,22 @@ function TagChip({ tag }: { tag: FieldTag | undefined }) {
   return <span data-tag={tag} className={cn("rounded-full px-1.5 py-px text-[10px] font-semibold", tag === "verified" ? "bg-ok-bg text-ok" : tag === "vendor-overcharge" ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn")}>{TAG_LABEL[tag]}</span>;
 }
 
+/** Spells the date out ("4 May 2026") so a day/month mix-up shows, and offers the other reading when the bill was ambiguous. */
+function DateHint({ read, flagged, onPick }: { read: TypedDate; flagged: boolean; onPick: (iso: string) => void }) {
+  const btn = "min-h-9 cursor-pointer font-semibold text-primary hover:underline";
+  if (read.kind === "empty") return null;
+  if (read.kind === "bad") return <p role="status" className="mt-1 text-xs text-bad">Enter a date such as 2026-11-25 or 25/11/2026.</p>;
+  if (read.kind === "ambiguous") return (
+    <p role="status" className="mt-1 text-xs text-warn">Could be day-first or month-first. Pick one:{" "}
+      <button type="button" className={btn} onClick={() => onPick(read.dayFirst)}>{spelledDate(read.dayFirst)}</button>{" or "}
+      <button type="button" className={btn} onClick={() => onPick(read.monthFirst)}>{spelledDate(read.monthFirst)}</button></p>
+  );
+  const other = flagged ? otherReading(read.iso) : null;
+  return (
+    <p role="status" className="mt-1 text-xs text-muted-foreground">{spelledDate(read.iso)}{other && <> · the bill was unclear. <button type="button" className={btn} onClick={() => onPick(other)}>Use {spelledDate(other)} instead</button></>}</p>
+  );
+}
+
 function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: ExtractedInvoice) => void }) {
   const knownVendors = useAppState().vendors.map((x) => x.name);
   const [v, setV] = useState({ vendorName: e.vendorName, number: e.number, date: e.date, dueDate: e.dueDate, currency: e.currency, total: e.total });
@@ -552,6 +680,8 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const cleanRows = rows.map((l) => ({ ...l, quantity: num(l.quantity), unitPrice: num(l.unitPrice), total: num(l.total) }));
   const sumOf = (kind: "item" | "fee") => cleanRows.filter((l) => l.kind === kind).reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2);
   const figures = recalc && rowsOk ? { subtotal: sumOf("item"), fees: sumOf("fee") } : {};
+  const [focus, setFocus] = useState<FieldKey | null>(null); // the field being looked at: its source line is shown below
+  const snippet = focus && e.rawText ? sourceSnippet(e.rawText, e, focus) : null;
   const [confirmedKeys, setConfirmedKeys] = useState<ReadonlySet<string>>(new Set());
   const refs = useRef<Record<string, HTMLInputElement | null>>({});
   const editRow = (i: number, k: "description" | "quantity" | "unitPrice" | "total", value: string) => {
@@ -578,11 +708,12 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   // Credit notes are kept as positive amounts, but people write them as "-100", so the sign is accepted and dropped there.
   const totalClean = amountOrRaw(e.isCredit ? v.total.trim().replace(/^[-\u2212]\s*/, "") : v.total);
   // Messy bills often have no number or due date. Those may be left blank: today's date and 30-day terms are used and labelled as assumptions.
-  const dateOk = v.date.trim() === "" || parseISO(v.date) !== null, dueOk = v.dueDate.trim() === "" || parseISO(v.dueDate) !== null;
+  const dRead = readTypedDate(v.date), dueRead = readTypedDate(v.dueDate);
+  const dateOk = dRead.kind === "empty" || dRead.kind === "ok", dueOk = dueRead.kind === "empty" || dueRead.kind === "ok";
   const valid = Boolean(v.vendorName.trim() && dateOk && dueOk && isCurrency(v.currency) && isValidDecimal(totalClean) && !totalClean.startsWith("-") && checked && rowsOk);
   const finish = (): ExtractedInvoice => {
-    const date = v.date.trim() || localISODate();
-    const due = v.dueDate.trim() || new Date(Date.parse(`${date}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
+    const date = dRead.kind === "ok" ? dRead.iso : localISODate();
+    const due = dueRead.kind === "ok" ? dueRead.iso : new Date(Date.parse(`${date}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
     const assumed = [...(e.notes ?? []), ...(!v.date.trim() ? ["No invoice date: today's date was used."] : []), ...(!v.dueDate.trim() ? ["No due date: 30 days after the invoice date was assumed."] : []), ...(!v.number.trim() ? ["No invoice number: duplicate checks by number are limited."] : [])];
     return { ...e, ...v, ...figures, lines: cleanRows, date, dueDate: due, total: totalClean, medical, lowConfidence: [], confirmedFields: e.lowConfidence, notes: [...assumed, ...(edited ? ["You edited the line items before the check."] : [])] };
   };
@@ -628,14 +759,15 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" list="rv-vendors" autoComplete="off" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /><datalist id="rv-vendors">{[...new Set(knownVendors)].map((n) => <option key={n} value={n} />)}</datalist></Field>
+        <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" onFocus={() => setFocus("vendorName")} list="rv-vendors" autoComplete="off" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /><datalist id="rv-vendors">{[...new Set(knownVendors)].map((n) => <option key={n} value={n} />)}</datalist></Field>
           {vendorHint && <p className="mt-1 text-xs text-muted-foreground" data-testid="vendor-suggestion">Did you mean <strong className="font-semibold text-ink">{vendorHint}</strong>? <button type="button" className="min-h-9 cursor-pointer font-medium text-primary hover:underline" onClick={() => setV({ ...v, vendorName: vendorHint })}>Use this name</button></p>}</div>
-        <div style={{ order: flagged("number") ? 0 : 1 }}><Field label="Invoice number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field></div>
-        <div style={{ order: flagged("date") ? 0 : 1 }}><Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD, blank = today"><input id="rv-date" className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /></Field></div>
-        <div style={{ order: flagged("dueDate") ? 0 : 1 }}><Field label="Due date" htmlFor="rv-due" flagged={flagged("dueDate")} hint="YYYY-MM-DD, blank = 30 days later"><input id="rv-due" className={fieldClass} value={v.dueDate} onChange={set("dueDate")} placeholder="2026-12-25" /></Field></div>
+        <div style={{ order: flagged("number") ? 0 : 1 }}><Field label="Invoice number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" onFocus={() => setFocus("number")} className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field></div>
+        <div style={{ order: flagged("date") ? 0 : 1 }}><Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD, blank = today"><input id="rv-date" onFocus={() => setFocus("date")} className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /><DateHint read={dRead} flagged={flagged("date")} onPick={(iso) => setV({ ...v, date: iso })} /></Field></div>
+        <div style={{ order: flagged("dueDate") ? 0 : 1 }}><Field label="Due date" htmlFor="rv-due" flagged={flagged("dueDate")} hint="YYYY-MM-DD, blank = 30 days later"><input id="rv-due" onFocus={() => setFocus("dueDate")} className={fieldClass} value={v.dueDate} onChange={set("dueDate")} placeholder="2026-12-25" /><DateHint read={dueRead} flagged={flagged("dueDate")} onPick={(iso) => setV({ ...v, dueDate: iso })} /></Field></div>
         <div style={{ order: flagged("currency") ? 0 : 1 }}><Field label="Currency" htmlFor="rv-currency" flagged={flagged("currency")}><SelectMenu id="rv-currency" label="Currency" value={v.currency} searchable options={CURRENCIES.map((c) => ({ value: c, label: `${currencyName(c)} (${c})` }))} onChange={(currency) => setV({ ...v, currency })} /></Field></div>
-        <div style={{ order: flagged("total") ? 0 : 1 }}><Field label={`Total (${v.currency})`} htmlFor="rv-total" flagged={flagged("total")}><input id="rv-total" inputMode="decimal" className={fieldClass} value={v.total} onChange={set("total")} /></Field></div>
+        <div style={{ order: flagged("total") ? 0 : 1 }}><Field label={`Total (${v.currency})`} htmlFor="rv-total" flagged={flagged("total")}><input id="rv-total" onFocus={() => setFocus("total")} inputMode="decimal" className={fieldClass} value={v.total} onChange={set("total")} /></Field></div>
       </div>
+      {focus && e.rawText && <p data-testid="source-snippet" aria-live="polite" className="mt-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{snippet ? <>Read from: <code className="break-words whitespace-pre-wrap text-foreground">{snippet.before}<mark className={cn("rounded px-0.5 text-foreground", snippet.unsure ? "bg-warn-bg ring-1 ring-warn-line" : "bg-primary/15")}>{snippet.match}</mark>{snippet.after}</code></> : "This value is not in the text word for word, so there is no source line to show. Compare it with the bill by eye."}</p>}
       <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" checked={medical} onChange={(ev) => setMedical(ev.target.checked)} className="size-5 shrink-0 accent-[var(--primary)]" /><span>This is a medical bill (extra checks, and never marked clear to pay automatically)</span></label>
       {e.lowConfidence.length > 0 && (
         <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 text-sm">
@@ -660,7 +792,7 @@ function MappingForm({ a, onMap }: { a: CsvAnalysis; onMap: (m: CsvMap) => void 
       <p className="mb-3 text-sm text-muted-foreground">Tell Overbill which column holds what. Guesses are only suggestions: check them against the sample rows. Your choice is remembered for files with the same column names.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {CSV_FIELDS.map((f) => (
-          <Field key={f.key} label={`${f.label}${f.required ? " (needed)" : ""}`} htmlFor={`map-${f.key}`}>
+          <Field key={f.key} label={`${f.label}${neededKeys(map).includes(f.key) ? " (needed)" : ""}`} htmlFor={`map-${f.key}`}>
             <SelectMenu id={`map-${f.key}`} label={f.label} value={map[f.key] === null ? "-" : String(map[f.key])} options={options} onChange={(v) => setMap({ ...map, [f.key]: v === "-" ? null : Number(v) })} />
           </Field>
         ))}

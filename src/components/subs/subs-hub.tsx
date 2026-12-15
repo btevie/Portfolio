@@ -1,4 +1,5 @@
 "use client";
+import { celebrate } from "@/lib/celebrate";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { useEffect } from "react";
@@ -50,7 +51,10 @@ function Spark({ points, up }: { points: number[]; up: boolean }) {
 }
 
 function MarkButtons({ s }: { s: Sub }) {
-  const set = (m: Mark) => subActions.mark(s.key, s.mark === m ? null : m);
+  const set = (m: Mark) => {
+    subActions.mark(s.key, s.mark === m ? null : m);
+    if (m === "cancelled" && s.mark !== m) celebrate({ kind: "step", message: `${s.name} marked cancelled${s.source === "bills" ? ". A later bill will be flagged" : ""}` }); // hand-typed plans have no bills to watch
+  };
   const b = (m: Mark, label: string) => <button key={m} type="button" data-haptic={m === "cancel" ? "heavy" : "light"} aria-pressed={s.mark === m} onClick={() => set(m)}
     className={cn("inline-flex min-h-9 cursor-pointer items-center rounded-full border px-3 text-xs font-medium pointer-coarse:min-h-11", s.mark === m ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground hover:bg-muted")}>{label}</button>;
   return <div role="group" aria-label={`What to do about ${s.name}`} className="flex flex-wrap gap-2">{b("keep", "Keep")}{b("cancel", "Want to cancel")}{b("cancelled", "Cancelled")}</div>;
@@ -281,7 +285,7 @@ export function SubsHub() {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}>
-      <PageHeader title="Subscriptions and price watch" description="Every recurring charge in one place: what it costs, when it renews, what crept up, and what to cancel."
+      <PageHeader title="Subscriptions and price watch" description="What you pay every month, when each plan renews, and what to cancel."
         actions={subs.length ? <Button onClick={() => downloadBlob(subsCsv(subs), "overbill-subscriptions.csv")}><Download aria-hidden className="size-4" />Export CSV</Button> : undefined} />
       {currencies.length > 1 && <label className="mb-3 flex items-center gap-2 text-sm font-medium">Currency<select className={`${fieldClass} !w-auto`} value={currency} onChange={(e) => setPick(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select></label>}
       {(sum.zombies.length + sum.trials.length + sum.hikes.length + dealAlerts.length + chargeAlerts.length) > 0 ? (
@@ -321,13 +325,13 @@ export function SubsHub() {
       {tab === "all" && (shown.length === 0
         ? <EmptyState icon={CalendarClock} title="No subscriptions yet" action={<Button variant="primary" onClick={() => setTab("add")}><Plus aria-hidden className="size-4" />Add one</Button>}>Bills you save here are scanned for repeating charges. You can also add streaming, gym or app plans by hand.</EmptyState>
         : <>
-          {sum.byCategory.length > 0 && <section aria-label="Where it goes" className="mb-3">
-            <h2 className="mb-2 flex items-baseline justify-between gap-3 text-base font-semibold">Where it goes<span className="num text-sm font-normal text-muted-foreground">{sum.byCategory.length} kind{sum.byCategory.length === 1 ? "" : "s"}</span></h2>
+          {sum.byCategory.length > 0 && <section aria-label="Spending by type" className="mb-3">
+            <h2 className="mb-2 flex items-baseline justify-between gap-3 text-base font-semibold">Spending by type<span className="num text-sm font-normal text-muted-foreground">{sum.byCategory.length} kind{sum.byCategory.length === 1 ? "" : "s"}</span></h2>
             <div className="grid grid-cols-3 gap-2 sm:gap-3">{sum.byCategory.slice(0, 6).map((r, i) => <EnvelopeTile key={r.category} category={r.category} monthly={r.monthly} total={envTotal} pct={envPct[i]} tone={TONES[i % TONES.length]} currency={currency} active={catPick === r.category} onPick={() => { setCatPick(catPick === r.category ? null : r.category); setPage(0); }} />)}</div>
           </section>}
           <h2 className="mb-2 flex items-baseline justify-between gap-3 text-sm font-semibold">Your subscriptions<span className="num text-sm font-normal text-muted-foreground">{listed.length} of {shown.length}</span></h2>
           <div role="group" aria-label="Filter subscriptions" className="mb-3 flex flex-wrap gap-2">
-            {([["all", "All", scoped.length], ["hikes", "Price hikes", scoped.filter(test.hikes).length], ["soon", "Due soon", scoped.filter(test.soon).length], ["lowvalue", "Unused / Low-value", scoped.filter(test.lowvalue).length], ["cancel", "Want to cancel", scoped.filter(test.cancel).length], ["zombie", "Cancelled / Zombie watch", scoped.filter(test.zombie).length]] as [Filter, string, number][]).filter(([k, , n]) => n > 0 || k === "all" || k === filter).map(([k, label, n]) => (
+            {([["all", "All", scoped.length], ["hikes", "Price rises", scoped.filter(test.hikes).length], ["soon", "Due soon", scoped.filter(test.soon).length], ["lowvalue", "Rarely used", scoped.filter(test.lowvalue).length], ["cancel", "Want to cancel", scoped.filter(test.cancel).length], ["zombie", "Charged after cancelling", scoped.filter(test.zombie).length]] as [Filter, string, number][]).filter(([k, , n]) => n > 0 || k === "all" || k === filter).map(([k, label, n]) => (
               <button key={k} type="button" data-haptic="light" aria-pressed={filter === k} onClick={() => { setFilter(k); setPage(0); }} className={cn("inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-medium pointer-coarse:min-h-11", filter === k ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground hover:bg-muted")}>{filter === k && <Check className="size-3.5" aria-hidden />}{label}<span className="num text-xs opacity-70">{n}</span></button>
             ))}
             {catPick && <button type="button" onClick={() => { setCatPick(null); setPage(0); }} className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-primary px-3 text-sm font-medium text-primary pointer-coarse:min-h-11" aria-label={`Clear ${catLabel(catPick)} filter`}>{catLabel(catPick)} ×</button>}
@@ -337,7 +341,7 @@ export function SubsHub() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-2.5 text-sm" role="region" aria-label={filter === "hikes" ? "Price hikes summary" : "Plans to cancel summary"}>
               <p><strong className="num">{strip.count === 0 ? "None" : strip.headline}</strong></p>
               {strip.count > 0 && <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={copyStrip}><Copy aria-hidden className="size-3.5" />{filter === "hikes" ? "Copy push-back list" : "Copy cancellation steps"}</Button>
+                <Button size="sm" onClick={copyStrip}><Copy aria-hidden className="size-3.5" />{filter === "hikes" ? "Copy letter points" : "Copy cancellation steps"}</Button>
                 <Button size="sm" onClick={() => downloadBlob(privacyModeOn() ? redactForShare(subsCsv(listed), state) : subsCsv(listed), `overbill-${filter === "hikes" ? "price-hikes" : "to-cancel"}.csv`)}><Download aria-hidden className="size-3.5" />Export CSV</Button>
               </div>}
               {copied && <p role="status" className="basis-full text-xs text-muted-foreground">{copied}</p>}
@@ -353,14 +357,14 @@ export function SubsHub() {
             </nav>}
           </Card>
           <Fold title="Potential savings" hint={<span className="num font-semibold text-foreground">{fmt(sum.recoverableYearly)} / year</span>}>
-            <p className="px-5 pt-3 text-sm text-muted-foreground">Only what you have marked or what has gone up. Nothing counts until you act.</p>
+            <p className="px-5 pt-3 text-sm text-muted-foreground">Money you could keep. It only counts once you act on it.</p>
             <ul className="divide-y divide-line text-sm">
-              <li className="flex items-start justify-between gap-4 px-5 py-3"><span>Plans you marked <strong>Want to cancel</strong><span className="block text-muted-foreground">Basis: your own marks.</span></span><span className="num font-semibold">{fmt(sum.toCancelYearly)} / year</span></li>
-              <li className="flex items-start justify-between gap-4 px-5 py-3"><span>Price rises you could push back on<span className="block text-muted-foreground">Basis: each rate against the rate before the rise, on {sum.hikes.length} plan{sum.hikes.length === 1 ? "" : "s"}.</span></span><span className="num font-semibold">{fmt(sum.hikeYearly)} / year</span></li>
-              <li className="flex items-start justify-between gap-4 px-5 py-3"><span>Already saved by cancelling<span className="block text-muted-foreground">Plans you marked Cancelled.</span></span><span className="num font-semibold text-primary">{fmt(sum.savedYearly)} / year</span></li>
+              <li className="flex items-start justify-between gap-4 px-5 py-3"><span>Plans you want to cancel</span><span className="num font-semibold">{fmt(sum.toCancelYearly)} / year</span></li>
+              <li className="flex items-start justify-between gap-4 px-5 py-3"><span>Price rises to push back on<span className="block text-muted-foreground">{sum.hikes.length} plan{sum.hikes.length === 1 ? "" : "s"}</span></span><span className="num font-semibold">{fmt(sum.hikeYearly)} / year</span></li>
+              <li className="flex items-start justify-between gap-4 px-5 py-3"><span>Already saved by cancelling</span><span className="num font-semibold text-primary">{fmt(sum.savedYearly)} / year</span></li>
             </ul>
           </Fold>
-          <InsightsCards subs={shown} asOf={day} />
+          <Fold title="More tips"><div className="p-3"><InsightsCards subs={shown} asOf={day} /></div></Fold>
         </>)}
       {tab === "calendar" && <Calendar key={`${ym.y}-${ym.m}`} subs={subs} day={day} currency={currency} year={ym.y} month={ym.m} />}
       {tab === "price" && <><PriceRises subs={shown} sender={state.user.name} /><WatchView bare hideCreep /><div className="mt-4"><DebitWatch /></div></>}

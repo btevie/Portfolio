@@ -29,10 +29,10 @@ export function domainAudit(state: AppState, inv: Invoice, prefs: DomainPrefs = 
  */
 export function lookbackRules(state: AppState, audits: Audits, domain: Record<string, DomainFinding[]>): LookbackRule[] {
   const rules = new Map<string, LookbackRule>();
-  const add = (r: Omit<LookbackRule, "id">) => { if (r.match.length >= 4) { const id = `${r.vendorId}|${r.kind}|${r.match}`; if (!rules.has(id)) rules.set(id, { ...r, id }); } };
+  const add = (r: Omit<LookbackRule, "id">) => { if (r.match.length >= 4) { const id = `${r.vendorId}|${r.kind}|${r.match}|${r.validFrom ?? ""}|${r.validTo ?? ""}`; if (!rules.has(id)) rules.set(id, { ...r, id }); } };
   for (const c of state.contractRates) {
     const v = state.vendors.find((x) => x.id === c.vendorId);
-    add({ vendorId: c.vendorId, vendorName: v?.name ?? "", label: `${c.match} above ${c.unitPrice} per ${c.unit}`, match: matchKey(c.match), kind: "rate", correctUnitPrice: c.unitPrice, currency: c.currency, source: "contract" });
+    add({ vendorId: c.vendorId, vendorName: v?.name ?? "", label: `${c.match} above ${c.unitPrice} per ${c.unit}`, match: matchKey(c.match), kind: "rate", correctUnitPrice: c.unitPrice, currency: c.currency, source: "contract", validFrom: c.validFrom, validTo: c.validTo });
   }
   const byId = new Map(state.invoices.map((i) => [i.id, i]));
   for (const a of Object.values(audits)) {

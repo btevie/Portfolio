@@ -71,3 +71,4 @@ training/
 
 # login server database and secret (accounts, hashed sessions, 2FA seeds)
 /.data/
+/src/node_modules/

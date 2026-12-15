@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { isTypingTarget } from "@/lib/keys";
 import { useCallback, useEffect, useState } from "react";
 import { Inbox } from "lucide-react";
 import { D, formatMoney, isValidDecimal, str2, sum } from "@/lib/audit/money";
@@ -8,10 +9,9 @@ import { useAudited } from "@/lib/data/hooks";
 import { invoiceExposure, isOpen, today } from "@/lib/data/selectors";
 import { actions } from "@/lib/data/store";
 import { fmtDate } from "@/lib/format";
-import { triageQueue } from "@/lib/insights/triage";
+import { triageProgress, triageQueue } from "@/lib/insights/triage";
 import type { Invoice } from "@/lib/types";
-import dynamic from "next/dynamic";
-const DisputeKitEditor = dynamic(() => import("@/components/dispute-kit").then((m) => m.DisputeKitEditor));
+import { DisputeKitEditor } from "@/components/dispute-kit";
 import { Button, Card, EmptyState, Field, fieldClass, LinkButton, Modal, PageHeader } from "@/components/ui";
 import { ContinueFromData } from "@/components/continue-on";
 
@@ -19,6 +19,7 @@ export function TriageView() {
   const { state, audits } = useAudited();
   const queue = triageQueue(state, today());
   const inv = queue[0];
+  const { done, total } = triageProgress(state, today());
   const findings = inv ? (audits[inv.id]?.findings ?? []).filter((f) => isOpen(state, f, audits)) : [];
   const [modal, setModal] = useState<"dispute" | "edit" | null>(null);
   const [target, setTarget] = useState<Invoice | null>(null);
@@ -37,7 +38,7 @@ export function TriageView() {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (modal || e.repeat || e.metaKey || e.ctrlKey || e.altKey || el.closest("input, textarea, select, [role=dialog]")) return;
+      if (modal || e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(el) || document.querySelector("[role=dialog],[role=alertdialog]")) return;
       const k = e.key.toLowerCase();
       if ("adse".includes(k) && k.length === 1) { e.preventDefault(); act(k); }
     };
@@ -49,9 +50,10 @@ export function TriageView() {
     <>
       <PageHeader title="Triage" description="A approve · D dispute · S snooze 7 days · E edit. Approving records your decision; it pays nothing." />
       <p role="status" className="mb-3 min-h-11 text-sm">{last && <>{last.text}. <button type="button" className="min-h-11 font-semibold text-primary hover:underline" onClick={() => { actions.setTriage(last.id, null); setLast(null); }}>Undo</button></>}</p>
-      {!inv ? <Card><EmptyState icon={Inbox} title="Nothing to decide" action={<div className="flex w-full flex-col items-center gap-3"><LinkButton href="/pay-run">Go to Pay run</LinkButton><ContinueFromData ctx={{ skip: ["/triage", "/pay-run"] }} bare /></div>}>Nothing is waiting for a decision.</EmptyState></Card> : (
+      {!inv ? <Card><EmptyState icon={Inbox} title={total ? `All ${total} decided or snoozed` : "Nothing to decide"} action={<div className="flex w-full flex-col items-center gap-3"><LinkButton href="/pay-run">Go to Pay run</LinkButton><ContinueFromData ctx={{ skip: ["/triage", "/pay-run"] }} bare /></div>}>Nothing is waiting for a decision.</EmptyState></Card> : (
         <Card className="p-5" data-testid="triage-card">
-          <p className="num text-xs text-muted-foreground">{queue.length} waiting</p>
+          <p className="num text-xs text-muted-foreground">{done} of {total} decided · {queue.length} waiting</p>
+          <div role="progressbar" aria-label="Bills decided" aria-valuenow={done} aria-valuemin={0} aria-valuemax={total} className="mt-1 mb-3 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${(done / total) * 100}%` }} /></div>
           <h2 className="text-xl font-semibold"><Link href={`/invoices/${inv.id}`} className="hover:underline">{inv.vendorName} · {inv.number}</Link></h2>
           <p className="num mt-1 text-sm">{formatMoney(inv.total, inv.currency)} · due {fmtDate(inv.dueDate)}</p>
           {findings.length ? <><p className="num mt-3 text-sm font-semibold text-warn">Possible overcharge: {formatMoney(invoiceExposure(findings, inv.total), inv.currency)}</p><ul className="mt-1 list-disc pl-5 text-sm">{findings.map((f) => <li key={f.id}>{f.title}</li>)}</ul></> : <p className="mt-3 text-sm text-muted-foreground">Nothing flagged. That is not a guarantee.</p>}

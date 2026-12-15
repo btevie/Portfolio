@@ -176,3 +176,12 @@ describe("A6 SSRF and medical-AI isolation", () => {
     expect((await POST(mk("localhost:3000", "Patient CPT 99213 Ziekenhuis eigen risico"))).status).toBe(422);
   });
 });
+
+describe("ai-audit health guard on descriptions", () => {
+  it("refuses medical text that arrives only in the descriptions", async () => {
+    const { POST } = await import("../app/api/ai-audit/route");
+    const req = new NextRequest("http://localhost/api/ai-audit", { method: "POST", headers: { host: "localhost", "content-type": "application/json" }, body: JSON.stringify({ content: "Office supplies\nTotal: 10.00", descriptions: ["Patient: Jane Doe; Diagnosis: diabetes; CPT 99213"] }) });
+    const res = await POST(req);
+    expect(res.status).toBe(422);
+  });
+});

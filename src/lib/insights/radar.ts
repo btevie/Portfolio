@@ -34,7 +34,7 @@ export interface RadarItem {
 export function renewalRadar(state: AppState, today: ISODate): RadarItem[] {
   const now = parseISO(today)!;
   return state.vendors.map((v) => {
-    const bills: Invoice[] = state.invoices.filter((i) => i.vendorId === v.id && !i.isCredit && !isSimulated(i));
+    const bills: Invoice[] = state.invoices.filter((i) => i.vendorId === v.id && !i.isCredit && !isSimulated(i) && !i.voided);
     const cadence = detectCadence(bills.map((i) => i.date));
     let nextBill: ISODate | null = null;
     if (cadence) {

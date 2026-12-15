@@ -8,6 +8,8 @@ import { fxView } from "@/lib/fx-lock";
 import { balanceDue, converted, earlierRead, readField } from "@/lib/bill-ops";
 import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
 import { downloadBlob } from "@/lib/download";
+import { evidenceExport } from "@/lib/ledger/lineage";
+import { loadStatements } from "@/lib/recon/store";
 import { evidenceBundleHtml } from "@/lib/evidence-bundle";
 import { buildBundleManifest } from "@/security/manifest";
 import { citationLines, citationsFor } from "@/lib/citations";
@@ -17,6 +19,33 @@ import { auditAll } from "@/lib/data/selectors";
 import { CURRENCIES } from "@/lib/currencies";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Button, Disclosure, fieldClass } from "@/components/ui";
+
+/** Cancel a bill the vendor withdrew, or point it at the corrected bill that replaced it. Reversible. */
+export function VoidBill({ inv, others }: { inv: Invoice; others: Invoice[] }) {
+  const [reason, setReason] = useState(""), [by, setBy] = useState(""), [error, setError] = useState("");
+  const candidates = others.filter((o) => o.id !== inv.id && !o.isCredit && !o.voided && o.vendorId === inv.vendorId && o.currency === inv.currency);
+  if (inv.isCredit) return null;
+  if (inv.voided) {
+    return (
+      <Disclosure className="mb-4" title="This bill is voided" subtitle={`${inv.voided.on}${inv.voided.reason ? `: ${inv.voided.reason}` : ""}. It is not owed and not counted as spend.`}>
+        <Button onClick={() => actions.restoreInvoice(inv.id)}>Remove the void</Button>
+      </Disclosure>
+    );
+  }
+  return (
+    <Disclosure className="mb-4" title="Void this bill" subtitle="The vendor cancelled it, or a corrected bill replaced it">
+      <form className="space-y-2 text-sm" onSubmit={(e) => { e.preventDefault(); setError(actions.voidInvoice(inv.id, new Date().toISOString().slice(0, 10), { reason, supersededBy: by || undefined }) ?? ""); }}>
+        <label htmlFor="void-reason" className="block">Why (optional)</label>
+        <input id="void-reason" className={`${fieldClass} max-w-md`} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+        {candidates.length > 0 && <><label htmlFor="void-by" className="block">Replaced by</label>
+        <select id="void-by" className={`${fieldClass} max-w-md`} value={by} onChange={(e) => setBy(e.target.value)}><option value="">Nothing: cancelled</option>{candidates.map((o) => <option key={o.id} value={o.id}>{o.number} · {o.date}</option>)}</select></>}
+        <div><Button type="submit">Void bill</Button></div>
+        <p className="text-xs text-muted-foreground">The bill stays on record. Anything already paid on it is shown as money to get back.</p>
+        {error && <p role="alert" className="text-bad">{error}</p>}
+      </form>
+    </Disclosure>
+  );
+}
 
 /** Pay part of a bill and keep the rest held. */
 export function PartialPayment({ inv, exposure }: { inv: Invoice; exposure: string }) {
@@ -54,6 +83,10 @@ export function EvidenceDownload({ inv, findings }: { inv: Invoice; findings: Au
       downloadBlob(new Blob([html], { type: "text/html" }), name);
       void buildBundleManifest([{ name, content: html }]).then((m) => downloadBlob(new Blob([JSON.stringify(m, null, 2)], { type: "application/json" }), `${name}.manifest.json`));
     }}><FileText className="size-4" aria-hidden />Download evidence summary</Button>
+    <Button onClick={() => {
+      const json = evidenceExport(state, inv, findings, localISODate(), loadStatements(), hide);
+      downloadBlob(new Blob([json], { type: "application/json" }), `overbill-records-${hide ? "redacted-" : ""}${inv.date}.json`);
+    }}>Records (JSON)</Button>
     <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hide} onChange={(e) => setHide(e.target.checked)} />Hide names and numbers</label>
     </div>
   );
@@ -158,4 +191,31 @@ export function FindingKeys({ inv }: { inv: Invoice }) {
     return () => window.removeEventListener("keydown", on);
   }, [inv.id, inv.isCredit]);
   return <p className="mb-3 hidden text-xs text-muted-foreground lg:block">Keys: J/K move between findings, C confirm, X dismiss, O reopen, P mark paid.</p>;
+}
+
+
+/** How the vendor converted its own price into this bill's currency, so the markup check has two rates for one pair to compare. */
+export function ConversionCharged({ inv }: { inv: Invoice }) {
+  const c = inv.fxCharged;
+  const [from, setFrom] = useState(c?.from ?? "");
+  const [amount, setAmount] = useState(c?.amount ?? "");
+  const [rate, setRate] = useState(c?.rate ?? "");
+  const [ref, setRef] = useState(c?.refRate ?? "");
+  const [refDate, setRefDate] = useState(c?.refDate ?? inv.date);
+  const [error, setError] = useState("");
+  const n = (v: string) => v.trim().replace(",", ".");
+  return (
+    <Disclosure className="mb-4" title="Vendor currency conversion" subtitle={c ? `${formatMoney(c.amount, c.from)} converted at ${c.rate}${c.refRate ? `, reference ${c.refRate}` : ", no reference rate yet"}` : "Check a conversion for a hidden markup"}>
+      <form className="grid gap-2 text-sm sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); setError(actions.setFxCharged(inv.id, { from: from as Invoice["currency"], amount: n(amount), rate: n(rate), ...(n(ref) ? { refRate: n(ref), refDate: refDate || inv.date } : {}) }) ?? ""); }}>
+        <label className="grid gap-1">Vendor priced in<select className={fieldClass} value={from} onChange={(e) => setFrom(e.target.value)}><option value="">Choose</option>{CURRENCIES.filter((x) => x !== inv.currency).map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
+        <label className="grid gap-1">Their price{from ? ` in ${from}` : ""}<input inputMode="decimal" className={fieldClass} value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+        <label className="grid gap-1">Rate they used (1 {from || "unit"} = ? {inv.currency})<input inputMode="decimal" className={fieldClass} value={rate} onChange={(e) => setRate(e.target.value)} /></label>
+        <label className="grid gap-1">Reference rate (same pair)<input inputMode="decimal" className={fieldClass} value={ref} onChange={(e) => setRef(e.target.value)} /></label>
+        <label className="grid gap-1">Reference date<input type="date" className={fieldClass} value={refDate} onChange={(e) => setRefDate(e.target.value)} /></label>
+        <div className="flex flex-wrap items-end gap-2"><Button type="submit">Save</Button>{c && <Button onClick={() => actions.setFxCharged(inv.id, null)}>Remove</Button>}</div>
+        <p className="text-xs text-muted-foreground sm:col-span-3">Two rates for one currency pair are compared. The vendor&apos;s price stays in its own currency and is never added to this bill&apos;s totals.</p>
+        {error && <p role="alert" className="text-bad sm:col-span-3">{error}</p>}
+      </form>
+    </Disclosure>
+  );
 }

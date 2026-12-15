@@ -62,10 +62,10 @@ test("3. upload validates files, lets you remove them, and runs the flow", async
   const input = page.getByLabel("Choose invoice files");
   const picker = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: /Add your bills/ }).click();
-  await (await picker).setFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
-  await expect(page.locator("main [role=alert]")).toContainText("isn't supported");
-  await page.getByRole("button", { name: "Remove notes.txt" }).click();
-  await expect(page.getByRole("button", { name: "Remove notes.txt" })).toHaveCount(0); // the row is gone (a "Removed" toast with Undo still names the file)
+  await (await picker).setFiles({ name: "song.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("hello") });
+  await expect(page.locator("main [role=alert]")).toContainText("isn't a type Overbill can read");
+  await page.getByRole("button", { name: "Remove song.mp3" }).click();
+  await expect(page.getByRole("button", { name: "Remove song.mp3" })).toHaveCount(0); // the row is gone (a "Removed" toast with Undo still names the file)
 
   await input.setInputFiles({ name: "huge.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(10 * 1024 * 1024 + 1) });
   await expect(page.locator("main [role=alert]")).toContainText("larger than 10 MB");
@@ -87,7 +87,17 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
 
   const resent = bill({ vendor: "Harbor Telecom", number: "HT-9001", date: "2026-11-03", lines: ["Business fibre 500/500 | 1 | 49.00 | 49.00"], subtotal: "49.00", tax: "10.29", total: "59.29" });
   await pasteAndCheck(page, resent);
-  await pasteAndCheck(page, resent); // the same bill sent again
+  // The same bill sent again is caught at import: Overbill asks, and only "keep both" saves a second record.
+  await page.goto("/invoices/new");
+  await page.getByRole("tab", { name: "Paste text" }).click();
+  await page.locator("#paste").fill(resent);
+  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  const prompt = page.getByTestId("dupe-prompt");
+  await expect(prompt).toBeVisible({ timeout: 15_000 });
+  await prompt.getByRole("button", { name: "Keep both bills" }).click();
+  const again = page.getByRole("link", { name: /See what we found|Open invoice/ });
+  await expect(again).toBeVisible({ timeout: 15_000 });
+  await again.click();
   await expect(page.getByText("Exact duplicate of an invoice you already have").first()).toBeVisible();
 
   await pasteAndCheck(page, bill({ vendor: "Stackly Software", number: "STK-1", lines: ["Team plan – seats | 12 | 9.50 | 114.00"], subtotal: "114.00", tax: "23.94", total: "150.04" }));
@@ -245,6 +255,7 @@ test("13. settings can be changed and persist", async ({ page }) => {
   await expect(page.getByText("Profile saved.")).toBeVisible();
   await page.getByRole("button", { name: "Checks" }).click();
   await page.getByText("Strict", { exact: true }).click();
+  await page.getByRole("button", { name: "Apply changes" }).click();
   await page.getByRole("button", { name: "Reminders" }).click();
   await page.getByRole("switch", { name: "Overdue reviews" }).click();
   await page.reload(); // the open section is kept in the address bar, so this comes back on Reminders
@@ -267,6 +278,7 @@ test("13b. sensitivity changes how seriously a price increase is rated", async (
   await page.goto("/settings");
   await page.getByRole("button", { name: "Checks" }).click();
   await page.getByText("Strict", { exact: true }).click();
+  await page.getByRole("button", { name: "Apply changes" }).click();
   await page.goto("/invoices/inv-northwind-7");
   await page.getByRole("button", { name: "Show the evidence" }).first().click();
   await expect(page.getByText("High severity")).toBeVisible();
@@ -284,6 +296,8 @@ test("14. demo data can be cleared and reset", async ({ page }) => {
   await page.getByRole("button", { name: "Privacy & data" }).click();
   await page.getByRole("button", { name: "Danger zone" }).click();
   await page.getByRole("button", { name: "Delete all data" }).click();
+  // Erasing asks for a backup first; these tests choose to go without one.
+  const noBackup = page.getByRole("dialog").getByLabel(/without a backup/); if (await noBackup.count()) await noBackup.check();
   await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByText("All data deleted.")).toBeVisible();
@@ -424,6 +438,8 @@ test("'Delete all data' also blanks the profile", async ({ page }) => {
   await page.getByRole("button", { name: "Privacy & data" }).click();
   await page.getByRole("button", { name: "Danger zone" }).click();
   await page.getByRole("button", { name: "Delete all data" }).click();
+  // Erasing asks for a backup first; these tests choose to go without one.
+  const noBackup = page.getByRole("dialog").getByLabel(/without a backup/); if (await noBackup.count()) await noBackup.check();
   await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await page.getByRole("button", { name: "Profile", exact: true }).click();
@@ -540,10 +556,12 @@ async function openData(page: Page) {
 
 test("a backup can be downloaded, the data erased, then restored", async ({ page }) => {
   await openData(page);
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download backup" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download backup" }).click().then(() => page.getByRole("button", { name: "Download anyway" }).click())]);
   const path = await download.path();
   await page.getByRole("button", { name: "Danger zone" }).click();
   await page.getByRole("button", { name: "Delete all data" }).click();
+  // Erasing asks for a backup first; these tests choose to go without one.
+  const noBackup = page.getByRole("dialog").getByLabel(/without a backup/); if (await noBackup.count()) await noBackup.check();
   await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByText("All data deleted.")).toBeVisible();
@@ -611,7 +629,8 @@ const PNG_1X1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
 
 test("the profile picture dialog: initials first, then upload, save and remove", async ({ page }) => {
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Change picture" }).click();
+  await page.getByRole("button", { name: "Your profile menu" }).click();
+  await page.getByRole("menuitem", { name: /Change profile picture/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Change your profile picture" })).toBeVisible();
   await expect(dialog.getByText("DU", { exact: true })).toBeVisible(); // Demo User, no picture yet
@@ -623,7 +642,8 @@ test("the profile picture dialog: initials first, then upload, save and remove",
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("img", { name: /profile picture/ }).locator("img").first()).toBeVisible();
-  await page.getByRole("button", { name: "Change picture" }).click();
+  await page.getByRole("button", { name: "Your profile menu" }).click();
+  await page.getByRole("menuitem", { name: /Change profile picture/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove picture" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await page.reload();
@@ -639,7 +659,8 @@ test("log in never shows whether an email is saved here", async ({ page }) => {
 
 test("a file that is not an image is refused in the picture dialog", async ({ page }) => {
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Change picture" }).click();
+  await page.getByRole("button", { name: "Your profile menu" }).click();
+  await page.getByRole("menuitem", { name: /Change profile picture/ }).click();
   await page.getByRole("dialog").getByLabel("Upload picture file").setInputFiles({ name: "x.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
   await expect(page.getByText("Choose a PNG, JPG or WebP image.")).toBeVisible();
 });
@@ -774,7 +795,7 @@ test("a finding can only have one recovery case, and the invoice links to it", a
   await page.goto("/invoices/inv-orbit-resend");
   await page.getByRole("button", { name: "Show the evidence" }).first().click();
   await expect(page.getByRole("link", { name: /Open case/ }).first()).toBeVisible();
-  await page.getByRole("link", { name: /Open case/ }).first().click();
+  await page.getByRole("link", { name: /Open case/ }).first().click(); // Playwright waits for the panel to stop moving before it clicks
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Duplicate November invoice OW-2211" })).toHaveCount(1);

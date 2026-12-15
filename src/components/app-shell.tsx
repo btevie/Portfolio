@@ -1,5 +1,8 @@
 "use client";
+import { StorageBanner } from "@/components/storage-banner";
 import { useCalm } from "@/lib/prefs";
+import { downloadBlob } from "@/lib/download";
+import { markBackedUp } from "@/lib/backup";
 import { BackupNudge } from "@/components/backup-nudge";
 import { lockVault, vaultEnabled } from "@/lib/data/vault-session";
 import Link from "next/link";
@@ -44,7 +47,7 @@ const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/pri
 
 const NAV = [
   { href: "/invoices", label: "Bills", icon: CuteBills, match: ["/invoices", "/vendors", "/subscriptions"] },
-  { href: "/dashboard", label: "Home", icon: CuteHome, match: ["/dashboard", "/pay-run", "/todo", "/close"] },
+  { href: "/dashboard", label: "Home", icon: CuteHome, match: ["/dashboard", "/pay-run", "/todo", "/close", "/books", "/findings", "/triage"] },
   { href: "/outlook", label: "Outlook", icon: CutePurse, match: ["/outlook"] },
   { href: "/disputes", label: "Disputes", icon: CuteChat, match: ["/disputes", "/reconcile"] },
   { href: "/settings", label: "Settings", icon: CuteSliders, match: ["/settings"] },
@@ -80,7 +83,7 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
       <div className="px-2 pb-2">
         <Link
           href="/invoices/new" onClick={onNavigate} data-detent title={collapsed ? "Check a bill" : undefined}
-          className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border hover:bg-muted")}
+          className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-full px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border hover:bg-muted")}
         >
           <Upload className="size-4 shrink-0" aria-hidden />
           {!collapsed && <span>Check a bill</span>}
@@ -187,7 +190,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <BackupNudge className="mx-4 mt-2 w-fit lg:hidden" />
           {hasSample && <div className={path === "/dashboard" ? "max-lg:hidden" : undefined}><SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} hasOwnBills={hasOwnData(appState)} /></div>}
           <QuickStrip path={path} />
-          {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. Export a copy from Settings to keep your data.</div>}
+          {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. <button type="button" onClick={() => { downloadBlob(JSON.stringify({ ...appState, exportedAt: new Date().toISOString() }, null, 2), "overbill-backup.json", "application/json"); markBackedUp(); }} className="ml-1 min-h-8 cursor-pointer font-semibold underline underline-offset-2">Download a copy now</button>, then free space by deleting old bills or clearing other site data.</div>}
+          <StorageBanner />
           {persist.dropped > 0 && <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div>}
 
           <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-3 pb-32 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">

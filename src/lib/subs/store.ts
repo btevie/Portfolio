@@ -2,6 +2,7 @@
 import { parseISO } from "../audit/normalize";
 import { useSyncExternalStore } from "react";
 import { sideStore } from "@/lib/data/side-store";
+import { todayISO } from "../calendar-date";
 import { EMPTY_STORE, RAILS, type Mark, type ManualSub, type SubStore, type Cadence, type Rail } from "./engine";
 
 /** Subscription tracking the person sets up (hand-added ones, keep / cancel marks). Kept apart from the bill data, in this browser only. */
@@ -59,7 +60,7 @@ export const subActions = {
     const cur = load();
     const { [key]: _o, ...rest } = cur.marks; void _o;
     const { [key]: _s, ...since } = cur.since; void _s;
-    const day = new Date(); const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+    const iso = todayISO();
     save({ ...cur, marks: mark ? { ...rest, [key]: mark } : rest, since: mark === "cancelled" ? { ...since, [key]: iso } : since });
   },
   setUsage: (key: string, usage: "daily" | "weekly" | "monthly" | "unused" | null) => { const cur = load(); const { [key]: _u, ...rest } = cur.usage ?? {}; void _u; save({ ...cur, usage: usage ? { ...rest, [key]: usage } : rest }); },

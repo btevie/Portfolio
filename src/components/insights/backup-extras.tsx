@@ -43,8 +43,8 @@ export function BackupExtras() {
     <div className="space-y-3 border-t p-4 text-sm">
       <p className="font-medium">Passkey bundle (.overbill)</p>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={save} disabled={!passkeys}>Save with passkey</Button>
-        <Button onClick={() => file.current?.click()} disabled={!passkeys}>Open with passkey</Button>
+        <Button onClick={save} disabled={!passkeys} title={!passkeys ? "Passkeys are not available in this browser" : undefined}>Save with passkey</Button>
+        <Button onClick={() => file.current?.click()} disabled={!passkeys} title={!passkeys ? "Passkeys are not available in this browser" : undefined}>Open with passkey</Button>
         <input ref={file} type="file" accept=".overbill" aria-label="Choose .overbill file" className="sr-only" onChange={(e) => load(e.target.files?.[0])} />
       </div>
       <p className="font-medium">Daily snapshots in this browser <span className="font-normal text-muted-foreground">(not encrypted)</span></p>

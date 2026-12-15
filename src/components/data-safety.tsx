@@ -1,4 +1,5 @@
 "use client";
+import { exportWarning } from "@/security/export-guard";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { History } from "lucide-react";
 import { actions, useAppState } from "@/lib/data/store";
@@ -47,7 +48,8 @@ export function FilteredExport() {
   const run = (kind: "csv" | "json") => {
     const out = kind === "csv" ? exportCsv(s, filter) : exportJson(s, filter);
     downloadBlob(out.text, `overbill-filtered.${kind}`, kind === "csv" ? "text/csv" : "application/json");
-    notify({ message: `Exported ${out.count} invoice${out.count === 1 ? "" : "s"} as ${kind.toUpperCase()}` });
+    const w = exportWarning("filtered", out.text, s, { redacted: filter.redact, includeMedical: f.includeMedical });
+    notify({ message: `Exported ${out.count} invoice${out.count === 1 ? "" : "s"} as ${kind.toUpperCase()}${w.warn ? `. Not masked: ${w.lines[0].replace(/^It contains /, "it holds ").replace(/\.$/, "")}. Keep the file private.` : ""}` });
   };
   const check = "flex min-h-11 cursor-pointer items-center gap-2 text-sm";
   return (
@@ -59,8 +61,8 @@ export function FilteredExport() {
       <label className={check}><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={filter.redact} onChange={(e) => setRedact(e.target.checked)} />Mask personal details</label>
       <label className={check}><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={!!f.includeMedical} onChange={(e) => setF({ ...f, includeMedical: e.target.checked })} />Include medical bills</label>
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-        <Button disabled={!count || bad} onClick={() => run("csv")}>Download CSV</Button>
-        <Button disabled={!count || bad} onClick={() => run("json")}>Download JSON</Button>
+        <Button disabled={!count || bad} title={!count ? "Nothing to export yet" : bad ? "The start date is after the end date" : undefined} onClick={() => run("csv")}>Download CSV</Button>
+        <Button disabled={!count || bad} title={!count ? "Nothing to export yet" : bad ? "The start date is after the end date" : undefined} onClick={() => run("json")}>Download JSON</Button>
         <p role="status" className="text-sm text-muted-foreground">{bad ? "The start date is after the end date." : `${count} invoice${count === 1 ? "" : "s"} match.`}</p>
       </div>
     </div>

@@ -18,6 +18,9 @@ export interface LookbackRule {
   correctUnitPrice?: string;
   currency: string;
   source: "contract" | "fee" | "domain";
+  /** Days the agreed rate was in force; bills outside them are not compared. */
+  validFrom?: string;
+  validTo?: string;
 }
 
 export interface LookbackRow { invoiceId: string; number: string; date: string; overchargeCents: number; lineIds: string[]; clocks: DisputeClock[] }
@@ -28,6 +31,7 @@ export interface LookbackResult { rule: LookbackRule; rows: LookbackRow[]; total
 function overcharge(inv: Invoice, rule: LookbackRule): { cents: number; lineIds: string[] } {
   let sum = D(0);
   const lineIds: string[] = [];
+  if ((rule.validFrom && inv.date < rule.validFrom) || (rule.validTo && inv.date > rule.validTo)) return { cents: 0, lineIds };
   for (const l of inv.lineItems) {
     if (!rule.match || !matchKey(l.description).includes(rule.match)) continue;
     const net: Decimal = rule.kind === "fee" ? D(l.total) : D(l.unitPrice).minus(D(rule.correctUnitPrice)).times(D(l.quantity));

@@ -29,7 +29,7 @@ export function SnoozeControl({ itemKey, dueDate, what, className }: { itemKey: 
       {open && (
         <div role="group" aria-label="Snooze until" className="mt-2 flex flex-wrap items-center gap-2">
           {snoozeOptions(now, dueDate).map((o) => <button key={o.label} type="button" className={pill} onClick={() => save(o.until)}>{o.label}</button>)}
-          <label className="flex items-center gap-2 text-xs">Custom date<input type="date" min={now} value={custom} onChange={(e) => setCustom(e.target.value)} className="h-11 rounded-lg border border-input bg-card px-2 sm:h-9" /></label>
+          <label className="flex items-center gap-2 text-xs">Custom date<input type="date" min={now} value={custom} onChange={(e) => setCustom(e.target.value)} className="h-11 rounded-xl border border-input bg-card px-2 sm:h-9" /></label>
           <button type="button" className={pill} disabled={!custom} onClick={() => save(custom)}>Snooze</button>
           {error && <p role="alert" className="w-full text-xs text-bad">{error}</p>}
         </div>

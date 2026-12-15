@@ -2,6 +2,7 @@ import type { AppState } from "../types";
 import { createSeedState } from "./seed";
 import { mirrorClear, mirrorSave } from "./idb-mirror";
 import { isLocked, sealSoon, vaultEnabled } from "./vault-session";
+import { noteWriteFailure } from "./storage-health";
 import { parseStoredState } from "./validate-state";
 import { backupGate, CORRUPT_KEY, clearSnapshot, guardUpgrade, migrate, storedSchema } from "./snapshot";
 import { reportSave } from "./save-status";
@@ -112,11 +113,11 @@ export const localRepository: Repository = {
       void gate.then((ok) => { if (held !== state) return; held = null; if (!ok || !this.save(state)) reportSave(false); });
       return true;
     }
-    if (isBig()) { void entitySave(state).then(() => { reportSave(true); afterBigSave(state); }, () => reportSave(false)); return true; }
+    if (isBig()) { void entitySave(state).then(() => { reportSave(true); afterBigSave(state); }, (e) => { noteWriteFailure(e); reportSave(false); }); return true; }
     const json = JSON.stringify(state);
     if (json.length > limit() && typeof indexedDB !== "undefined") {
       // Outgrew localStorage: move to IndexedDB. The marker is set only after everything has been written there.
-      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep the old copy */ } reportSave(true); void mirrorClear(); afterBigSave(state); }, () => reportSave(false)); // on failure the localStorage copy stays
+      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep the old copy */ } reportSave(true); void mirrorClear(); afterBigSave(state); }, (e) => { noteWriteFailure(e); reportSave(false); }); // on failure the localStorage copy stays
       return true;
     }
     mirrorSave(json); // second copy in IndexedDB, written even when localStorage is full
@@ -125,10 +126,11 @@ export const localRepository: Repository = {
       lastRaw = json;
       reportSave(true);
       return true;
-    } catch {
+    } catch (e) {
+      noteWriteFailure(e); // a full localStorage is remembered and shown, even though IndexedDB may take the save
       // localStorage is full: IndexedDB has far more room, so move there instead of losing the save.
       if (typeof indexedDB === "undefined") return false; // the store surfaces this to the user
-      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep going */ } reportSave(true); void mirrorClear(); }, () => reportSave(false)); // on failure the older localStorage copy stays
+      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep going */ } reportSave(true); void mirrorClear(); }, (e) => { noteWriteFailure(e); reportSave(false); }); // on failure the older localStorage copy stays
       return true;
     }
   },

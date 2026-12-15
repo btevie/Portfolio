@@ -13,8 +13,8 @@ export function annualLeakage(state: AppState, audits: Audits, currency: Currenc
   let once = D(0);
   for (const f of openFindings(state, audits)) {
     const inv = byId.get(f.invoiceId);
-    if (!inv || inv.isCredit || isSimulated(inv) || inv.currency !== currency) continue;
-    const cadence = detectCadence(state.invoices.filter((i) => i.vendorId === inv.vendorId && !i.isCredit).map((i) => i.date));
+    if (!inv || inv.isCredit || isSimulated(inv) || inv.voided || inv.currency !== currency) continue;
+    const cadence = detectCadence(state.invoices.filter((i) => i.vendorId === inv.vendorId && !i.isCredit && !i.voided && !isSimulated(i)).map((i) => i.date));
     if (!cadence || !RECURS.has(f.ruleId)) { once = once.plus(D(f.amountAtRisk)); continue; }
     const key = `${inv.vendorId}:${f.ruleId}`, old = latest.get(key);
     const value = D(f.amountAtRisk).times(12 / MONTHS[cadence]);

@@ -22,9 +22,9 @@ export function canDismissCase(r: RecoveryRecord): boolean {
   return !f.promised && !f.resolved.gt(0);
 }
 
-export function invoicesCsv(invoices: Invoice[]): string {
-  return [safeCsvRow(["Vendor", "Number", "Date", "Due date", "Currency", "Total", "Payment status", "Credit note"]),
-    ...invoices.map((i) => safeCsvRow([i.vendorName, i.number, i.date, i.dueDate, i.currency, i.total, paymentStatusAt(i), i.isCredit ? "yes" : "no"]))].join("\r\n");
+export function invoicesCsv(invoices: Invoice[], coding?: Record<string, { bucket: string }>, tags?: Record<string, string[]>): string {
+  return [safeCsvRow(["Vendor", "Number", "Date", "Due date", "Currency", "Total", "Payment status", "Credit note", "Category", "Tags", "Source file"]),
+    ...invoices.map((i) => safeCsvRow([i.vendorName, i.number, i.date, i.dueDate, i.currency, i.total, paymentStatusAt(i), i.isCredit ? "yes" : "no", coding?.[i.id]?.bucket ?? "", (tags?.[i.id] ?? []).join("; "), i.origin?.file ?? ""]))].join("\r\n");
 }
 
 export function casesCsv(cases: RecoveryRecord[]): string {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { aiExtractInvoice } from "@/lib/extraction/ai/billAuditor";
+import { aiEnrich } from "@/lib/extraction/ai/billAuditor";
 import { ollamaFetch } from "@/lib/extraction/ollama-fetch";
 import { looksHealthRelated } from "@/lib/extraction/ai/health-screen";
 import { safeJsonParse } from "@/lib/safe-json";
@@ -87,21 +87,21 @@ export async function POST(req: NextRequest) {
     // The Content-Length header can be absent or false, so the limit is enforced while the body is read.
     const raw = await readCapped(req, MAX_BODY_BYTES);
     if (raw === null) return NextResponse.json({ error: "That request is too large for the AI reader." }, { status: 413 });
-    const { content, model } = safeJsonParse(raw) as { content?: unknown; model?: unknown };
+    const { content, model, descriptions } = safeJsonParse(raw) as { content?: unknown; model?: unknown; descriptions?: unknown };
     if (typeof content !== "string" || !content.trim()) return NextResponse.json({ error: "No bill content provided." }, { status: 400 });
     if (content.length > MAX_TEXT_CHARS) return NextResponse.json({ error: "That text is too long for the AI reader." }, { status: 413 });
     // Health documents are excluded until a GDPR/HIPAA review is done: checked again here so no caller can bypass the page.
     if (looksHealthRelated(content)) return NextResponse.json({ error: "Medical documents are not read by the AI reader." }, { status: 422 });
+    const lines = Array.isArray(descriptions) ? descriptions.filter((d): d is string => typeof d === "string").slice(0, 200).map((d) => d.slice(0, 300)) : [];
+    if (lines.some((d) => looksHealthRelated(d))) return NextResponse.json({ error: "Medical documents are not read by the AI reader." }, { status: 422 });
     const chosen = typeof model === "string" && isCloudModel(model) ? model : (modelName(model) ?? (process.env.OVERBILL_LOCAL_MODEL || DEFAULT_MODEL));
     if (isCloudModel(chosen)) return NextResponse.json({ error: CLOUD_REFUSAL }, { status: 422 });
     // Checked before any bill text is sent. If the list cannot be read, nothing is sent.
     const tags = await readTags(await ollamaFetch("http://localhost:11434/api/tags", {}, { timeoutMs: 2000 }));
     if (runsRemotely(chosen, tags)) return NextResponse.json({ error: CLOUD_REFUSAL }, { status: 422 });
     if (!isInstalled(chosen, tags)) return NextResponse.json({ error: NOT_INSTALLED }, { status: 422 });
-    const extracted = await aiExtractInvoice(content, "text", { model: chosen });
-    if (!extracted) return NextResponse.json({ error: "The AI reader couldn't make sense of that bill." }, { status: 502 });
-    if (extracted.medical) return NextResponse.json({ error: "That looks like a medical document, so the AI result was discarded." }, { status: 422 });
-    return NextResponse.json(extracted);
+    // The model never reads or returns an amount: it rewords descriptions and proposes rules, and both are checked before they leave this route.
+    return NextResponse.json(await aiEnrich(content, lines, { model: chosen }));
   } catch (err) {
     console.error("AI extraction failed", err instanceof Error ? err.name : "error");
     return NextResponse.json({ error: "Couldn't reach the local AI (Ollama). Is it running with your chosen model?" }, { status: 502 });

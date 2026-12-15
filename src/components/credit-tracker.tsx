@@ -10,6 +10,7 @@ import type { CreditEvent, Invoice } from "@/lib/types";
 import { Button, Card, Field, fieldClass, Pill, SectionHeader } from "@/components/ui";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { dayOf, todayISO } from "@/lib/calendar-date";
 
 const TONE: Record<CreditStatus, "warn" | "info" | "ok"> = { unmatched: "warn", awaiting: "info", partial: "info", settled: "ok" };
 
@@ -17,7 +18,7 @@ export function CreditStatusPill({ status }: { status: CreditStatus }) {
   return <Pill tone={TONE[status]}>{CREDIT_STATUS_LABEL[status]}</Pill>;
 }
 
-const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const todayLocal = () => todayISO();
 
 function Figure({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return <div><dt className="text-xs text-muted-foreground">{label}</dt><dd className={`num mt-0.5 text-base font-semibold ${tone ?? ""}`}>{value}</dd></div>;
@@ -183,7 +184,7 @@ function HistoryCard({ pos, events }: { pos: CreditPosition; events: CreditEvent
               <li key={e.id} className="rounded-xl border border-line p-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="flex flex-wrap items-center gap-2"><Pill tone={e.kind === "applied" || e.kind === "refunded" ? "ok" : e.kind === "reversed" ? "warn" : "neutral"}>{KIND_LABEL[e.kind]}</Pill>{e.amount && <span className="num font-semibold">{m(e.amount)}</span>}{reversedBy.has(e.id) && <Pill tone="warn">Reversed</Pill>}</p>
-                  <time dateTime={e.at} className="text-xs text-muted-foreground">Recorded {fmtDate(e.at.slice(0, 10))}</time>
+                  <time dateTime={e.at} className="text-xs text-muted-foreground">Recorded {fmtDate(dayOf(e.at))}</time>
                 </div>
                 <p className={`mt-1.5 ${reversedBy.has(e.id) ? "text-muted-foreground line-through" : ""}`}>{e.text}</p>
                 {(e.date || e.reference) && <p className="mt-1 text-xs text-muted-foreground">{e.date && <>Happened {fmtDate(e.date)}</>}{e.date && e.reference && ", "}{e.reference && <>Evidence: <span className="font-medium text-foreground">{e.reference}</span></>}</p>}

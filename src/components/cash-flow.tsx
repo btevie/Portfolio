@@ -6,17 +6,21 @@ import { formatMoney } from "@/lib/audit/money";
 import { today } from "@/lib/data/selectors";
 import { useAppState } from "@/lib/data/store";
 import { cashFlow, FLOW_LABEL } from "@/lib/insights";
+import { dueOn, ledger } from "@/lib/engine/ledger";
 import { cn } from "@/lib/cn";
 
-/** Unpaid bills by when they fall due. Totals are what the bills say: credits and disputes are not netted off. */
+/** Unpaid bills by when they fall due, each real bill once. Confirmed applied credit is netted off; disputes are not. */
 export function CashFlowView() {
   const state = useAppState();
-  const flows = useMemo(() => cashFlow(state.invoices, today()), [state.invoices]);
+  const flows = useMemo(() => {
+    const positions = ledger(state);
+    return cashFlow(state.invoices, today(), (i) => dueOn(positions, i));
+  }, [state]);
   if (flows.length === 0) return null;
   return (
     <section aria-labelledby="flow-h" className="mt-6" data-testid="cash-flow">
       <h2 id="flow-h" className="mb-1 text-sm font-semibold">What is due, and when</h2>
-      <p className="mb-2 text-xs text-muted-foreground">Unpaid bills by due date, less any part payment you recorded. Credit notes and disputes are not subtracted, and currencies are never added together.</p>
+      <p className="mb-2 text-xs text-muted-foreground">Unpaid bills by due date, less part payments and credit you confirmed as applied. A re-sent copy counts once. Disputes are not subtracted, and currencies are never added together.</p>
       {flows.map((f) => {
         const max = Math.max(...f.buckets.map((b) => Number(b.total)), 1);
         return (

@@ -96,6 +96,7 @@ describe("clean slate", () => {
     actions.removeSample();
     const s = getSnapshotState();
     expect(s.invoices).toEqual([]); expect(s.recovery).toEqual([]);
+    for (const k of Object.keys(s) as (keyof AppState)[]) expect(leftovers({ [k]: s[k] } as unknown as AppState, ids.slice(0, 3)), String(k)).toEqual([]);
     expect(leftovers(s, ids)).toEqual([]);
     expect(s.snoozes ?? {}).toEqual({}); expect(s.triage ?? {}).toEqual({});
     expect(s.guard?.deals ?? []).toEqual([]); expect(s.plan).toBeUndefined(); expect(s.settings.exceptions).toEqual([]);

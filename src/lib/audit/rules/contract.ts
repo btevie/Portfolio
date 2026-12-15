@@ -1,13 +1,16 @@
+import { quantOf } from "../quant-config";
 import type { AuditFinding } from "../../types";
+import { ratesOn } from "../../ledger/rates";
 import { scaled } from "../currency-scale";
 import { D, formatMoney, str2 } from "../money";
+import { allowanceAmount } from "../quant-config";
 import { normalizeDescription } from "../normalize";
 import type { Rule } from "../types";
 import { makeFinding, taxFactor, withTax } from "./util";
 
 export const contractRateRule: Rule = (inv, ctx) => {
   const out: AuditFinding[] = [];
-  const rates = ctx.contractRates.filter((r) => r.vendorId === inv.vendorId && r.currency === inv.currency);
+  const rates = ratesOn(ctx.contractRates.filter((r) => r.vendorId === inv.vendorId && r.currency === inv.currency), inv.date);
   for (const line of inv.lineItems) {
     const desc = normalizeDescription(line.description);
     const rate = rates.find((r) => {
@@ -16,7 +19,9 @@ export const contractRateRule: Rule = (inv, ctx) => {
     });
     if (!rate) continue;
     const over = D(line.unitPrice).minus(D(rate.unitPrice));
-    if (over.lte(D("0.005"))) continue;
+    // Unit price against your agreed rate: the lower of a percentage or a cent cap is forgiven (never less than half a cent).
+    const allowed = D(allowanceAmount(rate.unitPrice, inv.currency, over.gt(0) ? quantOf(ctx.config).upper : quantOf(ctx.config).lower, quantOf(ctx.config).slackMinor));
+    if (over.lte(allowed.gt("0.005") ? allowed : D("0.005"))) continue;
     const overall = over.times(D(line.quantity));
     const m = (v: string) => formatMoney(v, inv.currency);
     out.push(makeFinding(inv, {

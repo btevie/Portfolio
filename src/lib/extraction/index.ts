@@ -6,7 +6,10 @@ import { parseCsv, parseText } from "./parsers";
 import { absoluteAmounts, isCreditDocument } from "./credit";
 import { parseEmlSandboxed } from "./sandbox-parser";
 import { pdfLinesToText } from "./pdf-layout";
-import { NoTextLayerError, PdfPageLimitError, pdfToImages, pdfToText } from "./pdf";
+import { hasTextLayer, MAX_PDF_PAGES, PdfPageLimitError, pdfToImages, readPdf, type PdfRead } from "./pdf";
+import { analyzePages, groupLabel, missingPageNote, type PdfInvoiceGroup } from "./pdf-pages";
+import { crossCheckEInvoice, xcheckNotes } from "./einvoice-xcheck";
+import { pickInvoiceXml } from "../ingest/hybrid-pdf";
 import { ocrRead } from "./ocr";
 import { applyArithmeticRepair } from "./ocr-arithmetic";
 import { findContractEnd } from "../contract-end";
@@ -14,13 +17,13 @@ import { lastOcrRepairs } from "./ocr-clean";
 import { reconcile } from "./reconcile";
 import { eInvoiceToExtracted, looksLikeEInvoice, parseEInvoice } from "../audit/domains/einvoice";
 import { statementToText } from "./statement";
-import { isLocalAiOn, localAiExtract, LocalAiSkipped } from "./local-ai";
+import { isLocalAiOn, localAiEnrich } from "./local-ai";
 import { MAX_TEXT_CHARS, type ExtractedInvoice, type ExtractionInput } from "./types";
 
 /** Credit notes are read like invoices with positive amounts, then flagged so they are tracked instead of audited. */
-let lastText = "", lastAbout: string | null = null; // what was read, and the part of it that decides whether it is a credit note (may be empty)
+let lastText = ""; // what was read, kept for the optional local-AI step
 function withCredit(text: string, parse: (t: string) => ExtractedInvoice, about = text): ExtractedInvoice {
-  lastText = text; lastAbout = about;
+  lastText = text;
   if (!isCreditDocument(about)) return parse(text);
   return { ...parse(absoluteAmounts(text)), isCredit: true };
 }
@@ -54,17 +57,87 @@ function parseOcr(text: string, rows: string[], cur: Currency): ExtractedInvoice
   }
 }
 
+/** The pages of a PDF are read once, however many steps look at them. */
+const pdfReads = new WeakMap<ArrayBuffer, Promise<PdfRead>>();
+function readPdfOnce(data: ArrayBuffer): Promise<PdfRead> {
+  let p = pdfReads.get(data);
+  if (!p) { p = withDeadline(readPdf(data, HARD_MAX_PDF_PAGES), "PDF"); pdfReads.set(data, p); p.catch(() => pdfReads.delete(data)); }
+  return p;
+}
+const visibleText = (lines: string[]) => canonicalizeText(pdfLinesToText(lines));
+
+/** One invoice in a PDF is read like any other; each group of pages may hold at most MAX_PDF_PAGES. */
+function assertPageLimit(groups: PdfInvoiceGroup[]) {
+  if (groups.some((g) => g.pages.length > MAX_PDF_PAGES)) throw new PdfPageLimitError(`This PDF has more than ${MAX_PDF_PAGES} pages. Export it as a CSV or paste the invoice text so no line items are missed.`);
+}
+
+/** The extra checks a PDF's own structure gives: pages that are missing from an invoice that says how long it is. Each one is also a reason to confirm the total. */
+function withPageNotes(e: ExtractedInvoice, g: PdfInvoiceGroup, index = 0, count = 1): ExtractedInvoice {
+  const note = missingPageNote(g, index, count);
+  return note ? { ...e, notes: [note, ...(e.notes ?? [])], lowConfidence: [...new Set([...e.lowConfidence, "total" as const])] } : e;
+}
+
+/**
+ * A PDF that carries its own invoice data (Factur-X / ZUGFeRD): the XML is exact, so it is read instead of the page, and compared with
+ * what the page shows. Returns null when the PDF has no invoice XML, or the XML cannot be read (the page is read instead, and says so).
+ */
+function readHybrid(r: PdfRead): ExtractedInvoice | null {
+  const hit = pickInvoiceXml(r.attachments);
+  if (!hit) return null;
+  const visible = visibleText(r.pageLines.flat());
+  try {
+    const inv = parseEInvoice(hit.xml);
+    const check = crossCheckEInvoice(inv, visible);
+    const out = eInvoiceToExtracted(inv);
+    lastText = "";
+    return {
+      ...out, method: "pdf", rawText: visible.slice(0, MAX_TEXT_CHARS),
+      notes: [`Read from the invoice XML inside this PDF (${hit.name}): the amounts are exact, not read from the page.`, ...xcheckNotes(check), ...(out.notes ?? []).slice(1)],
+      lowConfidence: check.status === "mismatch" ? [...new Set([...out.lowConfidence, "total" as const])] : out.lowConfidence,
+    };
+  } catch (e) {
+    mailWarnings = [...mailWarnings, `This PDF carries invoice XML (${hit.name}) that could not be read${e instanceof Error ? `: ${e.message}` : ""}. The page was read instead.`];
+    return null;
+  }
+}
+
 /** A PDF with a text layer is read directly; a scan is drawn and read with OCR, then every field must be confirmed. */
 async function extractPdf(data: ArrayBuffer, cur: Currency): Promise<ExtractedInvoice> {
   // The same size and time limits as a PDF dropped directly: an attachment inside an email is just as untrusted.
   assertFileSize(data.byteLength);
-  try {
-    return withCredit(canonicalizeText(await withDeadline(pdfToText(data), "PDF")), (t) => parseText(t, cur, "pdf"));
-  } catch (e) {
-    if (!(e instanceof NoTextLayerError)) throw e;
-    const o = await ocrRead(await withDeadline(pdfToImages(data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
-    return parseOcr(canonicalizeText(o.text), o.rows, cur);
+  const r = await readPdfOnce(data);
+  const hybrid = readHybrid(r);
+  if (hybrid) return hybrid;
+  if (hasTextLayer(r.pages)) {
+    const groups = analyzePages(r.pages);
+    assertPageLimit(groups);
+    if (groups.length > 1) throw new Error(`This PDF holds ${groups.length} invoices (${groups.map(groupLabel).join("; ")}). Add it on the Audit a bill screen to check each one on its own.`);
+    return withPageNotes(withCredit(visibleText(r.pageLines.flat()), (t) => parseText(t, cur, "pdf")), groups[0]);
   }
+  const o = await ocrRead(await withDeadline(pdfToImages(data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
+  return parseOcr(canonicalizeText(o.text), o.rows, cur);
+}
+
+export interface PdfPart { label: string; pages: number[]; text: string; notes: string[]; incomplete: boolean }
+
+/**
+ * When one PDF holds several invoices, the text of each, so every invoice is checked on its own. Null for a PDF with one invoice, a scan,
+ * or a hybrid invoice (its XML describes exactly one). A part is incomplete when its own page numbers say a page is missing.
+ */
+export async function splitPdfInvoices(data: ArrayBuffer): Promise<PdfPart[] | null> {
+  assertFileSize(data.byteLength);
+  let r: PdfRead;
+  try { r = await readPdfOnce(data); } catch (e) { if (e instanceof PdfPageLimitError) throw e; return null; } // the normal reader words every other failure
+  const xml = pickInvoiceXml(r.attachments);
+  if (xml) { try { parseEInvoice(xml.xml); return null; } catch { /* unreadable XML: the page is read instead, so it can still be split */ } }
+  if (!hasTextLayer(r.pages)) return null;
+  const groups = analyzePages(r.pages);
+  if (groups.length < 2) return null;
+  assertPageLimit(groups);
+  return groups.map((g, i) => {
+    const note = missingPageNote(g, i, groups.length);
+    return { label: groupLabel(g), pages: g.pages, text: visibleText(g.text.split("\n")), notes: [`${groupLabel(g)}: one of ${groups.length} invoices found in this file.`, ...(note ? [note] : [])], incomplete: !!note };
+  });
 }
 
 /** Default extractor: real parsing for CSV, pasted text and PDFs with a text layer; anything else is refused. It never invents figures. */
@@ -80,22 +153,15 @@ export function extractInvoice(input: ExtractionInput, ctx: { defaultCurrency: C
 let mailWarnings: string[] = [];
 
 async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
-  lastText = ""; lastAbout = null; mailWarnings = [];
-  try {
+  lastText = ""; mailWarnings = [];
+  {
     const read = await extractCore(input, ctx);
     const out = mailWarnings.length ? { ...read, notes: [...mailWarnings, ...(read.notes ?? [])] } : read;
     const contractEnd = out.contractEnd ?? findContractEnd(lastText);
-    return contractEnd ? { ...out, contractEnd } : out;
-  } catch (e) {
-    // Opt-in only (Settings): when the on-device reader fails on text it did read, a local AI model on this computer gets one try.
-    const text = lastText;
-    if (!isLocalAiOn() || !text.trim()) throw e;
-    try {
-      const ai = await localAiExtract(text);
-      // Keep what the on-device read already established: a credit note stays a credit note.
-      const kept = isCreditDocument(lastAbout ?? text) ? { ...ai, isCredit: true } : ai;
-      return mailWarnings.length ? { ...kept, notes: [...mailWarnings, ...(kept.notes ?? [])] } : kept;
-    } catch (err) { throw err instanceof LocalAiSkipped ? err : e; }
+    const base = contractEnd ? { ...out, contractEnd } : out;
+    // Opt-in (Settings): after the figures are read, a local model may reword descriptions and propose rates. It cannot touch an amount.
+    if (!isLocalAiOn() || !lastText.trim()) return base;
+    try { return await localAiEnrich(lastText, base); } catch { return base; }
   }
 }
 
@@ -130,6 +196,14 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
       // The table keeps only labelled lines, so a "Credit invoice" heading is read from the whole message.
       try { const read = withCredit(text, (t) => parseText(t, ctx.defaultCurrency, "text"), `${unquoted(mail.text)}\n${text}`); return { ...read, lowConfidence: [...new Set([...read.lowConfidence, "vendorName" as const, "total" as const])] }; } catch { /* fall back to the message text */ }
     }
+    if (!mail.text.trim()) {
+      // The invoice may be a text or HTML file attached to the message: read it as the body.
+      const att = mail.files?.find((f) => /\.(txt|html?)$/i.test(f.name));
+      if (att) {
+        const raw = new TextDecoder("utf-8", { fatal: false }).decode(att.data).slice(0, MAX_TEXT_CHARS * 4);
+        mail.text = /\.html?$/i.test(att.name) ? raw.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/[ \t]+/g, " ") : raw;
+      }
+    }
     if (!mail.text) throw new Error("This email has no readable text or PDF attachment. Save the invoice itself, or paste its text.");
     const body = canonicalizeText(mail.text).slice(0, MAX_TEXT_CHARS);
     try {
@@ -144,22 +218,28 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     }
   }
   if (input.name.toLowerCase().endsWith(".pdf") && input.data) {
-    let text: string | null = null;
     assertFileSize(input.data.byteLength); // before the try: a too-large file must say so, not "could not be opened"
+    let r: PdfRead;
     try {
-      text = await withDeadline(pdfToText(input.data), "PDF");
+      r = await readPdfOnce(input.data);
     } catch (e) {
-      if (e instanceof NoTextLayerError) {
-        // A scan: draw the pages and read them with OCR, then insist on confirmation.
-        const scanned = await ocrRead(await withDeadline(pdfToImages(input.data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
-        return { ...parseOcr(canonicalizeText(scanned.text), scanned.rows, ctx.defaultCurrency), rawText: scanned.text.slice(0, MAX_TEXT_CHARS) };
-      }
       if (e instanceof PdfPageLimitError) throw e;
       // A PDF pdf.js cannot open at all (encrypted or corrupt) is refused. Overbill never shows made-up figures for a real file.
       throw new Error("This PDF could not be opened (it may be password-protected or damaged). Remove the password and try again, or paste the text or use a CSV.");
     }
+    const hybrid = readHybrid(r);
+    if (hybrid) return hybrid;
+    if (!hasTextLayer(r.pages)) {
+      // A scan: draw the pages and read them with OCR, then insist on confirmation.
+      const scanned = await ocrRead(await withDeadline(pdfToImages(input.data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
+      return { ...parseOcr(canonicalizeText(scanned.text), scanned.rows, ctx.defaultCurrency), rawText: scanned.text.slice(0, MAX_TEXT_CHARS) };
+    }
     // The file opened: anything wrong with its contents is the user's to fix, so it must never be replaced by demo data.
-    if (text !== null) return { ...withCredit(canonicalizeText(text), (t) => parseText(t, ctx.defaultCurrency, "pdf")), rawText: text.slice(0, MAX_TEXT_CHARS) };
+    const groups = analyzePages(r.pages);
+    assertPageLimit(groups);
+    if (groups.length > 1) throw new Error(`This PDF holds ${groups.length} invoices (${groups.map(groupLabel).join("; ")}). Add it on the Audit a bill screen to check each one on its own.`);
+    const text = pdfLinesToText(r.pageLines.flat());
+    return withPageNotes({ ...withCredit(canonicalizeText(text), (t) => parseText(t, ctx.defaultCurrency, "pdf")), rawText: text.slice(0, MAX_TEXT_CHARS) }, groups[0]);
   }
   if (IMAGE.test(input.name) && input.data) {
     const type = /\.png$/i.test(input.name) ? "image/png" : /\.webp$/i.test(input.name) ? "image/webp" : "image/jpeg";

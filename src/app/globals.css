@@ -137,7 +137,7 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --selected: #1f3a2e;
-  --stripe-a: #3b63e8;
+  --stripe-a: #3a5fe0;
   --stripe-b: #6f8ef5;
   --background: #e9f4ea;
   --foreground: #1f3a2e;
@@ -145,7 +145,7 @@
   --card-foreground: #1f3a2e;
   --popover: #ffffff;
   --popover-foreground: #1f3a2e;
-  --primary: #3b63e8;
+  --primary: #3a5fe0;
   --primary-foreground: #ffffff;
   --secondary: #e3f0e4;
   --secondary-foreground: #1f3a2e;
@@ -155,21 +155,21 @@
   --accent-foreground: #1f3a2e;
   --destructive: oklch(0.55 0.15 30);
   --border: #d3e6d6;
-  --input: #8aa896;
-  --ring: #3b63e8;
-  --chart-1: #3b63e8;
+  --input: #6d8d7a;
+  --ring: #3a5fe0;
+  --chart-1: #3a5fe0;
   --chart-2: #6b7680;
   --chart-3: #e2ad55;
   --chart-4: #5aa7c9;
   --chart-5: #e9d9d3;
   --sidebar: #f3faf3;
   --sidebar-foreground: #1f3a2e;
-  --sidebar-primary: #3b63e8;
+  --sidebar-primary: #3a5fe0;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #dcefdf;
   --sidebar-accent-foreground: #1f3a2e;
   --sidebar-border: #d3e6d6;
-  --sidebar-ring: #3b63e8;
+  --sidebar-ring: #3a5fe0;
   --ok: oklch(0.5 0.1 142);
   --ok-bg: oklch(0.96 0.05 125);
   --ok-line: oklch(0.86 0.09 125);
@@ -340,6 +340,15 @@ input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:foc
   * { box-shadow: none !important; text-shadow: none !important; animation: none !important; transition: none !important; }
   main, article { max-width: none !important; padding: 0 !important; margin: 0 !important; }
   tr, li, .soft, section { break-inside: avoid; }
+  /* Nothing clipped or run off the page: long words and codes wrap, clamps and fixed heights open up, preformatted text wraps. */
+  td, th, p, li, dd, dt, h1, h2, h3, code { overflow-wrap: anywhere; }
+  [class*="line-clamp"] { display: block !important; -webkit-line-clamp: unset !important; overflow: visible !important; }
+  [class*="max-h-"], [class*="overflow-y-auto"], [class*="overflow-auto"] { max-height: none !important; overflow: visible !important; }
+  td.whitespace-nowrap, th.whitespace-nowrap, td .whitespace-nowrap { white-space: normal !important; }
+  pre { white-space: pre-wrap !important; overflow-wrap: anywhere; }
+  /* A long table may split across pages; only rows stay whole. */
+  table, tbody { break-inside: auto; }
+  img, svg { max-width: 100% !important; }
   a { color: inherit !important; text-decoration: none !important; }
   @page { margin: 14mm; }
 }
@@ -377,7 +386,7 @@ html { scroll-padding-top: calc(5rem + env(safe-area-inset-top)); scroll-padding
 
 /* Tactile feedback: press detents, line sweep, gain pulse and clean seal. */
 [data-slot="button"], [data-detent], .detent, [data-haptic] { transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, filter 0.15s, translate 0.12s, scale 0.38s var(--ease-spring); }
-[data-slot="button"]:active, [data-detent]:active, .detent:active, [data-haptic]:active { translate: 0 1px; scale: 0.97; filter: brightness(0.95); transition-duration: 0.15s, 0.15s, 0.15s, 0.15s, 0.15s, 0.15s, 0.05s, 0.05s; } /* pointer-down detent: drops in at once, recovers on a spring */
+[data-slot="button"]:active, :is([data-detent], .detent, [data-haptic]):active:not(:has(:is(a, button, input, select, textarea, summary, label, [role="button"], [role="switch"], [role="tab"], [role="checkbox"], [role="menuitem"]):active)) { translate: 0 1px; scale: 0.97; filter: brightness(0.95); transition-duration: 0.15s, 0.15s, 0.15s, 0.15s, 0.15s, 0.15s, 0.05s, 0.05s; } /* pointer-down detent: drops in at once, recovers on a spring */
 :root[data-calm] :is([data-slot="button"], [data-detent], .detent, [data-haptic]):active { scale: 1; }
 @media (prefers-reduced-motion: reduce) { [data-slot="button"]:active, [data-detent]:active, .detent:active, [data-haptic]:active { scale: 1; } }
 @keyframes sweep-in { from { opacity: 0.35; box-shadow: inset 3px 0 0 transparent; } to { opacity: 1; box-shadow: inset 3px 0 0 transparent; } }
@@ -416,7 +425,7 @@ html { scroll-padding-top: calc(5rem + env(safe-area-inset-top)); scroll-padding
 
 /* Squish: a soft bounce on press for cards and chips that are tappable. Same detent as buttons, so the spring stays one family. */
 .squish { transition: scale 0.38s var(--ease-spring), translate 0.12s, background-color 0.15s, border-color 0.15s; }
-.squish:active { scale: 0.975; translate: 0 1px; transition-duration: 0.12s, 0.05s, 0.15s, 0.15s; }
+.squish:active:not(:has(:is(a, button, input, select, textarea, summary, label, [role="button"], [role="switch"], [role="tab"], [role="checkbox"], [role="menuitem"]):active)) { scale: 0.975; translate: 0 1px; transition-duration: 0.12s, 0.05s, 0.15s, 0.15s; }
 :root[data-calm] .squish:active { scale: 1; translate: 0 0; }
 @media (prefers-reduced-motion: reduce) { .squish:active { scale: 1; translate: 0 0; } }
 
@@ -500,7 +509,7 @@ nav[aria-label="Main"] svg.lucide { stroke-width: 1.5 !important; transition: no
 body { line-height: 1.6; }
 [data-slot="card"] :is(.border-t, .border-b, .border-y) , section.rounded-xl.bg-card :is(.border-t, .border-b), details.rounded-xl :is(.border-t, .border-b) { border-color: var(--hairline); }
 [data-slot="card"] .divide-y > :not(:first-child), section.rounded-xl.bg-card .divide-y > :not(:first-child), section.rounded-3xl .divide-y > :not(:first-child) { border-color: var(--hairline); }
-[data-slot="card"] :is(div, section, details, p, li, a, article, ul):is(.border, .border-border, .border-line, .border-border\/50):not(.border-l-4):not(.border-dashed) { border-color: transparent; background-color: color-mix(in oklch, var(--muted) 70%, transparent); }
+[data-slot="card"] :is(div, section, details, p, li, a, article, ul):is(.border, .border-border, .border-line, .border-border\/50):not(.border-l-4):not(.border-dashed):not(.bg-primary) { border-color: transparent; background-color: color-mix(in oklch, var(--muted) 70%, transparent); }
 
 /* Room inside every box: text never sits against an edge. Small paddings on boxes are raised; buttons, inputs and tiny badges are left alone. */
 :is(div, section, details, article, p):is(.rounded-xl, .rounded-2xl, .rounded-3xl):is(.p-2, .p-3, .p-4) { padding: 1.25rem; }

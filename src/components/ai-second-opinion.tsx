@@ -129,7 +129,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               type="url"
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
             />
           </label>
           <label className="text-xs font-medium">
@@ -139,7 +139,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               value={model}
               onChange={(e) => setModel(e.target.value)}
               placeholder="qwen2.5:7b"
-              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
             />
           </label>
           <label className="text-xs font-medium">
@@ -149,7 +149,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               placeholder="sk-... (never saved)"
-              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
+              className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
             />
           </label>
         </div>

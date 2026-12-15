@@ -23,10 +23,14 @@ export interface ExtractedInvoice {
   /** Looks like a medical bill (a hint the person can change on the review screen). */
   medical?: boolean;
   lowConfidence: FieldKey[];
+  /** Agreed rates or a renewal date the optional local AI found in the bill's text. Only proposals: nothing is saved until the person confirms each one. */
+  ruleProposals?: import("./ai/enrich").RuleProposal[];
   /** Contract end date printed on the bill (YYYY-MM-DD), if any. Becomes the vendor's renewal date unless one is already set. */
   contractEnd?: string;
   /** Where the bill says to pay, when it states it in structured form (an e-invoice). Compared with the vendor's confirmed details. */
   payDetails?: import("../types").PayDetails;
+  /** Payment terms carried by a structured invoice ("2/10 net 30"), kept for the early-payment discount tracker. */
+  paymentTerms?: string;
   /** What a forgiving read assumed, shown to the user so nothing guessed passes as certain. */
   notes?: string[];
   /** Set when the user confirms a review step: the fields that had been low-confidence. Kept so the audit can say so. */

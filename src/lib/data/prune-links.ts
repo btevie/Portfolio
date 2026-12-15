@@ -21,7 +21,7 @@ export function pruneLinks(s: AppState, gone: Gone, invoicesLeft: number): AppSt
   const ofInvoice = (k: string) => [...gone.invoices].some((id) => k === id || k.startsWith(`${id}:`));
   const ap = s.ap && strip({
     ...s.ap,
-    payeeBaselines: without(s.ap.payeeBaselines, ven), verified: without(s.ap.verified, inv), coding: without(s.ap.coding, inv),
+    payeeBaselines: without(s.ap.payeeBaselines, ven), verified: without(s.ap.verified, inv), coding: without(s.ap.coding, inv), tags: without(s.ap.tags, inv),
     signoffs: invoicesLeft === 0 ? undefined : s.ap.signoffs,
     workpaper: s.ap.workpaper && rechainWorkpaper(s.ap.workpaper, (e) => {
       const [kind, id = ""] = [e.ref.split(":")[0], e.ref.slice(e.ref.indexOf(":") + 1)];

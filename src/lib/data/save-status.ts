@@ -8,3 +8,12 @@ export function reportSave(ok: boolean) {
   listeners.forEach((l) => l());
 }
 export function onSaveStatus(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; }
+
+/** The second copy (IndexedDB mirror and daily snapshots) could not be written. The main save is unaffected, so this is a warning, not a failure. */
+let mirrorBroken = false;
+export const mirrorFailed = () => mirrorBroken;
+export function reportMirror(ok: boolean) {
+  if (mirrorBroken === !ok) return;
+  mirrorBroken = !ok;
+  listeners.forEach((l) => l());
+}

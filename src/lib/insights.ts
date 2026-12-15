@@ -19,9 +19,9 @@ export interface CashFlow { currency: Currency; buckets: CashFlowBucket[]; total
  * Unpaid bills grouped by when they fall due, one table per currency (Overbill never converts). Credit notes and simulated
  * invoices are left out. Part payments you recorded are subtracted; credits and disputes are not netted off.
  */
-export function cashFlow(invoices: Invoice[], todayIso: string): CashFlow[] {
+export function cashFlow(invoices: Invoice[], todayIso: string, amountOf: (i: Invoice) => string = balanceDue): CashFlow[] {
   const today = parseISO(todayIso);
-  const unpaid = invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i));
+  const unpaid = invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i) && !i.voided && D(amountOf(i)).gt(0));
   const byCurrency = new Map<Currency, Invoice[]>();
   for (const i of unpaid) byCurrency.set(i.currency, [...(byCurrency.get(i.currency) ?? []), i]);
   const bucketOf = (i: Invoice): FlowBucket => {
@@ -33,9 +33,9 @@ export function cashFlow(invoices: Invoice[], todayIso: string): CashFlow[] {
   return [...byCurrency.entries()].map(([currency, list]) => {
     const buckets = FLOW_ORDER.map((bucket) => {
       const inB = list.filter((i) => bucketOf(i) === bucket).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-      return { bucket, invoices: inB, total: inB.reduce((t, i) => t.plus(D(balanceDue(i))), D(0)), medical: inB.filter((i) => i.medical).length };
+      return { bucket, invoices: inB, total: inB.reduce((t, i) => t.plus(D(amountOf(i))), D(0)), medical: inB.filter((i) => i.medical).length };
     }).filter((b) => b.invoices.length > 0);
-    return { currency, buckets, total: list.reduce((t, i) => t.plus(D(balanceDue(i))), D(0)) };
+    return { currency, buckets, total: list.reduce((t, i) => t.plus(D(amountOf(i))), D(0)) };
   }).sort((a, b) => b.total.comparedTo(a.total));
 }
 
@@ -56,7 +56,7 @@ export interface Scorecard {
 }
 
 export function vendorScorecard(vendor: Vendor, state: AppState, findingsByInvoice: Record<string, AuditFinding[]>): Scorecard {
-  const mine = state.invoices.filter((i) => i.vendorId === vendor.id && !i.isCredit && !isSimulated(i));
+  const mine = state.invoices.filter((i) => i.vendorId === vendor.id && !i.isCredit && !isSimulated(i) && !i.voided);
   // Informational notices describe a limit in the document, not a possible bill error.
   const all = mine.flatMap((i) => findingsByInvoice[i.id] ?? []).filter((f) => !f.informational);
   const status = (f: AuditFinding) => state.decisions[f.id] ?? "open";

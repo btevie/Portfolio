@@ -52,7 +52,7 @@ function ContractScanCard({ vendor }: { vendor: Vendor }) {
     <Disclosure title="Contract and terms scanner" subtitle="Paste the terms: lock-in, auto-renewal, notice, exit fee and price-rise clauses">
       <div className="space-y-3">
         <textarea aria-label="Contract or terms text" className={`${fieldClass} h-36 py-2`} value={text} onChange={(e) => { setText(e.target.value); setScan(null); }} placeholder="Paste the contract or terms and conditions (English or Dutch). It stays in this browser." maxLength={60000} />
-        <Button onClick={() => { setScan(scanContract(text)); setMsg(""); }} disabled={!text.trim()}>Scan for gotchas</Button>
+        <Button onClick={() => { setScan(scanContract(text)); setMsg(""); }} disabled={!text.trim()} title={!text.trim() ? "Paste the contract text first" : undefined}>Scan for gotchas</Button>
         {scan && (scan.gotchas.length === 0 && !scan.renewalDate && !scan.notice ? <p role="status" className="text-sm">No lock-in, renewal, notice or price clause recognised. That does not mean there are none: read the document.</p> : (
           <div className="space-y-3 text-sm">
             <ul className="space-y-2">{scan.gotchas.map((g) => <li key={g.id}><Pill tone={g.severity === "high" ? "bad" : "warn"}>{g.severity}</Pill> <span className="font-medium">{g.title}</span><span className="block text-xs text-muted-foreground">{g.detail}</span></li>)}</ul>
@@ -106,9 +106,10 @@ function BenchmarkCard({ vendor }: { vendor: Vendor }) {
   const { user, save } = useRateCards();
   const [msg, setMsg] = useState("");
   const card = cardFor(vendor.name, vendor.category, user);
-  const bills = state.invoices.filter((i) => i.vendorId === vendor.id && !i.isCredit);
+  const allBills = useMemo(() => state.invoices.filter((i) => i.vendorId === vendor.id && !i.isCredit), [state.invoices, vendor.id]);
+  const cur = allBills[allBills.length - 1]?.currency ?? state.settings.currency;
+  const bills = useMemo(() => allBills.filter((i) => i.currency === cur), [allBills, cur]); // one currency only: never add euros to dollars
   const yearly = useMemo(() => { const net = bills.reduce((a, i) => a.plus(D(i.total)), D(0)); const t = bills.map((i) => Date.parse(i.date)).filter(Number.isFinite); if (bills.length < 2 || !t.length) return 0; const span = (Math.max(...t) - Math.min(...t)) / 86_400_000 + 30; return Math.round(net.times(36500).div(span).toNumber()); }, [bills]);
-  const cur = bills[bills.length - 1]?.currency ?? state.settings.currency;
   const own = useMemo(() => ownRateLines(ownRateEvidence(state.invoices, vendor.id), cur), [state.invoices, vendor.id, cur]);
   const [lo, setLo] = useState(card ? String(card.discountMinPct) : ""), [hi, setHi] = useState(card ? String(card.discountMaxPct) : ""); // start from the typical range for this kind of vendor
   return (
@@ -117,7 +118,7 @@ function BenchmarkCard({ vendor }: { vendor: Vendor }) {
         {own.length > 0 && <div><p className="font-medium">From your own bills</p><ul className="list-disc space-y-1 pl-5">{own.map((l) => <li key={l}>{l}</li>)}</ul></div>}
         {card ? <>
           <p>{card.source === "builtin" ? "Rule of thumb" : "Your card"} for {card.vendor ?? card.category}: <span className="num font-semibold">{card.discountMinPct}–{card.discountMaxPct}%</span> off{card.noticeDays !== undefined && <>, notice about {card.noticeDays} days</>}.</p>
-          {yearly > 0 ? <ul className="list-disc space-y-1 pl-5">{pushbackLines(benchmark(card, yearly), cur).map((l) => <li key={l}>{l}</li>)}</ul> : <Note>Add two or more bills to turn this into euro targets.</Note>}
+          {yearly > 0 ? <ul className="list-disc space-y-1 pl-5">{pushbackLines(benchmark(card, yearly), cur).map((l) => <li key={l}>{l}</li>)}</ul> : <Note>Add two or more bills in the same currency to turn this into targets.</Note>}
           {card.note && <Note>{card.note}</Note>}
         </> : <p className="text-muted-foreground">No card for this kind of vendor yet. Add your own below.</p>}
         <div className="grid grid-cols-2 gap-2 sm:max-w-sm"><label className="text-xs text-muted-foreground">My low %<input inputMode="decimal" className={fieldClass} value={lo} onChange={(e) => setLo(e.target.value)} /></label><label className="text-xs text-muted-foreground">My high %<input inputMode="decimal" className={fieldClass} value={hi} onChange={(e) => setHi(e.target.value)} /></label></div>

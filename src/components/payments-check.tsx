@@ -19,6 +19,9 @@ import { cn } from "@/lib/cn";
 import { Button, fieldClass, Pill } from "@/components/ui";
 import { ContinueFromData } from "@/components/continue-on";
 import { Textarea } from "@/components/ui/textarea";
+import { loadTemplates, normalizeWithTemplate } from "@/lib/pro/csv-templates";
+import { takeStatement } from "@/lib/ingest/statement-handoff";
+import { expandBundle } from "@/lib/ingest/expand";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -56,6 +59,7 @@ export function PaymentsCheck() {
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [convention, setConvention] = useState<SignConvention | undefined>();
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
   const [reading, setReading] = useState(false);
   const [tracked, setTracked] = useState<Set<string>>(new Set());
   const [dismissed, setDismissed] = useState<Set<string>>(loadDismissed);
@@ -84,6 +88,9 @@ export function PaymentsCheck() {
     return () => window.removeEventListener("paste", onPaste);
   }, []);
 
+  // A statement dropped in the upload flow (bank file, or a sheet that is really a statement) arrives here, ready to check.
+  useEffect(() => { const h = takeStatement(); if (h) queueMicrotask(() => loadText(h.csv, h.name)); }, []);
+
   const [presetRev, setPresetRev] = useState(0);
   const preset = useMemo(() => { void presetRev; return file ? presetFor(file.text) : undefined; }, [file, presetRev]);
   const parsed: ParsedStatement | null = useMemo(() => (file ? parseStatement(file.text, { convention, columns: preset?.columns }) : null), [file, convention, preset]);
@@ -96,14 +103,25 @@ export function PaymentsCheck() {
   async function onFiles(files: File[]) {
     const f = files[0];
     const mine = ++upload.current;
-    setReading(false); setError(""); setFile(null); setConvention(undefined); setTracked(new Set()); setRemoved(new Set()); setRelinked(new Map());
+    setReading(false); setError(""); setNote(""); setFile(null); setConvention(undefined); setTracked(new Set()); setRemoved(new Set()); setRelinked(new Map());
     if (!f) return;
-    if (!/\.(csv|txt)$/i.test(f.name)) return setError("Please choose a .csv file exported from your bank or card provider.");
+    // Bank files (ofx, qbo, qif) and spreadsheets are read on this device into the same rows.
+    if (!/\.(csv|txt|tsv|ofx|qbo|qif|xlsx|xlsm|xls|ods)$/i.test(f.name)) return setError("Please choose a bank or card export: CSV, Excel, OFX, QBO or QIF.");
     if (f.size > MAX_BYTES) return setError("That file is larger than 5 MB. Export a shorter date range.");
     setReading(true);
     try {
-      const text = await f.text();
-      if (mine === upload.current) { setFile({ name: f.name, text }); setConvention(rememberedConvention(text)); }
+      let text = await f.text(), sheetNote = "";
+      if (!/\.(csv|txt)$/i.test(f.name)) { // other formats are opened on this device first
+        const x = await expandBundle([f], { parse: async () => { throw new Error("n/a"); } });
+        const st = x.statements[0] ?? (x.files[0] ? { csv: await x.files[0].text() } : null);
+        if (!st) { if (mine === upload.current) setError(x.rejected[0]?.reason ?? "No rows of transactions were found in that file."); return; }
+        text = st.csv;
+        const sheets = x.statements.length || x.files.length;
+        if (sheets > 1) sheetNote = ` This file has ${sheets} sheets of transactions; only the first was read. Export the others separately and check them one by one.`;
+      }
+      const saved = normalizeWithTemplate(text, loadTemplates()); // a layout saved on the Books page reads this file exactly
+      if (saved) text = saved.csv;
+      if (mine === upload.current) { setFile({ name: f.name, text }); setConvention(saved ? "negative-out" : rememberedConvention(text)); setNote((saved ? `Read with your saved layout “${saved.template.name}”${saved.skipped ? `. ${saved.skipped} row${saved.skipped === 1 ? "" : "s"} could not be read and were left out` : ""}.` : "") + sheetNote); }
     } catch { if (mine === upload.current) setError("That file could not be read. Try exporting it again."); }
     finally { if (mine === upload.current) setReading(false); }
   }
@@ -135,7 +153,7 @@ export function PaymentsCheck() {
         <p className="mt-1 text-sm text-muted-foreground">Drop a bank or card statement (CSV). Overbill compares it with your invoices to suggest payments that may have been made more than once. The file is read on this device and never uploaded or saved.</p>
       </header>
 
-      <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional, or press Ctrl/Cmd+V to paste rows, up to 5 MB" />
+      <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv,.ofx,.qbo,.qif,.xlsx,.xlsm,.xls,.ods" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional, or press Ctrl/Cmd+V to paste rows, up to 5 MB" />
       <details className="mt-3 rounded-xl bg-card p-4 ring-1 ring-border">
         <summary className="min-h-11 cursor-pointer text-sm font-medium">Or paste rows from your bank’s website or a spreadsheet</summary>
         <label htmlFor="stmt-paste" className="sr-only">Statement rows</label>
@@ -145,6 +163,7 @@ export function PaymentsCheck() {
       </details>
       {fromClipboard && file && <p role="status" className="mt-2 inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-xs">Pasted from clipboard</p>}
       {reading && <p role="status" className="mt-3 animate-pulse rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">Reading the statement…</p>}
+      {note && <p role="status" className="mt-3 rounded-xl bg-muted px-4 py-3 text-sm">{note}</p>}
       {error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}
       {parsed?.error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{parsed.error}</p>}
 

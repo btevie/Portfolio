@@ -12,8 +12,9 @@ import { alreadyLogged, digestOf, type WorkpaperInput } from "./workpaper";
  */
 export function pendingEvaluations(state: AppState, audits: Audits, period: string | null, today: ISODate, opts: TimingOptions = {}): (WorkpaperInput & { kind: WorkpaperKind })[] {
   const log = state.ap?.workpaper ?? [];
-  const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && (!period || i.date.startsWith(period)));
-  const drift = driftScan(bills, state.vendors, state.ap);
+  const live = state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided);
+  const bills = live.filter((i) => !period || i.date.startsWith(period));
+  const drift = driftScan(live, state.vendors, state.ap, (i) => !period || i.date.startsWith(period)); // bills outside the period still count as paid history
   const out: (WorkpaperInput & { kind: WorkpaperKind })[] = [];
   for (const inv of bills) {
     const ref = `inv:${inv.id}`, name = `${inv.vendorName} ${inv.number}`;

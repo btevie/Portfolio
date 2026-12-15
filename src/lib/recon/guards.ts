@@ -1,6 +1,7 @@
 import { D, type Decimal } from "../audit/money";
 import { baseService } from "../domain/tariff-rules";
 import type { Invoice, ISODate, RecoveryRecord } from "../types";
+import { dayOf } from "../calendar-date";
 import { billsByVendor, cents, dayDiff, fromCents, make, money, type ReconFinding } from "./common";
 
 /* ───────────── late fees on disputed balances ───────────── */
@@ -16,10 +17,10 @@ export function disputeWindows(recovery: RecoveryRecord[]): DisputeWindow[] {
     if (r.source === "demo" || r.status === OPEN_BEFORE_DISPUTE || r.status === "dismissed") continue;   // a dismissed case is one you dropped, not a live dispute
     const ev = r.events ?? [];
     const first = ev.find((e) => e.kind === "disputed" || e.to === "disputed");
-    const start = first ? (first.date ?? first.at.slice(0, 10)) : r.createdAt;
+    const start = first ? (first.date ?? dayOf(first.at)) : r.createdAt;
     const closed = r.status === "recovered";
     const last = [...ev].reverse().find((e) => e.kind === "closed" || e.to === "recovered");
-    out.push({ caseId: r.id, vendorId: r.vendorId, ...(r.invoiceId ? { invoiceId: r.invoiceId } : {}), start, end: closed ? (last ? (last.date ?? last.at.slice(0, 10)) : r.updatedAt) : null });
+    out.push({ caseId: r.id, vendorId: r.vendorId, ...(r.invoiceId ? { invoiceId: r.invoiceId } : {}), start, end: closed ? (last ? (last.date ?? dayOf(last.at)) : r.updatedAt) : null });
   }
   return out;
 }

@@ -7,18 +7,21 @@ import { Button, Card, Field, fieldClass, LinkButton, PageHeader, Pill, PillTabs
 import { formatMoney } from "@/lib/audit/money";
 import { fmtDate } from "@/lib/format";
 import { confirmedCases, confirmedOn } from "@/lib/recon/hold";
+import { linkFor, nearMatchText } from "@/lib/recon/near-match";
 import { parseStatement } from "@/lib/recon/reconcile";
 import { reconActions } from "@/lib/recon/store";
 import type { ReconFinding, ReconKind } from "@/lib/recon";
 import type { Currency } from "@/lib/types";
+import { BatchGroups, RateSchedule, ReconSampleCard } from "./batch-groups";
 import { useRecon } from "./use-recon";
 
-type Tab = "findings" | "quotes" | "statements" | "holds";
+type Tab = "findings" | "quotes" | "statements" | "rates" | "holds";
 const m = (v: string, c: string) => formatMoney(v, c as Currency);
 const AMT = /^\d{1,9}(\.\d{1,6})?$/;
 const KIND: Record<ReconKind, string> = {
   quote_rate_drift: "Quote price", quote_qty_drift: "Quote quantity", orphan_charge: "Orphan charge", statement_amount: "Statement amount", payment_mismatch: "Payment", credit_mismatch: "Credit",
   late_fee_in_dispute: "Late fee in dispute", wash_credit: "Wash credit", unit_scale: "Unit scale", compressed_window: "Short window", cutoff_shift: "Early cutoff", rate_reapplied: "Rate re-applied",
+  line_header_offset: "Lines vs header", batch_mismatch: "Batch match", rate_schedule_drift: "Dated rate",
 };
 
 /** Exact cents recovered, per currency, with the fee spelled out as zero. */
@@ -55,8 +58,32 @@ function FindingRow({ f, dismissed }: { f: ReconFinding; dismissed: boolean }) {
   );
 }
 
+/** Charges that sit just off a bill (a fee, a currency conversion): one click saves the match, and the leftover gap is then reported as a gap. */
+function NearMatches() {
+  const { nearMatches, store, state } = useRecon();
+  if (!nearMatches.length) return null;
+  return (
+    <section aria-label="Suggested matches" data-testid="near-matches" className="mx-4 mt-3 rounded-xl bg-muted/60 p-3 sm:mx-6">
+      <h3 className="text-sm font-semibold">Suggested matches</h3>
+      <ul className="mt-1 divide-y divide-line">
+        {nearMatches.map((n) => {
+          const st = store.statements.find((s) => s.id === n.statementId), line = st?.lines.find((l) => l.id === n.lineId), bill = state.invoices.find((i) => i.id === n.invoiceId);
+          if (!st || !line || !bill) return null;
+          return (
+            <li key={n.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+              <span className="min-w-0 flex-1">{nearMatchText(n, bill, line, (v) => m(v, st.currency))}</span>
+              <Button size="sm" onClick={() => reconActions.addLink(linkFor(n))}>Match them</Button>
+              <button type="button" className="min-h-9 cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => reconActions.rejectGroup(n.id)}>Not this one</button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function Findings({ go }: { go: (t: Tab) => void }) {
-  const { findings, store, state } = useRecon();
+  const { findings, store, state, checking } = useRecon();
   const [kind, setKind] = useState<ReconKind | "all">("all"), [showGone, setShowGone] = useState(false);
   const gone = new Set(store.dismissed);
   const open = findings.filter((f) => !gone.has(f.id) && (kind === "all" || f.kind === kind)), hidden = findings.filter((f) => gone.has(f.id));
@@ -68,13 +95,15 @@ function Findings({ go }: { go: (t: Tab) => void }) {
       <div className="flex flex-wrap gap-2 px-4 pt-3 sm:px-6">
         {(["all", ...kinds] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`min-h-9 cursor-pointer rounded-full border px-3 text-xs font-medium ${kind === k ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground hover:bg-muted"}`}>{k === "all" ? "All" : KIND[k]}</button>)}
       </div>
-      <ul className="divide-y divide-line px-4 sm:px-6" data-testid="recon-list">
+      <NearMatches />
+      <p role="status" aria-live="polite" className="min-h-8 px-4 pt-3 text-sm text-muted-foreground sm:px-6" data-testid="recon-checking">{checking ? "Checking your bills against your statements. You can keep using the page." : ""}</p>
+      <ul aria-busy={checking} className="divide-y divide-line px-4 sm:px-6" data-testid="recon-list">
         {open.length === 0 && (
           <li className="space-y-3 py-6 text-sm text-muted-foreground">
             {kind !== "all" ? <><p>No open findings of this kind.</p><Button size="sm" onClick={() => setKind("all")}>Show all findings</Button></>
               : !state.invoices.length ? <><p>Nothing to check yet. Add a bill first.</p><LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton></>
               : <><p>{store.quotes.length || store.statements.length ? "No open differences found." : "Nothing to check. Add a quote or a statement to compare your bills with. The checks on dates, units and fees run by themselves."}</p>
-                <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => go("quotes")}>Add a quote</Button><Button size="sm" onClick={() => go("statements")}>Add a statement</Button></div></>}
+                <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => go("quotes")}>Add a quote</Button><Button size="sm" onClick={() => go("statements")}>Add a statement</Button><Button size="sm" onClick={() => go("rates")}>Add a dated rate</Button></div></>}
           </li>
         )}
         {open.map((f) => <FindingRow key={f.id} f={f} dismissed={false} />)}
@@ -147,6 +176,8 @@ function Statements() {
   );
 }
 
+function StatementsTab() { return <div className="space-y-4"><Statements /><BatchGroups /></div>; }
+
 function Holds() {
   const { state, holds } = useRecon();
   const cases = confirmedCases(state.recovery);
@@ -189,8 +220,9 @@ export function ReconHub() {
     <>
       <PageHeader title="Reconcile and guard" description="Bills against quotes and statements, fees charged during a dispute, credits that hide rate rises, unit slips, short payment windows, and 90 days of rate-hold watch. Stays in this browser." />
       <div className="mb-4"><RecoverySnapshotCard /></div>
-      <div className="mb-4"><PillTabs id="recon" label="Reconcile views" value={tab} onChange={setTab} items={[{ value: "findings", label: "Findings", count: open }, { value: "quotes", label: "Quotes" }, { value: "statements", label: "Statements" }, { value: "holds", label: "Rate holds" }]} /></div>
-      <SlideView value={tab} order={["findings", "quotes", "statements", "holds"] as const}>{tab === "findings" && <Findings go={setTab} />}{tab === "quotes" && <Quotes />}{tab === "statements" && <Statements />}{tab === "holds" && <Holds />}</SlideView>
+      <div className="mb-4"><ReconSampleCard /></div>
+      <div className="mb-4"><PillTabs id="recon" label="Reconcile views" value={tab} onChange={setTab} items={[{ value: "findings", label: "Findings", count: open }, { value: "quotes", label: "Quotes" }, { value: "statements", label: "Statements" }, { value: "rates", label: "Rates by date" }, { value: "holds", label: "Rate holds" }]} /></div>
+      <SlideView value={tab} order={["findings", "quotes", "statements", "rates", "holds"] as const}>{tab === "findings" && <Findings go={setTab} />}{tab === "quotes" && <Quotes />}{tab === "statements" && <StatementsTab />}{tab === "rates" && <RateSchedule />}{tab === "holds" && <Holds />}</SlideView>
     </>
   );
 }

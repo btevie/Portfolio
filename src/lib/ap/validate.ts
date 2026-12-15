@@ -1,6 +1,6 @@
 import { parseISO } from "../audit/normalize";
 import { isValidDecimal } from "../audit/money";
-import type { ApState, CodingEntry, PayDetails, WorkpaperEntry } from "../types";
+import type { CloseSnapshot, ApState, CodingEntry, PayDetails, WorkpaperEntry } from "../types";
 import { verifyWorkpaper, WORKPAPER_MAX } from "./workpaper";
 
 type Obj = Record<string, unknown>;
@@ -11,6 +11,13 @@ const METHODS = new Set(["bank_transfer", "direct_debit", "card", "cheque", "oth
 const KINDS = new Set(["rule_eval", "quant_eval", "override", "baseline", "coding", "signoff", "export"]);
 const safeKey = (k: string) => k !== "__proto__" && k !== "constructor" && k.length <= 120;
 
+const AMOUNT = /^-?\d{1,15}\.\d{2,8}$/;
+function isSnapshot(x: unknown): x is CloseSnapshot {
+  const s = x as CloseSnapshot | undefined;
+  return !!s && typeof s.digest === "string" && /^[0-9a-f]{64}$/.test(s.digest) && Array.isArray(s.totals) && s.totals.length <= 50
+    && s.totals.every((t) => !!t && typeof t.currency === "string" && /^[A-Z]{3}$/.test(t.currency) && Number.isInteger(t.bills) && [t.billed, t.credited, t.paid, t.outstanding].every((a) => typeof a === "string" && AMOUNT.test(a)));
+}
+
 /** A valid PayDetails, or null. Unknown keys are dropped. */
 export function cleanDetails(x: unknown): PayDetails | null {
   if (!isObj(x)) return null;
@@ -19,6 +26,10 @@ export function cleanDetails(x: unknown): PayDetails | null {
   if (x.accountSuffix !== undefined) { if (!str(x.accountSuffix, 6) || !/^\d*$/.test(x.accountSuffix)) return null; if (x.accountSuffix) out.accountSuffix = x.accountSuffix; }
   if (x.method !== undefined) { if (typeof x.method !== "string" || !METHODS.has(x.method)) return null; out.method = x.method as PayDetails["method"]; }
   if (x.payee !== undefined) { if (!str(x.payee, 80)) return null; if (x.payee) out.payee = x.payee; }
+  if (x.swift !== undefined) { if (!str(x.swift, 11) || !/^[A-Z0-9]*$/.test(x.swift)) return null; if (x.swift) out.swift = x.swift; }
+  if (x.account !== undefined) { if (!str(x.account, 30) || !/^\d*\|?\d*$/.test(x.account)) return null; if (x.account) out.account = x.account; }
+  if (x.taxId !== undefined) { if (!str(x.taxId, 20) || !/^[A-Z0-9]*$/.test(x.taxId)) return null; if (x.taxId) out.taxId = x.taxId; }
+  if (x.remitEmail !== undefined) { if (!str(x.remitEmail, 190) || !/^[^\s<>"]*$/.test(x.remitEmail)) return null; if (x.remitEmail) out.remitEmail = x.remitEmail; }
   return out;
 }
 
@@ -49,9 +60,17 @@ export function cleanAp(x: unknown): { ap?: ApState; dropped: number; chainBroke
     }
     if (Object.keys(o).length) ap.coding = o;
   }
+  if (isObj(x.tags)) {
+    const o: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(x.tags)) {
+      const t = Array.isArray(v) ? v.filter((n): n is string => str(n, 30) && n.trim() === n && n.length > 0) : [];
+      if (safeKey(k) && t.length && t.length <= 8 && t.length === (v as unknown[]).length && new Set(t.map((n) => n.toLowerCase())).size === t.length) o[k] = t; else dropped++;
+    }
+    if (Object.keys(o).length) ap.tags = o;
+  }
   if (isObj(x.signoffs)) {
     const o: NonNullable<ApState["signoffs"]> = {};
-    for (const [k, v] of Object.entries(x.signoffs)) { if (/^\d{4}-\d{2}$/.test(k) && isObj(v) && v.period === k && str(v.at, 40) && Number.isInteger(v.openItems) && (v.note === undefined || str(v.note, 300))) o[k] = { period: k, at: v.at, openItems: v.openItems as number, ...(v.note ? { note: v.note as string } : {}) }; else dropped++; }
+    for (const [k, v] of Object.entries(x.signoffs)) { if (/^\d{4}-\d{2}$/.test(k) && isObj(v) && v.period === k && str(v.at, 40) && Number.isInteger(v.openItems) && (v.note === undefined || str(v.note, 300))) o[k] = { period: k, at: v.at, openItems: v.openItems as number, ...(v.note ? { note: v.note as string } : {}), ...(isSnapshot(v.snapshot) ? { snapshot: v.snapshot } : {}) }; else dropped++; }
     if (Object.keys(o).length) ap.signoffs = o;
   }
   if (isObj(x.cash) && str(x.cash.available, 20) && str(x.cash.buffer, 20) && isValidDecimal(x.cash.available) && isValidDecimal(x.cash.buffer) && str(x.cash.currency, 3)) ap.cash = { available: x.cash.available, buffer: x.cash.buffer, currency: x.cash.currency };

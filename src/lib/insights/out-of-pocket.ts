@@ -11,7 +11,7 @@ export interface CapRow { invoice: Invoice; running: string; overCap: string }
 export function trackCap(invoices: Invoice[], plan: OutOfPocketPlan): { spent: string; remaining: string; rows: CapRow[] } {
   const end = addMonths(plan.yearStart, 12);
   const bills = invoices
-    .filter((i) => plan.vendorIds.includes(i.vendorId) && i.currency === plan.currency && !i.isCredit && !isSimulated(i) && parseISO(i.date) !== null && i.date >= plan.yearStart && i.date < end)
+    .filter((i) => plan.vendorIds.includes(i.vendorId) && i.currency === plan.currency && !i.isCredit && !isSimulated(i) && !i.voided && parseISO(i.date) !== null && i.date >= plan.yearStart && i.date < end)
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)
     .filter((i, n, all) => !all.slice(0, n).some((o) => isDuplicateCopy(o, i)));
   const cap = D(plan.cap);

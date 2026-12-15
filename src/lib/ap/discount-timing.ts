@@ -16,25 +16,42 @@ export interface Terms { discount?: DiscountTerm; lateFee?: LateFee }
 
 const num = (s: string) => s.replace(",", ".");
 const DISCOUNT = /(\d{1,2}(?:[.,]\d{1,2})?)\s*%\s*(?:betalingskorting|korting|skonto|early[- ]payment\s+discount|prompt[- ]payment\s+discount|cash\s+discount|discount)\D{0,30}?(\d{1,3})\s*(?:dag|dagen|day|days|tage|tagen)/i;
-const SLASH = /\b(\d{1,2}(?:[.,]\d{1,2})?)\s*\/\s*(\d{1,3})\s*(?:net|netto|n)\s*(\d{1,3})\b/i;
+const SLASH = /\b(\d{1,2}(?:[.,]\d{1,2})?)\s*%?\s*\/\s*(\d{1,3})\s*(?:days?\s*)?[,;]?\s*(?:net|netto|n)\s*[/:]?\s*(\d{1,3})\b/i;
+/** "2% 10 days, net 30" and "2% 10, net 30". */
+const PCT_DAYS_NET = /\b(\d{1,2}(?:[.,]\d{1,2})?)\s*%\s*(\d{1,3})\s*(?:days?|tage[n]?|dagen)?\s*[,;]?\s*(?:net|netto|n)\s*[/:]?\s*(\d{1,3})\b/i;
+/** "Skonto 2% bei Zahlung innerhalb von 10 Tagen", "discount of 2% within 10 days". */
+const WORD_FIRST = /(?:skonto|discount|korting|betalingskorting|escompte)\D{0,25}?(\d{1,2}(?:[.,]\d{1,2})?)\s*%\D{0,50}?(\d{1,3})\s*(?:tage[n]?|days?|dag(?:en)?|jours?)/i;
+/** "within 10 days 2% discount": only when the text says discount, so a late-fee line is never read as one. */
+const DAYS_FIRST = /(?:within|innerhalb(?:\s+von)?|binnen)\s*(\d{1,3})\s*(?:tage[n]?|days?|dag(?:en)?)\D{0,30}?(\d{1,2}(?:[.,]\d{1,2})?)\s*%/i;
+const DISC_WORD = /discount|skonto|korting|escompte|sconto|descuento/i;
 const LATE_KW = /\b(?:late|overdue|interest|penalty|rente|verzuim|achterstallig|aanmaning|verzug|mahngeb)/i;
+const CLAUSES = /[;|]|\.(?=\s)|,\s*(?=late|overdue|interest|penalty|verzug|rente|mahngeb)/i;
+const NO_DISCOUNT = /\b(?:no|not|none|without|geen|kein\w*|ohne|sans)\b[^.;|]{0,25}?(?:discount|skonto|korting|escompte|sconto|descuento)|(?:discounts?|skonto|korting)\s+(?:is\s+|are\s+)?(?:not|n't)\b/i;
 const PCT = /(\d{1,2}(?:[.,]\d{1,2})?)\s*%/;
 const FLAT = /(?:€|\$|£|eur|usd|gbp)\s*(\d{1,6}(?:[.,]\d{1,2})?)|\b(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:€|eur|usd|gbp)\b/i;
 const MONTH = /\b(?:per|a|each|every|\/)\s*month\b|\bmonthly\b|per\s+maand|maandelijks|pro\s+monat/i;
 const DAY = /\b(?:per|a|each|every|\/)\s*day\b|\bdaily\b|per\s+dag|dagelijks|pro\s+tag/i;
 
+/** The early-payment discount stated in one piece of text, or undefined. Nothing is assumed: a percentage without a number of days is not a discount term. */
+export function parseDiscountText(raw: string): DiscountTerm | undefined {
+  const src = raw.trim().slice(0, 120);
+  const s = SLASH.exec(raw) ?? PCT_DAYS_NET.exec(raw);
+  if (s) return { pct: num(s[1]), days: Number(s[2]), netDays: Number(s[3]), source: src };
+  const m = DISCOUNT.exec(raw) ?? WORD_FIRST.exec(raw);
+  if (m) return { pct: num(m[1]), days: Number(m[2]), netDays: null, source: src };
+  // "Within 10 days 2% discount": the discount word, the days and the percentage must sit in one clause, and not be denied ("no discount").
+  const r = raw.split(CLAUSES).map((c) => (DISC_WORD.test(c) && !NO_DISCOUNT.test(c) ? DAYS_FIRST.exec(c) : null)).find(Boolean) ?? null;
+  return r ? { pct: num(r[2]), days: Number(r[1]), netDays: null, source: src } : undefined;
+}
+
 /** Early-payment discount and late-fee rules printed on a bill (line text or the number field). Only what is stated is returned; nothing is assumed. */
 export function parseTerms(inv: Invoice): Terms {
   const out: Terms = {};
-  const lines = [inv.number, ...inv.lineItems.map((l) => l.description)];
+  const lines = [inv.number, ...(inv.paymentTerms ? [inv.paymentTerms] : []), ...inv.lineItems.map((l) => l.description)];
   for (const raw of lines) {
-    if (!out.discount) {
-      const s = SLASH.exec(raw);
-      if (s) out.discount = { pct: num(s[1]), days: Number(s[2]), netDays: Number(s[3]), source: raw.trim().slice(0, 120) };
-      else { const m = DISCOUNT.exec(raw); if (m) out.discount = { pct: num(m[1]), days: Number(m[2]), netDays: null, source: raw.trim().slice(0, 120) }; }
-    }
+    if (!out.discount) out.discount = parseDiscountText(raw);
     // A line can carry both terms ("2% within 10 days; late fee 1.5% per month"): read the late-fee clause on its own.
-    for (const clause of raw.split(/[;|]|\.(?=\s)/)) {
+    for (const clause of raw.split(CLAUSES)) {
       if (out.lateFee || !LATE_KW.test(clause) || DISCOUNT.test(clause)) continue;
       const src = clause.trim().slice(0, 120), pct = PCT.exec(clause), flat = FLAT.exec(clause);
       if (pct) out.lateFee = MONTH.test(clause) ? { kind: "pct_per_month", pct: num(pct[1]), source: src } : DAY.test(clause) ? { kind: "pct_per_day", pct: num(pct[1]), source: src } : { kind: "pct_once", pct: num(pct[1]), source: src };

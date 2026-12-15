@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Pricing" };
 
 const CHECKOUT = process.env.NEXT_PUBLIC_CHECKOUT_URL;
 const Buy = ({ plan }: { plan: string }) => CHECKOUT
-  ? <a href={`${CHECKOUT}?plan=${plan}`} className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">Buy {plan}</a>
+  ? <a href={`${CHECKOUT}?plan=${plan}`} className="inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">Buy {plan}</a>
   : <span className="text-sm text-muted-foreground">Not on sale yet.</span>;
 
 const EXAMPLE = "100.00";

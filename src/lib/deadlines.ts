@@ -3,6 +3,7 @@ import type { Audits } from "./data/selectors";
 import { isOpen } from "./data/selectors";
 import { isSimulated } from "./evidence";
 import { parseISO } from "./audit/normalize";
+import { dayOf } from "./calendar-date";
 
 /** A real, user-entered date worth a calendar reminder. `date` is YYYY-MM-DD. */
 export type Deadline = { uid: string; date: string; title: string; note: string };
@@ -32,7 +33,8 @@ export function upcomingDeadlines(state: AppState, audits: Audits, now = Date.no
     if (c.status !== "disputed" || !Number.isFinite(t) || !notify(c.vendorId)) continue;
     out.push({ uid: `reply-${c.id}`, date: ymd(t + wait * DAY), title: `Follow up: ${c.vendorName}`, note: `No update expected after ${wait} days on "${c.title}".` });
   }
-  return out.filter((d) => Date.parse(d.date) >= now - DAY).sort((a, b) => a.date.localeCompare(b.date) || a.uid.localeCompare(b.uid));
+  // Calendar days: a deadline today stays on the list until tomorrow, in any timezone.
+  return out.filter((d) => d.date >= dayOf(now)).sort((a, b) => a.date.localeCompare(b.date) || a.uid.localeCompare(b.uid));
 }
 
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/[,;]/g, (m) => `\\${m}`);

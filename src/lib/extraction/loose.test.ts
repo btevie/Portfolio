@@ -69,6 +69,17 @@ describe("messy pasted bills are read instead of rejected", () => {
     expect(e.lowConfidence).toContain("date");
     expect(e.notes?.join(" ")).toMatch(/day-first/);
   });
+  it("reads an ambiguous date month-first on a dollar bill, and still asks", () => {
+    const e = parseText("Shop\nDate 03/04/2026\nThing $4.00\nTotal $4.00", "USD");
+    expect(e.date).toBe("2026-03-04");
+    expect(e.lowConfidence).toContain("date");
+    expect(e.notes?.join(" ")).toMatch(/month-first, because the bill is in dollars/);
+  });
+  it("a day above 12 settles the order whatever the currency", () => {
+    const e = parseText("Shop\nDate 25/03/2026\nThing $4.00\nTotal $4.00", "USD");
+    expect(e.date).toBe("2026-03-25");
+    expect(e.lowConfidence).not.toContain("date");
+  });
   it("a bare total still yields something to confirm, and says so", () => {
     const e = parseText("Water company\ntotal due 45.00", "EUR");
     expect(e.lines).toHaveLength(1);

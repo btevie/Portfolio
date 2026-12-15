@@ -1,3 +1,4 @@
+import { quantOf } from "../quant-config";
 import type { AuditFinding, Invoice } from "../../types";
 import { scaled } from "../currency-scale";
 
@@ -25,12 +26,11 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
 }
 import { D, formatMoney, str2 } from "../money";
 import { cascadeOvercharge } from "../quant/cascade";
-import { DUPLICATE_COPY_WINDOW_DAYS, earlierSameVendor, isDuplicateCopy } from "../history";
+import { earlierSameVendor, isDuplicateCopy } from "../history";
 import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../normalize";
 import type { Rule } from "../types";
 import { makeFinding } from "./util";
 
-const NEAR_WINDOW_DAYS = DUPLICATE_COPY_WINDOW_DAYS;
 const TYPO_WINDOW_DAYS = 21;
 
 /**
@@ -113,7 +113,7 @@ export const duplicateInvoiceRule: Rule = (inv, ctx) => {
   const t = parseISO(inv.date);
   const near = earlier.find((o) => {
     const ot = parseISO(o.date);
-    return t !== null && ot !== null && D(o.total).eq(D(inv.total)) && Math.abs(daysBetween(ot, t)) <= NEAR_WINDOW_DAYS;
+    return t !== null && ot !== null && D(o.total).eq(D(inv.total)) && quantOf(ctx.config).duplicateWindow && Math.abs(daysBetween(ot, t)) <= quantOf(ctx.config).dupDays; // window and switch from Quant & Audit Controls
   });
   if (near) {
     out.push(makeFinding(inv, {
@@ -134,7 +134,7 @@ export const duplicateInvoiceRule: Rule = (inv, ctx) => {
 
   const typo = number ? earlier.find((o) => {
     const ot = parseISO(o.date);
-    return t !== null && ot !== null && D(inv.total).gt(0) && D(o.total).eq(D(inv.total)) && Math.abs(daysBetween(ot, t)) <= TYPO_WINDOW_DAYS && looksMistyped(normalizeInvoiceNumber(o.number), number);
+    return t !== null && ot !== null && D(inv.total).gt(0) && D(o.total).eq(D(inv.total)) && quantOf(ctx.config).duplicateWindow && Math.abs(daysBetween(ot, t)) <= Math.max(TYPO_WINDOW_DAYS, quantOf(ctx.config).dupDays) && looksMistyped(normalizeInvoiceNumber(o.number), number);
   }) : undefined;
   if (typo) {
     out.push(makeFinding(inv, {
@@ -159,7 +159,7 @@ export const duplicateInvoiceRule: Rule = (inv, ctx) => {
       const ot = parseISO(o.date);
       if (ot === null) continue;
       const gap = Math.abs(daysBetween(ot, t));
-      if (gap > 14) continue;
+      if (!quantOf(ctx.config).duplicateWindow || gap > Math.max(14, quantOf(ctx.config).dupDays)) continue;
 
       const sim = jaccardSimilarity(myTokens, lineTokenSet(o));
       const ratio = D(o.total).gt(0) ? D(inv.total).minus(D(o.total)).abs().div(D(o.total)) : D(1);

@@ -1,3 +1,4 @@
+import { quantOf } from "../quant-config";
 import type { AuditFinding, Invoice } from "../../types";
 import { priorInvoices } from "../history";
 import { D, formatMoney, str2 } from "../money";
@@ -77,7 +78,7 @@ export const datesRule: Rule = (inv, ctx) => {
 
   const terms = daysBetween(d, due);
   const prior = priorInvoices(inv, ctx);
-  if (due >= d && prior.length >= ctx.config.minHistory) {
+  if (quantOf(ctx.config).cadenceShift && due >= d && prior.length >= ctx.config.minHistory) {
     const priorTerms = prior.map((p) => { const a = parseISO(p.date), b = parseISO(p.dueDate); return a !== null && b !== null ? daysBetween(a, b) : null; }).filter((x): x is number => x !== null);
     const counts = new Map<number, number>();
     priorTerms.forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1));

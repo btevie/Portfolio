@@ -173,6 +173,7 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
       </Tabs>
 
       <div className="space-y-2 border-t border-line pt-3 text-sm">
+        <p className="text-sm"><a href="/medical-audit" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-2">Open the private medical audit</a> <span className="text-muted-foreground">(encrypted, no network)</span></p>
         <p role="note" className="flex flex-wrap items-center gap-1.5 text-muted-foreground"><Lock className="size-4" aria-hidden />Saved unencrypted. <Link href="/settings?tab=privacy" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-2">Turn on the lock</Link><InfoTip label="sensitive medical details">Anyone who uses this browser profile could read them. Don’t use Overbill for medical bills on a shared or public computer. <Link href="/data" className="underline">Make an encrypted backup</Link> for a locked copy. Don’t put diagnoses or patient numbers in notes.</InfoTip></p>
         <Sheet>
           <SheetTrigger className="min-h-11 cursor-pointer font-medium underline underline-offset-2">Need help with insurance terms?</SheetTrigger>

@@ -1,3 +1,4 @@
+import { quantOf } from "./quant-config";
 import { deepFreeze } from "../freeze";
 import { domainFindings } from "../domain";
 import { quantOutlierFindings } from "./quant-outlier";
@@ -27,6 +28,10 @@ import { duplicateInvoiceRule, duplicateLineRule } from "./rules/duplicates";
 import { unexpectedFeeRule } from "./rules/fees";
 import { priceHistoryRule } from "./rules/price";
 import { taxRule } from "./rules/tax";
+import { benfordFindings } from "./benford";
+import { resolveQuant, type DetectorId } from "./quant-config";
+import { priorInvoices } from "./history";
+import { toMinor } from "../engine/minor";
 import { DEFAULT_CONFIG, SENSITIVITY_SCALE, type AuditConfig, type AuditContext, type AuditResult, type Rule } from "./types";
 
 export const RULES: (AuditRule & { run: Rule })[] = deepFreeze([
@@ -42,9 +47,33 @@ export const RULES: (AuditRule & { run: Rule })[] = deepFreeze([
 
 export const RULE_META: AuditRule[] = RULES.map(({ id, name, description }) => ({ id, name, description }));
 
-export function configFromSettings(s: Pick<UserSettings, "sensitivity" | "disabledRules"> & Partial<Pick<UserSettings, "thresholds" | "tolerance">>): AuditConfig {
+export function configFromSettings(s: Pick<UserSettings, "sensitivity" | "disabledRules"> & Partial<Pick<UserSettings, "thresholds" | "tolerance" | "quant">>, who?: { vendorId?: string; category?: string }): AuditConfig {
   const scale = s.sensitivity === "custom" ? 1 : SENSITIVITY_SCALE[s.sensitivity];
-  return { ...DEFAULT_CONFIG, ...(s.thresholds ? { thresholds: s.thresholds } : {}), ...(s.tolerance ? { roundingTolerance: s.tolerance } : {}), sensitivityScale: scale, disabledRules: s.disabledRules };
+  const quant = resolveQuant(s.quant, who);
+  // With Quant & Audit Controls stored, the cent allowance follows them; without, the old single tolerance keeps working.
+  const roundingTolerance = s.quant ? (Math.min(quant.upper.capMinor, quant.lower.capMinor) / 100).toFixed(2) : s.tolerance || DEFAULT_CONFIG.roundingTolerance;
+  return { ...DEFAULT_CONFIG, ...(s.thresholds ? { thresholds: s.thresholds } : {}), roundingTolerance, sensitivityScale: scale, disabledRules: s.disabledRules, quant };
+}
+
+/**
+ * De minimis floor: a finding worth less than the floor (in the bill's minor units) is left out, unless the same check turned up
+ * below the floor on each of the vendor's last N bills in a row. Integer minor-unit comparison only; floor 0 changes nothing.
+ */
+function applyFloor(invoice: Invoice, ctx: AuditContext, findings: AuditFinding[], depth = 0): AuditFinding[] {
+  const { floorMinor, repeatN } = quantOf(ctx.config);
+  if (floorMinor <= 0) return findings;
+  const small = (f: AuditFinding) => !f.informational && D(f.amountAtRisk).gt(0) && toMinor(f.amountAtRisk, invoice.currency) < BigInt(floorMinor);
+  if (!findings.some(small)) return findings;
+  const checkKind = (f: AuditFinding) => `${f.ruleId}:${(f.id.split(":")[2] ?? "").split("-")[0]}`; // the check, not the line: line ids differ from bill to bill
+  if (repeatN >= 2 && depth === 0) {
+    const earlier = priorInvoices(invoice, ctx).slice(-(repeatN - 1));
+    if (earlier.length === repeatN - 1) {
+      const open = { ...ctx, config: { ...ctx.config, quant: { ...quantOf(ctx.config), floorMinor: 0 } } };
+      const seenOn = earlier.map((p) => new Set(auditInvoice(p, open).findings.filter((f) => !f.informational && D(f.amountAtRisk).gt(0) && toMinor(f.amountAtRisk, p.currency) < BigInt(floorMinor)).map(checkKind)));
+      return findings.filter((f) => !small(f) || seenOn.every((seen) => seen.has(checkKind(f))));
+    }
+  }
+  return findings.filter((f) => !small(f));
 }
 
 const SEV = { high: 0, medium: 1, low: 2 } as const;
@@ -63,7 +92,15 @@ export function classify(findings: AuditFinding[]): Classification {
 /** Pure, deterministic audit. No I/O, no LLM, no floating point money. */
 export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
   const active = RULES.filter((r) => !ctx.config.disabledRules.includes(r.id as RuleId));
-  const forensic = [...forensicAuditFindings(invoice, ctx), ...inflationIndexFindings(invoice, ctx), ...forecastAnomalyFindings(invoice, ctx), ...vendorGraphFindings(invoice, ctx), ...reconcileMathFindings(invoice), ...quantOutlierFindings(invoice, ctx), ...unitDecompositionFindings(invoice, ctx), ...holtSeasonalFindings(invoice, ctx), ...paymentGuardFindings(invoice, ctx), ...semanticNoveltyFindings(invoice, ctx), ...wkiStaircaseFindings(invoice, ctx), ...roundingBiasFindings(invoice, ctx), ...paymentArbitrageFindings(invoice), ...shrinkflationFindings(invoice, ctx), ...tacticFindings(invoice, ctx)].filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
+  const q = quantOf(ctx.config);
+  // A detector is off when its switch is off; a statistical one also waits until the vendor has enough earlier bills.
+  const on = (id: DetectorId) => q.detectors[id] !== false;
+  const enough = priorInvoices(invoice, ctx).length >= q.minHistory;
+  const run = (id: DetectorId, stat: boolean, f: () => AuditFinding[]) => (on(id) && (!stat || enough) ? f() : []);
+  const forensic = [...(on("zscore") && enough || q.roundNumber ? forensicAuditFindings(invoice, ctx) : []), ...run("inflation", false, () => inflationIndexFindings(invoice, ctx)), ...run("forecast", true, () => forecastAnomalyFindings(invoice, ctx)), ...run("vendorGraph", false, () => vendorGraphFindings(invoice, ctx)), ...run("subsetSum", false, () => reconcileMathFindings(invoice)), ...run("mad", true, () => quantOutlierFindings(invoice, ctx)), ...run("unitDecomp", false, () => unitDecompositionFindings(invoice, ctx)), ...run("holt", true, () => holtSeasonalFindings(invoice, ctx)), ...run("paymentGuard", false, () => paymentGuardFindings(invoice, ctx)), ...run("novelty", false, () => semanticNoveltyFindings(invoice, ctx)), ...run("staircase", false, () => wkiStaircaseFindings(invoice, ctx)), ...run("roundingBias", false, () => roundingBiasFindings(invoice, ctx)), ...run("paymentArbitrage", false, () => paymentArbitrageFindings(invoice)), ...run("shrinkflation", false, () => shrinkflationFindings(invoice, ctx)), ...run("tactics", false, () => tacticFindings(invoice, ctx)), ...benfordFindings(invoice, ctx)]
+    .filter((f) => !ctx.config.disabledRules.includes(f.ruleId))
+    .filter((f) => !f.id.includes(":forensic-zscore") || (on("zscore") && enough))
+    .filter((f) => !f.id.includes(":forensic-round-") || q.roundNumber);
   const core = active.flatMap((r) => r.run(invoice, ctx));
   // The statistical price detectors (CUSUM, forecasting, inflation index, ...) are for increases the core rules miss. When a core
   // price or contract-rate finding already explains this invoice they would report, and add to the amount at stake, the same money again.
@@ -84,14 +121,16 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     if (lines.length) lines.forEach((id) => coveredLines.add(id)); else { wholeInvoiceExplained = true; if (D(f.amountAtRisk).gt(wholeInvoiceAmount)) wholeInvoiceAmount = D(f.amountAtRisk); }
   }
   const itemLines = invoice.lineItems.filter((l) => l.kind === "item");
+  // The digit-pattern hint shares the price_history rule id but says nothing about this bill's price: it neither hides nor is hidden by a price finding.
+  const isHint = (f: AuditFinding) => f.id.includes(":forensic-benford");
   const alreadyCovered = (f: AuditFinding) => {
-    if (f.ruleId !== "price_history") return false;
+    if (f.ruleId !== "price_history" || isHint(f)) return false;
     if (wholeInvoiceExplained) return true;
     if (!coveredLines.size) return false;
     const lines = lineIdsIn(f);
     return lines.length ? lines.every((id) => coveredLines.has(id)) : itemLines.length === 1 && coveredLines.has(itemLines[0].id);
   };
-  const drift = cusumChangePointFindings(invoice, ctx).filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
+  const drift = run("cusum", true, () => cusumChangePointFindings(invoice, ctx)).filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
   // The threshold-hugging note on a fee the core fee rule already counts would put the same money at stake twice; keep the note, drop its amount.
   const feeCounted = new Set(core.filter((f) => f.ruleId === "unexpected_fee" && D(f.amountAtRisk).gt(0)).flatMap(lineIdsIn));
   // Sector rules (medical, tariff, usage log) sit between the core rules and the statistical detectors: the same money is only put at stake once.
@@ -110,7 +149,7 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     return covered ? { ...f, amountAtRisk: "0.00" } : f;
   });
   // A slow creep over many bills, reported only when nothing else already speaks about the price.
-  const trend = drift.length || [...core, ...forensic].some((f) => f.ruleId === "price_history") ? [] : driftFindings(invoice, ctx).filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
+  const trend = drift.length || [...core, ...forensic].some((f) => f.ruleId === "price_history" && !isHint(f)) ? [] : run("trend", true, () => driftFindings(invoice, ctx)).filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
   const extra = [...forensic, ...drift, ...trend].filter((f) => !alreadyCovered(f))
     .map((f) => {
       const lines = lineIdsIn(f);
@@ -118,7 +157,7 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
         || (f.ruleId === "price_history" && !lines.length && itemLines.length === 1 && domain.some((d) => isPrice(d) && D(d.amountAtRisk).gt(0)));
       return repeat ? { ...f, amountAtRisk: "0.00" } : f;
     });
-  const findings = [...core, ...domain, ...extra]
+  const findings = applyFloor(invoice, ctx, [...core, ...domain, ...extra])
     .sort((a, b) => (a.classification === b.classification ? 0 : a.classification === "LIKELY_ERROR" ? -1 : 1) || SEV[a.severity] - SEV[b.severity]);
   return {
     invoiceId: invoice.id,

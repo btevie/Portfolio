@@ -128,6 +128,7 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
 
   // ---- dates ----
   let ambiguousDate = false;
+  let monthFirst = false;
   const dates: { iso: string; role: "due" | "invoice" | "none"; ambiguous: boolean }[] = [];
   const scrub = (line: string) => {
     let rest = line;
@@ -139,6 +140,8 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
         let r = p.read(m);
         // Dutch/European bill: "04-05-2026" is 4 May, never 5 April, and is not a question for the user.
         if (r?.ambiguous && euDates) r = { ...r, ambiguous: false };
+        // A dollar bill with 03/11/2026 is far more likely March 11 than 3 November: read it month-first, and still ask.
+        else if (r?.ambiguous && locale === "us") { monthFirst = true; r = { ...r, m: r.d, d: r.m }; }
         const iso = r ? isoOf(r.y, r.m, r.d) : null;
         if (!iso) return " ";
         // The label belongs to the date right after it: look only at the words just before this date.
@@ -249,14 +252,15 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
   const invoiceDate = dates.find((d) => d.role === "invoice") ?? dates.find((d) => d.role === "none");
   const dueDate = dates.find((d) => d.role === "due") ?? dates.find((d) => d !== invoiceDate && d.role === "none");
   let acceptedDue = dueDate;
+  let readMonthFirst = monthFirst; // the order the dates were finally read in, after any repair below
   ambiguousDate = Boolean((invoiceDate?.ambiguous) || (dueDate?.ambiguous));
   if (invoiceDate && dueDate && dueDate.iso < invoiceDate.iso) {
     // A due date before the invoice date is a misread. Try the month-first reading of ambiguous dates; otherwise do not accept the due date.
     const flip = (d: { iso: string; ambiguous: boolean }) => { const [y, a, b] = d.iso.split("-"); return d.ambiguous ? isoOf(+y, +b, +a) : null; };
     const inv2 = flip(invoiceDate) ?? invoiceDate.iso, due2 = flip(dueDate) ?? dueDate.iso;
     if ((flip(invoiceDate) || flip(dueDate)) && due2 >= inv2) {
-      invoiceDate.iso = inv2; dueDate.iso = due2;
-      notes.push("The dates only made sense month-first (due date after invoice date), so they were read that way: confirm them.");
+      invoiceDate.iso = inv2; dueDate.iso = due2; readMonthFirst = !monthFirst;
+      notes.push(`The dates only made sense ${monthFirst ? "day-first" : "month-first"} (due date after invoice date), so they were read that way: confirm them.`);
     } else {
       acceptedDue = undefined;
       notes.push(`The due date (${dueDate.iso}) is before the invoice date (${invoiceDate.iso}), so it was not accepted. Enter it by hand.`);
@@ -283,7 +287,7 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
   }
   if (lines.length && !totalOnly) notes.push(`Read ${lines.length} line${lines.length === 1 ? "" : "s"} from free text by matching amounts and keywords. Check each one against the bill.`);
   if (usedQtyPrefix) notes.push("Where a line starts with a quantity (for example “2x”), the amount was taken as the line total, not the price of one.");
-  if (ambiguousDate) notes.push("A date like 03/11/2026 could be day-first or month-first. It was read day-first: confirm it.");
+  if (ambiguousDate) notes.push(`A date like 03/11/2026 could be day-first or month-first. It was read ${readMonthFirst ? "month-first" : "day-first"}${readMonthFirst === monthFirst && monthFirst ? ", because the bill is in dollars" : ""}: confirm it.`);
   if (preferred && currency && currency !== preferred) notes.push(`The text mentions ${currency}, not your usual ${preferred}.`);
 
   return {

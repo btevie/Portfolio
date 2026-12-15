@@ -1,9 +1,11 @@
 import { D } from "../audit/money";
+import { governing } from "../engine/interval";
 import { normalizeDescription, normalizeInvoiceNumber, parseISO } from "../audit/normalize";
 import { splitCsv } from "../extraction/parsers";
 import { realBills } from "../parity/bills";
 import type { Invoice, ISODate } from "../types";
 import { addDays, cents, dayDiff, fromCents, make, money, type ReconFinding } from "./common";
+import { groupFindings, type StatementLink } from "./grouping";
 
 /* ───────────── quote / contract baselines ───────────── */
 /** What was agreed before billing: a quote or contract line. `qty` is the agreed quantity when there is one. */
@@ -16,11 +18,15 @@ export interface Quote { id: string; vendorId: string; label: string; match: str
 export function quoteDrift(inv: Invoice, quotes: Quote[]): ReconFinding[] {
   if (inv.isCredit || inv.extraction === "mock") return [];
   const out: ReconFinding[] = [];
-  for (const q of quotes) {
-    if (q.vendorId !== inv.vendorId || q.currency !== inv.currency || (q.validFrom && inv.date < q.validFrom) || (q.validTo && inv.date > q.validTo)) continue;
-    const key = normalizeDescription(q.match);
-    const lines = inv.lineItems.filter((l) => l.kind === "item" && D(l.total).gt(0) && normalizeDescription(l.description).includes(key));
-    if (!key || !lines.length) continue;
+  // Each line is judged against one quote: overlapping terms must not report the same money twice.
+  const terms = quotes.filter((q) => q.vendorId === inv.vendorId && q.currency === inv.currency).map((q) => ({ ...q, match: normalizeDescription(q.match), quote: q })).filter((t) => t.match);
+  const byQuote = new Map<Quote, Invoice["lineItems"]>();
+  for (const l of inv.lineItems) {
+    if (l.kind !== "item" || !D(l.total).gt(0)) continue;
+    const desc = normalizeDescription(l.description), t = governing(terms.filter((x) => desc.includes(x.match)), inv.date);
+    if (t) byQuote.set(t.quote, [...(byQuote.get(t.quote) ?? []), l]);
+  }
+  for (const [q, lines] of byQuote) {
     const qty = lines.reduce((a, l) => a.plus(D(l.quantity)), D(0)), total = lines.reduce((a, l) => a.plus(D(l.total)), D(0));
     if (qty.lte(0)) continue;
     const unit = total.div(qty), qUnit = D(q.unitPrice);
@@ -61,7 +67,19 @@ export function parseStatement(text: string): { lines: StatementLine[]; error?: 
 }
 
 /** Statement against the bills you saved: orphan charges, amounts that differ, payments that do not match, and credits that do not match. */
-export function reconcileStatement(st: Statement, invoices: Invoice[]): ReconFinding[] {
+export function reconcileStatement(st: Statement, invoices: Invoice[], links: StatementLink[] = []): ReconFinding[] {
+  // A saved group only counts while its bills still exist, belong to this vendor and share the statement's currency; otherwise its rows are matched like any other.
+  const byId = new Map(invoices.map((i) => [i.id, i]));
+  const mine = links.filter((l) => l.statementId === st.id && l.invoiceIds.every((id) => { const b = byId.get(id); return !!b && !b.isCredit && b.vendorId === st.vendorId && b.currency === st.currency; }));
+  if (!mine.length) return matchStatement(st, invoices);
+  // Rows and bills you grouped are compared as a group; everything else is matched as before. The whole statement still sets the period for credits,
+  // and a grouped bill keeps its payment and credit checks.
+  const rows = new Set(mine.flatMap((l) => l.lineIds)), bills = new Set(mine.flatMap((l) => l.invoiceIds));
+  const days = st.lines.map((l) => l.date).sort();
+  return [...matchStatement({ ...st, lines: st.lines.filter((l) => !rows.has(l.id)) }, invoices, { grouped: bills, from: days[0], to: days[days.length - 1] }), ...groupFindings(st, mine, invoices)];
+}
+
+function matchStatement(st: Statement, invoices: Invoice[], opt: { grouped?: Set<string>; from?: string; to?: string } = {}): ReconFinding[] {
   const out: ReconFinding[] = [];
   const mine = realBills(invoices).filter((i) => i.vendorId === st.vendorId && i.currency === st.currency);
   const creditNotes = invoices.filter((i) => i.isCredit && i.extraction !== "mock" && i.vendorId === st.vendorId && i.currency === st.currency);
@@ -70,14 +88,15 @@ export function reconcileStatement(st: Statement, invoices: Invoice[]): ReconFin
   const claimed = new Set<string>();
   const src = (l: StatementLine) => `Statement "${st.label}": ${l.date} ${l.ref || "no reference"} ${l.description} ${l.kind === "charge" ? "" : "-"}${money(l.amount, st.currency)}`;
   const o = (inv: Invoice | null, b: Parameters<typeof make>[1], date?: ISODate) => { const f = make(inv ?? { ...head }, b); if (date && !f.date) f.date = date; out.push(f); };
-  const dates = st.lines.map((l) => l.date).sort(), from = dates[0], to = dates[dates.length - 1];
+  const dates = st.lines.map((l) => l.date).sort(), from = opt.from ?? dates[0], to = opt.to ?? dates[dates.length - 1];
+  const charged = mine.filter((i) => !opt.grouped?.has(i.id)); // bills in a confirmed group are not matched to single charge rows
 
   const matchedInv = new Map<string, Invoice>(), chargedOn = new Map<string, { sum: number; n: number; line: StatementLine }>();
   // Lines that carry a reference go first, so a line without one can never take the bill another line names.
-  const charges = st.lines.filter((x) => x.kind === "charge").sort((a, b) => Number(!!byRef(b.ref, mine)) - Number(!!byRef(a.ref, mine)));
+  const charges = st.lines.filter((x) => x.kind === "charge").sort((a, b) => Number(!!byRef(b.ref, charged)) - Number(!!byRef(a.ref, charged)));
   for (const l of charges) {
-    let inv = byRef(l.ref, mine);
-    if (!inv && !normalizeInvoiceNumber(l.ref)) inv = mine.find((i) => !claimed.has(i.id) && cents(i.total) === cents(l.amount) && Math.abs(dayDiff(i.date, l.date)) <= 7);
+    let inv = byRef(l.ref, charged);
+    if (!inv && !normalizeInvoiceNumber(l.ref)) inv = charged.find((i) => !claimed.has(i.id) && cents(i.total) === cents(l.amount) && Math.abs(dayDiff(i.date, l.date)) <= 7);
     if (!inv) { o(null, { key: `${st.id}:${l.id}`, kind: "orphan_charge", severity: cents(l.amount) >= 5000 ? "high" : "medium", title: `Statement charge with no bill: ${l.description || l.ref}`, detail: `The statement lists ${money(l.amount, st.currency)} on ${l.date} that matches none of your saved bills.`,
       expected: "A bill for this charge", actual: money(l.amount, st.currency), amount: fromCents(cents(l.amount)), evidence: [src(l)], uncertainty: "The bill may simply not be saved here yet." }, l.date); continue; }
     claimed.add(inv.id); matchedInv.set(inv.id, inv);

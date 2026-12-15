@@ -1,3 +1,4 @@
+import { quantOf } from "./quant-config";
 import type { AuditFinding, Invoice } from "../types";
 import { netOf, priorInvoices } from "./history";
 import { D, formatMoney, str2 } from "./money";
@@ -27,7 +28,7 @@ export function cusumChangePointFindings(inv: Invoice, ctx: AuditContext): Audit
   // Minimum floor on sigma0 (1.5% of baseline) so ultra-flat subscriptions still have realistic slack
   const sigma0 = Math.max(Math.sqrt(refVar), mu0 * 0.015);
   const slackK = 0.5 * sigma0;
-  const thresholdH = 4.0 * sigma0;
+  const thresholdH = (5.5 - 0.5 * quantOf(ctx.config).creep) * sigma0; // creep sensitivity 1 to 5: limit 5.0σ down to 3.0σ (3 = the classic 4.0σ)
 
   const series = [...prior, inv];
   let cusumPos = 0;

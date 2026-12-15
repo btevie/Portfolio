@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useMemo } from "react";
-import dynamic from "next/dynamic";
-const Loading = () => <div role="status" className="grid h-48 animate-pulse place-items-center rounded-2xl bg-muted/60 text-sm text-muted-foreground">Loading your figures…</div>;
-const TrendsPanel = dynamic(() => import("@/components/analytics-panels").then((m) => m.TrendsPanel), { loading: Loading });
-const ChartCard = dynamic(() => import("@/components/charts/kpi-charts").then((m) => m.ChartCard), { loading: Loading });
+import { TrendsPanel } from "@/components/analytics-panels";
+import { ChartCard } from "@/components/charts/kpi-charts";
 import { CalendarClock } from "lucide-react";
 import { EmptyState, LinkButton } from "@/components/ui";
+import { isSimulated } from "@/lib/evidence";
+import { DiscountWatch } from "@/components/ap/discount-watch";
 import { SAMPLE_AUDIT_HREF } from "@/lib/sample-href";
 import { D, formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
@@ -33,6 +33,7 @@ export function OutlookView() {
   );
   return (
     <div className="grid min-w-0 gap-4">
+      <DiscountWatch invoices={state.invoices.filter((i) => !i.voided && !isSimulated(i))} withinDays={30} />
       <TrendsPanel part="panels" />
       <section aria-labelledby="outlook-h" className="min-w-0">
         <h2 id="outlook-h" className="mb-2 text-lg font-semibold">Spending outlook</h2>

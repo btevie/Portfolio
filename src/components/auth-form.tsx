@@ -278,7 +278,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
           onGoogle={GOOGLE_CLIENT_ID && (!up || (server && !server.enabled)) ? onGoogle : undefined} // the login server does not create accounts from Google
           submitLabel={busy ? "Securing your data…" : up ? "Sign up" : "Log in"}
           onSubmit={submit}
-          altAction={<Link href="/demo" className="inline-flex h-12 items-center justify-center rounded-xl border bg-background text-base font-semibold transition-colors hover:bg-muted">Try sample data</Link>}
+          altAction={<Link href="/demo" className="inline-flex h-12 items-center justify-center rounded-full border bg-background text-base font-semibold transition-colors hover:bg-muted">Try sample data</Link>}
           footer={<>{up ? "Already set up? " : "New here? "}<Link href={up ? "/log-in" : "/sign-up"} className="inline-flex min-h-11 items-center px-1 font-semibold text-primary hover:underline">{up ? "Log in" : "Sign up now"}</Link></>}
         />}
       </main>

@@ -1,3 +1,4 @@
+import { quantOf } from "./quant-config";
 import type { Invoice } from "../types";
 import { daysBetween, normalizeInvoiceNumber, normalizeVendor, parseISO, subtractMonths } from "./normalize";
 import { D, Decimal, pct, round2, str2, sum } from "./money";
@@ -69,10 +70,11 @@ export function priorInvoices(inv: Invoice, ctx: AuditContext): Invoice[] {
   let perList = priorCache.get(ctx.invoices);
   if (!perList) { perList = new Map(); priorCache.set(ctx.invoices, perList); }
   const hit = perList.get(inv.id);
-  if (hit && hit.inv === inv && hit.baseline === ctx.baseline) return [...hit.out];
+  const window = (list: Invoice[]) => { const n = quantOf(ctx.config ?? {}).lookback; return n > 0 && list.length > n ? list.slice(-n) : [...list]; }; // rolling baseline: the last N earlier bills, or all
+  if (hit && hit.inv === inv && hit.baseline === ctx.baseline) return window(hit.out);
   const out = computePrior(inv, ctx);
   perList.set(inv.id, { inv, baseline: ctx.baseline, out });
-  return [...out];
+  return window(out);
 }
 
 function computePrior(inv: Invoice, ctx: AuditContext): Invoice[] {

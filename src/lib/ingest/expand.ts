@@ -1,44 +1,83 @@
 import type { EmlContent } from "../extraction/eml";
 import { parseEmlSandboxed } from "../extraction/sandbox-parser";
+import { convertFile, extOf, fingerprint, INTAKE_EXT, makeFile, type Converted } from "./convert";
+import type { Decoder } from "./images";
+import { msgToEml } from "./msg";
 import { readZip } from "./zip";
 
-const WANTED = /\.(pdf|csv|xml|png|jpe?g|webp|eml)$/i;
-const MIME: Record<string, string> = { pdf: "application/pdf", csv: "text/csv", xml: "application/xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", eml: "message/rfc822" };
-const file = (name: string, data: BlobPart) => new File([data], name, { type: MIME[name.split(".").pop()!.toLowerCase()] ?? "" });
+const WANTED = new RegExp(`\\.(${INTAKE_EXT.filter((e) => e !== "zip").join("|")})$`, "i");
 export const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
+const IMAGE_NAME = /\.(png|jpe?g|webp|heic|heif|tiff?|bmp)$/i;
 
 /** `taken` means the email's attachments are already in `files`; otherwise the email itself is still to be dealt with. */
-export interface Expanded { files: File[]; mails: { name: string; mail: EmlContent; file: File; taken: boolean }[]; notes: string[] }
+export interface Expanded extends Converted { mails: { name: string; mail: EmlContent; file: File; taken: boolean }[] }
+
+export interface Progress { done: number; total: number; name: string }
+export interface ExpandOptions { parse?: (b: ArrayBuffer) => Promise<EmlContent>; decode?: Decoder; onProgress?: (p: Progress) => void }
 
 /**
- * Opens ZIP bundles and saved emails on this device. Attachments become files of their own. An email without invoice attachments is
- * returned with its parsed content, so the caller can decide whether it is a bill or a reply.
+ * Opens whatever was dropped, on this device: ZIP bundles, saved emails (.eml and Outlook .msg, with their attachments), spreadsheets, bank
+ * files, Word, RTF, web pages, text and camera or scan formats. Everything comes out as something the bill reader understands. Identical
+ * files in one batch are read once. A file that can't be read is listed with the reason, never dropped silently.
  */
-export async function expandBundle(input: File[], parse: (b: ArrayBuffer) => Promise<EmlContent> = parseEmlSandboxed): Promise<Expanded> {
-  const out: Expanded = { files: [], mails: [], notes: [] };
+export async function expandBundle(input: File[], parseOrOpts: ExpandOptions | ((b: ArrayBuffer) => Promise<EmlContent>) = {}): Promise<Expanded> {
+  const o: ExpandOptions = typeof parseOrOpts === "function" ? { parse: parseOrOpts } : parseOrOpts;
+  const parse = o.parse ?? parseEmlSandboxed;
+  const out: Expanded = { files: [], texts: [], statements: [], mails: [], notes: [], rejected: [] };
+  let total = Math.min(input.length, 100), done = 0;
+  const take = (c: Converted) => { out.files.push(...c.files); out.texts.push(...c.texts); out.statements.push(...c.statements); out.notes.push(...c.notes); out.rejected.push(...c.rejected); };
   async function one(f: File, fromZip: boolean) {
-    const ext = f.name.split(".").pop()?.toLowerCase();
+    o.onProgress?.({ done, total, name: f.name });
+    try { await open(f, fromZip); } finally { done++; o.onProgress?.({ done, total, name: f.name }); }
+  }
+  async function open(f: File, fromZip: boolean) {
+    let ext = extOf(f.name);
     if (ext === "zip" && !fromZip) {
-      if (f.size > MAX_ARCHIVE_BYTES) { out.notes.push(`${f.name} is larger than 25 MB.`); return; }
+      if (f.size > MAX_ARCHIVE_BYTES) { out.rejected.push({ name: f.name, reason: `${f.name} is larger than 25 MB.` }); return; }
       try {
         const z = await readZip(await f.arrayBuffer(), WANTED);
-        for (const e of z.files) await one(file(e.name, e.data as BlobPart), true);
+        total += z.files.length;
+        for (const e of z.files) await one(makeFile(e.name, e.data as BlobPart), true);
         out.notes.push(`${f.name}: ${z.files.length} file${z.files.length === 1 ? "" : "s"} unpacked on this device.`, ...z.skipped.slice(0, 5));
-      } catch (e) { out.notes.push(`${f.name}: ${e instanceof Error ? e.message : "could not be opened."}`); }
+      } catch (e) { out.rejected.push({ name: f.name, reason: `${f.name}: ${e instanceof Error ? e.message : "could not be opened."}` }); }
       return;
     }
-    if (ext !== "eml" || f.size > MAX_ARCHIVE_BYTES) { out.files.push(f); return; }
+    if (ext === "msg" && f.size <= MAX_ARCHIVE_BYTES) {
+      try { f = makeFile(f.name.replace(/\.msg$/i, ".eml"), msgToEml(await f.arrayBuffer())); ext = "eml"; out.notes.push(`${f.name.replace(/\.eml$/i, ".msg")} was opened as an Outlook message on this device.`); }
+      catch (e) { out.rejected.push({ name: f.name, reason: `${f.name}: ${e instanceof Error ? e.message : "could not be read."}` }); return; }
+    }
+    if ((ext !== "eml" && ext !== "msg") || f.size > MAX_ARCHIVE_BYTES) { take(await convertFile(f, { decode: o.decode })); return; }
     let mail: EmlContent;
     try { mail = await parse(await f.arrayBuffer()); } catch { out.files.push(f); return; } // the normal reader will say what is wrong
-    const docs = [...mail.pdfs, ...(mail.files ?? []).filter((x) => /\.(csv|xml)$/i.test(x.name))];
+    const files = mail.files ?? [];
+    const docs = [...mail.pdfs, ...files.filter((x) => !IMAGE_NAME.test(x.name))];
     // Pictures are usually logos; they are only used when there is nothing else and no billing table.
-    const images = (mail.files ?? []).filter((x) => /\.(png|jpe?g|webp)$/i.test(x.name) && x.data.byteLength > 30_000);
+    const images = files.filter((x) => IMAGE_NAME.test(x.name) && x.data.byteLength > 30_000);
     const attached = docs.length ? docs : mail.billLines?.length ? [] : images;
     if (attached.length) { // An attachment recognised by its content type may carry no usable extension (or an encoded name): give it one, or it is refused.
-      for (const a of attached) { const name = a.name.replace(/[/\\]/g, "_"); out.files.push(file(WANTED.test(name) || !mail.pdfs.includes(a) ? name : `${name.replace(/[^\w. -]+/g, "_").slice(0, 80)}.pdf`, a.data)); } out.notes.push(`${f.name}: ${attached.length} attachment${attached.length === 1 ? "" : "s"} taken out.`); }
+      for (const a of attached) {
+        const name = a.name.replace(/[/\\]/g, "_");
+        await one(makeFile(WANTED.test(name) || !mail.pdfs.includes(a) ? name : `${name.replace(/[^\w. -]+/g, "_").slice(0, 80)}.pdf`, a.data), true);
+      }
+      out.notes.push(`${f.name}: ${attached.length} attachment${attached.length === 1 ? "" : "s"} taken out.`);
+    }
     out.mails.push({ name: f.name, mail, file: f, taken: attached.length > 0 });
   }
   for (const f of input.slice(0, 100)) await one(f, false);
   if (input.length > 100) out.notes.push(`${input.length - 100} files were not opened: add at most 100 at once.`);
+  await dedupe(out);
   return out;
+}
+
+/** The same bytes twice in one batch (a file and the same file inside a ZIP, say) are read once. */
+async function dedupe(out: Expanded) {
+  const seen = new Set<string>();
+  const keep = async <T,>(items: T[], key: (t: T) => Promise<string>, name: (t: T) => string): Promise<T[]> => {
+    const kept: T[] = [];
+    for (const it of items) { const k = await key(it); if (seen.has(k)) out.notes.push(`${name(it)} is the same as a file already added, so it was read once.`); else { seen.add(k); kept.push(it); } }
+    return kept;
+  };
+  out.files = await keep(out.files, async (f) => `f:${await fingerprint(await f.arrayBuffer())}`, (f) => f.name);
+  out.texts = await keep(out.texts, (t) => fingerprint(t.text).then((h) => `t:${h}`), (t) => t.name);
+  out.statements = await keep(out.statements, (s) => fingerprint(s.csv).then((h) => `s:${h}`), (s) => s.name);
 }

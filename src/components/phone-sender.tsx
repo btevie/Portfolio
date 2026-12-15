@@ -15,6 +15,7 @@ export function PhoneSender() {
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(0);
   const [msg, setMsg] = useState("");
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
   const chan = useRef<RTCDataChannel | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve()); // one transfer at a time: overlapping sends would interleave frames on the channel
 
@@ -50,6 +51,11 @@ export function PhoneSender() {
     }
   }
 
+  async function copy() {
+    try { await navigator.clipboard.writeText(code); setCopied("yes"); }
+    catch { setCopied("no"); }
+  }
+
   return (
     <main className="mx-auto max-w-md space-y-4 p-5 text-sm">
       <h1 className="text-xl font-semibold">Overbill phone camera</h1>
@@ -59,8 +65,10 @@ export function PhoneSender() {
           <p>Show this code to your computer: scan it with the computer’s camera, or copy it and paste it there.</p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qr} alt="Pairing code for your computer" width={256} height={256} decoding="async" className="mx-auto size-64 rounded bg-white p-1" />
-          <button type="button" className="min-h-11 cursor-pointer font-medium text-primary underline" onClick={() => void navigator.clipboard?.writeText(code)}>Copy code</button>
+          <button type="button" className="min-h-11 cursor-pointer font-medium text-primary underline" onClick={() => void copy()}>{copied === "yes" ? "Copied" : "Copy code"}</button>
+          <p role="status" className="text-xs text-muted-foreground">{copied === "yes" ? "Code copied. Paste it on your computer." : copied === "no" ? "Could not copy. Scan the code with your computer’s camera instead." : ""}</p>
           <p className="text-xs text-muted-foreground">Waiting for your computer to connect…</p>
+          <Link href="/invoices/new" className="inline-flex min-h-11 items-center font-medium text-primary underline">Add a bill on this phone instead</Link>
         </>
       )}
       {state === "open" && (

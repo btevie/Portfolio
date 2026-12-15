@@ -1,6 +1,7 @@
 import { D, Decimal, isValidDecimal } from "./audit/money";
 import { daysBetween, parseISO } from "./audit/normalize";
 import { newId } from "./ids";
+import { dayOf } from "./calendar-date";
 import type { ISODate, RecoveryEvent, RecoveryRecord, RecoveryStatus } from "./types";
 
 export const MAX_EVENTS = 200;
@@ -218,11 +219,7 @@ export const MILESTONES: { id: Milestone; label: string }[] = [
 
 const TALK = ["disputed", "vendor_response", "counter_offer", "credit_issued", "applied", "received"];
 /** The local calendar day of a moment, the same calendar `today()` uses. */
-export const localDay = (at: string | number): ISODate => {
-  const d = new Date(at);
-  if (Number.isNaN(d.getTime())) return "";
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+export const localDay = (at: string | number): ISODate => dayOf(at);
 /** The day something happened. A promise's `date` is when the money is expected, so the promise itself dates from when it was recorded. */
 export const eventDay = (e: RecoveryEvent): ISODate => (e.kind === "credit_issued" ? localDay(e.at) : e.date ?? localDay(e.at));
 

@@ -1,10 +1,13 @@
 "use client";
+import { closeSnapshot } from "../ledger/snapshot";
 import { saveChain } from "../state-ledger";
 import { useSyncExternalStore } from "react";
 import type {
-  InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
+  BillResend, InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxCharged, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
 } from "../types";
 import { newId } from "../ids";
+import { todayISO } from "../calendar-date";
+import { withResend } from "../import-dupes";
 import { logEvent } from "../diagnostics";
 import { writeViews } from "../saved-views";
 import { canDismissCase, canMarkDisputed } from "../bulk";
@@ -24,13 +27,15 @@ import { pruneLinks } from "./prune-links";
 import { vaultEnabled } from "./vault-session";
 import { notify } from "../toast";
 import { forgetPins } from "../prefs";
-import { applyEdit, carryEdits, validateEdit, validateFx, validatePartial } from "../bill-ops";
+import { applyEdit, carryEdits, validateEdit, validateFx, validateFxCharged, validatePartial } from "../bill-ops";
 import { recordEdits, simulate, type SandboxEdits } from "../sim/what-if";
 import { normalizeVendor } from "../audit/normalize";
+import { addAlias, mergeBlocked, mergeVendorRecords, resolveVendor } from "../ap/vendor-links";
 import { SNOOZE_KEY, validateSnooze } from "../polish";
 import { onDownload } from "../download";
 import { appendWorkpaper, type WorkpaperInput } from "../ap/workpaper";
 import { autoCode, cleanBucket } from "../ap/coding";
+import { withTags } from "../ap/category";
 import { baselineFromInvoice, checkPayeeDrift, cleanPayDetails } from "../ap/payee-drift";
 import { createSeedState, recovery as seedRecovery, createSampleState, type SampleKind } from "./seed";
 import { validateDeal } from "../guard/deals";
@@ -39,6 +44,13 @@ import { MAX_DEALS } from "../guard/validate";
 import type { Deal, Rail } from "../types";
 import { addCreditNote, linkCredit, pruneCredits, recordSettlement, reverseSettlement, type CreditResult, type SettlementInput } from "../credits";
 import { sealInvoice } from "../invoice-integrity";
+import { logChange, undoActivity as undoLogged } from "../pro/event-log";
+import { addRetainer as addRetainerTo, type RetainerInput } from "../pro/retainer";
+import { splitLine, mergeLines, fixLine, type LineEditResult, type LinePatch, type SplitPart } from "../pro/line-edit";
+import { MAX_APPROVED_DOCS } from "../pro/approved";
+import type { ApprovedDoc } from "../types";
+import { applyRetainer as applyRetainerTo, guardCreditApplication, refundRetainer as refundRetainerOn, reverseRetainerApplication as reverseApplication, type ApplyInput } from "../pro/drawdown";
+import { restoreInvoice as restoreBill, voidInvoice as voidBill } from "../ledger/adjustments";
 
 const SERVER_STATE: AppState = createSeedState();
 let repo: Repository = localRepository;
@@ -96,7 +108,21 @@ let undoable: AppState | null = null;
 /** Counts erases, so a slow read started before one cannot bring the data back. */
 let erases = 0;
 
+/** Adds one line to the local change log for what `before` to `after` changed. A caller that set the log itself (an undo, a restore) is left alone. */
+function withLog(label: string, before: AppState, after: AppState): AppState {
+  if (after.activity !== before.activity) return after;
+  // An erase must leave nothing behind, so its own log line (which would name every removed record) is not written.
+  if (label === "Sample data removed" || (before.invoices.length > 0 && after.invoices.length === 0 && after.vendors.length === 0)) return after;
+  const log = logChange(before.activity, label, before, after, new Date().toISOString());
+  return log ? { ...after, activity: log } : after;
+}
+/** The name the next un-named change should carry in the log (set by undo/redo). */
+let nextLabel: string | null = null;
 function commit(next: AppState) {
+  const prev = state ?? current();
+  setState(depth === 0 ? withLog(nextLabel ?? "Change", prev, next) : next);
+}
+function setState(next: AppState) {
   if (undoable) { undoable = null; if (typeof window !== "undefined") window.dispatchEvent(new Event("overbill:undo-stale")); }
   state = next;
   dirty = true;
@@ -114,10 +140,7 @@ export function usePersistStatus(): PersistStatus {
 }
 
 const update = (fn: (s: AppState) => AppState) => commit(fn(current()));
-const today = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-};
+const today = () => todayISO();
 /** Adds one line to the audit workpaper inside an update. The log only grows: nothing here edits or removes a line. */
 const withWork = (s: AppState, e: WorkpaperInput | WorkpaperInput[]): AppState => ({ ...s, ap: { ...s.ap, workpaper: (Array.isArray(e) ? e : [e]).reduce((log, x) => appendWorkpaper(log, x, new Date().toISOString()), s.ap?.workpaper ?? []) } });
 const creditCtx = () => ({ id: () => `ce-${newId().slice(0, 12)}`, now: () => new Date().toISOString() });
@@ -142,7 +165,14 @@ let depth = 0;
 function tracked<T>(label: string, fn: () => T): T {
   const before = current();
   depth++;
-  try { return fn(); } finally { if (--depth === 0) record(label, before, current()); }
+  try { return fn(); } finally {
+    if (--depth === 0) {
+      const after = current();
+      record(label, before, after);
+      const logged = withLog(label, before, after);
+      if (logged !== after) setState(logged);
+    }
+  }
 }
 function travel(direction: "undo" | "redo", quiet = false) {
   const r = step(current(), direction);
@@ -150,7 +180,8 @@ function travel(direction: "undo" | "redo", quiet = false) {
     if (!quiet) notify({ message: r.reason === "empty" ? `Nothing to ${direction}` : `Can’t ${direction}: that data has changed since`, tone: "bad" });
     return;
   }
-  commit(r.state);
+  nextLabel = `${direction === "undo" ? "Undone" : "Redone"}: ${r.label}`;
+  try { commit(r.state); } finally { nextLabel = null; }
   if (!quiet) notify({ message: `${direction === "undo" ? "Undone" : "Redone"}: ${r.label}`, actionLabel: direction === "undo" ? "Redo" : "Undo", restore: () => travel(direction === "undo" ? "redo" : "undo") });
 }
 const undoLast = (quiet = false) => travel("undo", quiet);
@@ -202,7 +233,12 @@ export function useAppState(): AppState {
 }
 
 /** Test/ops hook: replace the persistence backend. */
-export function setRepository(r: Repository) { flushSave(); clearHistory(); repo = r; state = null; dirty = false; }
+export function setRepository(r: Repository) {
+  flushSave(); clearHistory(); repo = r; state = null; dirty = false;
+  // Locking comes through here: the offered Undo holds a whole decrypted copy of the data, so it goes too.
+  if (undoable) { undoable = null; if (typeof window !== "undefined") window.dispatchEvent(new Event("overbill:undo-stale")); } // the toast drops its copy too
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+}
 
 export const actions = {
   undo() { travel("undo"); },
@@ -218,6 +254,12 @@ export const actions = {
     }));
     });
   },
+  /** The same bill arrived again and the person chose "link as re-sent copy": remember it on the saved bill and add no second record. */
+  linkResend(id: string, resend: BillResend) {
+    return tracked("Re-sent copy linked", () => {
+      update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? withResend(i, resend) : i)) }));
+    });
+  },
   deleteInvoice(id: string) {
     keepCopy("Before deleting an invoice");
     withUndo("Invoice deleted", () => update((s) => {
@@ -228,22 +270,40 @@ export const actions = {
       return pruneVisits(pruneCredits({ ...s, invoices: s.invoices.filter((i) => i.id !== id), decisions, decisionReasons, recovery, medicalBills }, creditCtx()));
     }));
   },
-  /** Folds one vendor into another after the person confirms they are the same company. Invoices, cases, contract rates and exceptions move across; nothing is deleted except the duplicate vendor record. */
-  mergeVendors(keepId: string, dropId: string) {
-    keepCopy("Before merging vendors");
-    withUndo("Vendors merged", () => update((s) => {
-      const keep = s.vendors.find((v) => v.id === keepId), drop = s.vendors.find((v) => v.id === dropId);
-      if (!keep || !drop || keepId === dropId) return s;
-      return {
-        ...s,
-        vendors: s.vendors.filter((v) => v.id !== dropId),
-        invoices: s.invoices.map((i) => (i.vendorId === dropId ? { ...i, vendorId: keepId, vendorName: keep.name } : i)),
-        recovery: s.recovery.map((r) => (r.vendorId === dropId ? { ...r, vendorId: keepId, vendorName: keep.name } : r)),
-        contractRates: s.contractRates.map((c) => (c.vendorId === dropId ? { ...c, vendorId: keepId } : c)),
-        ...(s.guard?.deals ? { guard: { ...s.guard, deals: s.guard.deals.map((d) => (d.vendorId === dropId ? { ...d, vendorId: keepId, vendorName: keep.name } : d)) } } : {}),
-        settings: { ...s.settings, exceptions: s.settings.exceptions.map((e) => (e.vendorId === dropId ? { ...e, vendorId: keepId } : e)) },
-      };
+  /** Removes a set of invoices and the vendors in `vendorIds` that nothing else uses. For the built-in reconciliation sample, which must go without touching anything the person added. */
+  removeInvoicesAndVendors(ids: string[], vendorIds: string[] = []) {
+    const gone = new Set(ids);
+    if (!gone.size) return;
+    keepCopy("Before removing sample bills");
+    withUndo("Sample bills removed", () => update((s) => {
+      const invoices = s.invoices.filter((i) => !gone.has(i.id));
+      const prefixes = [...gone].map((id) => `${id}:`), mine = (k: string) => prefixes.some((p) => k.startsWith(p));
+      const drop = new Set(vendorIds.filter((v) => !invoices.some((i) => i.vendorId === v) && !s.contractRates.some((r) => r.vendorId === v) && !s.retainers?.some((r) => r.vendorId === v)));
+      return pruneVisits(pruneCredits({ ...s, invoices, vendors: s.vendors.filter((v) => !drop.has(v.id)),
+        decisions: Object.fromEntries(Object.entries(s.decisions).filter(([k]) => !mine(k))), decisionReasons: Object.fromEntries(Object.entries(s.decisionReasons ?? {}).filter(([k]) => !mine(k))),
+        medicalBills: Object.fromEntries(Object.entries(s.medicalBills ?? {}).filter(([k]) => !gone.has(k))),
+        recovery: s.recovery.map((r) => (r.invoiceId && gone.has(r.invoiceId) ? { ...r, invoiceId: undefined, findingId: undefined } : r)) }, creditCtx()));
     }));
+  },
+  /** Folds one vendor into another after the person confirms they are the same company. Invoices, cases, contract rates and exceptions move across; nothing is deleted except the duplicate vendor record. */
+  mergeVendors(keepId: string, dropId: string): string | null {
+    const blocked = mergeBlocked(current(), keepId, dropId);
+    if (blocked) return blocked;
+    keepCopy("Before merging vendors");
+    withUndo("Vendors merged", () => update((s) => mergeVendorRecords(s, keepId, dropId)));
+    return null;
+  },
+  /** Links another name (a card statement descriptor, a trading name) to a vendor, so bills under it are filed there. Returns an error message, or null when saved. */
+  addVendorAlias(vendorId: string, alias: string): string | null {
+    const s = current(), v = s.vendors.find((x) => x.id === vendorId);
+    if (!v) return "That vendor no longer exists.";
+    const r = addAlias(v, alias, s.vendors);
+    if ("error" in r) return r.error;
+    withUndo("Name linked", () => update((st) => ({ ...st, vendors: st.vendors.map((x) => (x.id === vendorId ? r.vendor : x)) })));
+    return null;
+  },
+  removeVendorAlias(vendorId: string, alias: string) {
+    withUndo("Name unlinked", () => update((s) => ({ ...s, vendors: s.vendors.map((v) => { if (v.id !== vendorId) return v; const aliases = (v.aliases ?? []).filter((a) => a !== alias); const { aliases: _a, ...rest } = v; void _a; return aliases.length ? { ...rest, aliases } : rest; }) })));
   },
   /** The person's own call on whether a bill is medical. Medical bills get extra checks and are never marked clear to pay automatically. */
   setMedical(id: string, medical: boolean) {
@@ -419,10 +479,20 @@ export const actions = {
   },
   decideWithUndo(findingId: string, decision: FindingDecision, reason?: string) {
     if ((current().decisions[findingId] ?? "open") === decision) return;
-    withUndo(decision === "confirmed" ? "Marked as confirmed" : decision === "dismissed" ? "Finding dismissed" : decision === "resolved" ? "Marked as resolved" : "Finding reopened", () => actions.setDecision(findingId, decision, reason));
+    withUndo(decision === "confirmed" ? "Marked as confirmed" : decision === "dismissed" ? "Finding dismissed" : decision === "resolved" ? "Marked as resolved" : decision === "held" ? "Finding put on hold" : "Finding reopened", () => actions.setDecision(findingId, decision, reason));
   },
   setInvoicePaymentStatus(id: string, paymentStatus: "paid" | "unpaid") {
     withUndo(paymentStatus === "paid" ? "Marked paid" : "Marked unpaid", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => i.id === id ? withStatus(i, paymentStatus) : i) })));
+  },
+  /** Void a bill the vendor cancelled, or one a corrected bill replaced. It stays on record, but is no longer owed, spend or price history. Returns an error, or null. */
+  voidInvoice(id: string, on: string, opts: { reason?: string; supersededBy?: string } = {}): string | null {
+    const r = voidBill(current().invoices, id, on, opts);
+    if (!r.ok) return r.error;
+    withUndo("Bill voided", () => update((s) => withWork({ ...s, invoices: r.invoices }, { kind: "override", ref: `inv:${id}`, summary: "Bill voided", detail: { on, ...(opts.reason ? { reason: opts.reason.slice(0, 120) } : {}), ...(opts.supersededBy ? { supersededBy: opts.supersededBy } : {}) } })));
+    return null;
+  },
+  restoreInvoice(id: string) {
+    withUndo("Void removed", () => update((s) => withWork({ ...s, invoices: restoreBill(s.invoices, id) }, { kind: "override", ref: `inv:${id}`, summary: "Void removed", detail: {} })));
   },
   /** Record that part of a bill was paid while the rest stays held or disputed. An empty amount removes it. */
   setPartialPayment(id: string, amount: string): string | null {
@@ -451,6 +521,19 @@ export const actions = {
     }) })));
     return null;
   },
+  /** Record (or with null, remove) how the vendor converted its price into this bill's currency, for the markup check. */
+  setFxCharged(id: string, value: FxCharged | null): string | null {
+    const inv = current().invoices.find((i) => i.id === id);
+    if (!inv) return "That bill no longer exists.";
+    const error = value ? validateFxCharged(inv, value) : null;
+    if (error) return error;
+    withUndo(value ? "Conversion recorded" : "Conversion removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => {
+      if (i.id !== id) return i;
+      const { fxCharged: _c, ...rest } = i; void _c;
+      return value ? { ...rest, fxCharged: value } : rest;
+    }) })));
+    return null;
+  },
   /** A hand correction to something the reader got wrong. The original value is kept beside it. */
   editInvoiceField(id: string, field: string, value: string): string | null {
     const inv = current().invoices.find((i) => i.id === id);
@@ -460,9 +543,9 @@ export const actions = {
     withUndo("Bill corrected", () => update((s) => {
       let vendors = s.vendors, next = applyEdit(inv, field, value, today());
       if (field === "vendorName" && next !== inv) {
-        let v = vendors.find((x) => normalizeVendor(x.name) === normalizeVendor(next.vendorName));
+        let v = resolveVendor(next.vendorName, vendors);
         if (!v) { v = { id: uid("v"), name: next.vendorName, category: "Other", billing: "fixed", monitoring: { enabled: true, notify: false } }; vendors = [...vendors, v]; }
-        next = { ...next, vendorId: v.id };
+        next = { ...next, vendorId: v.id, ...(normalizeVendor(v.name) !== normalizeVendor(next.vendorName) ? { vendorName: v.name } : {}) }; // typed an alias: file it under the vendor it belongs to
       }
       return { ...s, vendors, invoices: s.invoices.map((i) => (i.id === id ? next : i)) };
     }));
@@ -535,7 +618,11 @@ export const actions = {
     const after = applyEvent(before, input, today());
     if (caseFigures(after).resolved.gt(caseFigures(before).resolved)) play("chime");
     if (before.status !== "recovered" && after.status === "recovered") celebrate({ kind: "win", message: `${formatMoney(caseFigures(after).resolved, after.currency)} recorded as back` });
-    else celebrate({ kind: "step", message: "Saved to the case timeline" });
+    else {
+      const got = input.kind === "applied" || input.kind === "received" ? caseFigures(after).resolved.minus(caseFigures(before).resolved) : D(0);
+      const { outstanding: owed, promised } = caseFigures(after);
+      celebrate({ kind: "step", message: got.gt(0) ? `${formatMoney(got.toFixed(2), after.currency)} recorded as back${owed.gt(0) ? `, ${formatMoney(owed.toFixed(2), after.currency)} ${promised ? "still to come" : "still claimed"}` : ""}` : "Saved to the case timeline" });
+    }
     withUndo("Case updated", () => update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? after : r)) })));
     // The steps that matter in a chargeback or SEPA dossier go on the hash-chained timeline as they are recorded.
     const m = milestoneFromEvent(before, input);
@@ -549,10 +636,24 @@ export const actions = {
     if (!set.size) return;
     withUndo(`${set.size} marked ${paymentStatus}`, () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (set.has(i.id) && !i.isCredit ? withStatus(i, paymentStatus) : i)) })));
   },
-  /** Dismiss or resolve many findings at once. An old note about an earlier decision is dropped. */
-  bulkDecide(findingIds: string[], decision: "dismissed" | "resolved") {
+  /** Mark bills paid and record the credit taken off them as one change, so one Undo puts both back. */
+  markPaidWithCredits(ids: string[], settlements: { creditId: string; input: SettlementInput }[]): string | null {
+    const set = new Set(ids);
+    if (!set.size) return null;
+    let error: string | null = null;
+    withUndo(`${set.size} marked paid`, () => {
+      const before = current();
+      for (const x of settlements) { const r = actions.recordCreditSettlement(x.creditId, x.input); if (r && "ok" in r && !r.ok) { error = r.error; break; } }
+      if (error) { update(() => before); return; } // all or nothing: no bill is marked paid on a credit that did not apply
+      update((s) => ({ ...s, invoices: s.invoices.map((i) => (set.has(i.id) && !i.isCredit ? withStatus(i, "paid") : i)) }));
+    });
+    return error;
+  },
+  /** Confirm, hold, dismiss or resolve many findings at once, with one Undo. An old note about an earlier decision is dropped. */
+  bulkDecide(findingIds: string[], decision: "dismissed" | "resolved" | "confirmed" | "held") {
     if (!findingIds.length) return;
-    withUndo(`${findingIds.length} finding${findingIds.length === 1 ? "" : "s"} ${decision}`, () => update((s) => {
+    const verb = { dismissed: "dismissed", resolved: "resolved", confirmed: "confirmed", held: "put on hold" }[decision];
+    withUndo(`${findingIds.length} finding${findingIds.length === 1 ? "" : "s"} ${verb}`, () => update((s) => {
       const set = new Set(findingIds);
       const decisions = { ...s.decisions };
       for (const id of set) decisions[id] = decision;
@@ -579,7 +680,46 @@ export const actions = {
   },
   /** Credit notes: link to a bill, record what the user confirmed happened, reverse a mistake, add a note. */
   linkCredit(creditId: string, invoiceId: string | null) { return tracked("Credit note link changed", () => creditAction((s) => linkCredit(s, creditId, invoiceId, creditCtx()))); },
-  recordCreditSettlement(creditId: string, input: SettlementInput) { return tracked("Credit settlement recorded", () => creditAction((s) => recordSettlement(s, creditId, input, { ...creditCtx(), today: today() }))); },
+  recordCreditSettlement(creditId: string, input: SettlementInput) {
+    if (input.kind === "applied") { const blocked = guardCreditApplication(current(), creditId, { appliedToId: input.appliedToId, amount: input.amount, reference: input.reference }); if (blocked) return { ok: false as const, error: blocked }; }
+    return tracked("Credit settlement recorded", () => creditAction((s) => recordSettlement(s, creditId, input, { ...creditCtx(), today: today() })));
+  },
+  /** Prepaid retainers and deposits: record one, then draw it down across bills in parts. */
+  addRetainer(input: RetainerInput) { return tracked("Retainer added", () => creditAction((s) => addRetainerTo(s, input, { ...creditCtx(), today: today() }))); },
+  applyRetainer(retainerId: string, input: ApplyInput) { return tracked("Retainer applied to a bill", () => creditAction((s) => applyRetainerTo(s, retainerId, input, { ...creditCtx(), today: today() }))); },
+  reverseRetainerApplication(retainerId: string, eventId: string, reason: string) { return tracked("Retainer application reversed", () => creditAction((s) => reverseApplication(s, retainerId, eventId, reason, creditCtx()))); },
+  refundRetainer(retainerId: string, amount: string, date: string, reference: string) { return tracked("Retainer paid back", () => creditAction((s) => refundRetainerOn(s, retainerId, amount, date, reference, { ...creditCtx(), today: today() }))); },
+  /** Put one entry of the change log back. The undo is itself logged. */
+  undoActivity(seq: number): { ok: true } | { ok: false; error: string } {
+    const r = undoLogged(current(), seq, new Date().toISOString());
+    if (!r.ok) return r;
+    clearHistory(); // the quick undo stack no longer matches
+    commit(r.state);
+    return { ok: true };
+  },
+  /** Split, merge or fix the lines of a bill. The result is checked and recorded as a hand correction. */
+  editLines(invoiceId: string, op: { kind: "split"; lineId: string; parts: SplitPart[]; lastTakesRest?: boolean } | { kind: "merge"; ids: string[]; description?: string } | { kind: "fix"; lineId: string; patch: LinePatch }): string | null {
+    const inv = current().invoices.find((i) => i.id === invoiceId);
+    if (!inv) return "That bill no longer exists.";
+    if (inv.paymentStatus === "paid" && op.kind !== "fix") return "This bill is marked paid. Mark it unpaid before changing its lines.";
+    const r: LineEditResult = op.kind === "split" ? splitLine(inv, op.lineId, op.parts, today(), (b, n) => `${b}-${n + 1}`, { lastTakesRest: op.lastTakesRest }) : op.kind === "merge" ? mergeLines(inv, op.ids, today(), { description: op.description }) : fixLine(inv, op.lineId, op.patch, today());
+    if (!r.ok) return r.error;
+    if (r.invoice === inv) return null;
+    withUndo(op.kind === "split" ? "Line split" : op.kind === "merge" ? "Lines combined" : "Line corrected", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === invoiceId ? r.invoice : i)) })));
+    return null;
+  },
+  /** Attach a quote, purchase order, timesheet or rate card to a bill so its units and prices are checked against it. */
+  attachApproved(invoiceId: string, doc: Omit<ApprovedDoc, "id" | "addedOn">): string | null {
+    const inv = current().invoices.find((i) => i.id === invoiceId);
+    if (!inv) return "That bill no longer exists.";
+    if ((inv.approved?.length ?? 0) >= MAX_APPROVED_DOCS) return `A bill can have at most ${MAX_APPROVED_DOCS} attached documents.`;
+    if (!doc.lines.length) return "There is nothing to attach.";
+    tracked("Document attached to a bill", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, approved: [...(i.approved ?? []), { ...doc, name: doc.name.trim().slice(0, 120) || "Attached document", id: uid("ap"), addedOn: today() }] } : i)) })));
+    return null;
+  },
+  removeApproved(invoiceId: string, docId: string) {
+    tracked("Attached document removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => { if (i.id !== invoiceId) return i; const left = (i.approved ?? []).filter((d) => d.id !== docId); const { approved: _a, ...rest } = i; void _a; return left.length ? { ...rest, approved: left } : rest; }) })));
+  },
   reverseCreditSettlement(creditId: string, eventId: string, reason: string) { return tracked("Credit settlement reversed", () => creditAction((s) => reverseSettlement(s, creditId, eventId, reason, creditCtx()))); },
   addCreditNote(creditId: string, text: string) { return tracked("Credit note comment added", () => creditAction((s) => addCreditNote(s, creditId, text, creditCtx()))); },
   /** Writes the figures tried out in the what-if sandbox onto the bill. Each changed figure keeps its original, and the change can be undone. */
@@ -637,6 +777,38 @@ export const actions = {
       return withWork({ ...s, ap: { ...s.ap, coding } }, { kind: "coding", ref: `inv:${invoiceId}`, summary: b ? `Coded ${b}${prior ? ` (was ${prior.bucket}, ${prior.by})` : ""}` : "Code removed", detail: { bucket: b || "none", was: prior?.bucket ?? "none", wasBy: prior?.by ?? "none" } });
     }));
   },
+  /** The same category on many bills at once. Returns how many changed. */
+  setCodingMany(invoiceIds: string[], bucket: string): number {
+    const b = cleanBucket(bucket);
+    let n = 0;
+    tracked("Bills coded", () => update((s) => {
+      const ids = [...new Set(invoiceIds)].filter((id) => s.invoices.some((i) => i.id === id && !i.isCredit) && s.ap?.coding?.[id]?.bucket !== b);
+      n = ids.length;
+      if (!n || !b) { n = 0; return s; }
+      const coding = { ...s.ap?.coding };
+      for (const id of ids) coding[id] = { bucket: b, by: "manual", at: today() };
+      return withWork({ ...s, ap: { ...s.ap, coding } }, { kind: "coding", ref: "all", summary: `Coded ${n} bill${n === 1 ? "" : "s"} ${b}`, detail: { bucket: b, count: n, by: "bulk" } });
+    }));
+    return n;
+  },
+  /** Adds and removes tags on one or many bills. Returns how many bills changed. */
+  editTags(invoiceIds: string[], add: string[], remove: string[] = []): number {
+    let n = 0;
+    tracked("Tags changed", () => update((s) => {
+      const tags = { ...s.ap?.tags };
+      for (const id of invoiceIds) {
+        if (!s.invoices.some((i) => i.id === id)) continue;
+        const was = tags[id] ?? [], next = withTags(was, add, remove);
+        if (next.join("\u0000") === was.join("\u0000")) continue;
+        n++;
+        if (next.length) tags[id] = next; else delete tags[id];
+      }
+      if (!n) return s;
+      const { tags: _t, ...rest } = s.ap ?? {}; void _t;
+      return { ...s, ap: { ...rest, ...(Object.keys(tags).length ? { tags } : {}) } };
+    }));
+    return n;
+  },
   /** Codes bills that have no bucket yet from vendor history. Returns how many were coded. */
   autoCodeBills(period?: string): number {
     let n = 0;
@@ -656,7 +828,7 @@ export const actions = {
   },
   /** Records the month as reviewed, with how many items were still open. */
   signOffPeriod(period: string, openItems: number, note?: string) {
-    return tracked("Period signed off", () => update((s) => withWork({ ...s, ap: { ...s.ap, signoffs: { ...s.ap?.signoffs, [period]: { period, at: new Date().toISOString(), openItems, ...(note?.trim() ? { note: note.trim().slice(0, 300) } : {}) } } } }, { kind: "signoff", ref: `period:${period}`, summary: `Period ${period} signed off with ${openItems} item${openItems === 1 ? "" : "s"} open`, detail: { openItems, ...(note?.trim() ? { note: note.trim().slice(0, 300) } : {}) } })));
+    return tracked("Period signed off", () => update((s) => withWork({ ...s, ap: { ...s.ap, signoffs: { ...s.ap?.signoffs, [period]: { period, at: new Date().toISOString(), openItems, snapshot: closeSnapshot(s, period), ...(note?.trim() ? { note: note.trim().slice(0, 300) } : {}) } } } }, { kind: "signoff", ref: `period:${period}`, summary: `Period ${period} signed off with ${openItems} item${openItems === 1 ? "" : "s"} open`, detail: { openItems, ...(note?.trim() ? { note: note.trim().slice(0, 300) } : {}) } })));
   },
   /** Notes that a file was exported, by name only. Called for every download. */
   logExport(name: string) {
@@ -707,7 +879,7 @@ export const actions = {
     const parsed = parseStoredState(raw);
     if (!parsed) return null;
     clearHistory(); // used by unlock and recovery: there is nothing sensible to undo back to
-    commit(parsed.state);
+    setState(parsed.state);
     return { dropped: parsed.dropped };
   },
   /** The person chose to replace their data with a backup file: keep a copy of what is here, and allow undo. */
@@ -715,7 +887,7 @@ export const actions = {
     const parsed = parseStoredState(raw);
     if (!parsed) return null;
     keepCopy("Before restoring a backup");
-    withUndo("Backup restored", () => commit(parsed.state));
+    withUndo("Backup restored", () => commit({ ...parsed.state, activity: current().activity }));
     return { dropped: parsed.dropped };
   },
   restoreRolling(id: string): boolean {
@@ -723,7 +895,7 @@ export const actions = {
     const parsed = snap ? parseStoredState(snap.raw) : null;
     if (!parsed) return false;
     keepCopy("Before restoring a snapshot");
-    withUndo("Snapshot restored", () => commit(parsed.state));
+    withUndo("Snapshot restored", () => commit({ ...parsed.state, activity: current().activity }));
     return true;
   },
   /** Remove only the fictional sample invoices (and what hangs off them). Anything the person added is kept. */
@@ -738,7 +910,7 @@ export const actions = {
       // A sample vendor the person added their own contract rate to is theirs now, so it stays.
       const seedRateIds = new Set(createSeedState().contractRates.map((r) => r.id));
       const ownRate = (vendorId: string) => s.contractRates.some((r) => r.vendorId === vendorId && !seedRateIds.has(r.id));
-      const vendors = s.vendors.filter((v) => !demoVendors.has(v.id) || invoices.some((i) => i.vendorId === v.id) || ownRate(v.id));
+      const vendors = s.vendors.filter((v) => !demoVendors.has(v.id) || invoices.some((i) => i.vendorId === v.id) || ownRate(v.id) || !!s.retainers?.some((r) => r.vendorId === v.id));
       const kept = new Set(vendors.map((v) => v.id));
       const stillUsed = (vendorId: string) => invoices.some((i) => i.vendorId === vendorId);
       const prefixes = [...demo].map((id) => `${id}:`);
@@ -746,7 +918,7 @@ export const actions = {
       const decisionReasons = Object.fromEntries(Object.entries(s.decisionReasons ?? {}).filter(([findingId]) => !prefixes.some((prefix) => findingId.startsWith(prefix))));
       const medicalBills = Object.fromEntries(Object.entries(s.medicalBills ?? {}).filter(([invId]) => !demo.has(invId)));
       const removedCases = new Set(s.recovery.filter((r) => r.source === "demo" || seedIds.has(r.id)).map((r) => r.id));
-      return pruneLinks(pruneVisits(pruneCredits({ ...s, invoices, vendors, decisionReasons, medicalBills, contractRates: s.contractRates.filter((r) => kept.has(r.vendorId) && (!seedRateIds.has(r.id) || stillUsed(r.vendorId))),
+      return pruneLinks(pruneVisits(pruneCredits({ ...s, activity: undefined, invoices, vendors, decisionReasons, medicalBills, contractRates: s.contractRates.filter((r) => kept.has(r.vendorId) && (!seedRateIds.has(r.id) || stillUsed(r.vendorId))),
         // Sample cases go. A case the person created stays, even if it pointed at a sample invoice: it just loses that link.
         recovery: s.recovery.filter((r) => !(r.source === "demo" || seedIds.has(r.id))).map((r) => (r.invoiceId && demo.has(r.invoiceId) ? { ...r, invoiceId: undefined, findingId: undefined } : r)), decisions }, creditCtx())), { invoices: demo, vendors: new Set(s.vendors.filter((v) => !kept.has(v.id)).map((v) => v.id)), cases: removedCases }, invoices.length);
     }));
@@ -779,7 +951,7 @@ export const actions = {
   /** Clear the sample set but keep the profile and settings. */
   startEmpty() {
     keepCopy("Before clearing data");
-    withUndo("Data cleared", () => update((s) => pruneLinks({ ...s, guard: undefined, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }, { invoices: new Set(s.invoices.map((i) => i.id)), vendors: new Set(s.vendors.map((v) => v.id)), cases: new Set(s.recovery.map((r) => r.id)) }, 0)));
+    withUndo("Data cleared", () => update((s) => pruneLinks({ ...s, activity: undefined, retainers: undefined, guard: undefined, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }, { invoices: new Set(s.invoices.map((i) => i.id)), vendors: new Set(s.vendors.map((v) => v.id)), cases: new Set(s.recovery.map((r) => r.id)) }, 0)));
   },
   /** Remove every invoice, vendor and record, and blank the profile. Preferences (currency, sensitivity, toggles) are kept. */
   /** Resolves false if an older copy could not be removed. */
@@ -789,7 +961,7 @@ export const actions = {
     forgetPins();
     const gone = clearSnapshot(); // "erase everything" must not leave an old copy behind
     if (typeof window !== "undefined") { writeViews([]); subActions.reset(); } // saved views name vendors and amounts; the subscription list names plans
-    update((s) => ({ ...s, ap: undefined, guard: undefined, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
+    update((s) => ({ ...s, activity: undefined, retainers: undefined, ap: undefined, guard: undefined, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
     return gone;
   },
 };

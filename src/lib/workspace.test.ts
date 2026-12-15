@@ -43,7 +43,7 @@ describe("applyPhrases", () => {
     const kit = buildDisputeKit(inv, f, undefined, "Sam");
     const out = applyPhrases(kit.message, { opener: "Thanks in advance.", closer: "", signoff: "Best" });
     expect(out).toContain("Thanks in advance.");
-    expect(out).toContain(`Expected: ${"€10.00"}`);
+    expect(out).toContain("Price up | €12.50 |   €10.00 | +€2.50");
     expect(out.replace("\n\nThanks in advance.", "").replace("Best,", "Thank you,")).toBe(kit.message);
   });
 });

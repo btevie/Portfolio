@@ -5,9 +5,10 @@ import { isSimulated } from "../evidence";
 import { isOpen, type Audits } from "../data/selectors";
 import { STATUS_LABEL } from "../format";
 import type { AppState, AuditFinding, Invoice, ISODate } from "../types";
+import { priorPeriodAdjustments, isVoided } from "../ledger/adjustments";
 import { driftScan, isDriftHeld } from "./payee-drift";
 
-export type CloseItemId = "unreviewed" | "disputes" | "credits" | "uncoded" | "payee" | "overdue";
+export type CloseItemId = "unreviewed" | "disputes" | "credits" | "uncoded" | "payee" | "overdue" | "adjustments";
 export interface CloseRow { id: string; label: string; detail: string; href: string }
 export interface CloseItem { id: CloseItemId; title: string; hint: string; count: number; rows: CloseRow[]; done: boolean }
 export interface CloseChecklist { period: string; items: CloseItem[]; openItems: number; ready: boolean; billsInPeriod: number }
@@ -28,16 +29,19 @@ const OPEN_CASE = new Set(["flagged", "disputed", "vendor_responded", "credit_is
 /** What is still undone before a month can be closed. Pure: the same data always gives the same list. */
 export function closeChecklist(state: AppState, audits: Audits, period: string, today: ISODate): CloseChecklist {
   const end = periodEnd(period);
-  const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i));
+  const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided);
   const inPeriod = bills.filter((i) => i.date.startsWith(period));
   const label = (i: Invoice) => `${i.vendorName} ${i.number}`;
   const openOf = (i: Invoice): AuditFinding[] => (audits[i.id]?.findings ?? []).filter((f) => isOpen(state, f, audits));
 
   const unreviewed = inPeriod.filter((i) => !audits[i.id] || openOf(i).length > 0);
   const disputes = state.recovery.filter((r) => OPEN_CASE.has(r.status) && String(r.createdAt).slice(0, 10) <= end);
-  const credits = state.invoices.filter((i) => i.isCredit && i.date <= end && !isSimulated(i) && !state.credits.find((c) => c.creditId === i.id)?.relatedInvoiceId);
+  // A credit pointing at a voided bill is as unmatched as one pointing nowhere.
+  const linkedLive = (id: string) => { const rel = state.credits.find((c) => c.creditId === id)?.relatedInvoiceId; const bill = rel ? state.invoices.find((x) => x.id === rel) : undefined; return !!bill && !isVoided(bill); };
+  const credits = state.invoices.filter((i) => i.isCredit && i.date <= end && !isSimulated(i) && !linkedLive(i.id));
+  const adjustments = priorPeriodAdjustments(state, period).items.filter((a) => a.on.startsWith(period)); // carried into the month the correction was made
   const uncoded = inPeriod.filter((i) => !state.ap?.coding?.[i.id]);
-  const drift = driftScan(inPeriod, state.vendors, state.ap);
+  const drift = driftScan(bills, state.vendors, state.ap, (i) => i.date.startsWith(period)); // earlier months still count as paid history
   const payee = inPeriod.filter((i) => isDriftHeld(drift[i.id]));
   const overdue = bills.filter((i) => i.paymentStatus !== "paid" && parseISO(i.dueDate) !== null && i.dueDate <= end && i.date <= end && i.dueDate < today);
 
@@ -49,7 +53,8 @@ export function closeChecklist(state: AppState, audits: Audits, period: string, 
     mk("uncoded", "Uncoded bills", "Bills with no bucket yet. Auto-code fills them from vendor history.", uncoded.map((i) => ({ id: i.id, label: label(i), detail: i.date, href: `/invoices/${i.id}` }))),
     mk("payee", "Payment details to verify", "Bills whose bank details differ from the confirmed ones.", payee.map((i) => ({ id: i.id, label: label(i), detail: drift[i.id].headline, href: `/invoices/${i.id}` }))),
     mk("overdue", "Unpaid and due by month end", "Bills past their due date at the end of the month that are still unpaid.", overdue.map((i) => ({ id: i.id, label: label(i), detail: `${balanceDue(i)} ${i.currency} due ${i.dueDate}`, href: `/invoices/${i.id}` }))),
+    mk("adjustments", "Corrections to earlier months", "Bills voided or credited after their month was signed off. Those months stay as signed; carry the change into this one.", adjustments.map((a) => ({ id: `${a.invoiceId}:${a.kind}`, label: a.text, detail: `${a.amount} ${a.currency} · ${a.on}`, href: `/invoices/${a.invoiceId}` }))),
   ];
   const openItems = items.reduce((a, i) => a + i.count, 0);
-  return { period, items, openItems, ready: items.every((i) => i.id === "disputes" || i.done), billsInPeriod: inPeriod.length };
+  return { period, items, openItems, ready: items.every((i) => i.id === "disputes" || i.id === "adjustments" || i.done), billsInPeriod: inPeriod.length };
 }

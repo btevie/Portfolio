@@ -68,7 +68,7 @@ export function creditPosition(state: Pick<AppState, "invoices" | "credits">, cr
   const applied = sumOf("applied"), refunded = sumOf("refunded");
   const settled = applied.plus(refunded);
   const remaining = Decimal.max(0, total.minus(settled));
-  const linked = record?.relatedInvoiceId ? state.invoices.find((i) => i.id === record.relatedInvoiceId && !i.isCredit) : undefined;
+  const linked = record?.relatedInvoiceId ? state.invoices.find((i) => i.id === record.relatedInvoiceId && !i.isCredit && !i.voided) : undefined; // a voided bill owes nothing, so a credit pointing at it is unmatched
   const related = linked && linked.vendorId === credit.vendorId && linked.currency === credit.currency ? linked : undefined;
   const status: CreditStatus = remaining.lte(0) && settled.gt(0) ? "settled" : settled.gt(0) ? "partial" : related ? "awaiting" : "unmatched";
   return { credit, record, related, total, applied, refunded, settled, remaining, status, live };
@@ -229,20 +229,20 @@ export function pruneCredits(state: AppState, ctx: Ctx): AppState {
 /* ---- Baselines: credit-note netting and contamination guard -------------------------------------------------------- */
 
 /** Which credit note belongs to which bill. An explicit link wins; otherwise the credit exactly reverses one earlier bill of the same vendor and currency. */
-function creditTargets(state: Pick<AppState, "invoices" | "credits">): Map<string, Invoice> {
+export function creditTargets(state: Pick<AppState, "invoices" | "credits">): Map<string, Invoice> {
   const out = new Map<string, Invoice>();
   const claimed = new Set<string>();
   const credits = state.invoices.filter((i) => i.isCredit);
   for (const c of credits) {
     const linked = state.credits.find((r) => r.creditId === c.id)?.relatedInvoiceId;
-    const bill = linked ? state.invoices.find((i) => i.id === linked && !i.isCredit && i.vendorId === c.vendorId && i.currency === c.currency) : undefined;
+    const bill = linked ? state.invoices.find((i) => i.id === linked && !i.isCredit && !i.voided && i.vendorId === c.vendorId && i.currency === c.currency) : undefined;
     if (bill) out.set(c.id, bill);
   }
   for (const c of credits) {
     if (out.has(c.id)) continue;
     const cd = parseISO(c.date);
     const match = state.invoices
-      .filter((i) => !i.isCredit && i.vendorId === c.vendorId && i.currency === c.currency && D(i.total).eq(D(c.total)) && !claimed.has(i.id)
+      .filter((i) => !i.isCredit && !i.voided && i.vendorId === c.vendorId && i.currency === c.currency && D(i.total).eq(D(c.total)) && !claimed.has(i.id)
         && (cd === null || (parseISO(i.date) ?? -Infinity) <= cd))
       .sort((a, b) => (parseISO(b.date) ?? 0) - (parseISO(a.date) ?? 0) || b.createdAt - a.createdAt)[0];
     if (match) { out.set(c.id, match); claimed.add(match.id); }
@@ -301,7 +301,7 @@ function unusable(i: Invoice): boolean {
 export function baselinePolicy(state: Pick<AppState, "invoices" | "credits" | "decisions">): BaselinePolicy {
   const exclude = contaminatedInvoiceIds(state);
   // Left out by hand, or malformed (no readable date, nothing charged): neither may set what "normal" costs.
-  for (const i of state.invoices) if (i.excludeFromHistory || unusable(i)) exclude.add(i.id);
+  for (const i of state.invoices) if (i.excludeFromHistory || i.voided || unusable(i)) exclude.add(i.id); // a voided bill never sets what "normal" costs
   const adjusted = new Map<string, Invoice>();
   for (const [id, credited] of creditedByInvoice(state)) {
     const bill = state.invoices.find((i) => i.id === id);

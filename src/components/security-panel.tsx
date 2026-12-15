@@ -42,7 +42,7 @@ export function PanicPanel() {
       </fieldset>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {confirm ? <><span className="text-sm font-medium text-bad">{confirm === "all" ? "Erase everything Overbill keeps here?" : `Erase ${picked.length} selected group${picked.length === 1 ? "" : "s"}?`}</span><Button variant="danger" disabled={busy} onClick={() => void run(confirm)}>Yes, wipe now</Button><Button onClick={() => setConfirm(null)}>Cancel</Button></>
-          : <><Button variant="danger" disabled={!picked.length || busy} onClick={() => setConfirm("selected")}>Wipe selected</Button><Button variant="danger" disabled={busy} onClick={() => setConfirm("all")}>Wipe everything</Button></>}
+          : <><Button variant="danger" disabled={!picked.length || busy} title={!picked.length ? "Tick what to wipe first" : undefined} onClick={() => setConfirm("selected")}>Wipe selected</Button><Button variant="danger" disabled={busy} onClick={() => setConfirm("all")}>Wipe everything</Button></>}
       </div>
       {msg && <p role="status" className={msg.ok ? "mt-2 text-sm text-ok" : "mt-2 text-sm text-bad"}>{msg.text}</p>}
     </div>

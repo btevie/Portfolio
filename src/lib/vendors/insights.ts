@@ -1,6 +1,6 @@
 import { netOf } from "../audit/history";
 import { D, Decimal, round2, sum } from "../audit/money";
-import { normalizeDescription } from "../audit/normalize";
+import { normalizeDescription, parseISO } from "../audit/normalize";
 import type { AppState, AuditFinding, Currency, Invoice, RecoveryRecord } from "../types";
 import { isOpen, today, type Audits, type VendorStats } from "../data/selectors";
 
@@ -150,7 +150,7 @@ export function buildInsights(state: AppState, audits: Audits, stats: VendorStat
     return {
       stat, currency, series, otherCurrencies, latest, typical, previous, priorCount: prior.length, pctVsTypical, pctVsPrevious: pctOf(previous), limit,
       components, verdict: verdictFor({ pct: pctVsTypical, limit, components, variable, typical, cur: currency, priorCount: prior.length }),
-      nextDue: due ? { invoice: due, overdue: due.paymentStatus === "overdue" || due.dueDate < now } : null,
+      nextDue: due ? { invoice: due, overdue: due.paymentStatus === "overdue" || (parseISO(due.dueDate) !== null && due.dueDate < now) } : null,
       openFindings: open, topFinding, openRecovery, attention,
     };
   });

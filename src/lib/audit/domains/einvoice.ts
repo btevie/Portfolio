@@ -12,6 +12,10 @@ export interface EInvoice {
   isCredit: boolean;
   number?: string; issueDate?: string; dueDate?: string; currency?: string;
   seller?: string; sellerCountry?: string; buyer?: string;
+  /** The seller's VAT / tax registration number, upper case without spaces. */
+  sellerTaxId?: string;
+  /** Payment terms text ("2/10 net 30", "2% Skonto bei Zahlung innerhalb von 10 Tagen"), when the invoice carries it. */
+  paymentTerms?: string;
   lines: EInvLine[];
   vat: EInvVat[];
   /** Where the invoice says to pay. Compared with the vendor's confirmed details before payment. */
@@ -23,6 +27,9 @@ export interface EInvoice {
 
 const num = (s: string | undefined) => (s !== undefined && /^-?\d+(\.\d+)?$/.test(s.trim()) ? s.trim() : undefined);
 const iso = (s: string | undefined) => { if (!s) return undefined; const t = s.trim(); const m = /^(\d{4})-?(\d{2})-?(\d{2})/.exec(t); return m ? `${m[1]}-${m[2]}-${m[3]}` : undefined; };
+
+const taxId = (s: string | undefined) => { const t = (s ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase(); return t.length >= 6 && t.length <= 20 ? t : undefined; };
+const terms = (s: string | undefined) => { const t = (s ?? "").replace(/\s+/g, " ").trim().slice(0, 200); return t || undefined; };
 
 function profileOf(id: string | undefined, syntax: EInvoice["syntax"]): EInvoice["profile"] {
   const s = (id ?? "").toLowerCase();
@@ -65,6 +72,7 @@ function parseUbl(root: XNode): EInvoice {
   return {
     payment,
     syntax: "UBL", profile: profileOf(cid, "UBL"), customizationId: cid, isCredit: credit || txt(root, "InvoiceTypeCode") === "381",
+    sellerTaxId: taxId(txt(root, "AccountingSupplierParty", "Party", "PartyTaxScheme", "CompanyID")), paymentTerms: terms(txt(root, "PaymentTerms", "Note")),
     number: txt(root, "ID"), issueDate: iso(txt(root, "IssueDate")), dueDate: iso(txt(root, "DueDate") ?? txt(root, "PaymentMeans", "PaymentDueDate")), currency: txt(root, "DocumentCurrencyCode"),
     seller: party("AccountingSupplierParty"), sellerCountry: txt(root, "AccountingSupplierParty", "Party", "PostalAddress", "Country", "IdentificationCode"), buyer: party("AccountingCustomerParty"),
     lines, vat, docAdjust: adj(pickAll(root, "AllowanceCharge"), (n) => txt(n, "ChargeIndicator"), (n) => txt(n, "Amount")).toString(),
@@ -94,6 +102,7 @@ function parseCii(root: XNode): EInvoice {
   return {
     payment,
     syntax: "CII", profile: profileOf(cid, "CII"), customizationId: cid, isCredit: txt(doc, "TypeCode") === "381",
+    sellerTaxId: taxId(txt(agree, "SellerTradeParty", "SpecifiedTaxRegistration", "ID")), paymentTerms: terms(txt(set, "SpecifiedTradePaymentTerms", "Description")),
     number: txt(doc, "ID"), issueDate: iso(txt(doc, "IssueDateTime", "DateTimeString")), dueDate: iso(txt(set, "SpecifiedTradePaymentTerms", "DueDateDateTime", "DateTimeString")), currency: txt(set, "InvoiceCurrencyCode"),
     seller: txt(agree, "SellerTradeParty", "Name"), sellerCountry: txt(agree, "SellerTradeParty", "PostalTradeAddress", "CountryID"), buyer: txt(agree, "BuyerTradeParty", "Name"),
     lines, vat, docAdjust: adj(pickAll(set, "SpecifiedTradeAllowanceCharge"), (n) => txt(n, "ChargeIndicator", "Indicator"), (n) => txt(n, "ActualAmount")).toString(),
@@ -189,6 +198,7 @@ export function eInvoiceToExtracted(e: EInvoice): ExtractedInvoice {
     lowConfidence: [e.seller ? null : "vendorName", e.number ? null : "number", e.issueDate ? null : "date"].filter(Boolean) as ExtractedInvoice["lowConfidence"],
     notes: [`Read from structured ${e.syntax === "UBL" ? "UBL" : "CII"} XML${e.profile === "unknown" ? "" : ` (${e.profile})`}: the amounts are exact, not read from an image.`, ...findings.filter((f) => f.severity !== "low").slice(0, 6).map((f) => `E-invoice check: ${f.title}. ${f.detail}`)],
     method: "text",
-    ...(e.payment && (e.payment.iban || e.payment.payee || e.payment.method) ? { payDetails: { ...(e.payment.iban ? { iban: e.payment.iban } : {}), ...(e.payment.payee ? { payee: e.payment.payee.slice(0, 80) } : {}), ...(e.payment.method ? { method: e.payment.method } : {}) } } : {}),
+    ...(e.paymentTerms ? { paymentTerms: e.paymentTerms } : {}),
+    ...((e.payment && (e.payment.iban || e.payment.payee || e.payment.method)) || e.sellerTaxId ? { payDetails: { ...(e.payment?.iban ? { iban: e.payment.iban } : {}), ...(e.payment?.payee ? { payee: e.payment.payee.slice(0, 80) } : {}), ...(e.payment?.method ? { method: e.payment.method } : {}), ...(e.sellerTaxId ? { taxId: e.sellerTaxId } : {}) } } : {}),
   };
 }

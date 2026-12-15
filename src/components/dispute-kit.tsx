@@ -50,7 +50,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   // What the user typed into the [blank] chips; applied to every stage so an account number is typed once.
   const [fills, setFills] = useState<Record<string, string>>({});
   const finding = findings.find((f) => f.id === scope);
-  const [tone, setTone] = useState<DisputeTone>("polite");
+  const [tone, setTone] = useState<DisputeTone>("friendly");
   const [hideNames, setHideNames] = useState(false); // the printed pack can have names and numbers masked
   const [requests, setRequests] = useState<Record<string, DisputeRequest>>({});
   const request: DisputeRequest = finding ? (requests[finding.id] && availableRequests(finding).includes(requests[finding.id]) ? requests[finding.id] : defaultRequest(finding)) : "explain";
@@ -60,13 +60,13 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const rise = stage === "day0" ? (finding ? [finding] : findings).find(isPriceRise) : undefined;
   const [letter, setLetter] = useState<OpzegReason | null>(null);
   const activeLetter = rise ? letter : null;
-  const key = `${stage}|${activeLetter ? `opzeg|${activeLetter}` : `${scope}|${finding ? `${request}|${tone}` : ""}`}`;
+  const key = `${stage}|${activeLetter ? `opzeg|${activeLetter}` : `${scope}|${finding ? `${request}|` : ""}${tone}`}`;
   const stageFinding = finding ?? findings[0];
   const later = useMemo(() => (stage === "day0" || !stageFinding ? null : stageLetter(stage, inv, stageFinding, sender, state.recovery.find((r) => r.findingId === stageFinding.id))), [stage, inv, stageFinding, sender, state.recovery]);
   const ws = useWorkspace();
   const kit = useMemo(() => (finding ? buildDisputeKit(inv, finding, state.decisions[finding.id], sender, request, { tone, sepa: true, cite: { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices } }) : null), [inv, finding, state.decisions, state.contractRates, state.vendors, state.invoices, sender, request, tone]);
   const opzeg = useMemo(() => (activeLetter ? draftOpzegbrief(inv, rise, sender, activeLetter) : null), [activeLetter, inv, rise, sender]);
-  const generated = later ? later.body : opzeg ? opzegbriefText(opzeg) : kit ? applyPhrases(kit.message, ws) : draftNote(inv, findings, state.decisions, sender);
+  const generated = later ? later.body : opzeg ? opzegbriefText(opzeg) : kit ? applyPhrases(kit.message, ws) : draftNote(inv, findings, state.decisions, sender, tone);
   const text = applyFills(edits[key] ?? generated, fills);
   const dirty = edits[key] !== undefined && edits[key] !== generated;
 
@@ -171,7 +171,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       <StageTabs stage={stage} onChange={(st) => { setStage(st); setCopied("idle"); setLogged(false); }} />
       {later?.regulator && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground"><strong className="font-semibold text-foreground">Send this to {later.regulator.name}.</strong> {later.regulator.note}</p>}
       {stage !== "day0" && !later && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground">This rung is not available for this finding.</p>}
-      {finding && !activeLetter && stage === "day0" && (
+      {!activeLetter && stage === "day0" && (
         <div role="radiogroup" aria-label="Tone" className="mb-3 flex flex-wrap gap-2">
           {(Object.keys(TONE_LABEL) as DisputeTone[]).map((t) => <button key={t} type="button" role="radio" aria-checked={tone === t} onClick={() => { setTone(t); setCopied("idle"); }} className={cn("inline-flex h-11 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10", tone === t ? "bg-primary text-primary-foreground" : "bg-muted")}>{TONE_LABEL[t]}</button>)}
         </div>
@@ -260,7 +260,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           {!canSend && <UpgradeCard feature="dispute-send" />}
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
             {canSend && <>
-            <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
+            <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
             {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
             <CopyMorph done={copied === "ok"} className="min-h-11" onClick={async () => { if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>
             </>}
@@ -274,7 +274,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         <div role="status" className="space-y-3">
           <p className="flex items-center gap-2 text-base font-semibold text-ok"><Owl size={36} mood="win" /><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. Keep a copy of what you sent and the date." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
           {stage === "day0" && <p className="text-sm text-muted-foreground">We’ll remind you in 7 days if the vendor hasn’t replied.</p>}
-          <div className="flex flex-wrap gap-2"><a href="/disputes" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
+          <div className="flex flex-wrap gap-2"><a href="/disputes" className="inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
           <ContinueFromData ctx={{ invoiceId: inv.id, skip: ["/disputes"] }} title="While you wait for a reply" className="mt-2 max-w-none" />
         </div>
       )}
@@ -316,7 +316,7 @@ function BlankChips({ text, fills, onFill }: { text: string; fills: Record<strin
             <label key={b} className={cn("inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors focus-within:ring-2 focus-within:ring-ring", done ? "border-ok-line bg-ok-bg text-ok" : "border-warn-line bg-warn-bg text-warn")}>
               {done ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
               <span className="font-medium">{b.slice(1, -1)}</span>
-              <input value={fills[b] ?? ""} onChange={(e) => onFill(b, e.target.value)} aria-label={`Fill in ${b.slice(1, -1)}`} placeholder="type here" maxLength={80} className="num h-7 w-28 min-w-0 rounded-md border-0 bg-background/60 px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground" />
+              <input value={fills[b] ?? ""} onChange={(e) => onFill(b, e.target.value)} aria-label={`Fill in ${b.slice(1, -1)}`} placeholder="type here" maxLength={80} className="num h-7 w-28 min-w-0 rounded-md border-0 bg-background/60 px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring placeholder:text-muted-foreground" />
             </label>
           );
         })}

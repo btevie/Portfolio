@@ -6,7 +6,8 @@ import type { Invoice, ISODate } from "../types";
 /** Findings of the reconciliation, dispute-guard, scale and rate-hold checks. They sit beside the audit findings and never change them. */
 export type ReconKind =
   | "quote_rate_drift" | "quote_qty_drift" | "orphan_charge" | "statement_amount" | "payment_mismatch" | "credit_mismatch"
-  | "late_fee_in_dispute" | "wash_credit" | "unit_scale" | "compressed_window" | "cutoff_shift" | "rate_reapplied";
+  | "late_fee_in_dispute" | "wash_credit" | "unit_scale" | "compressed_window" | "cutoff_shift" | "rate_reapplied"
+  | "line_header_offset" | "batch_mismatch" | "rate_schedule_drift";
 
 export interface ReconFinding {
   id: string; kind: ReconKind; severity: "low" | "medium" | "high"; vendorId: string; vendorName: string; invoiceId?: string; date: ISODate; currency: string;

@@ -24,8 +24,8 @@ export function exportCsv(s: AppState, f: ExportFilter): { text: string; count: 
   const { invoices } = filterInvoices(s, f);
   const res = matcher(privateTerms(s));
   const hide = (v: string) => (f.redact ? maskText(v, res) : v);
-  const rows = [safeCsvRow(["vendor", "invoice_number", "invoice_date", "due_date", "currency", "total", "payment_status", "dispute_status"])];
-  for (const i of invoices) rows.push(safeCsvRow([hide(i.vendorName), f.redact && i.number ? "********" : i.number, i.date, i.dueDate, i.currency, i.total, i.paymentStatus, casesFor(s, i).map((r) => r.status).join("; ")]));
+  const rows = [safeCsvRow(["vendor", "invoice_number", "invoice_date", "due_date", "currency", "total", "payment_status", "dispute_status", "category", "tags"])];
+  for (const i of invoices) rows.push(safeCsvRow([hide(i.vendorName), f.redact && i.number ? "********" : i.number, i.date, i.dueDate, i.currency, i.total, i.paymentStatus, casesFor(s, i).map((r) => r.status).join("; "), hide(s.ap?.coding?.[i.id]?.bucket ?? ""), hide((s.ap?.tags?.[i.id] ?? []).join("; "))]));
   return { text: rows.join("\n") + "\n", count: invoices.length };
 }
 

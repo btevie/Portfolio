@@ -22,7 +22,7 @@ export function billCategory(inv: Invoice, vendor?: Vendor): BillCategory {
 
 /** Real bills only: no credit notes, no simulated reads. Oldest first. */
 export const realBills = (invoices: Invoice[]) => invoices
-  .filter((i) => !i.isCredit && !isSimulated(i) && parseISO(i.date) !== null)
+  .filter((i) => !i.isCredit && !isSimulated(i) && !i.voided && parseISO(i.date) !== null)
   .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
 
 export const earlierBills = (inv: Invoice, invoices: Invoice[]) => realBills(invoices).filter((i) => i.id !== inv.id && i.vendorId === inv.vendorId && i.currency === inv.currency

@@ -9,7 +9,7 @@ export interface Attachment { name: string; data: ArrayBuffer }
 export interface EmlContent {
   subject: string; from: string; text: string; pdfs: Attachment[];
   date?: string;
-  /** CSV and picture attachments. */
+  /** Spreadsheet, document, bank-file, e-invoice and picture attachments (everything but PDFs, which are in `pdfs`). */
   files?: Attachment[];
   /** Rows of a billing table found in the HTML, as "description | quantity | unit price | total", followed by any totals as "Label: value". */
   billLines?: string[];
@@ -25,7 +25,7 @@ export interface EmlContent {
 /** Largest saved email read at all. A bigger file is refused before any of it is decoded. */
 export const MAX_EML_BYTES = 40 * 1024 * 1024;
 /** Inline styles that hide text from a reader but not from a text extractor. */
-const HIDDEN_STYLE = /style\s*=\s*["'][^"']*(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|opacity\s*:\s*0(?![.\d])|max-height\s*:\s*0|color\s*:\s*(?:#fff(?:fff)?|white)\s*[;"'])/gi;
+export const HIDDEN_STYLE = /style\s*=\s*["'][^"']*(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|opacity\s*:\s*0(?![.\d])|max-height\s*:\s*0|color\s*:\s*(?:#fff(?:fff)?|white)\s*[;"'])/gi;
 const INVISIBLE_RUN = /[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 
 const latin1 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
@@ -57,7 +57,7 @@ function decodeBody(body: string, encoding: string | undefined): Uint8Array {
 
 /** Removes `<tag ...>` runs, and everything between <script>/<style> and its closing tag, in one linear pass (no backtracking, no DOM, nothing is ever fetched). */
 const BLOCK = /^<(script|style)\b/i;
-function stripHtml(h: string): string {
+export function stripHtml(h: string): string {
   const src = h.length > 400_000 ? h.slice(0, 400_000) : h;
   const low = src.length === src.toLowerCase().length ? src.toLowerCase() : src; // one lowercase copy, not one per tag
   let out = "", nextGt = -2; // the next ">" is remembered, so thousands of "<" with no ">" cannot each rescan the rest
@@ -143,7 +143,7 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
     if (bytes.length && bytes.length <= MAX_ATTACHMENT_BYTES && out.pdfs.length < MAX_ATTACHMENTS) out.pdfs.push({ name: name || "attachment.pdf", data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer });
     return;
   }
-  if (/\.(csv|png|jpe?g|webp)$/i.test(name)) {
+  if (/\.(csv|tsv|xlsx?|xlsm|ods|docx|rtf|ofx|qbo|qif|png|jpe?g|webp|heic|heif|tiff?|bmp)$/i.test(name) || (/\.(txt|html?|xml)$/i.test(name) && /attachment/i.test(headers["content-disposition"] ?? ""))) { // text-like parts are bodies unless sent as attachments
     if (bytes.length && bytes.length <= MAX_ATTACHMENT_BYTES && (out.files?.length ?? 0) < MAX_ATTACHMENTS) (out.files ??= []).push({ name, data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer });
     return;
   }

@@ -1,4 +1,6 @@
 "use client";
+import { closeDrift, closeSnapshot } from "@/lib/ledger/snapshot";
+import { celebrate } from "@/lib/celebrate";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Circle, Download, ShieldCheck, TriangleAlert } from "lucide-react";
@@ -12,6 +14,7 @@ import { privacyModeOn, redactForShare } from "@/security/share-redact";
 import { downloadBlob } from "@/lib/download";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { dayOf } from "@/lib/calendar-date";
 import { Button, Card, PageHeader, Pill, SectionHeader, fieldClass } from "@/components/ui";
 
 const KIND_LABEL = { rule_eval: "Rule check", quant_eval: "Timing & payee check", override: "Manual override", baseline: "Payment baseline", coding: "Coding", signoff: "Sign-off", export: "Export" } as const;
@@ -29,6 +32,7 @@ export function PeriodClose() {
   const log = useMemo(() => state.ap?.workpaper ?? [], [state.ap?.workpaper]);
   const broken = useMemo(() => verifyWorkpaper(log), [log]);
   const signoff = valid ? state.ap?.signoffs?.[period] : undefined;
+  const drift = useMemo(() => (signoff?.snapshot ? closeDrift(signoff.snapshot, closeSnapshot(state, period)) : []), [signoff, state, period]);
   const shown = useMemo(() => [...log].reverse().filter((e) => filter === "all" || e.kind === filter).slice(0, 200), [log, filter]);
   const cash = state.ap?.cash;
 
@@ -46,6 +50,7 @@ export function PeriodClose() {
     recordEvaluations();
     actions.signOffPeriod(period, list.openItems, note);
     setNote(""); setMsg(`Month ${period} signed off${list.openItems ? ` with ${list.openItems} item${list.openItems === 1 ? "" : "s"} still open` : ""}.`);
+    if (!list.openItems && list.billsInPeriod) celebrate({ kind: "step", message: `${period} closed with nothing open` });
   }
   const exportLog = () => downloadBlob(mask ? redactForShare(workpaperCsv(log), state) : workpaperCsv(log), `overbill-workpaper-${today()}${mask ? "-masked" : ""}.csv`);
   const bills = valid ? state.invoices.filter((i) => !i.isCredit && i.date.startsWith(period)) : [];
@@ -53,18 +58,21 @@ export function PeriodClose() {
   return (
     <div className="mx-auto max-w-3xl space-y-5 lg:max-w-4xl">
       <PageHeader title="Month-end close" description="What is still open before you call the month done, and the record of what was checked." />
+      <p className="text-sm text-muted-foreground">Bills that have not arrived yet, accounting exports and the change log are on <Link href="/books" className="font-medium text-primary hover:underline">Books and controls</Link>.</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" aria-label="Previous month" onClick={() => valid && setPeriod(shiftPeriod(period, -1))}>←</Button>
         <input aria-label="Month (YYYY-MM)" className={cn(fieldClass, "h-10 w-32 text-center")} value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="2026-11" inputMode="numeric" maxLength={7} />
         <Button size="sm" aria-label="Next month" onClick={() => valid && setPeriod(shiftPeriod(period, 1))}>→</Button>
-        {signoff && <Pill tone="ok"><ShieldCheck className="size-3" aria-hidden />Signed off {fmtDate(signoff.at.slice(0, 10))}{signoff.openItems ? `, ${signoff.openItems} open` : ""}</Pill>}
+        {signoff && <Pill tone="ok"><ShieldCheck className="size-3" aria-hidden />Signed off {fmtDate(dayOf(signoff.at))}{signoff.openItems ? `, ${signoff.openItems} open` : ""}</Pill>}
       </div>
+      {drift.length > 0 && <div role="status" className="rounded-lg bg-muted px-3 py-2 text-sm text-warn"><p className="font-semibold">Changed since sign-off</p><ul className="num">{drift.map((d) => <li key={d}>{d}</li>)}</ul></div>}
       {!valid && <p role="alert" className="text-sm text-bad">Enter a month as YYYY-MM, for example 2026-11.</p>}
       {msg && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">{msg}</p>}
 
       {list && (
         <Card data-testid="close-checklist">
           <SectionHeader title={`Checklist for ${period}`} description="Worked out from your data each time you open this page. Nothing is assumed closed." action={<span className="num text-sm text-muted-foreground">{list.billsInPeriod} bill{list.billsInPeriod === 1 ? "" : "s"}</span>} />
+          <p className="num px-4 pb-2 text-sm font-semibold sm:px-6">{list.items.filter((i) => i.done).length} of {list.items.length} checks clear</p>
           <ul className="divide-y divide-border/60">
             {list.items.map((it) => (
               <li key={it.id} className="px-4 py-3 sm:px-6">

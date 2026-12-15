@@ -3,6 +3,7 @@ import { RULE_META } from "./audit/engine";
 import { fmtDate } from "./format";
 import { citationLines, citationsFor, type Citation, type CiteContext } from "./citations";
 import { exhibitHtml, writer } from "./exhibit";
+import { compareRow, comparisonTable } from "./dispute-table";
 import type { AppState, AuditFinding, FindingDecision, Invoice, InvoiceLineItem } from "./types";
 
 /**
@@ -110,40 +111,45 @@ function requestSentence(request: DisputeRequest, invoice: Invoice, amount: stri
   }
 }
 
-export type DisputeTone = "polite" | "firm" | "formal";
-export const TONE_LABEL: Record<DisputeTone, string> = { polite: "Polite and quick", firm: "Firm and contractual", formal: "Formal notice" };
+export type DisputeTone = "friendly" | "firm" | "final";
+export const TONE_LABEL: Record<DisputeTone, string> = { friendly: "Friendly", firm: "Firm", final: "Final Notice" };
+/** Days the vendor is given to answer, by tone. */
+export const TONE_DAYS: Record<DisputeTone, number> = { friendly: 14, firm: 14, final: 7 };
 export interface ToneOptions { tone: DisputeTone; /** The person says this bill was collected by SEPA direct debit. */ sepa?: boolean; /** Agreed rates, vendor terms and earlier bills, so the sources can name them. */ cite?: CiteContext }
 
-export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: FindingDecision | undefined, senderName: string, request: DisputeRequest = defaultRequest(f), opts: ToneOptions = { tone: "polite" }): DisputeKit {
+export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: FindingDecision | undefined, senderName: string, request: DisputeRequest = defaultRequest(f), opts: ToneOptions = { tone: "friendly" }): DisputeKit {
   const confirmed = decision === "confirmed";
   const money = (v: string) => formatMoney(v, invoice.currency);
   const amountAtStake = D(f.amountAtRisk).gt(0) ? money(f.amountAtRisk) : null;
   const lines = relatedLines(invoice, f).map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: money(l.unitPrice), total: money(l.total), kind: l.kind }));
-  const subject = `${confirmed ? "Query on" : "Clarification requested for"} invoice ${invoice.number} (${fmtDate(invoice.date)})`;
+  const subject = `${opts.tone === "final" ? "Final notice: disputed" : confirmed ? "Query on" : "Clarification requested for"} invoice ${invoice.number} (${fmtDate(invoice.date)})`;
   const lineRef = lines.length === 1 ? `, line "${lines[0].description}"` : "";
   const hasCompare = f.expected && f.actual && f.difference && f.difference !== "—";
   const legalNote = trapSpecificGuidance(f);
   const citations = citationsFor(f, invoice, opts.cite);
 
-  const table = opts.tone === "polite" ? [] : ["", "Item | Expected | Invoiced | Difference", `${lines.map((l) => l.description).join(", ") || f.title} | ${f.expected} | ${f.actual} | ${f.difference}`];
+  // Billed vs Expected vs Delta, in every tone: the figures are what make the note easy to act on.
+  const rows = hasCompare ? [compareRow(f, invoice.currency, lines.length === 1 ? lines[0].description : undefined)] : [];
+  const table = rows.length ? ["", ...comparisonTable(rows)] : [];
+  const greeting = `Hello ${invoice.vendorName} team,`;
   const closing = opts.tone === "firm" ? ["", "Please confirm which agreed term or price supports this charge, and reply in writing within 14 days."]
-    : opts.tone === "formal" ? ["", "Please treat this as a formal written notice that I dispute the amount above. I ask for an itemised statement and a written response within 14 days.",
+    : opts.tone === "final" ? ["", `This is my final notice on this point. Unless I receive a written answer or a corrected invoice or credit note within ${TONE_DAYS.final} days, I will treat the amount above as disputed in full, keep withholding it, and take it further with my bank or the relevant consumer or complaints body.`,
       ...(opts.sepa && invoice.paymentStatus === "paid" ? ["", "This was collected by SEPA direct debit. I note that for an authorised SEPA Core direct debit I may ask my bank for a refund within 8 weeks of the debit date."] : [])]
     : [];
 
   const message = [
     `Subject: ${subject}`,
     "",
-    `Hello ${invoice.vendorName} team,`,
+    greeting,
     "",
+    ...(opts.tone === "friendly" ? ["I hope you are well.", ""] : []),
     `I'm reviewing invoice ${invoice.number} dated ${fmtDate(invoice.date)} for ${money(invoice.total)}${lineRef}. ${confirmed ? "Our records show" : "It appears that"}: ${f.explanation}`,
     ...(legalNote ? ["", `For reference, my understanding of the rules (please correct me if I have this wrong): ${legalNote}`] : []),
-    ...(hasCompare ? ["", `Expected: ${f.expected} · Invoiced: ${f.actual} · Difference: ${f.difference}`] : []),
-    ...(amountAtStake ? [`The amount in question is up to ${amountAtStake} including tax.`] : []),
+    ...table,
+    ...(amountAtStake ? ["", `The amount in question is up to ${amountAtStake} including tax.`] : []),
     ...(citations.length ? [`Where to check it: ${citationLines(citations).slice(0, 2).join("; ")}.`] : []),
     "",
     requestSentence(request, invoice, amountAtStake, confirmed),
-    ...table,
     ...closing,
     "",
     "I'm happy to share my records.",

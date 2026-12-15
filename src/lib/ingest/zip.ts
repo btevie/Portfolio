@@ -1,6 +1,6 @@
 /** A small, defensive ZIP reader for invoice bundles. Nothing is written anywhere and paths inside the archive are never used. */
 export const ZIP_LIMITS = { entries: 200, files: 50, entryBytes: 10 * 1024 * 1024, totalBytes: 60 * 1024 * 1024 };
-export interface ZipEntry { name: string; data: Uint8Array }
+export interface ZipEntry { name: string; /** The full path inside the archive. Used only as a lookup key, never to write anything. */ path: string; data: Uint8Array }
 
 const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 export function crc32(b: Uint8Array): number { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
@@ -55,7 +55,7 @@ export async function readZip(buffer: ArrayBuffer, wanted: RegExp): Promise<{ fi
     try { data = method === 0 ? raw.slice() : await inflate(raw, Math.min(size, ZIP_LIMITS.entryBytes)); } catch { data = null; }
     if (!data || data.length !== size || crc32(data) !== crc) { refuse("damaged"); continue; }
     total += size;
-    files.push({ name: name.slice(-150), data });
+    files.push({ name: name.slice(-150), path: path.replace(/\\/g, "/").slice(-300), data });
   }
   return { files, skipped };
 }

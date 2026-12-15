@@ -1,4 +1,5 @@
 /** Shared domain models. Money is always a decimal *string* — never a JS number. */
+import type { QuantSettings } from "./audit/quant-config";
 
 /** An ISO 4217 code such as "EUR". The full list lives in `lib/currencies.ts`. */
 export type Currency = string;
@@ -28,8 +29,24 @@ export interface InvoiceLineItem {
   action?: "pay" | "hold" | "dispute";
 }
 
+/** Where a bill's figures were read from: the file name and the lines of it each value was found on. Kept on this device, outside the integrity seal. */
+export interface BillOrigin { file: string; read?: "csv" | "text" | "pdf" | "ocr"; snippets: { field: string; text: string }[] }
+
 export type PaymentStatus = "unpaid" | "paid" | "overdue";
 export interface InvoiceIntegrity { version: 1; payloadSha256: string; ingestedAt: string }
+
+/** What a quote, purchase order, timesheet or rate card allows, to check a bill's quantities (and prices) against. */
+export type ApprovedKind = "quote" | "po" | "timesheet" | "rate_card";
+export interface ApprovedLine {
+  /** Words that must appear in the bill line's description. */
+  match: string;
+  /** Approved units or hours. Absent on a rate card (prices only). */
+  quantity?: string;
+  /** Approved price per unit. */
+  unitPrice?: string;
+  unit?: string;
+}
+export interface ApprovedDoc { id: string; kind: ApprovedKind; name: string; addedOn: ISODate; lines: ApprovedLine[] }
 
 export interface Invoice {
   id: string;
@@ -67,6 +84,8 @@ export interface Invoice {
   paidAmount?: string;
   /** An exchange rate the person typed and pinned, so the converted figure never moves later. Never used in totals. */
   fx?: FxPin;
+  /** The vendor's own conversion into this bill's currency, for the markup check. Never used in totals. */
+  fxCharged?: FxCharged;
   /** Fields the person corrected by hand, keyed by field ("date", "total", "line:<id>:unitPrice"). Anything absent came from the reader. */
   edits?: Record<string, FieldEdit>;
   /** The person left this bill out of price history (a one-off or a bad read). It is still audited and still counts for duplicate checks. */
@@ -75,17 +94,44 @@ export interface Invoice {
   payDetails?: PayDetails;
   /** The day the person says they paid this bill. Used to check late fees against timely payment. */
   paidOn?: ISODate;
+  /** Payment terms as printed or carried in an e-invoice ("2/10 net 30"). Read for early-payment discounts; never edited by the reader. */
+  paymentTerms?: string;
   /** Where this record came from: the vendor's own bill (default), a card/store charge or a bank statement line. Used to find the same charge recorded twice. */
   recordKind?: "bill" | "card" | "statement";
+  /**
+   * The vendor cancelled this bill, or a corrected bill replaced it. It stays on record but is not owed, not spend, not a payable and not price history.
+   * `supersededBy` is the replacement bill's id when there is one. A payment already recorded on a voided bill is a refund owed to you.
+   */
+  voided?: { on: ISODate; reason?: string; supersededBy?: string };
+  /** Quotes, purchase orders, timesheets and rate cards the person attached to check this bill's units and prices against. */
+  approved?: ApprovedDoc[];
   /** Monotonic ordering used to break date ties (original before re-send). */
   createdAt: number;
+  /** The file and source lines this bill was read from. Absent for demo, hand-entered and older bills. */
+  origin?: BillOrigin;
   /** Local first-save seal over the parsed bill payload. It is not a digital signature or trusted timestamp. */
   integrity?: InvoiceIntegrity;
+  /** SHA-256 of the file or pasted text this bill was read from, so adding the very same file again can be noticed. Outside the integrity seal. */
+  sourceSha256?: string;
+  /** Times the same bill arrived again and the person chose "link as re-sent copy": no second record is made, so nothing is counted twice. */
+  resends?: BillResend[];
 }
+
+export interface BillResend { on: ISODate; file?: string; sha256?: string }
 
 export type PayMethod = "bank_transfer" | "direct_debit" | "card" | "cheque" | "other";
 /** Payment instructions on one bill. Every field is optional: only what is present is compared. */
-export interface PayDetails { iban?: string; accountSuffix?: string; method?: PayMethod; payee?: string }
+export interface PayDetails {
+  iban?: string; accountSuffix?: string; method?: PayMethod; payee?: string;
+  /** Bank identifier code (8 or 11 characters), upper case. */
+  swift?: string;
+  /** A non-IBAN account: digits only, with a sort code, routing number or BSB in front when the bill gives one ("123456|12345678"). */
+  account?: string;
+  /** The vendor's tax / VAT / company registration number, upper case, no spaces. */
+  taxId?: string;
+  /** Where the vendor asks for remittance advice, lower case. */
+  remitEmail?: string;
+}
 /** What the person confirmed (by phone or from a contract) is the vendor's real payment route. */
 export interface PayeeBaseline extends PayDetails { confirmedOn: ISODate }
 /** A bill's bucket (cost category). "auto" came from vendor history and can be overridden. */
@@ -104,13 +150,16 @@ export interface WorkpaperEntry {
   prev: string;
   hash: string;
 }
-export interface CloseSignoff { period: string; at: string; openItems: number; note?: string }
+export interface CloseSnapshot { digest: string; totals: { currency: string; bills: number; billed: string; credited: string; paid: string; outstanding: string }[] }
+export interface CloseSignoff { period: string; at: string; openItems: number; note?: string; snapshot?: CloseSnapshot }
 /** Accounts-payable controls the person has set up. Absent in data saved by older versions. */
 export interface ApState {
   payeeBaselines?: Record<string, PayeeBaseline>;
   /** Bills whose changed payment details the person checked directly with the vendor: invoice id to the details that were checked. */
   verified?: Record<string, { sig: string; on: ISODate }>;
   coding?: Record<string, CodingEntry>;
+  /** Free-form labels per bill (at most 8 each), kept beside the single category. */
+  tags?: Record<string, string[]>;
   signoffs?: Record<string, CloseSignoff>;
   workpaper?: WorkpaperEntry[];
   /** Cash on hand and the floor to keep, for the early-payment timing check. Decimal strings. */
@@ -119,6 +168,12 @@ export interface ApState {
 
 /** `rate` and `date` are the reference rate on the bill's date and never move. `nowRate`/`nowDate` are an optional later valuation rate, kept beside it. */
 export interface FxPin { to: Currency; rate: string; date: ISODate; nowRate?: string; nowDate?: ISODate }
+/**
+ * What the vendor did when it priced in another currency: its own price list amount in `from`, the rate it applied
+ * (invoice currency per 1 `from`) and, optionally, the reference rate the person looked up for that day. The two currencies
+ * are never added together: this only compares two rates for one pair.
+ */
+export interface FxCharged { from: Currency; amount: string; rate: string; refRate?: string; refDate?: ISODate }
 export interface FieldEdit { from: string; to: string; at: ISODate }
 
 export type VendorCategory =
@@ -144,6 +199,8 @@ export interface Vendor {
   monitoring: { enabled: boolean; notify: boolean };
   /** What you agreed with this vendor. All optional: Overbill only uses what you enter. */
   contract?: VendorContract;
+  /** Other names this vendor appears under (a card statement descriptor, a trading name). A bill under one of them is filed under this vendor. */
+  aliases?: string[];
 }
 
 /** A usage price rule the user typed from their contract. Tiers are marginal; the last one has no `upTo`. */
@@ -196,6 +253,9 @@ export interface ContractRate {
   unit: string;
   currency: Currency;
   note?: string;
+  /** The rate applies to bills dated on or after / on or before these days. Absent = no limit. */
+  validFrom?: ISODate;
+  validTo?: ISODate;
 }
 
 export type Classification = "CLEAR" | "REVIEW_NEEDED" | "LIKELY_ERROR";
@@ -241,7 +301,8 @@ export interface AuditFinding {
 }
 
 /** User decision on a finding. Engine output is always an *anomaly*; only the user can confirm. */
-export type FindingDecision = "open" | "confirmed" | "dismissed" | "resolved";
+/** "held": still open, but set aside on purpose (waiting for the vendor or for a document); it leaves the decide-now queue. */
+export type FindingDecision = "open" | "confirmed" | "dismissed" | "resolved" | "held";
 
 export type RecoveryStatus =
   | "flagged"
@@ -342,6 +403,49 @@ export interface CreditRecord {
   events: CreditEvent[];
 }
 
+/**
+ * Money paid to a vendor ahead of billing (a retainer, prepayment or deposit). It is drawn down by applying parts of it to later bills
+ * from the same vendor, in the same currency. Events reuse the credit-note history: "applied", "refunded", "reversed", "note".
+ */
+export interface Retainer {
+  id: string;
+  vendorId: string;
+  currency: Currency;
+  /** What was paid in, positive decimal. */
+  amount: string;
+  receivedOn: ISODate;
+  label: string;
+  /** Evidence for the payment: transfer reference, receipt number. */
+  reference?: string;
+  events: CreditEvent[];
+}
+
+export type ActivityKind = "edit" | "triage" | "decision" | "rate" | "dispute" | "credit" | "retainer" | "import" | "payment" | "close" | "undo" | "other";
+/** One record or map entry that a change touched. `before`/`after` are the whole record (absent = it did not exist). */
+export interface ActivityChange {
+  key: string;
+  /** Record id (lists) or map key (maps); absent for a single value. */
+  id?: string;
+  /** Set when only these fields of an existing record changed: `before` and `after` then hold just those fields (a field missing there did not exist). */
+  fields?: string[];
+  before?: unknown;
+  after?: unknown;
+}
+/** One line of the local change log. `hash` commits to every earlier line, so a changed or removed line is detectable. */
+export interface ActivityEntry {
+  seq: number;
+  at: string;
+  kind: ActivityKind;
+  label: string;
+  changes: ActivityChange[];
+  /** More changed than fits in one line: the line records that it happened, but cannot be undone. */
+  partial?: boolean;
+  /** For an undo line: the `seq` it reversed. */
+  undoes?: number;
+  prev: string;
+  hash: string;
+}
+
 /** A date the user entered (appeal window, payment plan, collection notice). `source` says where it came from; Overbill never infers one. */
 export interface MedicalDeadline { id: string; date: ISODate; label: string; source: string; addedOn: ISODate }
 
@@ -436,6 +540,8 @@ export interface UserSettings {
   thresholds: Thresholds;
   /** Ignore arithmetic/tax differences up to this amount (decimal string). */
   tolerance: string;
+  /** Quant & Audit Controls: tolerances, windows, detector switches and per-vendor overrides. Absent = Balanced. */
+  quant?: QuantSettings;
   disabledRules: RuleId[];
   exceptions: VendorException[];
   defaults: { dateFormat: DateFormat; timezone: string; paymentTermsDays: number };
@@ -504,6 +610,10 @@ export interface AppState {
   medicalPlan?: MedicalPlan;
   medicalVisits?: Record<string, MedicalVisitStatement>;
   ap?: ApState;
+  /** Prepaid retainers and deposits being drawn down against later bills. Absent in data saved by older versions. */
+  retainers?: Retainer[];
+  /** Local append-only change log with undo (see lib/pro/event-log). Absent in data saved by older versions. */
+  activity?: ActivityEntry[];
   /** Negotiation guard: promised deals, billing rails and cancellation dates. Absent in data saved by older versions. */
   guard?: GuardState;
   settings: UserSettings;

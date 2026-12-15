@@ -1,3 +1,5 @@
+import { quantOf } from "../quant-config";
+import { ratesOn } from "../../ledger/rates";
 import type { AuditFinding, Invoice, InvoiceLineItem } from "../../types";
 import { detectBillingTraps } from "../billing-traps";
 import { scaled } from "../currency-scale";
@@ -100,7 +102,7 @@ export function structuralFindings(inv: Invoice, ctx: AuditContext): AuditFindin
     }
 
     // 4. Quantity crosses a tier boundary and the unit price goes UP (volume pricing should fall).
-    if (l.kind === "item" && D(l.quantity).gte(TIERS[0]) && !ctx.contractRates.some((r) => r.vendorId === inv.vendorId && key.includes(normalizeDescription(r.match)))) {
+    if (l.kind === "item" && D(l.quantity).gte(TIERS[0]) && !ratesOn(ctx.contractRates, inv.date).some((r) => r.vendorId === inv.vendorId && key.includes(normalizeDescription(r.match)))) {
       const last = lastSame(prior, l);
       const q1 = D(l.quantity), u1 = D(l.unitPrice);
       if (last && q1.gt(0) && u1.gt(0)) {
@@ -127,7 +129,7 @@ export function structuralFindings(inv: Invoice, ctx: AuditContext): AuditFindin
   }
 
   // 5. Minimum-spend shortfall lines.
-  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency);
+  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency, 1, quantOf(ctx.config).slackMinor);
   for (const l of inv.lineItems) {
     const total = D(l.total);
     if (total.lte(0) || !MIN_SPEND.test(l.description)) continue;

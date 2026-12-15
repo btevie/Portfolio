@@ -16,6 +16,8 @@ export function proxy(request: NextRequest) {
   // Cloudflare's bot check, only when the login server has it switched on.
   const turnstile = process.env.OVERBILL_SERVER_AUTH === "1" && !!process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? " https://challenges.cloudflare.com" : "";
   const frames = `${google ? " https://accounts.google.com/gsi/" : ""}${turnstile}`;
+  // The private medical audit page makes no requests at all: a script that tried to send data out would be blocked by the browser.
+  const noNetwork = request.nextUrl.pathname.startsWith("/medical-audit");
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}`,
@@ -23,7 +25,7 @@ export function proxy(request: NextRequest) {
     `img-src 'self' data: blob:${google ? " https://lh3.googleusercontent.com" : ""}`,
     ...(frames ? [`frame-src 'self'${frames}`] /* 'self' keeps the email parser frame working */ : []),
     "font-src 'self' data:",
-    `connect-src 'self'${localAi ? " http://localhost:11434 http://127.0.0.1:11434" : ""}${isDev ? " ws: wss:" : ""}${google ? " https://accounts.google.com/gsi/" : ""}${turnstile}`,
+    noNetwork ? (isDev ? "connect-src 'self' ws: wss:" /* dev server reload only */ : "connect-src 'none'") : `connect-src 'self'${localAi ? " http://localhost:11434 http://127.0.0.1:11434" : ""}${isDev ? " ws: wss:" : ""}${google ? " https://accounts.google.com/gsi/" : ""}${turnstile}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

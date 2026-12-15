@@ -2,6 +2,7 @@ import { hash53 } from "./audit/fast-path";
 import { exactTotals, footerText, type TotalInput } from "./dossier-footer";
 import { matcher, maskText, privateTerms } from "./redact";
 import type { AppState } from "./types";
+import { todayISO } from "./calendar-date";
 
 /**
  * One self-contained exhibit layout for everything that is handed to someone else (evidence summary, dispute pack, year-end pack):
@@ -51,7 +52,7 @@ export function exhibitHtml(o: ExhibitInput): string {
   const { e } = o.w;
   const sections = o.sections.map((s, i) => `<section class="ex${i > 0 && s.body.length > 1500 ? " pb" : ""}" id="ex-${letter(i)}"><h2><span>Exhibit ${letter(i)}</span>${e(s.title)}</h2>${s.body}</section>`).join("");
   const fp = hash53(sections.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
-  const date = o.now.toISOString().slice(0, 10);
+  const date = todayISO(o.now);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${o.csp ?? "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(o.title)}</title><style>${CSS}</style>${o.extraHead ?? ""}</head><body>
 ${o.extraBody ?? ""}<div class="cover"><h1>${e(o.title)}</h1><p class="s">${e(o.subtitle)} · prepared ${date}${o.redacted ? " · names and numbers hidden" : ""}. Print this page to save it as a PDF.</p>${o.lead ?? ""}<ol class="toc" style="list-style:none">${o.sections.map((s, i) => `<li><b>${letter(i)}</b>${e(s.title)}</li>`).join("")}</ol></div>
 ${sections}<p class="s">${e(o.note)}</p><p class="fp">${o.redacted ? "Redacted copy" : "Full copy"} · text fingerprint ${fp} · ${o.sections.length} exhibits · Overbill sends nothing; this file is yours to share.</p><p class="fp">${e(footerText({ redacted: o.redacted, totals: o.totals ? exactTotals(o.totals) : undefined }))}</p></body></html>`;

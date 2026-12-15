@@ -4,7 +4,7 @@
  */
 import { ROLLING_KEY } from "./rolling-snapshots";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 /** An unreadable save is copied here before anything can write over it. */
 export const CORRUPT_KEY = "overbill:corrupt";
 const SNAP_KEY = "overbill:snapshot";
@@ -13,21 +13,38 @@ const DB = "overbill-snapshot";
 
 export interface Snapshot { at: string; fromSchema: number; dropped: number; raw: string }
 
-/** Ordered upgrades: entry N turns schema N into N+1. Schema 2 only added optional fields, so nothing is rewritten. */
+/** Ordered upgrades: entry N turns schema N into N+1. Schemas 2 and 3 only added optional fields (3: the conversion record on a bill and the "held" decision), so nothing is rewritten. */
 export const MIGRATIONS: Record<number, (data: Record<string, unknown>) => Record<string, unknown>> = {
   // Early saves could lack whole lists. Only absent ones are filled; a present but malformed list is left for the validator to reject.
   1: (d) => (d && d.version === 1 && Array.isArray(d.invoices) && Array.isArray(d.vendors)
     ? { contractRates: [], recovery: [], credits: [], decisions: {}, ...d } : d),
 };
 
-export function migrate(raw: string, from: number): string {
-  if (from >= SCHEMA_VERSION) return raw;
+/** Lists whose length must never shrink in a migration: a step may add fields, it may not lose records. */
+const COUNTED = ["invoices", "vendors", "recovery", "contractRates", "credits"] as const;
+const size = (d: Record<string, unknown>) => ({ ...Object.fromEntries(COUNTED.map((k) => [k, Array.isArray(d[k]) ? (d[k] as unknown[]).length : 0])), decisions: d.decisions && typeof d.decisions === "object" ? Object.keys(d.decisions).length : 0 });
+
+export interface MigrationResult { raw: string; applied: boolean; /** Why the original was kept, when a step would have lost records or the data could not be read. */ problem?: string }
+
+/**
+ * Runs the steps from `from` to the current schema and checks that no record or decision was lost on the way. If a step throws,
+ * returns something unreadable, or shrinks a list, the original text is returned untouched and `problem` says why.
+ */
+export function migrateChecked(raw: string, from: number): MigrationResult {
+  if (from >= SCHEMA_VERSION) return { raw, applied: false };
   try {
-    let data = JSON.parse(raw) as Record<string, unknown>;
+    const before = JSON.parse(raw) as Record<string, unknown>;
+    const a = size(before); // counted before any step runs: a step that edits its input in place cannot change the baseline
+    let data = before;
     for (let v = Math.max(1, from); v < SCHEMA_VERSION; v++) data = MIGRATIONS[v]?.(data) ?? data;
-    return JSON.stringify(data);
-  } catch { return raw; } // unreadable data is left for the validator to reject; the snapshot still holds it
+    const z = size(data);
+    const lost = Object.keys(a).filter((k) => z[k as keyof typeof z] < a[k as keyof typeof a]);
+    if (lost.length) return { raw, applied: false, problem: `A migration step would have dropped ${lost.join(", ")}; the data was left as it was.` };
+    return { raw: JSON.stringify(data), applied: true };
+  } catch { return { raw, applied: false, problem: "The saved data could not be read, so it was left as it was." }; } // unreadable data is left for the validator to reject; the snapshot still holds it
 }
+
+export const migrate = (raw: string, from: number): string => migrateChecked(raw, from).raw;
 
 export function storedSchema(): number {
   try { const n = Number(window.localStorage.getItem(SCHEMA_KEY)); return Number.isInteger(n) && n > 0 ? n : 1; } catch { return 1; }
@@ -54,7 +71,7 @@ export function guardUpgrade(raw: string, dropped: number): Promise<void> {
   const from = storedSchema();
   if (from === SCHEMA_VERSION && dropped === 0) return pending;
   const snap: Snapshot = { at: new Date().toISOString(), fromSchema: from, dropped, raw };
-  const advance = () => { try { window.localStorage.setItem(SCHEMA_KEY, String(SCHEMA_VERSION)); } catch { /* asked again next load, which only repeats the snapshot */ } };
+  const advance = () => { try { window.localStorage.setItem(SCHEMA_KEY, String(Math.max(from, storedSchema(), SCHEMA_VERSION))); } /* never lowers the marker: data written by a newer version stays marked as newer */ catch { /* asked again next load, which only repeats the snapshot */ } };
   try { window.localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); advance(); gate = null; }
   catch {
     if (typeof indexedDB === "undefined") gate = Promise.resolve(false);

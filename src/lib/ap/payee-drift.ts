@@ -1,5 +1,6 @@
 import { extractIbans } from "../audit/payment-guard";
 import { normalizeVendor } from "../audit/normalize";
+import { maskAccount, maskSwift, readExtraPayDetails, sameAccount, sameSwift, normSwift } from "../pro/payee-fingerprint";
 import { hasMixedScriptHomograph, ibanChangedVsHistory, isValidIban, normalizeIban } from "../iban-guard";
 import type { ApState, Invoice, ISODate, PayDetails, PayeeBaseline, PayMethod, Vendor } from "../types";
 
@@ -29,10 +30,19 @@ export function readPayDetails(inv: Invoice): PayDetails {
   if (method) out.method = method;
   const payee = typed.payee?.trim() || PAYEE.exec(t)?.[1]?.replace(/\s+(?:by|via|on|using|iban|account|rekening|konto|bank)\b.*$/i, "").replace(/\s+[A-Za-z]{2}\d{2}[A-Za-z0-9 ]{10,}$/, "").trim();
   if (payee) out.payee = payee.slice(0, 80);
+  const extra = readExtraPayDetails(t);
+  const swift = typed.swift ? normSwift(typed.swift) : extra.swift;
+  const account = typed.account ?? extra.account;
+  const taxId = typed.taxId ?? extra.taxId;
+  const remitEmail = (typed.remitEmail ?? extra.remitEmail)?.toLowerCase();
+  if (swift) out.swift = swift;
+  if (account) out.account = account;
+  if (taxId) out.taxId = taxId;
+  if (remitEmail) out.remitEmail = remitEmail;
   return out;
 }
 
-export type DriftField = "iban" | "accountSuffix" | "method" | "payee";
+export type DriftField = "iban" | "accountSuffix" | "method" | "payee" | "swift" | "account" | "taxId" | "remitEmail";
 export interface DriftDiff { field: DriftField; expected: string; actual: string; severity: "high" | "medium"; note: string }
 export type DriftStatus = "match" | "no_baseline" | "nothing_to_compare" | "drift";
 export interface DriftResult {
@@ -43,11 +53,17 @@ export interface DriftResult {
   hold: boolean;
   headline: string;
   actual: PayDetails;
+  /** The comparison was made with how the vendor's earlier paid bills looked, because no details were confirmed by hand. */
+  implied?: boolean;
   /** Fingerprint of the details found, so a check is remembered only for these exact details. */
   sig: string;
 }
 
-export const detailsSig = (d: PayDetails): string => [d.iban ?? "", d.accountSuffix ?? "", d.method ?? "", normalizeVendor(d.payee ?? "")].join("|");
+export const detailsSig = (d: PayDetails): string => {
+  const base = [d.iban ?? "", d.accountSuffix ?? "", d.method ?? "", normalizeVendor(d.payee ?? "")];
+  // The newer fields are appended only when present, so a clearance saved before they existed still matches the same bill.
+  return (d.swift || d.account || d.taxId || d.remitEmail ? [...base, d.swift ?? "", d.account ?? "", d.taxId ?? "", d.remitEmail ?? ""] : base).join("|");
+};
 const mask = (iban: string) => `${iban.slice(0, 4)}…${iban.slice(-4)}`;
 const METHOD_LABEL: Record<PayMethod, string> = { bank_transfer: "bank transfer", direct_debit: "direct debit", card: "card", cheque: "cheque", other: "other" };
 
@@ -68,6 +84,10 @@ export function checkPayeeDrift(inv: Invoice, baseline: PayeeBaseline | undefine
     } else if (baseline.accountSuffix && actual.accountSuffix && !sameEnding(baseline.accountSuffix, actual.accountSuffix)) {
       diffs.push({ field: "accountSuffix", expected: `…${baseline.accountSuffix}`, actual: `…${actual.accountSuffix}`, severity: "high", note: "The account ending changed." });
     }
+    if (baseline.swift && actual.swift && !sameSwift(baseline.swift, actual.swift)) diffs.push({ field: "swift", expected: maskSwift(baseline.swift), actual: maskSwift(actual.swift), severity: "high", note: "The bank (SWIFT/BIC) changed: the money would go through a different bank." });
+    if (baseline.account && actual.account && !sameAccount(baseline.account, actual.account)) diffs.push({ field: "account", expected: maskAccount(baseline.account), actual: maskAccount(actual.account), severity: "high", note: "A different account number (or sort code) from the one you confirmed." });
+    if (baseline.taxId && actual.taxId && baseline.taxId !== actual.taxId) diffs.push({ field: "taxId", expected: `…${baseline.taxId.slice(-6)}`, actual: `…${actual.taxId.slice(-6)}`, severity: "high", note: "The vendor's tax or company number changed: a different legal entity, or a forged bill." });
+    if (baseline.remitEmail && actual.remitEmail && baseline.remitEmail !== actual.remitEmail) diffs.push({ field: "remitEmail", expected: baseline.remitEmail, actual: actual.remitEmail, severity: "high", note: "Remittance advice is now asked for at a different address." });
     if (baseline.method && actual.method && baseline.method !== actual.method) diffs.push({ field: "method", expected: METHOD_LABEL[baseline.method], actual: METHOD_LABEL[actual.method], severity: "medium", note: "The vendor now asks to be paid another way." });
     if (baseline.payee && actual.payee && normalizeVendor(baseline.payee) !== normalizeVendor(actual.payee)) diffs.push({ field: "payee", expected: baseline.payee, actual: actual.payee, severity: "high", note: "The payee is a different legal entity." });
   } else if (actual.payee && normalizeVendor(actual.payee) !== normalizeVendor(vendorName) && !normalizeVendor(actual.payee).includes(normalizeVendor(vendorName)) && !normalizeVendor(vendorName).includes(normalizeVendor(actual.payee))) {
@@ -77,10 +97,10 @@ export function checkPayeeDrift(inv: Invoice, baseline: PayeeBaseline | undefine
   const dedup = diffs.filter((d, i) => diffs.findIndex((x) => x.field === d.field && x.actual === d.actual) === i);
   if (dedup.length) {
     const high = dedup.some((d) => d.severity === "high");
-    return { ...base, status: "drift", diffs: dedup, hold: true, headline: `${high ? "Do not pay yet" : "Check before paying"}: ${dedup.map((d) => ({ iban: "account", accountSuffix: "account", method: "payment method", payee: "payee" })[d.field]).filter((x, i, a) => a.indexOf(x) === i).join(" and ")} ${dedup.length === 1 ? "differs" : "differ"} from what you confirmed.` };
+    return { ...base, status: "drift", diffs: dedup, hold: true, headline: `${high ? "Do not pay yet" : "Check before paying"}: ${dedup.map((d) => ({ iban: "account", accountSuffix: "account", account: "account", swift: "bank", taxId: "tax number", remitEmail: "remittance address", method: "payment method", payee: "payee" })[d.field]).filter((x, i, a) => a.indexOf(x) === i).join(" and ")} ${dedup.length === 1 ? "differs" : "differ"} from what you confirmed.` };
   }
   if (!baseline) return { ...base, status: "no_baseline", diffs: [], hold: false, headline: "No confirmed payment details for this vendor yet." };
-  if (!actual.iban && !actual.accountSuffix && !actual.method && !actual.payee) return { ...base, status: "nothing_to_compare", diffs: [], hold: false, headline: "This bill shows no payment details to compare." };
+  if (!actual.iban && !actual.accountSuffix && !actual.method && !actual.payee && !actual.swift && !actual.account && !actual.taxId && !actual.remitEmail) return { ...base, status: "nothing_to_compare", diffs: [], hold: false, headline: "This bill shows no payment details to compare." };
   return { ...base, status: "match", diffs: [], hold: false, headline: "Payment details match the confirmed ones." };
 }
 
@@ -88,12 +108,28 @@ export function checkPayeeDrift(inv: Invoice, baseline: PayeeBaseline | undefine
 export const isVerified = (ap: ApState | undefined, r: DriftResult): boolean => ap?.verified?.[r.invoiceId]?.sig === r.sig;
 
 /** The drift result of every unpaid bill, with the person's own clearances applied. Holds exist only where a baseline exists or the payee/IBAN is itself suspect. */
-export function driftScan(invoices: Invoice[], vendors: Vendor[], ap: ApState | undefined): Record<string, DriftResult & { cleared: boolean }> {
+/**
+ * What the vendor's earlier PAID bills agree on, for vendors whose details were never confirmed by hand. A bill that has been paid is the
+ * best evidence the details were right. Needs at least one paid bill with bank details; the bill being checked is never part of it.
+ */
+export function impliedBaseline(invoices: Invoice[], vendorId: string, exceptId: string): PayeeBaseline | null {
+  const others = invoices.filter((i) => i.id !== exceptId);
+  const best = suggestBaseline(others, vendorId, "1970-01-01");
+  if (!best) return null;
+  const latest = others.filter((i) => i.vendorId === vendorId && i.paymentStatus === "paid" && !i.isCredit).map((i) => i.date).sort().at(-1);
+  return { ...best, confirmedOn: latest ?? best.confirmedOn };
+}
+
+/** `only` limits which bills are scored (a month, say); every bill in `invoices` still counts as history for the implied baseline. */
+export function driftScan(invoices: Invoice[], vendors: Vendor[], ap: ApState | undefined, only?: (i: Invoice) => boolean): Record<string, DriftResult & { cleared: boolean }> {
   const byVendor = new Map(vendors.map((v) => [v.id, v]));
   const out: Record<string, DriftResult & { cleared: boolean }> = {};
   for (const inv of invoices) {
-    if (inv.isCredit || inv.paymentStatus === "paid") continue;
-    const r = checkPayeeDrift(inv, ap?.payeeBaselines?.[inv.vendorId], byVendor.get(inv.vendorId)?.name ?? inv.vendorName);
+    if (inv.isCredit || inv.paymentStatus === "paid" || (only && !only(inv))) continue;
+    const confirmed = ap?.payeeBaselines?.[inv.vendorId];
+    const base = confirmed ?? impliedBaseline(invoices, inv.vendorId, inv.id) ?? undefined;
+    const r0 = checkPayeeDrift(inv, base, byVendor.get(inv.vendorId)?.name ?? inv.vendorName);
+    const r: DriftResult = !confirmed && base ? { ...r0, implied: true, ...(r0.status === "drift" ? { headline: r0.headline.replace("from what you confirmed", "from the bills you paid before") } : r0.status === "match" ? { headline: "Payment details match the bills you paid before." } : {}) } : r0;
     out[inv.id] = { ...r, cleared: r.hold && isVerified(ap, r) };
   }
   return out;
@@ -104,7 +140,7 @@ export const isDriftHeld = (r: (DriftResult & { cleared: boolean }) | undefined)
 
 export function baselineFromInvoice(inv: Invoice, on: ISODate): PayeeBaseline | null {
   const d = readPayDetails(inv);
-  if (!d.iban && !d.accountSuffix && !d.method && !d.payee) return null;
+  if (!d.iban && !d.accountSuffix && !d.method && !d.payee && !d.swift && !d.account && !d.taxId && !d.remitEmail) return null;
   return { ...d, confirmedOn: on };
 }
 
@@ -114,7 +150,7 @@ export function suggestBaseline(invoices: Invoice[], vendorId: string, on: ISODa
   const groups = new Map<string, { n: number; inv: Invoice }>();
   for (const i of paid) {
     const d = readPayDetails(i);
-    if (!d.iban && !d.accountSuffix) continue;
+    if (!d.iban && !d.accountSuffix && !d.account) continue;
     const k = detailsSig(d), g = groups.get(k);
     if (g) g.n++; else groups.set(k, { n: 1, inv: i });
   }
@@ -129,5 +165,9 @@ export function cleanPayDetails(d: PayDetails): PayDetails | null {
   else if (d.accountSuffix?.replace(/\D/g, "")) out.accountSuffix = d.accountSuffix.replace(/\D/g, "").slice(-6);
   if (d.method) out.method = d.method;
   if (d.payee?.trim()) out.payee = d.payee.trim().slice(0, 80);
+  if (d.swift?.trim()) out.swift = normSwift(d.swift).slice(0, 11);
+  const acct = d.account?.split("|").map((x) => x.replace(/\D/g, "")); if (acct?.[acct.length - 1]) out.account = acct.length > 1 ? `${acct[0]}|${acct[1]}` : `|${acct[0]}`;
+  if (d.taxId?.trim()) out.taxId = d.taxId.replace(/[\s.\-]/g, "").toUpperCase().slice(0, 20);
+  if (d.remitEmail?.trim()) out.remitEmail = d.remitEmail.trim().toLowerCase().slice(0, 190);
   return Object.keys(out).length ? out : null;
 }

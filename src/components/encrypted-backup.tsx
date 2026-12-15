@@ -14,6 +14,7 @@ import { subActions } from "@/lib/subs/store";
 import { getMoneyState, moneyActions } from "@/lib/money/store";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Button, fieldClass } from "@/components/ui";
+import { explainBadBackup } from "@/lib/import-check";
 
 /** Passphrase-protected backup and restore. Encryption happens in this browser; Overbill cannot recover a forgotten passphrase. */
 export function EncryptedBackup({ state }: { state: AppState }) {
@@ -73,7 +74,7 @@ export function EncryptedBackup({ state }: { state: AppState }) {
       const parsed = parseStoredState(json);
       if (mine !== gen.current) return;
       if (parsed) setPending({ json, invoices: parsed.state.invoices.length, cases: parsed.state.recovery.length, dropped: parsed.dropped, ...(ws ? { extras: { subscriptions: ws.subscriptions, money: ws.money, leverage: ws.leverage } } : {}) });
-      else setMsg({ ok: false, text: "That backup didn't contain valid Overbill data. Nothing was changed." });
+      else setMsg({ ok: false, text: explainBadBackup(decrypted) });
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't open the backup." }); }
     if (file.current) file.current.value = "";
     setBusy(false);
@@ -104,9 +105,9 @@ export function EncryptedBackup({ state }: { state: AppState }) {
           <label htmlFor="vault-pass" className="mt-3 mb-1.5 block text-sm font-medium">Passphrase <span className="font-normal text-muted-foreground">(at least {MIN_PASSPHRASE} characters)</span></label>
           <input id="vault-pass" type="password" autoComplete="new-password" className={`${fieldClass} max-w-sm`} value={pass} onChange={(e) => setPass(e.target.value)} />
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={download} disabled={busy || pass.length < MIN_PASSPHRASE}><Download className="size-4" aria-hidden />Download encrypted backup</Button>
+            <Button onClick={download} disabled={busy || pass.length < MIN_PASSPHRASE} title={pass.length < MIN_PASSPHRASE ? `Type a passphrase of at least ${MIN_PASSPHRASE} characters first` : undefined}><Download className="size-4" aria-hidden />Download encrypted backup</Button>
             {canShare && <Button onClick={share} disabled={busy || pass.length < MIN_PASSPHRASE}><Share2 className="size-4" aria-hidden />{ready ? "Share backup" : "Save to Files / share"}</Button>}
-            <Button className="h-auto min-h-10 max-w-full whitespace-normal py-1.5" onClick={() => file.current?.click()} disabled={busy || !pass}><Upload className="size-4" aria-hidden />Restore from encrypted backup</Button>
+            <Button className="h-auto min-h-10 max-w-full whitespace-normal py-1.5" onClick={() => file.current?.click()} disabled={busy || !pass} title={!pass ? "Type the backup's passphrase first" : undefined}><Upload className="size-4" aria-hidden />Restore from encrypted backup</Button>
             <input ref={file} type="file" accept=".json,application/json" aria-label="Choose encrypted backup file" disabled={busy} className="sr-only" onChange={(e) => restore(e.target.files?.[0])} />
           </div>
           {pending && (

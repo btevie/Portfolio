@@ -50,7 +50,7 @@ function tick(tier: HapticTier) {
 
 /** Fires the vibration pattern and, if the person turned it on, the tactile click. Does nothing under the Calm setting, on the server, or where vibration is missing. */
 export function triggerHaptic(tier: HapticTier): void {
-  if (typeof window === "undefined" || calmOn()) return;
+  if (typeof window === "undefined" || calmOn() || systemReduced()) return;
   if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
     try { navigator.vibrate(HAPTIC_PATTERNS[tier]); } catch { /* not supported */ }
   }

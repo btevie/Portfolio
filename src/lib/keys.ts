@@ -12,6 +12,7 @@ export const GO_KEYS: Record<string, { href: string; label: string }> = {
   v: { href: "/vendors", label: "Vendors" },
   t: { href: "/todo", label: "To-do" },
   d: { href: "/disputes", label: "Disputes" },
+  q: { href: "/findings", label: "Findings queue" },
   s: { href: "/settings", label: "Settings" },
 };
 

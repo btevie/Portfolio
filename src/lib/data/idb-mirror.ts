@@ -3,6 +3,9 @@
  * tight; IndexedDB holds far more and is asked to be persistent. The mirror is only read to offer a restore when
  * localStorage has lost the data, so it can never overwrite newer data by itself.
  */
+import { reportMirror } from "./save-status";
+import { ensurePersistence, noteWriteFailure, refreshSoon } from "./storage-health";
+
 const DB = "overbill";
 const STORE = "mirror";
 const KEY = "state";
@@ -38,6 +41,9 @@ export const kvDelete = (key: string) => tx("readwrite", (s) => s.delete(key));
 
 export const mirrorSupported = () => typeof indexedDB !== "undefined";
 
+/** The primary copy and the daily copies fail and recover on their own; the warning clears only when both are fine. */
+let primaryOk = true, dailyOk = true;
+const report = () => reportMirror(primaryOk && dailyOk);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let askedPersist = false;
 
@@ -51,10 +57,10 @@ export function mirrorSave(json: string): void {
   const mine = stamp(); // taken now, when the snapshot was made, so a tab that wakes late cannot give an older snapshot a newer stamp
   timer = setTimeout(() => {
     timer = null;
-    writeNewest(json, mine).catch(() => { /* best effort */ });
+    writeNewest(json, mine).then(() => { primaryOk = true; report(); }, (e) => { noteWriteFailure(e); primaryOk = false; report(); }); // the mirror is a safety net, but a failed copy is shown, not hidden
     void mirrorSnapshot(json, new Date().toISOString().slice(0, 10));
     void import("../file-backup").then((m) => m.writeBackupFile(json)).catch(() => { /* best effort */ });
-    if (!askedPersist) { askedPersist = true; navigator.storage?.persist?.().catch(() => { /* best effort */ }); }
+    if (!askedPersist) { askedPersist = true; void ensurePersistence().finally(() => refreshSoon()); } else refreshSoon();
   }, 600);
 }
 
@@ -118,6 +124,7 @@ export async function mirrorSnapshot(json: string, day: string): Promise<void> {
   try {
     const all = (await kvGet<{ day: string; json: string }[]>(DAY_KEY)) ?? [];
     await kvSet(DAY_KEY, [{ day, json }, ...all.filter((d) => d.day !== day)].slice(0, KEEP_DAYS));
-  } catch { /* best effort */ }
+    dailyOk = true; report();
+  } catch (e) { noteWriteFailure(e); dailyOk = false; report(); }
 }
 export const mirrorSnapshots = async (): Promise<{ day: string; json: string }[]> => (mirrorSupported() ? (await kvGet<{ day: string; json: string }[]>(DAY_KEY)) ?? [] : []);

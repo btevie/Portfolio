@@ -1,4 +1,5 @@
 "use client";
+import { CategoryRules, RulesBadge } from "@/components/quant/quant-controls";
 import { WatchLink } from "@/components/parity/watch-link";
 import { vendorCategory } from "@/lib/vendor-category";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -71,6 +72,7 @@ export function VendorList() {
       )}
       <div className="mb-4"><WatchLink /></div>
       <DuplicateVendors />
+      <CategoryRules />
       <div>
         <div className="mb-3 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
           <div className="relative col-span-2 min-w-52 flex-1">
@@ -105,7 +107,7 @@ export function VendorList() {
                   return (
                     <MotionRow key={s.vendor.id} i={i} href={`/vendors/${s.vendor.id}`} className="cursor-pointer transition-colors duration-150 hover:bg-primary-soft/50">
                       <td className="py-3 pr-3 pl-5 font-semibold"><Link href={`/vendors/${s.vendor.id}`} className="flex items-center gap-2.5 hover:underline" onClick={(e) => e.stopPropagation()}><VendorMark name={s.vendor.name} className="size-8 text-xs" />{s.vendor.name}</Link></td>
-                      <td className="px-3 py-3 text-muted-foreground">{vendorCategory(s.vendor, state.invoices)}</td>
+                      <td className="px-3 py-3 text-muted-foreground"><span className="flex flex-wrap items-center gap-1.5">{vendorCategory(s.vendor, state.invoices)}<RulesBadge vendor={s.vendor} /></span></td>
                       <td className="num px-3 py-3 text-right">{s.invoiceCount}</td>
                       <td className="num px-3 py-3 text-right">{s.average ? formatMoney(s.average, cur) : "—"}</td>
                       <td className="num px-3 py-3 text-right">{s.latest ? formatMoney(s.latest.total, cur) : "—"}</td>
@@ -137,7 +139,7 @@ function VendorCard({ s, fallback, category }: { s: VendorStats; fallback: strin
         <VendorMark name={s.vendor.name} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[0.9375rem] font-semibold">{s.vendor.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">{category}</span>
+          <span className="block truncate text-xs text-muted-foreground">{category}<span className="ml-1.5 inline-block align-middle"><RulesBadge vendor={s.vendor} /></span></span>
           <span className={cn("block truncate text-xs font-medium", statusTone(s.status) === "warn" ? "text-warn" : statusTone(s.status) === "ok" ? "text-ok" : "text-muted-foreground")}>{s.status}</span>
         </span>
         <span className="shrink-0 text-right">
@@ -151,7 +153,7 @@ function VendorCard({ s, fallback, category }: { s: VendorStats; fallback: strin
             <VendorMark name={s.vendor.name} />
             <div className="min-w-0"><p className="line-clamp-2 text-sm leading-tight font-semibold">{s.vendor.name}</p><p className="truncate text-xs text-muted-foreground">{category}</p></div>
           </div>
-          <Pill tone={statusTone(s.status)}>{s.status}</Pill>
+          <span className="flex flex-col items-end gap-1"><Pill tone={statusTone(s.status)}>{s.status}</Pill><RulesBadge vendor={s.vendor} /></span>
         </div>
         <div className="mt-3 flex items-end justify-between gap-3 sm:mt-4">
           <div><p className="eyebrow hidden !text-xs sm:block">Latest charge</p><p className="num text-xl font-semibold sm:mt-1 sm:text-2xl">{s.latest ? formatMoney(s.latest.total, cur) : "—"}</p></div>

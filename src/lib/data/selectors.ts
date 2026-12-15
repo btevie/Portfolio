@@ -8,16 +8,14 @@ import { isSnoozed } from "../polish";
 import { configFromSettings, RULES } from "../audit/engine";
 import { auditCached, fastAudit } from "../audit/fast-path";
 import { D, Decimal, pct, sum } from "../audit/money";
+import { todayISO } from "../calendar-date";
 import { compareToHistory, isDuplicateCopy, netOf } from "../audit/history";
 import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../audit/normalize";
 import type { AuditContext, AuditResult, BaselinePolicy } from "../audit/types";
 import type { AppState, AuditFinding, Classification, Currency, Invoice, RecoveryRecord, Vendor } from "../types";
 
 /** Date-only invoice fields are calendar dates, so compare them in the user's local calendar. */
-export const today = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-};
+export const today = () => todayISO();
 
 /** An unpaid invoice becomes overdue from its due date even if its stored status was never updated. */
 export function paymentStatusAt(invoice: Invoice, asOf = today()): Invoice["paymentStatus"] {
@@ -72,14 +70,24 @@ export function auditAllFast(state: AppState, asOf = today()): Audits {
 }
 
 export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf = today(), only?: string, stage: "full" | "fast" = "full"): Audits {
-  const config = configFromSettings(state.settings);
+  const baseConfig = configFromSettings(state.settings);
+  // Per-vendor and per-category rules from Quant & Audit Controls: the vendor's own override beats its category's, which beats the workspace setting.
+  const configs = new Map<string, ReturnType<typeof configFromSettings>>();
+  const configFor = (vendorId: string, category?: string) => {
+    if (!state.settings.quant || (!Object.keys(state.settings.quant.overrides?.vendors ?? {}).length && !Object.keys(state.settings.quant.overrides?.categories ?? {}).length)) return baseConfig;
+    const key = `${vendorId}|${category ?? ""}`;
+    let c = configs.get(key);
+    if (!c) { c = configFromSettings(state.settings, { vendorId, category }); configs.set(key, c); }
+    return c;
+  };
   const out: Audits = {};
   const vendorById = new Map(state.vendors.map((v) => [v.id, v]));
   // "Expected, remember this": a vendor-level exception switches that one check off for that vendor until it expires or is removed.
   const excepted = state.settings.exceptions.filter((e) => !e.expiresOn || e.expiresOn >= asOf);
-  const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i)); // credit notes are tracked, not audited, and are not price history; simulated invoices are invented, so they are never evidence about real ones
+  const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided); // credit notes are tracked, not audited, and are not price history; simulated invoices are invented, so they are never evidence about real ones
   for (const inv of state.invoices) {
     if (only !== undefined && inv.id !== only) continue;
+    const config = configFor(inv.vendorId, vendorById.get(inv.vendorId)?.category);
     const ctx = {
       today: asOf, invoices: bills, baseline, contractRates: state.contractRates,
       vendor: vendorById.get(inv.vendorId), medical: state.medicalBills?.[inv.id], config: inv.isCredit ? { ...config, disabledRules: RULES.map((r) => r.id) } : excepted.length ? { ...config, disabledRules: [...new Set([...config.disabledRules, ...excepted.filter((e) => e.vendorId === inv.vendorId).map((e) => e.ruleId)])] } : config,
@@ -209,7 +217,7 @@ export function dedupeCopies(invoices: Invoice[], flaggedIds: Set<string> = new 
 
 /** Bills past their due date and still unpaid. A re-sent copy is the same bill, so it counts once; credits and scripted examples never count. */
 export function pastDueCount(state: AppState, asOf?: string): number {
-  const real = state.invoices.filter((i) => !i.isCredit && !isSimulated(i));
+  const real = state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided);
   return dedupeCopies(real).filter(({ invoice }) => paymentStatusAt(invoice, asOf) === "overdue").length;
 }
 
@@ -221,11 +229,11 @@ export function dashboardMetrics(state: AppState, audits: Audits, monthCount = 6
   const excluded = stake.totals.filter((t) => t.currency !== currency).reduce((n, t) => n + t.invoices, 0);
   const rec = recoveryStats(state.recovery, currency);
   const needsReview = state.invoices
-    .filter((i) => !i.isCredit && !isSimulated(i) && effectiveClassification(state, audits[i.id], audits) !== "CLEAR")
+    .filter((i) => !i.isCredit && !isSimulated(i) && !i.voided && effectiveClassification(state, audits[i.id], audits) !== "CLEAR")
     .sort(invoiceSort);
 
   // last N (default 6) calendar months ending at the latest invoice month
-  const real = state.invoices.filter((i) => !i.isCredit && !isSimulated(i));
+  const real = state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided);
   // With nothing in the home currency the trend would be six flat zeros; chart the currency that has the most real invoices instead (never mixed).
   const counts = new Map<Currency, number>();
   for (const i of real) counts.set(i.currency, (counts.get(i.currency) ?? 0) + 1);
@@ -247,7 +255,7 @@ export function dashboardMetrics(state: AppState, audits: Audits, monthCount = 6
     if (m) { m.total = m.total.plus(kept); if (flagged) m.flagged = m.flagged.plus(kept); }
   }
   return {
-    currency, spendCurrency, otherCurrencySpendInvoices: real.length - currencyInvoices.length, invoicesChecked: state.invoices.filter((i) => !i.isCredit && !isSimulated(i)).length, potentialOvercharges: potential, excludedCurrencies: excluded, atStake: stake.totals,
+    currency, spendCurrency, otherCurrencySpendInvoices: real.length - currencyInvoices.length, invoicesChecked: state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided).length, potentialOvercharges: potential, excludedCurrencies: excluded, atStake: stake.totals,
     recovered: rec.recovered, recoveryStats: rec, needsReview, monthly: months.map((m) => ({ label: m.label, total: m.total.toNumber(), flagged: m.flagged.toNumber() })),
   };
 }
@@ -270,7 +278,7 @@ export interface VendorStats {
 
 export function vendorStats(state: AppState, audits: Audits): VendorStats[] {
   return state.vendors.map((vendor) => {
-    const all = state.invoices.filter((i) => i.vendorId === vendor.id && !i.isCredit && !isSimulated(i));
+    const all = state.invoices.filter((i) => i.vendorId === vendor.id && !i.isCredit && !isSimulated(i) && !i.voided);
     const copyGroups = new Map<string, Invoice[]>();
     for (const i of [...all].sort((a, b) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id))) {
       const number = normalizeInvoiceNumber(i.number);
@@ -427,7 +435,7 @@ export function nextActions(state: AppState, audits: Audits, now = Date.now()): 
   const soonDays = state.settings.reminders.dueWithinDays;
   const todayMs = parseISO(today()) ?? 0;
   for (const inv of state.invoices) {
-    if (inv.isCredit || isSimulated(inv)) continue;
+    if (inv.isCredit || isSimulated(inv) || inv.voided) continue;
     const open = (audits[inv.id]?.findings ?? []).filter((f) => isOpen(state, f, audits));
     if (!open.length) continue;
     const status = paymentStatusAt(inv);
@@ -451,7 +459,7 @@ export function nextActions(state: AppState, audits: Audits, now = Date.now()): 
   }
   // Medical bills: one entry for a bill still waiting on the person's checks (unless a finding already put it in the list), and dates they entered.
   for (const inv of state.invoices) {
-    if (!inv.medical || inv.isCredit || isSimulated(inv)) continue;
+    if (!inv.medical || inv.isCredit || isSimulated(inv) || inv.voided) continue;
     const med = state.medicalBills?.[inv.id] ?? emptyMedical();
     const dueMs = parseISO(inv.dueDate);
     const days = dueMs === null ? null : Math.round((dueMs - todayMs) / DAY);
@@ -559,7 +567,7 @@ export function stakeSplit(state: AppState, audits: Audits): StakeSplit[] {
   return atStakeByCurrency(state, audits).totals.map(({ currency, amount }) => {
     let disputed = D(0), filed = D(0);
     for (const inv of state.invoices) {
-      if (inv.isCredit || isSimulated(inv) || inv.currency !== currency || !audits[inv.id]) continue;
+      if (inv.isCredit || isSimulated(inv) || inv.voided || inv.currency !== currency || !audits[inv.id]) continue;
       const open = audits[inv.id].findings.filter((f) => isOpen(state, f, audits));
       if (!open.length) continue;
       const caseFor = (f: AuditFinding) => cases.find((r) => r.findingId === f.id) ?? cases.find((r) => !r.findingId && r.invoiceId === inv.id);
@@ -575,7 +583,7 @@ export function atStakeByCurrency(state: AppState, audits: Audits): { totals: Cu
   const map = new Map<Currency, CurrencyTotal>();
   let tone: "bad" | "warn" | null = null;
   for (const inv of state.invoices) {
-    if (inv.isCredit || isSimulated(inv)) continue; // simulated figures are invented: never part of a money total
+    if (inv.isCredit || isSimulated(inv) || inv.voided) continue; // simulated figures are invented: never part of a money total
     const a = audits[inv.id];
     if (!a) continue;
     const open = a.findings.filter((f) => isOpen(state, f, audits));

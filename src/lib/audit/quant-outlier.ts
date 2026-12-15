@@ -1,3 +1,4 @@
+import { quantOf } from "./quant-config";
 import type Decimal from "decimal.js";
 import type { AuditFinding, Invoice } from "../types";
 import { priorInvoices } from "./history";
@@ -36,7 +37,7 @@ export function quantOutlierFindings(inv: Invoice, ctx: AuditContext): AuditFind
 
     if (mad.gt("0.50") && curTotal.gt(med)) {
       const modZ = curTotal.minus(med).mul("0.6745").div(mad);
-      const zThreshold = D("3.5").mul(ctx.config.sensitivityScale);
+      const zThreshold = D(quantOf(ctx.config).madK); // the multiplier chosen in Quant & Audit Controls (2.0 to 4.0, default 3.5)
 
       if (modZ.gte(zThreshold)) {
         const excess = curTotal.minus(med);

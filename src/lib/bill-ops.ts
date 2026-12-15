@@ -2,10 +2,14 @@
 import { D, isValidDecimal } from "./audit/money";
 import { normalizeInvoiceNumber, normalizeVendor, parseISO } from "./audit/normalize";
 import { isCurrency } from "./currencies";
-import type { FxPin, Invoice, ISODate } from "./types";
+import type { FxCharged, FxPin, Invoice, ISODate } from "./types";
 
 /** What is still to pay on an unpaid bill. */
-export const balanceDue = (i: Pick<Invoice, "total" | "paidAmount">): string => (i.paidAmount ? D(i.total).minus(D(i.paidAmount)).toFixed(2) : i.total);
+export const balanceDue = (i: Pick<Invoice, "total" | "paidAmount">): string => {
+  if (!i.paidAmount) return i.total;
+  const left = D(i.total).minus(D(i.paidAmount));
+  return left.toFixed(Math.max(2, left.decimalPlaces())); // never drop a third decimal (KWD, BHD)
+};
 
 export function validatePartial(i: Invoice, amount: string): string | null {
   if (i.isCredit) return "A credit note is not something you pay.";
@@ -24,14 +28,22 @@ export function validateFx(i: Invoice, pin: FxPin): string | null {
   if (pin.nowRate !== undefined && pin.nowDate === undefined) return "Enter the date of the current rate.";
   return null;
 }
+export function validateFxCharged(i: Invoice, c: FxCharged): string | null {
+  if (!isCurrency(c.from) || c.from === i.currency) return "Choose the vendor's price currency, which must differ from the bill's.";
+  if (!isValidDecimal(c.amount) || D(c.amount).lte(0)) return "Enter the vendor's price above zero.";
+  if (!isValidDecimal(c.rate) || D(c.rate).lte(0)) return "Enter the rate the vendor used, above zero.";
+  if (c.refRate !== undefined && (!isValidDecimal(c.refRate) || D(c.refRate).lte(0))) return "Enter the reference rate above zero, or leave it empty.";
+  if (c.refDate !== undefined && parseISO(c.refDate) === null) return "Enter the date of the reference rate.";
+  return null;
+}
 export const converted = (amount: string, pin: FxPin) => D(amount).times(D(pin.rate)).toFixed(2);
 
-export type EditableField = "vendorName" | "number" | "date" | "dueDate" | "taxAmount" | "total" | "subtotal" | "discounts" | "fees" | "taxRate" | `line:${string}:${"unitPrice" | "total" | "quantity" | "taxRate"}`;
+export type EditableField = "currency" | "vendorName" | "number" | "date" | "dueDate" | "taxAmount" | "total" | "subtotal" | "discounts" | "fees" | "taxRate" | `line:${string}:${"unitPrice" | "total" | "quantity" | "taxRate"}`;
 
 export function readField(i: Invoice, field: string): string | null {
   const m = /^line:(.+):(unitPrice|total|quantity|taxRate)$/.exec(field);
   if (m) return i.lineItems.find((l) => l.id === m[1])?.[m[2] as "unitPrice" | "total" | "quantity" | "taxRate"] ?? null;
-  return ["vendorName", "number", "date", "dueDate", "taxAmount", "total", "subtotal", "discounts", "fees", "taxRate"].includes(field) ? String(i[field as "total"] ?? "") : null;
+  return ["currency", "vendorName", "number", "date", "dueDate", "taxAmount", "total", "subtotal", "discounts", "fees", "taxRate"].includes(field) ? String(i[field as "total"] ?? "") : null;
 }
 
 function writeField(i: Invoice, field: string, value: string): Invoice {
@@ -43,6 +55,13 @@ function writeField(i: Invoice, field: string, value: string): Invoice {
 export function validateEdit(i: Invoice, field: string, value: string): string | null {
   if (readField(i, field) === null) return "That field cannot be edited.";
   const v = value.trim();
+  if (field === "currency") {
+    const c = v.toUpperCase();
+    if (!isCurrency(c)) return "Choose a currency from the list.";
+    if (i.fx && i.fx.to === c) return "A pinned exchange rate converts into that currency. Remove the pin first.";
+    if (i.fxCharged && i.fxCharged.from === c) return "The vendor's price in another currency is recorded in that currency. Remove it first.";
+    return null;
+  }
   if (field === "vendorName") return v && v.length <= 200 ? null : "Enter the vendor's name.";
   if (field === "number") return v.length <= 100 ? null : "Keep the number under 100 characters.";
   if (field === "date" || field === "dueDate") return parseISO(v) !== null ? null : "Enter a valid date.";
@@ -53,7 +72,7 @@ export function validateEdit(i: Invoice, field: string, value: string): string |
 
 /** Applies one correction and remembers what the reader had originally. Setting the original value back removes the marker. */
 export function applyEdit(i: Invoice, field: string, value: string, at: ISODate): Invoice {
-  const v = value.trim(), before = readField(i, field);
+  const v = field === "currency" ? value.trim().toUpperCase() : value.trim(), before = readField(i, field);
   if (before === null || before === v) return i;
   const original = i.edits?.[field]?.from ?? before;
   const { [field]: _old, ...others } = i.edits ?? {}; void _old;

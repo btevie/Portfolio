@@ -2,7 +2,7 @@
 import { isTypingTarget } from "@/lib/keys";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
+import { CheckCheck, Download, FileSpreadsheet, FileText, ListChecks, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
 import { openAuditProof } from "@/components/quant/quant-panel";
 import { openFrontier3 } from "@/components/quant/frontier3-open";
 import { openFrontier4 } from "@/components/quant/frontier4-open";
@@ -49,6 +49,8 @@ export function CommandPalette() {
       { id: "p-rec", label: "Disputes", icon: PiggyBank, run: go("/disputes") },
       { id: "p-pay", label: "Bills to pay", icon: Wallet, run: go("/pay-run") },
       { id: "p-close", label: "Month-end close", icon: Wallet, run: go("/close") },
+      { id: "p-books", label: "Books and controls", hint: "Retainers, exports, workspaces, change log", icon: FileSpreadsheet, run: go("/books") },
+      { id: "p-fq", label: "Findings: ranked list and bulk actions", icon: ListChecks, run: go("/findings") },
       { id: "p-tri", label: "Review queue (triage)", icon: Wallet, run: go("/triage") },
       { id: "p-set", label: "Settings", icon: Settings, run: go("/settings") },
       { id: "p-acc", label: "Export findings for your accountant", hint: "Data", icon: FileSpreadsheet, run: go("/data") },
@@ -99,14 +101,14 @@ export function CommandPalette() {
               else if (e.key === "ArrowUp") { e.preventDefault(); setAt((v) => Math.max(0, v - 1)); }
               else if (e.key === "Enter") { e.preventDefault(); pick(shown[at]); }
             }}
-            className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+            className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" />
         </div>
         <ul id="cmd-list" role="listbox" className="max-h-80 overflow-y-auto p-1.5">
           {shown.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted-foreground">Nothing matches that.</li>}
           {shown.map((i, n) => (
             <li key={i.id} id={`cmd-${n}`} role="option" aria-selected={n === at}>
               <button type="button" onMouseEnter={() => setAt(n)} onClick={() => pick(i)}
-                className={cn("flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm outline-none", n === at && "bg-muted")}>
+                className={cn("flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", n === at && "bg-muted")}>
                 <i.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 flex-1 truncate">{i.label}</span>{i.hint && <span className="text-xs text-muted-foreground">{i.hint}</span>}
               </button>
             </li>

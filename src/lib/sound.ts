@@ -25,9 +25,12 @@ export function streakNotes(streak: number): Note[] {
   return [{ freq: f, at: 0, len: 0.18, gain: 0.05, type: "sine" }, { freq: f * 2, at: 0, len: 0.14, gain: 0.015, type: "sine" }, { freq: f * 3, at: 0, len: 0.1, gain: 0.006, type: "sine" }];
 }
 
+/** Sound is quiet when the person asked for calm or the system asks for reduced motion, even if the sound switch is on. */
+export const soundAllowed = () => typeof document !== "undefined" && document.documentElement.dataset.calm !== "1" && !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+
 let ctx: AudioContext | null = null;
 export function play(cue: Cue, streak?: number) {
-  if (typeof window === "undefined" || sound.get() !== "1" || typeof AudioContext === "undefined") return;
+  if (typeof window === "undefined" || sound.get() !== "1" || !soundAllowed() || typeof AudioContext === "undefined") return;
   try {
     ctx ??= new AudioContext();
     void ctx.resume();
