@@ -39,12 +39,16 @@ export async function docxToText(data: ArrayBuffer): Promise<DocText> {
   const run = (xml: string): string => {
     const lines: string[] = [];
     // Paragraph and table state. A table cell holds paragraphs, which are joined with a space; a row becomes "a | b | c".
-    let para = "", inTable = 0, row: string[] | null = null, cell: string[] | null = null;
+    // Tables can nest (a table inside a cell), so rows and cells are stacks: an inner row must not wipe the outer one.
+    let para = "", inTable = 0;
+    const rows: string[][] = [], cells: string[][] = [];
+    const cellNow = () => cells[cells.length - 1];
     let vanish = false, inRun = false, inDel = 0, inT = false;
     const flushPara = () => {
       const t = para.replace(/[ \t]+/g, " ").trim();
       para = "";
-      if (cell) { if (t) cell.push(t); } else if (t) lines.push(t);
+      const c = cellNow();
+      if (c) { if (t) c.push(t); } else if (t) lines.push(t);
     };
     for (const t of tokens(xml)) {
       const n = local(t.name);
@@ -52,12 +56,15 @@ export async function docxToText(data: ArrayBuffer): Promise<DocText> {
       else if (n === "vanish" && inRun) vanish = t.attrs["w:val"] !== "0" && t.attrs["w:val"] !== "false";
       else if (n === "del") inDel += t.kind === "open" ? 1 : t.kind === "close" ? -1 : 0;
       else if (n === "tbl") inTable += t.kind === "open" ? 1 : t.kind === "close" ? -1 : 0;
-      else if (n === "tr" && t.kind === "open") row = [];
-      else if (n === "tr" && t.kind === "close") { if (row?.some(Boolean)) lines.push(row.join(" | ")); row = null; }
-      else if (n === "tc" && t.kind === "open") { flushPara(); cell = []; }
-      else if (n === "tc" && t.kind === "close") { flushPara(); (row ??= []).push((cell ?? []).join(" ")); cell = null; }
+      else if (n === "tr" && t.kind === "open") rows.push([]);
+      else if (n === "tr" && t.kind === "close") {
+        const r = rows.pop();
+        if (r?.some(Boolean)) { const text = r.join(" | "), outer = cellNow(); if (outer) outer.push(text); else lines.push(text); } // a nested row becomes one line of its parent cell
+      }
+      else if (n === "tc" && t.kind === "open") { flushPara(); cells.push([]); }
+      else if (n === "tc" && t.kind === "close") { flushPara(); const done = cells.pop() ?? []; if (!rows.length) rows.push([]); rows[rows.length - 1].push(done.join(" ")); }
       else if (n === "p" && t.kind === "close") flushPara();
-      else if (n === "tab" && !vanish) para += "\t";
+      else if (n === "tab" && !vanish && inRun) para += "\t"; // a tab inside a run, not a tab-stop definition in the paragraph settings
       else if ((n === "br" || n === "cr") && !vanish) para += " ";
       else if (n === "t") inT = t.kind === "open"; // only w:t holds visible text: field codes (instrText) and deleted text do not
       else if (t.kind === "text" && inT && !inDel) { if (vanish) { hidden++; } else para += t.text; }
