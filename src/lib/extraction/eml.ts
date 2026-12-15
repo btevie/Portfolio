@@ -19,6 +19,8 @@ export interface EmlContent {
   warnings?: string[];
   /** Reply-To and Return-Path as sent, and whether the header checks call for an out-of-band verification hold. */
   replyTo?: string; returnPath?: string; hold?: boolean;
+  /** Text of text-like attachments (txt, html, xml). Kept apart from the body, but still checked for payment-change wording. */
+  attachedText?: string;
   /** Pieces of the HTML the sender hid from the reader (display:none, zero font size, transparent). */
   hiddenHtml?: number;
 }
@@ -145,6 +147,10 @@ function walk(raw: string, out: EmlContent, depth = 0): void {
   }
   if (/\.(csv|tsv|xlsx?|xlsm|ods|docx|rtf|ofx|qbo|qif|png|jpe?g|webp|heic|heif|tiff?|bmp)$/i.test(name) || (/\.(txt|html?|xml)$/i.test(name) && /attachment/i.test(headers["content-disposition"] ?? ""))) { // text-like parts are bodies unless sent as attachments
     if (bytes.length && bytes.length <= MAX_ATTACHMENT_BYTES && (out.files?.length ?? 0) < MAX_ATTACHMENTS) (out.files ??= []).push({ name, data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer });
+    if (/\.(txt|html?|xml)$/i.test(name) && bytes.length <= MAX_ATTACHMENT_BYTES) { // the payment-change check must still see what an attached note says
+      let t: string; try { t = new TextDecoder("utf-8").decode(bytes); } catch { t = latin1(bytes); }
+      out.attachedText = ((out.attachedText ?? "") + "\n" + (/\.html?$/i.test(name) ? stripHtml(t) : t)).slice(0, MAX_TEXT);
+    }
     return;
   }
   if (type.startsWith("text/")) {
@@ -170,7 +176,7 @@ export function parseEml(buffer: ArrayBuffer): EmlContent {
   const invisible = out.text.match(INVISIBLE_RUN)?.length ?? 0;
   out.text = out.text.replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim();
   out.warnings = emailWarnings(out, invisible);
-  const guard = checkEml(out);
+  const guard = checkEml(out.attachedText ? { ...out, text: `${out.text}\n${out.attachedText}` } : out);
   if (guard.risks.length) out.warnings = [...guard.risks.filter((r) => r.kind !== "hidden_characters" || !out.warnings?.length).map((r) => r.text), ...(guard.hold ? [HOLD_ADVICE] : []), ...(out.warnings ?? [])];
   if (guard.hold) out.hold = true;
   return out;

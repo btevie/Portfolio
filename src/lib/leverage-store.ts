@@ -81,17 +81,21 @@ export type { Seal, SealResult };
 export const leverageSnapshot = () => ({ timeline: rawTimeline(), rateCards: rateCardStore.get(), settings: leverageStore.get(), seals: readSeals(sealStore.get()) });
 
 /** Erase everything: empties the side stores this file keeps, so a reload finds nothing. */
+let eraseGen = 0; // bumped by every erase, so a restore that was already running cannot write its data back afterwards
 export function clearLeverage(): void {
+  eraseGen++;
   timelineStore.set("[]"); rateCardStore.set("[]"); sealStore.set("[]"); leverageStore.set(JSON.stringify(parseLeverage("")));
 }
 
 /** Restores only what checks out: a timeline must verify end to end, cards pass the card check, settings are re-parsed. */
 export async function restoreLeverage(v: unknown): Promise<{ timeline: number; cards: number; skipped: string[] }> {
-  const out = { timeline: 0, cards: 0, skipped: [] as string[] };
+  const out = { timeline: 0, cards: 0, skipped: [] as string[] }, gen = eraseGen;
   const x = (v ?? {}) as Record<string, unknown>;
   if (Array.isArray(x.timeline) && x.timeline.length) {
     const { verifyEntries } = await import("@/lib/tamper-log");
-    if ((await verifyEntries(x.timeline)) === -1) { timelineStore.set(JSON.stringify(x.timeline)); out.timeline = x.timeline.length; } else out.skipped.push("evidence timeline (its hashes did not verify)");
+    const verified = (await verifyEntries(x.timeline)) === -1;
+    if (gen !== eraseGen) { out.skipped.push("everything (the data was erased while this was restoring)"); return out; }
+    if (verified) { timelineStore.set(JSON.stringify(x.timeline)); out.timeline = x.timeline.length; } else out.skipped.push("evidence timeline (its hashes did not verify)");
   }
   if (typeof x.rateCards === "string" && x.rateCards) { const c = parseCards(x.rateCards); rateCardStore.set(JSON.stringify(c.cards)); out.cards = c.cards.length; }
   if (typeof x.settings === "string" && x.settings) leverageStore.set(JSON.stringify(parseLeverage(x.settings)));

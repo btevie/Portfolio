@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { createSeedState } from "@/lib/data/seed";
-import { flushSave } from "@/lib/data/store";
+import { flushSave, freezeSaves } from "@/lib/data/store";
 import { mirrorClear } from "@/lib/data/idb-mirror";
 import { activeWorkspace, blankState, canSwitch, createWorkspace, deleteWorkspace, readRegistry, renameWorkspace, switchWorkspace, type WorkspaceInfo } from "@/lib/pro/workspaces";
 import { CURRENCIES } from "@/lib/currencies";
@@ -27,6 +27,7 @@ export function WorkspacesPanel() {
     flushSave();
     const r = switchWorkspace(store, id, (info, cur) => JSON.stringify(blankState(cur ?? createSeedState(), info.currency)));
     if (!r.ok) { setMsg(r.error); setBusy(false); return; }
+    freezeSaves(); // the other workspace is in place; the old state must not be written over it before the reload
     try { await mirrorClear(); } catch { /* the second copy is rebuilt on the next save */ }
     window.location.reload(); // a full reload: the store reads the other workspace from storage
   }

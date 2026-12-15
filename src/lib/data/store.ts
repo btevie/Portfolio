@@ -86,9 +86,13 @@ const SAVE_DELAY_MS = 150;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let dirty = false;
 
+let saveFrozen = false;
+/** After a workspace switch the page is about to reload: nothing more may be saved, or the old workspace's data could land in the new one. */
+export function freezeSaves() { saveFrozen = true; if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } }
+
 export function flushSave() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  if (!dirty || state === null) return;
+  if (saveFrozen || !dirty || state === null) return;
   dirty = false;
   const failed = !repo.save(state);
   if (!failed) saveChain(state); // tamper-evident ledger, refreshed with every successful save
