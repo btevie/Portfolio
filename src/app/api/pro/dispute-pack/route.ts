@@ -4,6 +4,7 @@ import { disputePackHtml, REQUEST_LABEL, type DisputeKit, type DisputeRequest } 
 import { paywallOn, planAllows, verifyLicense } from "@/lib/license";
 import { isMedicalPack } from "@/lib/pack-privacy";
 import { makeLimiter } from "@/lib/rate-window";
+import { appOrigin } from "@/server/http";
 
 /**
  * Builds the printable dispute pack. This is the one paid feature the server really enforces: the file is made here, so changing
@@ -53,8 +54,9 @@ async function readCapped(req: NextRequest): Promise<string | null> {
 export async function POST(req: NextRequest) {
   // Same-origin only, and a header a plain HTML form cannot send.
   const origin = req.headers.get("origin"), site = req.headers.get("sec-fetch-site");
+  // With a public address configured, that is the origin: a proxy may have rewritten Host. Without one, Host is all there is.
   let sameHost = false;
-  try { sameHost = !!origin && new URL(origin).host === req.headers.get("host"); } catch { /* refused below */ }
+  try { sameHost = !!origin && (process.env.OVERBILL_PUBLIC_URL ? origin === appOrigin(req) : new URL(origin).host === req.headers.get("host")); } catch { /* refused below */ }
   if (!sameHost || (site && site !== "same-origin") || req.headers.get("x-overbill-csrf") !== "1") return reply(403, { error: "Request refused." });
   if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return reply(415, { error: "Unsupported content type." });
   if (!allow().ok) return reply(429, { error: "Too many requests. Try again shortly." });

@@ -128,7 +128,7 @@ const MAX_LINKS = 200;
 export function extractAnchors(html: string): { href: string; text: string }[] {
   const out: { href: string; text: string }[] = [];
   const src = html.slice(0, 400_000);
-  const low = src.length === src.toLowerCase().length ? src.toLowerCase() : src; // one lowercase copy, not one per anchor
+  const low = src.replace(/[A-Z]+/g, (s) => s.toLowerCase()); // ASCII only: the same length as src, whatever else is in it
   // The next ">" and the next "</a" are remembered, so thousands of "<a" with none after them cannot each rescan the rest.
   let i = 0, nextGt = -2, nextClose = -2;
   while (out.length < MAX_LINKS) {

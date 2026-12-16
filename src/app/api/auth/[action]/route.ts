@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { timingSafeEqualStrings } from "@/lib/crypto/constant-time";
 import { audit } from "@/server/audit";
-import { clearSessionCookie, consumeSession, hashRecovery, useRecoveryCode as consumeRecoveryCode, newId, noteMfaFailure, normaliseEmail, openSession, readPending, requireFull, requireRecentAuth, revokeAll, destroySession, setDeviceCookie, setPendingCookie, setSessionCookie, validEmail, type Session } from "@/server/auth";
+import { clearSessionCookie, consumeSession, hashRecovery, useRecoveryCode as consumeRecoveryCode, newId, noteMfaFailure, normaliseEmail, openSession, readPending, requireFull, requireRecentAuth, recoveryKey, revokeAll, destroySession, setDeviceCookie, setPendingCookie, setSessionCookie, validEmail, type Session } from "@/server/auth";
 import { humanVerified } from "@/server/bot";
 import { BREACHED, BREACH_UNKNOWN, breachCheck } from "@/server/breach";
 import { getDb, transaction } from "@/server/db";
@@ -78,7 +78,9 @@ const sensitiveRoute = <S extends z.ZodType>(schema: S, run: (req: NextRequest, 
 async function ownPassword(userId: string, pw: string): Promise<"ok" | "wrong" | "limited"> {
   const key = `sensitive:${userId}`;
   if (!hit(key, 5, WINDOW)) return "limited";
-  if (!(await verifyPassword(pw, userById(userId)!.pw_hash))) return "wrong";
+  let right: boolean;
+  try { right = await verifyPassword(pw, userById(userId)!.pw_hash); } catch (err) { if (err instanceof Busy) refund(key); throw err; }
+  if (!right) return "wrong";
   refund(key);
   return "ok";
 }
@@ -141,10 +143,12 @@ const signup = route(schemas.signup, async (req, f) => {
 /** The emailed link alone is not enough: the password chosen at sign-up is asked for, so nobody can plant an account on someone else. */
 const confirm = route(schemas.confirm, async (req, { token, password }) => {
   const bad = () => fail(401, "That link or password is not right, or the link has expired.");
-  if (!hit(`confirm:ip:${addressKey(req)}`, hasAddress(req) ? 20 : 200, WINDOW) || !hit(`confirm:${keyed("confirm", token)}`, 5, WINDOW)) return fail(429, TOO_MANY);
+  const kIp = `confirm:ip:${addressKey(req)}`, kToken = `confirm:${keyed("confirm", token)}`;
+  if (!hit(kIp, hasAddress(req) ? 20 : 200, WINDOW) || !hit(kToken, 5, WINDOW)) return fail(429, TOO_MANY);
   const seen = peekToken("confirm", token);
   const p = seen?.payload ? (JSON.parse(seen.payload) as { email: string; name: string; hash: string }) : null;
-  const ok = await verifyPassword(password, p?.hash ?? (await dummyHash()));
+  let ok: boolean;
+  try { ok = await verifyPassword(password, p?.hash ?? (await dummyHash())); } catch (err) { if (err instanceof Busy) { refund(kIp); refund(kToken); } throw err; }
   if (!p || !ok || !redeem("confirm", token)) return bad();
   const id = newId();
   const added = Number(getDb().prepare("INSERT OR IGNORE INTO users (id, email, name, pw_hash, created_at) VALUES (?, ?, ?, ?, ?)").run(id, p.email, p.name, p.hash, Date.now()).changes) === 1;
@@ -209,8 +213,9 @@ const reauth = signedInRoute(schemas.reauth, async (req, f, sess) => {
   if (checked === "limited") return fail(429, TOO_MANY);
   if (!requireFull(req)) return revokedMeanwhile();
   const u = userById(sess.user.id)!;
-  const second = !u.totp_enabled || (!!f.code && (/^\d{6}$/.test(f.code) ? spendTotp(u, f.code) : spendRecovery(req, u.id, f.code)));
-  if (checked !== "ok" || !second) {
+  // Only after the password: a typo there must not use up a recovery code or the current authenticator code.
+  const second = checked === "ok" && (!u.totp_enabled || (!!f.code && (/^\d{6}$/.test(f.code) ? spendTotp(u, f.code) : spendRecovery(req, u.id, f.code))));
+  if (!second) {
     if (checked === "ok") hit(`sensitive:${u.id}`, 5, WINDOW);
     audit("step_up_failed", req, u.id);
     return fail(401, u.totp_enabled ? "Password or code is not right." : "Password is incorrect.");
@@ -331,6 +336,7 @@ const forgotConfirm = route(schemas.forgotConfirm, async (req, { token, next }) 
   const hash = await hashPassword(next);
   // Spent here, with nothing awaited before the password is written: of simultaneous uses, one wins.
   if (!redeem("reset", token) || !storePassword(u, hash)) return bad();
+  clearRate(`fail:acct:${keyed("identifier", u.email)}`); // a lockout from guesses at the old password must not outlive it
   audit("password_reset", req, u.id);
   return clearSessionCookie(json({ ok: true, stage: "none" }));
 });
@@ -383,6 +389,8 @@ export async function POST_(req: NextRequest, ctx: { params: Promise<{ action: s
   const { action } = await ctx.params;
   const h = Object.hasOwn(POST, action) ? POST[action] : null;
   if (!h) return fail(404, "Not found.");
+  // On every request, so that after a secret rotation the key is sealed again while the old secret is still set.
+  try { recoveryKey(); } catch (err) { console.error("auth error", err instanceof Error ? err.message : "error"); }
   try { return await h(req); } catch (err) {
     if (err instanceof Busy) return fail(503, "The server is busy. Try again shortly.");
     console.error("auth error", err instanceof Error ? err.name : "error");

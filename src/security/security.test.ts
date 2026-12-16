@@ -200,3 +200,9 @@ describe("export redaction", () => {
     expect(out).toContain("NL•• •••• 4390");
   });
 });
+
+describe("link extraction", () => {
+  it.each(["", "\u0130"])("finds uppercase anchors (prefix %j)", (prefix) => {
+    expect(extractAnchors(`${prefix}<p>Hi</p><A HREF="https://paypa1-secure.top">paypal.com</A>`)).toEqual([{ href: "https://paypa1-secure.top", text: "paypal.com" }]);
+  });
+});

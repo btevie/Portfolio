@@ -6,7 +6,7 @@ import { breachCheck } from "./breach";
 import { getDb } from "./db";
 import { clientIp } from "./http";
 import { blocked, clearRate, failures, hit, refund, strike } from "./limits";
-import { checkPassword, dummyHash, hashPassword } from "./password";
+import { Busy, checkPassword, dummyHash, hashPassword } from "./password";
 import { keyed } from "./secrets";
 
 export type UserRow = { id: string; email: string; name: string; pw_hash: string; totp_secret: string | null; totp_pending: string | null; totp_enabled: number; totp_last_step: number; session_version: number };
@@ -43,18 +43,42 @@ export async function passwordLogin(req: NextRequest, rawEmail: string, pw: stri
   // address to go on, the address limit becomes one generous ceiling for the whole server.
   const limits: Limit[] = device ? [[`fail:dev:${device}`, 5, WINDOW]]
     : [[`fail:acct:${id}`, 5, WINDOW], addressed ? [`fail:ip:${ip}`, 20, WINDOW] : ["fail:anon", 300, WINDOW]];
-  const throttled = (reason: string): LoginOutcome => { audit("login_throttled", req, undefined, { email, reason }); return { kind: "DENIED", code: "RATE_LIMITED" }; };
-  if (limits.some(([k, max]) => blocked(k, max))) return throttled("failures");
-  if (!hit("global:login", 600, 60_000)) return throttled("global");
-  // After a failure on this account, a person has to be on the other end. Counted for unknown addresses too.
-  if (!device && botCheckOn() && failures(`fail:acct:${id}`) > 0 && !(await humanVerified(req, challenge))) {
-    audit("bot_check_failed", req, undefined, { email });
-    return { kind: "DENIED", code: "BOT_CHECK_REQUIRED" };
+  // Anyone can cause these rows without an account, so how many are written is capped, per address and overall.
+  const note = (event: "login_throttled" | "bot_check_failed", reason?: string) => {
+    if (hit(`audit:login:${ip}`, addressed ? 20 : 200, 3_600_000) && hit("audit:login", 2_000, 3_600_000)) audit(event, req, undefined, { email, reason });
+  };
+  const throttled = (reason: string): LoginOutcome => { note("login_throttled", reason); return { kind: "DENIED", code: "RATE_LIMITED" }; };
+  // Limits shared by all strangers can be used up by a flood. With the bot check on, a person who passes it is counted in a
+  // separate allowance instead of being turned away. The account's own limit, and the address's, still apply.
+  const shared = (k: string) => k === "fail:anon";
+  const crowded = () => !device && (blocked("global:login", 600) || (!addressed && blocked("fail:anon", 300)));
+  if (limits.some(([k, max]) => !shared(k) && blocked(k, max))) return throttled("failures");
+  if (crowded() && !botCheckOn()) return throttled("global");
+  // After a failure on this account, or in a flood, a person has to be on the other end. Counted for unknown addresses too.
+  let human = false;
+  if (!device && botCheckOn() && (crowded() || failures(`fail:acct:${id}`) > 0)) {
+    if (!(await humanVerified(req, challenge))) {
+      note("bot_check_failed");
+      return { kind: "DENIED", code: "BOT_CHECK_REQUIRED" };
+    }
+    human = true;
   }
+  const lane = crowded() ? ":human" : "";
+  if (lane && !human) return botCheckOn() ? { kind: "DENIED", code: "BOT_CHECK_REQUIRED" } : throttled("global");
+  for (const l of limits) if (shared(l[0])) l[0] += lane;
   // Checked again and counted with nothing awaited between, so a burst of parallel guesses cannot all slip under the limit.
   if (limits.some(([k, max]) => blocked(k, max))) return throttled("failures");
+  // The server-wide ceiling counts only requests about to cost a password check, and never a browser that has signed in before:
+  // otherwise one client's refused requests would shut everybody out.
+  if (!device && !hit(`global:login${lane}`, lane ? 300 : 600, 60_000)) return throttled("global");
   for (const [k, max, windowMs] of limits) hit(k, max, windowMs);
-  const match = await checkPassword(pw, u?.pw_hash ?? (await dummyHash())); // always runs, found or not
+  let match: Awaited<ReturnType<typeof checkPassword>>;
+  try {
+    match = await checkPassword(pw, u?.pw_hash ?? (await dummyHash())); // always runs, found or not
+  } catch (err) {
+    if (err instanceof Busy) for (const [k] of limits) refund(k); // no password was checked, so this was not a guess
+    throw err;
+  }
   if (!u || !match) {
     for (const [k, max, windowMs] of limits) strike(k, max, windowMs);
     audit("login_failed", req, u?.id, { email });

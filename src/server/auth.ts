@@ -1,10 +1,10 @@
-import { randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { agentHash, audit } from "./audit";
+import { agentHash, audit, sweepAudit } from "./audit";
 import { getDb } from "./db";
 import { ipPrefix } from "./http";
 import { sweepLimits } from "./limits";
-import { keyed, previousKeyed } from "./secrets";
+import { keyed, open, previousKeyed, previousPurposeKey, purposeKey, seal, sealedWithPrevious } from "./secrets";
 import { sweepTokens } from "./tokens";
 
 const PROD = process.env.NODE_ENV === "production";
@@ -30,7 +30,7 @@ export const validEmail = (e: string) => e.length <= 254 && /^[^\s@<>()[\]\\,;:"
 function sweep() {
   const now = Date.now();
   getDb().prepare("DELETE FROM sessions WHERE expires_at <= ? OR last_seen <= ?").run(now, now - IDLE_MS);
-  sweepLimits(); sweepTokens();
+  sweepLimits(); sweepTokens(); sweepAudit();
 }
 
 const tokenIn = (req: NextRequest, name: string) => { const t = req.cookies.get(name)?.value; return t && t.length <= 128 ? t : null; };
@@ -157,9 +157,37 @@ export function noteMfaFailure(idHash: string): boolean {
 }
 export const newId = () => randomUUID();
 const plainCode = (code: string) => code.toLowerCase().replace(/[^a-z0-9]/g, "");
-export const hashRecovery = (code: string) => keyed("recovery", plainCode(code));
-/** A recovery code is deleted as it is used, so it works once. Codes made under a secret being rotated out are still accepted. */
+/**
+ * The key recovery codes are hashed with: random, kept in the database sealed under the master secret. Codes are rarely used, so
+ * they cannot wait for their owner to be re-keyed. Sealing this one key again during a rotation carries all of them over.
+ */
+export function recoveryKey(): string {
+  legacyRecoveryKeys();
+  return kept("recovery-key", () => randomBytes(32).toString("base64url"));
+}
+/** The keys that hashed recovery codes before `recoveryKey` existed, saved the first time this runs so those codes outlive a rotation too. */
+function legacyRecoveryKeys(): Buffer[] {
+  const saved = kept("recovery-legacy-keys", () => [purposeKey("recovery"), previousPurposeKey("recovery")].flatMap((k) => (k ? [k.toString("base64url")] : [])).join(","));
+  return saved.split(",").map((k) => Buffer.from(k, "base64url"));
+}
+/** A value kept in the database sealed under the master secret: made once, and sealed again when that secret is rotated. */
+function kept(name: string, make: () => string): string {
+  const db = getDb();
+  const read = () => (db.prepare("SELECT value FROM auth_meta WHERE key = ?").get(name) as { value: string } | undefined)?.value;
+  let sealed = read();
+  if (!sealed) {
+    db.prepare("INSERT OR IGNORE INTO auth_meta (key, value) VALUES (?, ?)").run(name, seal(make(), name));
+    sealed = read()!;
+  }
+  const value = open(sealed, name);
+  if (value === null) throw new Error("A stored key cannot be opened. Put the old secret in OVERBILL_AUTH_SECRET_PREVIOUS.");
+  if (sealedWithPrevious(sealed, name)) db.prepare("UPDATE auth_meta SET value = ? WHERE key = ? AND value = ?").run(seal(value, name), name, sealed);
+  return value;
+}
+export const hashRecovery = (code: string) => `v2:${createHmac("sha256", recoveryKey()).update(plainCode(code)).digest("base64url")}`;
+/** A recovery code is deleted as it is used, so it works once. Codes from before `recoveryKey` existed are hashed with the master secret, current or retiring. */
 export function useRecoveryCode(userId: string, code: string): boolean {
-  const old = previousKeyed("recovery", plainCode(code));
-  return Number(getDb().prepare("DELETE FROM recovery_codes WHERE user_id = ? AND code_hash IN (?, ?)").run(userId, hashRecovery(code), old ?? "").changes) > 0;
+  const plain = plainCode(code), old = previousKeyed("recovery", plain);
+  const hashes = [hashRecovery(code), keyed("recovery", plain), ...(old ? [old] : []), ...legacyRecoveryKeys().map((k) => createHmac("sha256", k).update(plain).digest("base64url"))];
+  return Number(getDb().prepare(`DELETE FROM recovery_codes WHERE user_id = ? AND code_hash IN (${hashes.map(() => "?").join(", ")})`).run(userId, ...hashes).changes) > 0;
 }

@@ -13,7 +13,7 @@ Line numbers are from the code as it stood about 14:28, before the fixes (that o
 | Extra fields such as `role` accepted | route.ts:31-36 | Spec breach; no privilege gain | Strict schemas, 400 |
 | Origin check compared host only | `server/http.ts:49` | `http` accepted for an `https` app | Exact origin match |
 | A generated secret file stood in for a missing secret | `server/secrets.ts:21-23` | Fallback secret | `OVERBILL_AUTH_SECRET` required and checked for strength |
-| Audit rows deleted after 90 days, few fields | `server/auth.ts:51` | Weak trail | Append-only `security_audit_logs` |
+| Audit rows deleted after 90 days, few fields | `server/auth.ts:51` | Weak trail | Append-only `security_audit_logs`, rows removable only after 90 days |
 | Signed-out pages could be refused their own `tt-init.js` | `proxy.ts` | Trusted Types errors | Public files are not turned away |
 
 ## Added

@@ -73,6 +73,7 @@ export function getDb(): DatabaseSync {
       name TEXT NOT NULL,
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS auth_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS rate_events (key TEXT NOT NULL, at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS rate_events_key ON rate_events(key, expires_at);
     CREATE TABLE IF NOT EXISTS lockouts (key TEXT PRIMARY KEY, strikes INTEGER NOT NULL, until INTEGER NOT NULL);
@@ -89,7 +90,9 @@ export function getDb(): DatabaseSync {
       created_at INTEGER NOT NULL
     );
     CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON security_audit_logs BEGIN SELECT RAISE(ABORT, 'security_audit_logs is append-only'); END;
-    CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON security_audit_logs BEGIN SELECT RAISE(ABORT, 'security_audit_logs is append-only'); END;
+    DROP TRIGGER IF EXISTS audit_no_delete;
+    CREATE TRIGGER IF NOT EXISTS audit_no_early_delete BEFORE DELETE ON security_audit_logs WHEN OLD.created_at > (CAST(strftime('%s', 'now') AS INTEGER) - 7776000) * 1000 BEGIN SELECT RAISE(ABORT, 'security_audit_logs is append-only'); END;
+    CREATE INDEX IF NOT EXISTS audit_created ON security_audit_logs(created_at);
   `);
   if (!columns("users").includes("session_version")) d.exec("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1");
   // Rows that must never exist, whatever the code above them does.

@@ -35,6 +35,12 @@ describe("dispute pack server", () => {
   it("refuses a medical bill", async () => {
     expect((await send({ ...body, invoice: { ...body.invoice, vendorName: "City Hospital" } })).status).toBe(422);
   });
+  it("checks the origin against the configured public address when a proxy rewrites Host", async () => {
+    vi.stubEnv("OVERBILL_PUBLIC_URL", "https://bills.example");
+    expect((await send(body, { origin: "https://bills.example" })).status).toBe(200);
+    expect((await send(body)).status).toBe(403);
+    expect((await send(body, { origin: "http://bills.example" })).status).toBe(403);
+  });
   it("refuses other sites, extra fields and oversized bodies", async () => {
     expect((await send(body, { origin: "http://evil.example" })).status).toBe(403);
     expect((await send({ ...body, isAdmin: true })).status).toBe(400);

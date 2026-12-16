@@ -24,12 +24,15 @@ export function purposeKey(purpose: string): Buffer {
 }
 /**
  * Rotation: move the old secret to OVERBILL_AUTH_SECRET_PREVIOUS and set a new OVERBILL_AUTH_SECRET. Stored passwords, 2FA seeds and
- * recovery codes made under the old one keep working while it is set. Passwords and seeds move to the new key at the next sign-in.
+ * recovery codes made under the old one keep working while it is set. Passwords and seeds move to the new key at the next sign-in;
+ * the keys behind recovery codes move at the first request to the login server, so make one request before removing the old secret.
  */
 const previousKey = (purpose: string): Buffer | null => {
   const old = process.env.OVERBILL_AUTH_SECRET_PREVIOUS;
   return old && old.length >= 32 ? derive(old, purpose) : null;
 };
+/** One purpose's key under the retiring secret, or null when there is none. */
+export const previousPurposeKey = previousKey;
 const mac = (key: Buffer, value: string) => createHmac("sha256", key).update(value).digest("base64url");
 
 /** Keyed hash for tokens, recovery codes, IPs and user agents. Not reversible, and useless without the secret. */

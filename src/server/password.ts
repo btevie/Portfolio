@@ -13,8 +13,8 @@ const argon2Raw = promisify(argon2) as (alg: string, p: object) => Promise<Buffe
 const AT_ONCE = 4, MAX_WAITING = 64;
 let running = 0;
 const waiting: (() => void)[] = [];
-async function argon2Async(alg: string, p: object): Promise<Buffer> {
-  if (running >= AT_ONCE && waiting.length >= MAX_WAITING) throw new Busy();
+async function argon2Async(alg: string, p: object, admitted = false): Promise<Buffer> {
+  if (!admitted && running >= AT_ONCE && waiting.length >= MAX_WAITING) throw new Busy();
   if (running >= AT_ONCE) await new Promise<void>((go) => waiting.push(go));
   else running++;
   try { return await argon2Raw(alg, p); } finally { const next = waiting.shift(); if (next) next(); else running--; }
@@ -40,18 +40,19 @@ export async function checkPassword(pw: string, stored: string): Promise<"curren
   const [memory, passes, parallelism] = [Number(m[1]), Number(m[2]), Number(m[3])];
   if (memory > 262_144 || passes > 10 || parallelism > 4) return null; // a tampered row must not be able to exhaust the server
   const expected = Buffer.from(m[5], "base64url");
-  const matches = async (message: Buffer) => {
-    const tag = await argon2Async("argon2id", { message, nonce: Buffer.from(m[4], "base64url"), memory, passes, parallelism, tagLength: expected.length });
+  const matches = async (message: Buffer, admitted = false) => {
+    const tag = await argon2Async("argon2id", { message, nonce: Buffer.from(m[4], "base64url"), memory, passes, parallelism, tagLength: expected.length }, admitted);
     return tag.length === expected.length && timingSafeEqual(tag, expected);
   };
   if (await matches(prehash(pw))) return "current";
   const old = oldPrehash(pw);
-  return old && (await matches(old)) ? "previous" : null;
+  // Already admitted above: Busy here would be a refunded guess that had in fact been checked against the current secret.
+  return old && (await matches(old, true)) ? "previous" : null;
 }
 
 let dummy: Promise<string> | null = null;
 /** A real hash of a random value. Unknown emails are checked against it, so a missing account takes as long as a wrong password. */
-export const dummyHash = () => (dummy ??= hashPassword(randomBytes(24).toString("base64")));
+export const dummyHash = () => (dummy ??= hashPassword(randomBytes(24).toString("base64")).catch((err: unknown) => { dummy = null; throw err; }));
 
 const COMMON = new Set(["password", "passw0rd", "123456789012", "qwertyuiopas", "letmeinletmein", "iloveyouiloveyou", "administrator", "welcomewelcome", "changemechangeme", "overbilloverbill", "correcthorsebatterystaple", "passwordpassword", "123123123123", "111111111111", "abcdefghijkl", "1234567890123"]);
 
