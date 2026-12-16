@@ -2,7 +2,7 @@ import { safeCsvRow } from "./csv-safe";
 import type { AuditFinding, Invoice, RecoveryRecord, RecoveryStatus } from "./types";
 
 /** Why a bill is kept out of the payment list. */
-export type HoldKind = "disputed" | "flagged" | "bank" | "medical" | "unchecked";
+export type HoldKind = "disputed" | "flagged" | "bank" | "timing" | "medical" | "unchecked";
 export interface HoldInfo { kinds: HoldKind[]; reasons: string[] }
 
 /** A case in these states means the vendor still owes an answer or a correction: the bill is not to be paid as it stands. */
@@ -13,13 +13,14 @@ export function disputedBillIds(recovery: Pick<RecoveryRecord, "invoiceId" | "st
   return new Set(recovery.filter((r) => r.invoiceId && ACTIVE.has(r.status)).map((r) => r.invoiceId!));
 }
 
-export interface HoldInputs { open: Pick<AuditFinding, "title" | "informational">[]; disputed: boolean; bankHeadline?: string; medicalWaiting?: string[]; audited: boolean }
+export interface HoldInputs { open: Pick<AuditFinding, "title" | "informational">[]; disputed: boolean; bankHeadline?: string; timingHeadline?: string; medicalWaiting?: string[]; audited: boolean }
 
 /** Everything that keeps one bill out of the payment list, or null when nothing does. */
 export function holdFor(i: HoldInputs): HoldInfo | null {
   const kinds: HoldKind[] = [], reasons: string[] = [];
   if (i.disputed) { kinds.push("disputed"); reasons.push("Open dispute case"); }
   if (i.bankHeadline) { kinds.push("bank"); reasons.push(i.bankHeadline); }
+  if (i.timingHeadline) { kinds.push("timing"); reasons.push(i.timingHeadline); }
   if (i.medicalWaiting?.length) { kinds.push("medical"); reasons.push(`Medical bill, not ticked yet: ${i.medicalWaiting.join("; ")}`); }
   if (!i.audited) { kinds.push("unchecked"); reasons.push("Audit not available yet"); }
   const flagged = i.open.filter((f) => !f.informational);

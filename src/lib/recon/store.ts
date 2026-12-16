@@ -14,6 +14,7 @@ export const EMPTY_RECON: ReconStore = { quotes: [], statements: [], holds: [], 
 
 const S = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 const AMT = (v: unknown): v is string => typeof v === "string" && /^\d{1,12}(\.\d{1,6})?$/.test(v);
+const BAL = (v: unknown): v is string => typeof v === "string" && /^-?\d{1,10}(\.\d{1,2})?$/.test(v);
 const CUR = (v: unknown) => (typeof v === "string" && /^[A-Za-z]{3}$/.test(v) ? v.toUpperCase() : null);
 const ISO = (v: unknown): v is string => typeof v === "string" && parseISO(v) !== null;
 const arr = (v: unknown, n: number): Record<string, unknown>[] => (Array.isArray(v) ? v.slice(0, n).map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : {})) : []);
@@ -25,8 +26,8 @@ export function cleanRecon(raw: unknown): ReconStore {
     quotes.push({ id: S(q.id, 40), vendorId: S(q.vendorId, 60), label: S(q.label, 80), match: S(q.match, 80), unitPrice: q.unitPrice, currency: c, ...(AMT(q.qty) && D(q.qty).gt(0) ? { qty: q.qty } : {}), ...(S(q.unit, 20) ? { unit: S(q.unit, 20) } : {}), ...(ISO(q.validFrom) ? { validFrom: q.validFrom } : {}), ...(ISO(q.validTo) ? { validTo: q.validTo } : {}) }); }
   const statements: Statement[] = [];
   for (const s of arr(o.statements, 100)) { const c = CUR(s.currency); if (!S(s.id, 40) || !S(s.vendorId, 60) || !c) continue;
-    const lines: StatementLine[] = arr(s.lines, 500).filter((l) => ISO(l.date) && /^\d{1,10}(\.\d{1,2})?$/.test(String(l.amount)) && ["charge", "payment", "credit"].includes(l.kind as string)).map((l, n) => ({ id: S(l.id, 20) || `l${n + 1}`, date: l.date as string, ref: S(l.ref, 60), description: S(l.description, 120), amount: String(l.amount), kind: l.kind as StatementLine["kind"] }));
-    if (lines.length) statements.push({ id: S(s.id, 40), vendorId: S(s.vendorId, 60), label: S(s.label, 80), currency: c, lines }); }
+    const lines: StatementLine[] = arr(s.lines, 500).filter((l) => ISO(l.date) && /^\d{1,10}(\.\d{1,2})?$/.test(String(l.amount)) && ["charge", "payment", "credit"].includes(l.kind as string)).map((l, n) => ({ id: S(l.id, 20) || `l${n + 1}`, date: l.date as string, ref: S(l.ref, 60), description: S(l.description, 120), amount: String(l.amount), kind: l.kind as StatementLine["kind"], ...(ISO(l.settled) ? { settled: l.settled } : {}) }));
+    if (lines.length) statements.push({ id: S(s.id, 40), vendorId: S(s.vendorId, 60), label: S(s.label, 80), currency: c, lines, ...(BAL(s.opening) ? { opening: s.opening } : {}), ...(BAL(s.closing) ? { closing: s.closing } : {}) }); }
   const holds: RateHold[] = [];
   for (const h of arr(o.holds, 100)) { const c = CUR(h.currency); if (S(h.id, 40) && S(h.vendorId, 60) && S(h.match, 80) && AMT(h.agreedUnit) && ISO(h.start) && c)
     holds.push({ id: S(h.id, 40), vendorId: S(h.vendorId, 60), vendorName: S(h.vendorName, 80), match: S(h.match, 80), agreedUnit: h.agreedUnit, currency: c, start: h.start, ...(AMT(h.highUnit) ? { highUnit: h.highUnit } : {}), ...(S(h.caseId, 40) ? { caseId: S(h.caseId, 40) } : {}), ...(typeof h.days === "number" && h.days >= 1 && h.days <= 730 ? { days: Math.floor(h.days) } : {}) }); }

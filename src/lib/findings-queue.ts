@@ -28,7 +28,8 @@ export function compareItems(a: QueueItem, b: QueueItem): number {
   return D(b.score).comparedTo(D(a.score)) || D(b.finding.amountAtRisk).comparedTo(D(a.finding.amountAtRisk)) || CONF_ORDER[a.finding.confidence] - CONF_ORDER[b.finding.confidence] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-export function rankFindings(state: AppState, audits: Audits, view: QueueView = "decide"): QueueLane[] {
+/** With `tuckApproved`, the Decide-now list leaves out findings the person already approved: they are decided, so they wait behind a toggle. */
+export function rankFindings(state: AppState, audits: Audits, view: QueueView = "decide", tuckApproved = false): QueueLane[] {
   const lanes = new Map<Currency, QueueItem[]>();
   const withCase = new Set(state.recovery.filter((r) => r.findingId && r.status !== "dismissed").map((r) => r.findingId as string));
   for (const inv of state.invoices) {
@@ -37,7 +38,7 @@ export function rankFindings(state: AppState, audits: Audits, view: QueueView = 
       if (f.informational) continue;
       const decision = state.decisions[f.id] ?? "open";
       const open = isOpen(state, f, audits);
-      if (view === "decide" ? !open || decision === "held" : view === "held" ? decision !== "held" || !open : false) continue;
+      if (view === "decide" ? !open || decision === "held" || (tuckApproved && decision === "confirmed") : view === "held" ? decision !== "held" || !open : false) continue;
       const item: QueueItem = { id: f.id, invoiceId: inv.id, vendorName: inv.vendorName, number: inv.number, currency: inv.currency, finding: f, decision, score: D(f.amountAtRisk).times(CONFIDENCE_WEIGHT[f.confidence]).toFixed(4), hasCase: withCase.has(f.id) };
       const lane = lanes.get(inv.currency);
       if (lane) lane.push(item); else lanes.set(inv.currency, [item]);
@@ -46,6 +47,15 @@ export function rankFindings(state: AppState, audits: Audits, view: QueueView = 
   return [...lanes].map(([currency, items]) => ({
     currency, items: items.sort(compareItems), atStake: items.reduce((s: Decimal, i) => s.plus(i.finding.amountAtRisk), D(0)).toFixed(2),
   })).sort((a, b) => b.items.length - a.items.length || (a.currency < b.currency ? -1 : 1));
+}
+
+/** The one thing to do next with a finding. Undecided: approve it in place. Approved: start the dispute. Already disputing: open it. */
+export type NextStep = { kind: "approve"; label: string } | { kind: "link"; label: string };
+export function nextStep(it: Pick<QueueItem, "decision" | "hasCase">): NextStep {
+  if (it.hasCase) return { kind: "link", label: "Open dispute" };
+  if (it.decision === "confirmed") return { kind: "link", label: "Start dispute" };
+  if (it.decision === "held") return { kind: "link", label: "Review" };
+  return { kind: "approve", label: "Approve" };
 }
 
 export type BulkKind = "confirm" | "hold" | "dismiss" | "export";

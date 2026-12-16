@@ -22,6 +22,8 @@ const KIND: Record<ReconKind, string> = {
   quote_rate_drift: "Quote price", quote_qty_drift: "Quote quantity", orphan_charge: "Orphan charge", statement_amount: "Statement amount", payment_mismatch: "Payment", credit_mismatch: "Credit",
   late_fee_in_dispute: "Late fee in dispute", wash_credit: "Wash credit", unit_scale: "Unit scale", compressed_window: "Short window", cutoff_shift: "Early cutoff", rate_reapplied: "Rate re-applied",
   line_header_offset: "Lines vs header", batch_mismatch: "Batch match", rate_schedule_drift: "Dated rate",
+  balance_break: "Statement balance", balance_gap: "Balance gap", unapplied_credit: "Unapplied credit", dormant_vendor: "Dormant vendor", new_payee_risk: "New payee", payment_unmatched: "Unmatched payment", payment_misapplied: "Misapplied payment",
+  stale_service: "Billed late", expired_po: "Closed PO", vague_lump_sum: "Vague lump sum", uncleared_payment: "Payment not shown",
 };
 
 /** Exact cents recovered, per currency, with the fee spelled out as zero. */
@@ -159,7 +161,7 @@ function Statements() {
   function add(e: React.FormEvent) {
     e.preventDefault();
     if (!v.vendorId) return setMsg("Pick the vendor."); const r = parseStatement(v.text); if (r.error) return setMsg(r.error);
-    reconActions.addStatement({ vendorId: v.vendorId, label: v.label.trim() || "Statement", currency: state.settings.currency as string, lines: r.lines }); setV({ ...v, text: "", label: "" }); setMsg(`Saved ${r.lines.length} lines.`);
+    reconActions.addStatement({ vendorId: v.vendorId, label: v.label.trim() || "Statement", currency: state.settings.currency as string, lines: r.lines, ...(r.opening !== undefined ? { opening: r.opening } : {}), ...(r.closing !== undefined ? { closing: r.closing } : {}) }); setV({ ...v, text: "", label: "" }); setMsg(`Saved ${r.lines.length} lines.`);
   }
   return (
     <Card>

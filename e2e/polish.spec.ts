@@ -36,12 +36,12 @@ test("a bill shows the cost bar and a stamped receipt", async ({ page }) => {
   await expect(page.getByTestId("receipt")).toContainText("Subtotal");
 });
 
-test("pasting a bill offers to check it, ordinary text does not", async ({ page }) => {
+test("pasting a bill goes straight to checking it, ordinary text does not", async ({ page }) => {
   await open(page, "/dashboard");
   await paste(page, "lunch tomorrow at noon?");
-  await expect(page.getByRole("button", { name: "Check this now" })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/dashboard/);
   await paste(page, "Invoice 12\nDue date: 2026-12-01\nTotal: €45.00");
-  await page.getByRole("button", { name: "Check this now" }).click();
   await expect(page).toHaveURL(/\/invoices\/new/, { timeout: 25_000 });
 });
 

@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_APP_VERSION: process.env.npm_package_version ?? "dev" },
   devIndicators: false, // the floating "N" badge looked like a second profile and covered the sidebar footer
   async redirects() {
     return [{ source: "/recovery", destination: "/disputes", permanent: false }, { source: "/money", destination: "/outlook", permanent: false }];

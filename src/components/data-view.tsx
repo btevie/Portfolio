@@ -23,7 +23,8 @@ import { exportWarning, type ExportWarning } from "@/security/export-guard";
 import { VerifyExport } from "@/components/security-panel";
 import { yearEndHtml } from "@/lib/year-end";
 import { explainBadBackup } from "@/lib/import-check";
-import { dayOf } from "@/lib/calendar-date";
+import { buildReviewCopy, isReviewCopy, REVIEW_COPY_REFUSAL } from "@/lib/review-copy";
+import { dayOf, todayISO } from "@/lib/calendar-date";
 import { EraseDialog } from "@/components/erase-dialog";
 
 function download(name: string, text: string, type: string) {
@@ -103,6 +104,14 @@ export function DataView({ embedded }: { embedded?: boolean }) {
     setMsg({ ok: true, text: rows ? `Exported ${rows} finding${rows === 1 ? "" : "s"} and a manifest with a file hash.${medicalLeftOut ? ` ${medicalLeftOut} on medical bills were left out. Tick "Include medical bills" to add them.` : ""}` : "No findings to export yet. The files hold only the header and manifest." });
   }
 
+  /** A masked, read-only copy of the numbers, for a second opinion. Not a backup and not importable. */
+  function reviewCopy() {
+    const r = buildReviewCopy(s, auditAll(s), { today: todayISO(), includeMedical });
+    if (!r.ok) { setMsg({ ok: false, text: r.reason }); return; }
+    download(`overbill-review-copy-${r.copy.createdOn}.json`, r.json, "application/json");
+    setMsg({ ok: true, text: `Review copy downloaded: ${r.copy.bills.length} bill${r.copy.bills.length === 1 ? "" : "s"}, names and numbers masked.${r.leftOut.medical ? ` ${r.leftOut.medical} medical bill${r.leftOut.medical === 1 ? " was" : "s were"} left out.` : ""} It cannot be imported back.` });
+  }
+
   const workspaceExtras = useRef<{ subscriptions?: unknown; money?: unknown; leverage?: unknown } | null>(null);
   const selection = useRef(0); // each file choice gets a number; a read that finishes after a newer choice is ignored
   const unlockRun = useRef(0); // bumped on cancel so a decryption that finishes afterwards is ignored
@@ -118,6 +127,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
   }
 
   function stage(raw: string) {
+    if (isReviewCopy(raw)) { setMsg({ ok: false, text: REVIEW_COPY_REFUSAL }); return; }
     const insp = inspectWorkspace(raw);
     if (!insp.ok && insp.reason !== "not-a-workspace") { setMsg({ ok: false, text: insp.message }); return; }
     const ws = insp.ok ? insp.ws : null;
@@ -136,6 +146,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
     let raw = await f.text();
     if (mine !== selection.current) return;
     if (isEncryptedBackup(raw)) { setLocked(raw); setMsg(null); if (file.current) file.current.value = ""; return; }
+    if (isReviewCopy(raw)) { setMsg({ ok: false, text: REVIEW_COPY_REFUSAL }); if (file.current) file.current.value = ""; return; }
     const insp = inspectWorkspace(raw);
     if (!insp.ok && insp.reason !== "not-a-workspace") { setMsg({ ok: false, text: insp.message }); return; }
     const ws = insp.ok ? insp.ws : null;
@@ -156,6 +167,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
 
   const rows = [
     { icon: Download, title: "Download a backup", text: "One file with your invoices, vendors, recovery cases and settings.", action: <Button variant="primary" onClick={() => backup()}>Download backup</Button> },
+    { icon: FileSpreadsheet, title: "Share a review copy", text: "A read-only copy for a second opinion: amounts and dates exactly as saved, names, contact details, account numbers and invoice numbers masked. Marked as a review copy and cannot be imported back. Masking is pattern based, so look it over before you send it. Medical bills are left out unless you tick “Include medical bills” in the findings export; then only dates and amounts are kept.", action: <Button onClick={reviewCopy}>Download review copy</Button> },
     { icon: Lock, title: "Download an encrypted backup", text: "Locked with a passphrase you choose, in your browser. Overbill cannot recover a forgotten passphrase.", action: (
       <div className="flex w-full flex-col gap-2 sm:w-64"><label htmlFor="bk-pass" className="sr-only">Passphrase for the encrypted backup</label><input id="bk-pass" type="password" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder={`Passphrase (${MIN_PASSPHRASE}+ characters)`} className="h-11 rounded-xl border bg-card px-3 text-sm" /><Button onClick={backupEncrypted}>Download encrypted backup</Button></div>) },
     { icon: FileSpreadsheet, title: "Export findings for your accountant", text: "A CSV of every finding with its figures and your decisions, plus a manifest with the file's hash. Findings are possible problems, not confirmed errors. Medical bills are left out unless you tick the box.", action: <div className="flex flex-col gap-2"><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={includeMedical} onChange={(e) => setIncludeMedical(e.target.checked)} />Include medical bills (health information)</label><Button onClick={() => void accountantPack()}>Export findings (CSV)</Button></div> },

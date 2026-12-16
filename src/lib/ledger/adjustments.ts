@@ -9,6 +9,7 @@
 import { D, Decimal } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import type { AppState, Invoice, ISODate } from "../types";
+import { replacementChain, validReplacement } from "./supersede";
 
 export const isVoided = (i: Pick<Invoice, "voided">): boolean => !!i.voided;
 /** Bills that count as owed or spent: not a credit note, not simulated, not voided. */
@@ -19,7 +20,7 @@ const paidOf = (i: Invoice) => (i.paymentStatus === "paid" ? D(i.total) : D(i.pa
 
 export type VoidResult = { ok: true; invoices: Invoice[] } | { ok: false; error: string };
 
-/** Marks a bill voided. A replacement must be a different bill of the same vendor and currency, and not itself voided. */
+/** Marks a bill voided. A replacement is a different bill or a credit memo of the same vendor and currency, not itself voided. */
 export function voidInvoice(invoices: Invoice[], id: string, on: ISODate, opts: { reason?: string; supersededBy?: string } = {}): VoidResult {
   const inv = invoices.find((i) => i.id === id);
   if (!inv) return { ok: false, error: "That bill was not found." };
@@ -28,10 +29,8 @@ export function voidInvoice(invoices: Invoice[], id: string, on: ISODate, opts: 
   if (parseISO(on) === null) return { ok: false, error: "Enter the date it was voided." };
   const by = opts.supersededBy;
   if (by) {
-    const next = invoices.find((i) => i.id === by);
-    if (!next || next.id === id || next.isCredit) return { ok: false, error: "The replacement must be another bill." };
-    if (next.vendorId !== inv.vendorId || next.currency !== inv.currency) return { ok: false, error: "The replacement must be from the same vendor and in the same currency." };
-    if (next.voided) return { ok: false, error: "The replacement is itself voided." };
+    const why = validReplacement(invoices, id, by);
+    if (why) return { ok: false, error: why };
   }
   const reason = opts.reason?.trim().slice(0, 300);
   return { ok: true, invoices: invoices.map((i) => (i.id === id ? { ...i, voided: { on, ...(reason ? { reason } : {}), ...(by ? { supersededBy: by } : {}) } } : i)) };
@@ -50,23 +49,23 @@ export function refundsOnVoided(state: Pick<AppState, "invoices">): VoidedPaymen
     if (!i.voided || i.isCredit) continue;
     const paid = paidOf(i);
     if (!paid.gt(0)) continue;
-    const to = i.voided.supersededBy ? state.invoices.find((x) => x.id === i.voided!.supersededBy) : undefined;
+    const to = i.voided.supersededBy ? replacementChain(state.invoices, i.id).head : undefined;
     out.push({ invoiceId: i.id, currency: i.currency, paid: fmt(paid), reason: "voided_with_payment",
       text: to ? `${i.number} was voided after ${fmt(paid)} was paid. Ask for it back, or ask the vendor to apply it to ${to.number}.` : `${i.number} was voided after ${fmt(paid)} was paid. Ask the vendor for a refund.` });
   }
   return out;
 }
 
-/** Superseded chains that cannot be trusted: the replacement is gone or is itself voided (the original then covers nothing). */
-export function brokenReplacements(state: Pick<AppState, "invoices">): { invoiceId: string; replacementId: string; why: "missing" | "voided" }[] {
-  const by = new Map(state.invoices.map((i) => [i.id, i]));
-  const out: { invoiceId: string; replacementId: string; why: "missing" | "voided" }[] = [];
+/** Replacement chains that cannot be trusted: a link points at nothing, the chain ends on a voided bill, or it loops. A replacement that was itself re-issued is fine. */
+export function brokenReplacements(state: Pick<AppState, "invoices">): { invoiceId: string; replacementId: string; why: "missing" | "voided" | "cycle" }[] {
+  const out: { invoiceId: string; replacementId: string; why: "missing" | "voided" | "cycle" }[] = [];
   for (const i of state.invoices) {
     const r = i.voided?.supersededBy;
     if (!r) continue;
-    const next = by.get(r);
-    if (!next) out.push({ invoiceId: i.id, replacementId: r, why: "missing" });
-    else if (next.voided) out.push({ invoiceId: i.id, replacementId: r, why: "voided" });
+    const chain = replacementChain(state.invoices, i.id);
+    if (chain.end === "bill" || chain.end === "credit") continue;
+    // `voided` here means the chain ends on a bill that was cancelled with nothing after it.
+    out.push({ invoiceId: i.id, replacementId: chain.end === "voided" && chain.head ? chain.head.id : r, why: chain.end === "cycle" ? "cycle" : chain.end === "missing" ? "missing" : "voided" });
   }
   return out;
 }

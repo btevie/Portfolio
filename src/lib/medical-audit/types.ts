@@ -29,14 +29,30 @@ export interface ProviderBill {
   documentedMinutes?: Record<string, number>;
   /** Free text of the bill, used only to recognise a summary statement. */
   text?: string;
+  /** Write-offs the statement posts, one entry per posting, so split adjustments on one code can be added up. Minor units, positive. */
+  adjustmentLines?: PostedAdjustment[];
 }
 
-export interface EobLine { id: string; label: string; code?: string; serviceDate?: string; billedMinor: number; allowedMinor?: number; insurerPaidMinor: number; patientRespMinor: number }
-export interface Eob { lines: EobLine[]; /** Printed totals, when the EOB shows them; they are cross-checked against the lines. */ totals?: { patientRespMinor?: number; insurerPaidMinor?: number } }
+/** One contractual adjustment as posted on a provider statement. */
+export interface PostedAdjustment { id: string; code?: string; serviceDate?: string; amountMinor: number; label?: string }
+/** One contractual adjustment line on an EOB; a single procedure code can carry several (for example network discount, then a multiple-procedure reduction). */
+export interface EobAdjustment { id: string; code?: string; serviceDate?: string; amountMinor: number; reason?: string }
+
+/** One claim adjustment reason code exactly as the EOB printed it. `group` and `code` are read from it when it has the usual shape (CO-45, PR-1). */
+export interface ClaimReasonCode { raw: string; group?: "CO" | "PR" | "OA" | "PI" | "CR"; code?: string }
+export interface EobLine {
+  id: string; label: string; code?: string; serviceDate?: string; billedMinor: number; allowedMinor?: number; insurerPaidMinor: number; patientRespMinor: number;
+  /** What the insurer did with the claim line, when the EOB says. */
+  claimStatus?: "paid" | "denied" | "unprocessed" | "pending";
+  /** The reason codes, kept as printed so nothing is lost when the EOB is read back or exported. */
+  reasonCodes?: ClaimReasonCode[];
+}
+export interface Eob { lines: EobLine[]; /** Split contractual adjustment lines, when the EOB prints them apart from the line totals. */ adjustments?: EobAdjustment[]; /** Printed totals, when the EOB shows them; they are cross-checked against the lines. */ totals?: { patientRespMinor?: number; insurerPaidMinor?: number } }
 
 export type MedicalFindingKind =
   | "balance_billing" | "uncredited_insurer_payment" | "patient_responsibility_mismatch" | "eob_inconsistent"
-  | "duplicate_code" | "unit_inflation" | "unbundled_panel" | "unbundled_supply" | "time_unit_overrun" | "after_discharge" | "before_admission";
+  | "duplicate_code" | "unit_inflation" | "unbundled_panel" | "unbundled_supply" | "time_unit_overrun" | "after_discharge" | "before_admission"
+  | "cross_bill_duplicate" | "episode_balance_excess" | "estimate_exceeded" | "estimate_unlisted" | "partial_writeoff" | "denied_claim_charge";
 
 export interface MedicalFinding {
   id: string;

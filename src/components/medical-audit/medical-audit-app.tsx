@@ -5,8 +5,8 @@ import { Button, Card, Field, fieldClass, PageHeader, Pill } from "@/components/
 import { copySensitive } from "@/lib/clipboard";
 import { downloadBlob } from "@/lib/download";
 import { notify } from "@/lib/toast";
-import { idbStore, itemizedBillRequest, medicalDisputeLetter, MedicalVault, medicalWorkpaperCsv, redactPhi, runMedicalAudit, type VaultState, type WorkspaceBill } from "@/lib/medical-audit";
-import { parseBillLines, parseEobLines } from "@/lib/medical-audit/entry";
+import { auditEpisode, groupEpisodes, idbStore, itemizedBillRequest, medicalDisputeLetter, MedicalVault, medicalWorkpaperCsv, redactPhi, runMedicalAudit, type VaultState, type WorkspaceBill } from "@/lib/medical-audit";
+import { parseBillLines, parseEobAdjustments, parseEobLines, parsePostedAdjustments, parseEstimate } from "@/lib/medical-audit/entry";
 import { fmt, minorOf } from "@/lib/medical-audit/money";
 
 let vault: MedicalVault | null = null;
@@ -85,7 +85,7 @@ function Workspace({ v, bills, open, setOpen, mask, reload }: { v: MedicalVault;
   return (
     <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
       <div className="space-y-2">
-        <Button variant="primary" onClick={() => setOpen("new")}>Add a bill</Button>
+        <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={() => setOpen("new")}>Add a bill</Button>{open !== null && <Button variant="secondary" onClick={() => setOpen(null)}>All bills</Button>}</div>
         <ul className="space-y-1">{bills.map((b) => <li key={b.id}><button type="button" className="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm ring-1 ring-border hover:bg-muted" onClick={() => setOpen(b.id)}>{mask ? redactPhi(b.title, b.phi) : b.title}<span className="block text-xs text-muted-foreground">{b.provider} · {b.createdAt}</span></button></li>)}</ul>
         <div className="flex flex-wrap gap-2 pt-2"><Button size="sm" variant="secondary" onClick={() => { setBp(""); setAsk({ kind: "backup" }); }}>Encrypted backup</Button><Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>Restore</Button></div>
         <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setBp(""); setAsk({ kind: "restore", file: f }); } }} />
@@ -96,13 +96,36 @@ function Workspace({ v, bills, open, setOpen, mask, reload }: { v: MedicalVault;
           </div>
         )}
       </div>
-      <div>{open === "new" ? <NewBill v={v} done={async (id) => { await reload(); setOpen(id); }} /> : sel ? <Result b={sel} mask={mask} /> : <p className="text-sm text-muted-foreground">Add a bill, or pick one on the left.</p>}</div>
+      <div>{open === "new" ? <NewBill v={v} done={async (id) => { await reload(); setOpen(id); }} /> : sel ? <Result b={sel} mask={mask} /> : <div className="space-y-4"><p className="text-sm text-muted-foreground">Add a bill, or pick one on the left.</p><Visits bills={bills} mask={mask} onOpen={setOpen} /></div>}</div>
     </div>
   );
 }
 
+/** Bills from different providers for the same visit or stay, put together so their totals and repeats show in one place. */
+function Visits({ bills, mask, onOpen }: { bills: WorkspaceBill[]; mask: boolean; onOpen: (id: string) => void }) {
+  const byId = useMemo(() => new Map(bills.map((b) => [b.id, b])), [bills]);
+  const eps = useMemo(() => groupEpisodes(bills.map((b) => ({ id: b.id, provider: b.provider, bill: b.bill, eob: b.eob }))).filter((e) => e.bills.length > 1), [bills]);
+  if (!eps.length) return null;
+  return (
+    <section aria-label="Visits with more than one bill" className="space-y-2" data-testid="visits">
+      <h2 className="font-heading text-base font-semibold">Visits with more than one bill</h2>
+      {eps.map((ep) => {
+        const f = (n: number) => fmt(n, ep.currency), found = auditEpisode(ep);
+        return (
+          <Card key={ep.id} className="space-y-2 p-3">
+            <p className="text-sm font-medium">{ep.dates[0]}{ep.dates.length > 1 ? ` to ${ep.dates[ep.dates.length - 1]}` : ""} · {ep.bills.length} bills</p>
+            <p className="num text-xs text-muted-foreground">Billed together {f(ep.billedMinor)}{ep.balanceKnown > 0 && <> · asked of you {f(ep.patientBalanceMinor)}{ep.balanceKnown < ep.bills.length ? ` (${ep.balanceKnown} of ${ep.bills.length} bills show a balance)` : ""}</>}</p>
+            <ul className="flex flex-wrap gap-2">{ep.bills.map((b) => <li key={b.id}><Button size="sm" variant="secondary" onClick={() => onOpen(b.id)}>{mask && byId.get(b.id) ? redactPhi(byId.get(b.id)!.title, byId.get(b.id)!.phi) : b.provider}</Button></li>)}</ul>
+            {found.map((x) => <div key={x.id} className="rounded-lg bg-muted p-2"><p className="text-sm font-medium">{x.title}{x.amountMinor > 0 && <span className="num ml-2 text-bad">{f(x.amountMinor)}</span>}</p><ul className="text-xs text-muted-foreground">{x.proof.map((p) => <li key={p} className="num">{p}</li>)}</ul></div>)}
+          </Card>
+        );
+      })}
+    </section>
+  );
+}
+
 function NewBill({ v, done }: { v: MedicalVault; done: (id: string) => Promise<void> }) {
-  const [f, setF] = useState({ title: "", provider: "", currency: "USD", patient: "", dob: "", member: "", lines: "", eob: "", balance: "", credited: "", admit: "", discharge: "" });
+  const [f, setF] = useState({ title: "", provider: "", currency: "USD", patient: "", dob: "", member: "", lines: "", eob: "", eobAdj: "", posted: "", estimate: "", balance: "", credited: "", admit: "", discharge: "" });
   const [file, setFile] = useState<File | null>(null);
   const [err, setErr] = useState("");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -111,13 +134,18 @@ function NewBill({ v, done }: { v: MedicalVault; done: (id: string) => Promise<v
       const cur = f.currency.toUpperCase(), id = crypto.randomUUID(), blobIds: string[] = [];
       const lines = parseBillLines(f.lines, cur);
       if (!f.title.trim() || !lines.length) throw new Error("Give the bill a title and paste at least one line.");
-      if (file) { const bid = `${id}-file`; await v.putBlob(bid, new Uint8Array(await file.arrayBuffer()), file.type || "application/octet-stream"); blobIds.push(bid); }
       const eobLines = f.eob.trim() ? parseEobLines(f.eob, cur) : [];
       const m = (s: string) => (s.trim() ? minorOf(s, cur) : undefined);
+      const adjustments = f.eobAdj.trim() ? parseEobAdjustments(f.eobAdj, cur) : [], posted = f.posted.trim() ? parsePostedAdjustments(f.posted, cur) : [];
+      if (adjustments.length && !eobLines.length) throw new Error("Add the EOB lines these adjustments belong to, or clear the adjustment lines.");
+      const estimate = f.estimate.trim() ? parseEstimate(f.estimate, cur) : null;
+      if (f.estimate.trim() && !estimate) throw new Error("The estimate needs a total, or rows like: code, amount, description.");
+      if (file) { const bid = `${id}-file`; await v.putBlob(bid, new Uint8Array(await file.arrayBuffer()), file.type || "application/octet-stream"); blobIds.push(bid); }
       await v.putBill({
         id, title: f.title.trim(), provider: f.provider.trim() || "Provider", createdAt: today(), blobIds,
-        bill: { currency: cur, lines, patientBalanceMinor: m(f.balance), insuranceCreditedMinor: m(f.credited), admitDate: f.admit || undefined, dischargeDate: f.discharge || undefined, text: f.lines },
-        eob: eobLines.length ? { lines: eobLines } : undefined,
+        bill: { currency: cur, lines, patientBalanceMinor: m(f.balance), insuranceCreditedMinor: m(f.credited), admitDate: f.admit || undefined, dischargeDate: f.discharge || undefined, text: f.lines, ...(posted.length ? { adjustmentLines: posted } : {}) },
+        eob: eobLines.length ? { lines: eobLines, ...(adjustments.length ? { adjustments } : {}) } : undefined,
+        ...(estimate ? { estimate } : {}),
         phi: { names: f.patient.trim() ? [f.patient.trim()] : [], birthDates: f.dob.trim() ? [f.dob.trim()] : [], ids: f.member.trim() ? [f.member.trim()] : [] },
       });
       await done(id);
@@ -136,6 +164,14 @@ function NewBill({ v, done }: { v: MedicalVault; done: (id: string) => Promise<v
       </div>
       <Field label="Provider bill lines" htmlFor="mb-lines" hint="One per row: code, modifier, date (YYYY-MM-DD), units, amount, description"><textarea id="mb-lines" className={area} value={f.lines} onChange={set("lines")} placeholder="73721,,2026-11-02,1,1200.00,MRI knee" /></Field>
       <Field label="EOB lines (optional)" htmlFor="mb-eob" hint="code, date, billed, allowed, insurer paid, you owe, description"><textarea id="mb-eob" className={area} value={f.eob} onChange={set("eob")} placeholder="73721,2026-11-02,1200.00,450.00,360.00,90.00,MRI knee" /></Field>
+      <details className="rounded-lg p-3 ring-1 ring-border">
+        <summary className="cursor-pointer text-sm font-medium">Estimate and split write-offs (optional)</summary>
+        <div className="mt-3 space-y-3">
+          <Field label="Good Faith Estimate or quote" htmlFor="mb-est" hint="One total, or rows: code, amount, description. A final bill $400 or more above a Good Faith Estimate can be disputed."><textarea id="mb-est" className={area} value={f.estimate} onChange={set("estimate")} placeholder="73721,1200.00,MRI knee" /></Field>
+          <Field label="EOB adjustment lines" htmlFor="mb-eadj" hint="code, date, amount, reason. Repeat a code for each split adjustment; they are added up."><textarea id="mb-eadj" className={area} value={f.eobAdj} onChange={set("eobAdj")} placeholder={"73721,2026-11-02,300.00,network discount\n73721,2026-11-02,150.00,multiple procedure"} /></Field>
+          <Field label="Write-offs the provider's statement posts" htmlFor="mb-padj" hint="code, date, amount, label. Leave empty if it shows only a total."><textarea id="mb-padj" className={area} value={f.posted} onChange={set("posted")} placeholder="73721,2026-11-02,300.00,insurance adjustment" /></Field>
+        </div>
+      </details>
       <div className="grid gap-3 sm:grid-cols-4">
         <Field label="Statement asks you for" htmlFor="mb-bal"><input id="mb-bal" inputMode="decimal" className={fieldClass} value={f.balance} onChange={set("balance")} /></Field>
         <Field label="Insurance credited" htmlFor="mb-cred"><input id="mb-cred" inputMode="decimal" className={fieldClass} value={f.credited} onChange={set("credited")} /></Field>
@@ -150,7 +186,7 @@ function NewBill({ v, done }: { v: MedicalVault; done: (id: string) => Promise<v
 }
 
 function Result({ b, mask }: { b: WorkspaceBill; mask: boolean }) {
-  const r = useMemo(() => runMedicalAudit(b.bill, b.eob), [b]);
+  const r = useMemo(() => runMedicalAudit(b.bill, b.eob, [], b.estimate), [b]);
   const cur = b.bill.currency, f = (n: number) => fmt(n, cur), show = (s: string) => (mask ? redactPhi(s, b.phi) : s);
   // Letters and exports are always masked; the person fills their own details in before sending.
   const ctx = { provider: b.provider, currency: cur, today: today(), phi: b.phi, patientName: b.phi.names?.[0] };

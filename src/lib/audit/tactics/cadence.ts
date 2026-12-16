@@ -4,6 +4,7 @@ import { D, Decimal, formatMoney, round2, str2 } from "../money";
 import { daysBetween, normalizeInvoiceNumber, normalizeVendor, parseISO } from "../normalize";
 import { taxFactor, withTax } from "../rules/util";
 import type { AuditContext } from "../types";
+import { billPaymentDays, paymentStartDay, timeliness } from "../../timing";
 import { addDays, isoOf, median, periodsOf, tactic } from "./util";
 
 const LATE_FEE = /\b(late (payment )?(fee|charge|interest|penalty)|overdue (fee|charge|interest)|interest on arrears|default interest|reminder (fee|charge)|dunning|herinneringskosten|aanmaningskosten|achterstandsrente|wettelijke rente|betalingsachterstand)\b/i;
@@ -107,13 +108,15 @@ export function cadenceFindings(inv: Invoice, ctx: AuditContext): AuditFinding[]
     const bill = [...earlier].reverse().find((p) => { const due = parseISO(p.dueDate); return due !== null && date !== null && due < date; });
     const due = bill ? parseISO(bill.dueDate) : null;
     const limit = due === null ? null : addDays(due, grace);
-    const paid = bill?.paidOn ? parseISO(bill.paidOn) : null;
+    const days = bill ? billPaymentDays(bill) : {};
+    const paid = bill ? paymentStartDay(days) : null; // sent or posted day; settlement alone does not show when it left
+    const tl = bill ? timeliness(bill.dueDate, days, grace) : "unknown";
     const amount = withTax(total, taxFactor(inv, l.taxRate));
     const base = { ruleId: "unexpected_fee" as const, key: `late-fee-${l.id}`, expected: m(0), actual: m(total), amount };
     if (bill && limit !== null && date !== null && date <= limit) {
       out.push(tactic(inv, { ...base, confidence: "high", likelyError: true, title: `Late fee before the grace window ended: "${l.description}"`, explanation: `Bill ${bill.number} was due ${bill.dueDate}${grace ? ` with ${grace} days of grace (to ${isoOf(limit)})` : ""}. This bill is dated ${inv.date}, so it was not late yet.`, evidence: [`Bill ${bill.number} due ${bill.dueDate}`, `Late fee billed ${inv.date}`], why: "The dates alone show the fee came too early.", uncertainty: "An earlier unrelated overdue bill could be the cause.", action: "Ask for the fee to be removed." }));
-    } else if (bill && limit !== null && paid !== null && paid <= limit) {
-      out.push(tactic(inv, { ...base, confidence: "high", likelyError: true, title: `Late fee although bill ${bill.number} was paid on time: "${l.description}"`, explanation: `You recorded bill ${bill.number} as paid on ${bill.paidOn}; it was due ${bill.dueDate}${grace ? ` (grace to ${isoOf(limit)})` : ""}.`, evidence: [`Paid ${bill.paidOn}`, `Due ${bill.dueDate}${grace ? `, grace ${grace} days` : ""}`, `Late fee: ${m(total)}`], why: "Your recorded payment date is inside the payment window.", uncertainty: "The payment may have reached the vendor later than you sent it.", action: "Send your payment proof and ask for the fee to be removed." }));
+    } else if (bill && limit !== null && paid !== null && (tl === "on_time" || tl === "lag_only")) {
+      out.push(tactic(inv, { ...base, confidence: "high", likelyError: true, title: `Late fee although bill ${bill.number} was paid on time: "${l.description}"`, explanation: `You recorded bill ${bill.number} as ${bill.paidOn ? `paid on ${bill.paidOn}` : `posted on ${bill.postedOn}`}${tl === "lag_only" && (bill.settledOn ?? "") ? `; it cleared ${bill.settledOn}, a settlement lag and not a late payment` : ""}; it was due ${bill.dueDate}${grace ? ` (grace to ${isoOf(limit)})` : ""}.`, evidence: [bill.paidOn ? `Paid ${bill.paidOn}` : `Posted ${bill.postedOn}`, ...(bill.settledOn ? [`Cleared ${bill.settledOn}`] : []), `Due ${bill.dueDate}${grace ? `, grace ${grace} days` : ""}`, `Late fee: ${m(total)}`], why: "Your recorded payment date is inside the payment window.", uncertainty: "The payment may have reached the vendor later than you sent it.", action: "Send your payment proof and ask for the fee to be removed." }));
     } else if (bill && bill.paymentStatus === "paid" && paid === null) {
       out.push(tactic(inv, { ...base, confidence: "low", severity: "low", title: `Late fee on a bill marked paid: "${l.description}"`, explanation: `Bill ${bill.number} is marked paid but has no payment date, so Overbill cannot tell whether it was late.`, evidence: [`Bill ${bill.number} due ${bill.dueDate}, marked paid`, `Late fee: ${m(total)}`], why: "No payment date was recorded.", uncertainty: "It may have been paid late.", action: "Check your bank for the payment date and keep the proof." }));
     } else if (!bill && earlier.length > 0) {

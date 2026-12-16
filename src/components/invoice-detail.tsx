@@ -1,4 +1,5 @@
 "use client";
+import { PayloadPanel } from "@/components/niche/payload-panel";
 import { Scenarios } from "@/components/insights/scenarios";
 import { BillCoding, BillOrigin } from "@/components/bill-coding";
 import { TotalProofCard } from "@/components/quant/total-proof-card";
@@ -44,6 +45,7 @@ import { actions } from "@/lib/data/store";
 import { fmtDate, STATUS_LABEL } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { FindingRecords, MoneyTrail } from "@/components/money-trail";
+import { DisputeHistoryCue, VoidedRefundCue } from "@/components/dispute-history-cue";
 import { extractionInfo, findingBasis, findingGuide, isSimulated, joinList, uncertainFieldLabels } from "@/lib/evidence";
 import { MEDICAL_CHECKLIST, MEDICAL_INTRO, MEDICAL_TITLE } from "@/lib/medical";
 import { ruleCoverage } from "@/lib/coverage";
@@ -52,6 +54,7 @@ import { proofFor } from "@/lib/proof";
 import type { AuditFinding, FindingDecision, Invoice } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DisputeKitEditor } from "@/components/dispute-kit";
+import { ShortPayCard } from "@/components/short-pay-card";
 import { ContinueFromData } from "@/components/continue-on";
 import { EscalationGenerator } from "@/components/domain/escalate";
 import { BillLab } from "@/components/parity/bill-lab";
@@ -65,7 +68,7 @@ import { RateCapInput } from "@/components/quant/limited-fix";
 import { SplitBill } from "@/components/split-bill";
 import { SnoozeControl } from "@/components/snooze";
 import { BillDiff, CostBar, ReceiptPreview } from "@/components/bill-visuals";
-import { ConversionCharged, CorrectFigures, EarlierReadNotice, EvidenceDownload, FindingKeys, PartialPayment, PinnedRate, VoidBill } from "@/components/bill-tools";
+import { ConversionCharged, CorrectFigures, EarlierReadNotice, EvidenceDownload, FindingKeys, PartialPayment, PinnedRate, RetentionPanel, VoidBill } from "@/components/bill-tools";
 import { MedicalTracker } from "@/components/medical-tracker";
 import { IntegritySeal } from "@/components/integrity-seal";
 import { verifyInvoiceIntegrity } from "@/lib/invoice-integrity";
@@ -244,6 +247,8 @@ export function InvoiceDetail({ id }: { id: string }) {
 
       {!inv.isCredit && <SourceNotice inv={inv} />}
       {!inv.isCredit && !simulated && <EarlierReadNotice inv={inv} />}
+      {!inv.isCredit && !simulated && <DisputeHistoryCue inv={inv} />}
+      {!inv.isCredit && !simulated && inv.voided && <VoidedRefundCue inv={inv} />}
       {!inv.isCredit && !simulated && <MoneyTrail inv={inv} />}
       {!inv.isCredit && inv.medical && <MedicalNotice />}
       {inv.isCredit ? (<>
@@ -288,7 +293,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       </Disclosure>}
       {!simulated && !inv.isCredit && <InvoiceForensics inv={inv} />}
       {!simulated && !inv.isCredit && <InvoiceVat inv={inv} />}
-      {!simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><ApprovedPanel key={`ap-${inv.id}`} inv={inv} /><LineEditor key={`le-${inv.id}`} inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /><InvoiceTimeline inv={inv} /></>}
+      {!simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><ApprovedPanel key={`ap-${inv.id}`} inv={inv} /><PayloadPanel key={`pl-${inv.id}`} inv={inv} /><LineEditor key={`le-${inv.id}`} inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /><ShortPayCard key={`sp-${inv.id}`} inv={inv} /><InvoiceTimeline inv={inv} /></>}
       {!simulated && !inv.isCredit && <BillLab key={`lab-${inv.id}`} inv={inv} />}
       <QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} />
       {!simulated && !inv.isCredit && <><div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div><div className="mt-4"><LineActions inv={inv} findings={open} /></div><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /></>}
@@ -298,7 +303,8 @@ export function InvoiceDetail({ id }: { id: string }) {
       <TabsContent value="lines" keepMounted>
       {!simulated && <ReceiptPreview inv={inv} atRisk={exposure} />}
       {!simulated && <CorrectFigures key={inv.id} inv={inv} />}
-      {!simulated && <PinnedRate key={`fx-${inv.id}-${inv.fx?.rate ?? ""}`} inv={inv} />}
+      {!simulated && <PinnedRate key={`fx-${inv.id}-${inv.fx?.rate ?? ""}-${inv.fx?.settledRate ?? ""}`} inv={inv} />}
+      {!simulated && !inv.isCredit && <RetentionPanel key={`ret-${inv.id}-${inv.retention?.amount ?? ""}-${inv.retention?.releasedAmount ?? ""}`} inv={inv} />}
       {!simulated && !inv.isCredit && <ConversionCharged key={`fc-${inv.id}-${inv.fxCharged?.rate ?? ""}-${inv.fxCharged?.refRate ?? ""}`} inv={inv} />}
       {details}
       </TabsContent>

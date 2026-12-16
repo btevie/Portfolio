@@ -1,5 +1,6 @@
 import { D, Decimal } from "../audit/money";
 import { normalizeInvoiceNumber, normalizeVendor, parseISO } from "../audit/normalize";
+import { stripDescriptor, vendorAliasKeys } from "../audit/descriptor";
 import type { Invoice } from "../types";
 import { isSimulated } from "../evidence";
 import type { StatementColumns } from "./presets";
@@ -230,7 +231,7 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
 const idOf = (scope: string, txs: BankTx[]) => `${scope}#${txs.map((t) => `${t.date}|${t.amount}|${t.line}`).join(";")}`;
 const sameVendor = (inv: Invoice, bills: Invoice[]) => bills.filter((b) => b.currency === inv.currency && normalizeVendor(b.vendorName) === normalizeVendor(inv.vendorName));
 const days = (a: string, b: string) => Math.abs(((parseISO(a) ?? 0) - (parseISO(b) ?? 0)) / 86_400_000);
-const words = (s: string) => normalizeVendor(s).split(/\s+/).filter((w) => w.length >= 4);
+const words = (s: string) => vendorAliasKeys(s).flatMap((k) => k.split(/\s+/)).filter((w) => w.length >= 4);
 
 const sameAmount = (tx: BankTx, inv: Invoice) => D(tx.amount).eq(D(inv.total)) && (!tx.currency || tx.currency === inv.currency);
 function numberInMemo(tx: BankTx, inv: Invoice): boolean {
@@ -245,7 +246,7 @@ function numberInMemo(tx: BankTx, inv: Invoice): boolean {
   }
   return false;
 }
-const vendorInMemo = (tx: BankTx, inv: Invoice) => { const memo = normalizeVendor(tx.description); return words(inv.vendorName).some((w) => memo.includes(w)); };
+const vendorInMemo = (tx: BankTx, inv: Invoice) => { const memo = normalizeVendor(stripDescriptor(tx.description)); return words(inv.vendorName).some((w) => memo.includes(w)); };
 
 /** Money paid twice. Matching is deliberately conservative and always shows its reasoning; the user decides. */
 export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): DuplicatePayment[] {

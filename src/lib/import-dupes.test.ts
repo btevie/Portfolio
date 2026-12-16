@@ -31,15 +31,25 @@ describe("duplicate upload and re-send detection", () => {
     expect(findImportDupe(invoice({ id: "n", number: "INV-77", date: "2026-11-05" }), [saved])).toBeNull();
     expect(findImportDupe(invoice({ id: "n", number: "INV-78", date: "2026-10-05" }), [saved])).toBeNull();
   });
-  it("flags the same number with a different total as an overlap, with no link option", () => {
+  it("flags the same number with a different total as a revision that can be linked, never as a re-sent copy", () => {
     const hit = findImportDupe(invoice({ id: "c", number: "INV-77", date: "2026-10-05", lines: [line("Plan", "1", "120.00")] }), [saved]);
     expect(hit?.kind).toBe("overlap");
-    expect(hit?.canLink).toBe(false);
+    expect(hit?.canLink).toBe(true);
+    expect(hit?.linkAs).toBe("revision");
+    expect(hit?.incomingTotal).toBe("145.20");
     expect(hit?.detail).toMatch(/corrected version|misread/);
   });
   it("flags same vendor, total and date when a number is missing", () => {
     const hit = findImportDupe(invoice({ id: "u", number: "", date: "2026-10-05", lines: [line("Plan", "1", "100.00")] }), [saved]);
     expect(hit?.kind).toBe("overlap");
+    expect(hit?.canLink).toBe(false); // with no number there is nothing to say it is the same bill: skip or keep
+  });
+  it("a repeat inside one drop is caught against the first copy once that is saved", () => {
+    const first = invoice({ id: "first", number: "B-1", date: "2026-10-10", sourceSha256: "e".repeat(64), lines: [line("Plan", "1", "40.00")] });
+    const second = invoice({ id: "second", number: "B-1", date: "2026-10-10", lines: [line("Plan", "1", "40.00")] });
+    expect(findImportDupe(first, [saved])).toBeNull();
+    expect(findImportDupe(second, [saved, first])?.match.id).toBe("first");
+    expect(findImportDupe(second, [saved, first], "e".repeat(64))?.kind).toBe("same-file");
   });
   it("two unnumbered bills with different totals are not a repeat", () => {
     expect(findImportDupe(invoice({ id: "u", number: "", date: "2026-10-05", lines: [line("Plan", "1", "55.00")] }), [saved])).toBeNull();
@@ -95,5 +105,22 @@ describe("duplicate upload and re-send detection", () => {
     expect(back).toBeTruthy();
     expect(back?.sourceSha256).toBeUndefined();
     expect(back?.resends).toBeUndefined();
+  });
+  it("a revision link records the revised total as written, changes nothing else, and survives save and reload", () => {
+    const s = createSeedState();
+    s.invoices = [...s.invoices, { ...saved, source: "upload" as const }];
+    setRepository({ load: () => ({ state: s, dropped: 0 }), save: () => true, clear: () => {} });
+    const total = getSnapshotState().invoices.find((i) => i.id === "saved")!.total;
+    actions.linkResend("saved", { on: "2026-10-09", file: "v2.pdf", sha256: "f".repeat(64), revisedTotal: "145.20" });
+    const after = getSnapshotState().invoices.find((i) => i.id === "saved")!;
+    expect(after.total).toBe(total);
+    expect(after.resends).toEqual([{ on: "2026-10-09", file: "v2.pdf", sha256: "f".repeat(64), revisedTotal: "145.20" }]);
+    const back = parseStoredState(JSON.stringify(getSnapshotState()))?.state.invoices.find((i) => i.id === "saved");
+    expect(back?.resends?.[0].revisedTotal).toBe("145.20");
+  });
+  it("drops a re-send list whose revised total is not a plain decimal", () => {
+    const s = createSeedState();
+    s.invoices = [...s.invoices, { ...saved, source: "upload", resends: [{ on: "2026-10-09", revisedTotal: "1e9" }] as never }];
+    expect(parseStoredState(JSON.stringify(s))?.state.invoices.find((i) => i.id === "saved")?.resends).toBeUndefined();
   });
 });

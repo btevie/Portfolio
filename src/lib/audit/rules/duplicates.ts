@@ -27,11 +27,12 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
 import { D, formatMoney, str2 } from "../money";
 import { cascadeOvercharge } from "../quant/cascade";
 import { earlierSameVendor, isDuplicateCopy } from "../history";
-import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../normalize";
+import { daysBetween, invoiceNumberBase, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../normalize";
 import type { Rule } from "../types";
 import { makeFinding } from "./util";
 
 const TYPO_WINDOW_DAYS = 21;
+const REVISION_WINDOW_DAYS = 45;
 
 /**
  * True for the ways a number gets re-keyed: an added letter prefix or suffix, a look-alike character (O/0, I or L/1),
@@ -111,6 +112,33 @@ export const duplicateInvoiceRule: Rule = (inv, ctx) => {
   }
 
   const t = parseISO(inv.date);
+
+  // Same number apart from a revision marker ("INV-500" and "INV-500-A", "INV-500 rev1"), close in date. Totals decide how it is worded.
+  const base = invoiceNumberBase(inv.number);
+  const revised = base && quantOf(ctx.config).duplicateWindow ? earlier.find((o) => {
+    const ot = parseISO(o.date);
+    return t !== null && ot !== null && invoiceNumberBase(o.number) === base && normalizeInvoiceNumber(o.number) !== number
+      && Math.abs(daysBetween(ot, t)) <= Math.max(REVISION_WINDOW_DAYS, quantOf(ctx.config).dupDays);
+  }) : undefined;
+  if (revised) {
+    const same = D(revised.total).eq(D(inv.total));
+    const diff = D(inv.total).minus(D(revised.total));
+    out.push(makeFinding(inv, {
+      ruleId: "duplicate_invoice", key: `revision-${revised.id}`,
+      classification: "REVIEW_NEEDED", severity: same ? "medium" : "low",
+      title: same ? "Possible duplicate: same number plus a suffix, same total" : "Looks like a revised version of an earlier invoice",
+      explanation: `${inv.vendorName} billed ${revised.number} on ${revised.date} (${m(revised.total)}) and ${inv.number} on ${inv.date} (${m(inv.total)}). The numbers differ only by a revision marker${same ? ", and the totals are identical, so this is probably the same bill sent again" : `, and the total moved by ${formatMoney(diff, inv.currency, { signed: true })}, so it may replace the first bill`}.`,
+      expected: "One invoice for this charge", actual: same ? "Two invoices, same base number and total" : "Two versions of the same invoice number", difference: same ? m(inv.total) : formatMoney(diff.abs(), inv.currency),
+      evidence: [`Other: ${revised.number}, ${revised.date}, ${revised.total}`, `This: ${inv.number}, ${inv.date}, ${inv.total}`, `Base number after dropping the suffix: ${base}`],
+      confidence: same ? "medium" : "low",
+      confidenceReason: same ? "Same vendor, same base number, same total and close dates: a reissue is much more likely than a new charge." : "The base number matches but the total changed, which fits a correction.",
+      uncertainty: "Some vendors use a letter suffix for a genuine second bill (for example an add-on).",
+      recommendedAction: same ? "Pay only one copy. Ask the vendor which number is the valid one." : "Ask the vendor to confirm the later version replaces the first, and pay only the valid one.",
+      amountAtRisk: same ? str2(D(inv.total)) : "0.00",
+    }));
+    return out;
+  }
+
   const near = earlier.find((o) => {
     const ot = parseISO(o.date);
     return t !== null && ot !== null && D(o.total).eq(D(inv.total)) && quantOf(ctx.config).duplicateWindow && Math.abs(daysBetween(ot, t)) <= quantOf(ctx.config).dupDays; // window and switch from Quant & Audit Controls

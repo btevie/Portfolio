@@ -25,7 +25,8 @@ export function PayeeGuard({ vendor, state }: { vendor: Vendor; state: AppState 
   function open() { setF({ iban: base?.iban ?? "", accountSuffix: base?.accountSuffix ?? "", method: base?.method, payee: base?.payee ?? "" }); setEdit(true); setMsg(""); }
   function save(e: React.FormEvent) {
     e.preventDefault();
-    actions.setPayeeBaseline(vendor.id, f);
+    const r = actions.setPayeeBaseline(vendor.id, f);
+    if (!r.ok) { setMsg(r.error); return; }
     setEdit(false); setMsg(f.iban?.trim() || f.accountSuffix?.trim() || f.payee?.trim() || f.method ? "Confirmed payment details saved. New bills are compared with them." : "Confirmed payment details cleared.");
   }
   const held = bills.filter((b) => isDriftHeld(drift[b.id]));
@@ -44,7 +45,7 @@ export function PayeeGuard({ vendor, state }: { vendor: Vendor; state: AppState 
             <div><dt className="text-xs text-muted-foreground">Confirmed</dt><dd className="font-medium">{fmtDate(base.confirmedOn)}</dd></div>
           </dl>
         ) : (
-          <p className="text-sm text-muted-foreground">No confirmed payment details yet. Bills are still checked for an invalid account number and a look-alike payee name.{suggestion && <> From your paid bills, the usual account is {suggestion.iban ? maskIban(suggestion.iban) : `…${suggestion.accountSuffix}`}. <button type="button" className="font-medium text-primary underline" onClick={() => { actions.setPayeeBaseline(vendor.id, suggestion); setMsg("Saved from your paid bills. Check it is right."); }}>Confirm these</button></>}</p>
+          <p className="text-sm text-muted-foreground">No confirmed payment details yet. Bills are still checked for an invalid account number and a look-alike payee name.{suggestion && <> From your paid bills, the usual account is {suggestion.iban ? maskIban(suggestion.iban) : `…${suggestion.accountSuffix}`}. <button type="button" className="font-medium text-primary underline" onClick={() => { const r = actions.setPayeeBaseline(vendor.id, suggestion); setMsg(r.ok ? "Saved from your paid bills. Check it is right." : r.error); }}>Confirm these</button></>}</p>
         )}
         {msg && <p role="status" className="text-xs text-muted-foreground">{msg}</p>}
         {edit && (
@@ -70,7 +71,7 @@ export function PayeeGuard({ vendor, state }: { vendor: Vendor; state: AppState 
                 {res.diffs.map((x) => <p key={x.field + x.actual} className="text-xs text-bad">{x.field === "iban" || x.field === "accountSuffix" ? "Account" : x.field === "method" ? "Method" : "Payee"}: expected {x.expected}, bill says {x.actual}. {x.note}</p>)}
                 <div className="flex flex-wrap gap-3 text-xs">
                   {held && <button type="button" className="font-medium text-primary hover:underline" onClick={() => actions.verifyPayee(b.id)}>I checked these with the vendor</button>}
-                  {!base && (d.iban || d.accountSuffix) && <button type="button" className="font-medium text-primary hover:underline" onClick={() => actions.baselineFromBill(b.id)}>Use this bill as the confirmed details</button>}
+                  {!base && (d.iban || d.accountSuffix) && <button type="button" className="font-medium text-primary hover:underline" onClick={() => { if (!actions.baselineFromBill(b.id)) setMsg("Review this vendor's changed payment details first (Forensic review)."); }}>Use this bill as the confirmed details</button>}
                   <TypedDetails invoiceId={b.id} current={b.payDetails} />
                 </div>
               </li>

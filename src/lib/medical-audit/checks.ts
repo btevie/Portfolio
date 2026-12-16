@@ -1,5 +1,8 @@
 import { PANELS } from "../medical-tracking";
 import { fmt, mulDiv } from "./money";
+import { adjustmentChecks } from "./adjustments";
+import { deniedClaimChecks } from "./denials";
+import { auditEstimate, type Estimate } from "./estimate";
 import type { Eob, MedicalFinding, ProviderBill, ProviderLine } from "./types";
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -196,12 +199,12 @@ export interface MedicalAuditResult {
  */
 export function statementLevelMinor(findings: MedicalFinding[]): number {
   const stmt = findings.filter((x) => !x.lineAmounts && x.kind !== "eob_inconsistent" && x.amountMinor > 0);
-  const overlap = stmt.filter((x) => x.kind === "patient_responsibility_mismatch" || x.kind === "balance_billing" || x.kind === "uncredited_insurer_payment");
+  const overlap = stmt.filter((x) => x.kind === "patient_responsibility_mismatch" || x.kind === "balance_billing" || x.kind === "uncredited_insurer_payment" || x.kind === "partial_writeoff" || x.kind === "episode_balance_excess" || x.kind === "estimate_exceeded");
   return Math.max(0, ...overlap.map((x) => x.amountMinor)) + stmt.filter((x) => !overlap.includes(x)).reduce((a, x) => a + x.amountMinor, 0);
 }
 
-export function runMedicalAudit(bill: ProviderBill, eob?: Eob, history: { code: string; units: number }[] = []): MedicalAuditResult {
-  const findings = [...(eob ? reconcileEob(bill, eob) : []), ...duplicateAndUnitChecks(bill, history), ...unbundlingChecks(bill), ...timeUnitChecks(bill), ...stayDateChecks(bill)];
+export function runMedicalAudit(bill: ProviderBill, eob?: Eob, history: { code: string; units: number }[] = [], estimate?: Estimate): MedicalAuditResult {
+  const findings = [...(eob ? [...reconcileEob(bill, eob), ...adjustmentChecks(bill, eob), ...deniedClaimChecks(bill, eob)] : []), ...(estimate ? auditEstimate(estimate, bill) : []), ...duplicateAndUnitChecks(bill, history), ...unbundlingChecks(bill), ...timeUnitChecks(bill), ...stayDateChecks(bill)];
   const perLine = new Map<string, number>();
   let statement = 0;
   for (const x of findings) {

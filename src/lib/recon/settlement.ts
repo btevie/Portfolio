@@ -16,9 +16,10 @@ import { D, Decimal, isValidDecimal } from "../audit/money";
 import { normalizeInvoiceNumber } from "../audit/normalize";
 import type { Invoice, ISODate } from "../types";
 import { isLiveBill } from "../ledger/adjustments";
+import { timeliness, type Timeliness } from "../timing";
 import { make, money, type ReconFinding } from "./common";
 
-export interface Payment { id: string; vendorId: string; currency: string; date: ISODate; /** What arrived. */ amount: string; /** A fee taken before it arrived, when the remittance states one. */ fee?: string; /** Invoice numbers the payment names, in order. */ refs?: string[] }
+export interface Payment { id: string; vendorId: string; currency: string; date: ISODate; /** What arrived. */ amount: string; /** A fee taken before it arrived, when the remittance states one. */ fee?: string; /** Invoice numbers the payment names, in order. */ refs?: string[]; /** When it showed on the bank or card statement, if later than `date`. */ posted?: ISODate; /** When it cleared, if known. `date` stays the day it was sent. */ settled?: ISODate }
 /** The most a fee may be: `pct` percent of what was settled plus `fixed`. Set by the person; there is no default, so no fee is assumed legitimate. */
 export interface FeeRule { pct: string; fixed: string }
 export type PaymentClass = "exact" | "fee_netted" | "fee_excess" | "partial" | "underpayment" | "overpayment" | "ambiguous" | "unmatched";
@@ -26,7 +27,7 @@ export type BillStatus = "unpaid" | "partial" | "settled" | "overpaid";
 
 export interface Allocation { paymentId: string; invoiceId: string; amount: string; /** Fee netted against this bill. */ fee: string; inferred: boolean }
 export interface PaymentOutcome { paymentId: string; class: PaymentClass; gross: string; allocated: string; unallocated: string; fee: string; /** What is short (positive) against the bills it targeted. */ shortfall: string; /** Fee above the rule's allowance. */ excessFee: string; invoiceIds: string[]; inferred: boolean; note: string }
-export interface BillSettlement { invoiceId: string; due: string; applied: string; fee: string; remaining: string; status: BillStatus; /** Paid beyond what was due. */ overpaid: string; payments: number; /** Payments received so far, oldest first. */ installments: { paymentId: string; date: ISODate; amount: string }[] }
+export interface BillSettlement { invoiceId: string; due: string; applied: string; fee: string; remaining: string; status: BillStatus; /** Paid beyond what was due. */ overpaid: string; payments: number; /** Payments received so far, oldest first. */ installments: { paymentId: string; date: ISODate; amount: string; posted?: ISODate; settled?: ISODate }[]; /** Against the due day: sent in time, in time but cleared later (a lag, not lateness), or late. Absent while nothing is received. */ timing?: Timeliness }
 export interface Settlement { allocations: Allocation[]; payments: PaymentOutcome[]; bills: BillSettlement[] }
 
 const MAX_SUBSET = 16;
@@ -83,7 +84,7 @@ export function settle(input: { invoices: Invoice[]; payments: Payment[]; credit
       applied.set(b.id, applied.get(b.id)!.plus(fromCash)); feeOn.set(b.id, feeOn.get(b.id)!.plus(fromFee));
       cashLeft = cashLeft.minus(fromCash); feeLeft = feeLeft.minus(fromFee); pool = pool.minus(take);
       allocations.push({ paymentId: p.id, invoiceId: b.id, amount: fmt(fromCash), fee: fmt(fromFee), inferred });
-      if (fromCash.gt(0)) received.set(b.id, [...(received.get(b.id) ?? []), { paymentId: p.id, date: p.date, amount: fmt(fromCash) }]);
+      if (fromCash.gt(0)) received.set(b.id, [...(received.get(b.id) ?? []), { paymentId: p.id, date: p.date, amount: fmt(fromCash), ...(p.posted ? { posted: p.posted } : {}), ...(p.settled ? { settled: p.settled } : {}) }]);
     }
     if (pool.gt(0)) { const last = targets[targets.length - 1]; over.set(last.id, over.get(last.id)!.plus(pool)); } // the surplus belongs to the last bill it was meant for
     shortAfter = targets.reduce((a, b) => a.plus(left(b.id)), D(0));
@@ -104,7 +105,10 @@ export function settle(input: { invoices: Invoice[]; payments: Payment[]; credit
     const o = over.get(b.id)!;
     const status: BillStatus = rem.gt(0) ? (a.plus(f).gt(0) ? "partial" : "unpaid") : o.gt(0) ? "overpaid" : "settled";
     const inst = received.get(b.id) ?? [];
-    return { invoiceId: b.id, due: fmt(d), applied: fmt(a), fee: fmt(f), remaining: fmt(rem), status, overpaid: fmt(o), payments: inst.length, installments: inst };
+    // Judged on the last payment that finished the bill: when it was sent against the due day, and when it cleared.
+    const last = inst[inst.length - 1];
+    const timing = last && status !== "unpaid" && status !== "partial" ? timeliness(b.dueDate, { sent: last.date, posted: last.posted, settled: last.settled }) : undefined;
+    return { invoiceId: b.id, due: fmt(d), applied: fmt(a), fee: fmt(f), remaining: fmt(rem), status, overpaid: fmt(o), payments: inst.length, installments: inst, ...(timing ? { timing } : {}) };
   });
   return { allocations, payments: outcomes, bills: result };
 }

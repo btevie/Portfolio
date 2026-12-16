@@ -4,6 +4,7 @@ import { parseJsonStrict } from "../canonical-json";
 import { decryptBackup, encryptBackup, isEncryptedBackup } from "../crypto-backup";
 import { passphraseProblem } from "../vault";
 import type { RecordStore, StoredRecord } from "./store";
+import type { Estimate } from "./estimate";
 import type { Eob, PhiProfile, ProviderBill } from "./types";
 
 /**
@@ -21,7 +22,7 @@ export const DEFAULT_IDLE_MS = 2 * 60_000;
 
 export interface WorkspaceBill {
   id: string; title: string; provider: string; createdAt: string;
-  bill: ProviderBill; eob?: Eob; phi: PhiProfile; blobIds: string[];
+  bill: ProviderBill; eob?: Eob; /** A Good Faith Estimate or vendor quote to hold the final charges against. */ estimate?: Estimate; phi: PhiProfile; blobIds: string[];
 }
 export class TamperError extends Error { constructor() { super("This record failed its integrity check and was not opened."); this.name = "TamperError"; } }
 

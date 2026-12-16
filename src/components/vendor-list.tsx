@@ -4,8 +4,6 @@ import { WatchLink } from "@/components/parity/watch-link";
 import { vendorCategory } from "@/lib/vendor-category";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { setSearch, useSearch } from "@/lib/search-intent";
-import { ContinueOn } from "@/components/continue-on";
-import { SAMPLE_AUDIT_HREF } from "@/lib/sample-href";
 import Link from "next/link";
 import { DuplicateVendors } from "@/components/vendor-extras";
 import { useSearchParams } from "next/navigation";
@@ -84,14 +82,9 @@ export function VendorList() {
           <div role="group" aria-label="View" className="hidden rounded-lg border bg-card p-0.5 sm:flex">{([["grid", LayoutGrid, "Cards"], ["table", Rows3, "Table"]] as const).map(([v, Icon, label]) => <button key={v} type="button" aria-pressed={view === v} aria-label={`${label} view`} onClick={() => setView(v)} className={cn("grid size-8 cursor-pointer place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}><Icon className="size-4" aria-hidden /></button>)}</div>
         </div>
         {state.vendors.length === 0 ? (
-          <EmptyState icon={Store} title="No vendors yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton><LinkButton href={SAMPLE_AUDIT_HREF}>Try a sample bill</LinkButton></div>}>Vendors are added automatically when you check an invoice. Upload a bill to begin.</EmptyState>
+          <EmptyState icon={Store} title="No vendors yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>Vendors are added automatically when you check an invoice. Upload a bill to begin.</EmptyState>
         ) : rows.length === 0 ? (
-          <EmptyState icon={Search} title="No vendor by that name" action={<div className="flex w-full flex-col items-center gap-3"><button type="button" className={buttonClass("secondary")} onClick={() => { setSearch("vendors", ""); set("category", "all"); set("status", "all"); }}>Clear filters</button><ContinueOn bare title="Or try" steps={[
-            ...(category !== "all" ? [{ id: "cat", label: "Show every category", count: state.vendors.length, onClick: () => set("category", "all") }] : []),
-            ...(status !== "all" ? [{ id: "status", label: "Show every status", count: state.vendors.length, onClick: () => set("status", "all") }] : []),
-            { id: "invoices", label: "Search your invoices instead", href: "/invoices" },
-            { id: "upload", label: "Check a bill from a new vendor", href: "/invoices/new" },
-          ].slice(0, 3)} /></div>}>Try fewer letters, or clear the filters.</EmptyState>
+          <EmptyState icon={Search} title="No vendor by that name" action={<button type="button" className={buttonClass("primary")} onClick={() => { setSearch("vendors", ""); set("category", "all"); set("status", "all"); }}>Clear filters</button>}>Try fewer letters, or clear the filters.</EmptyState>
         ) : view === "grid" ? (
           <ul aria-label="Vendors" className="grid max-sm:divide-y max-sm:divide-border max-sm:rounded-xl max-sm:bg-card max-sm:px-4 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">{shown.map((s) => <VendorCard category={vendorCategory(s.vendor, state.invoices)} key={s.vendor.id} s={s} fallback={state.settings.currency} />)}</ul>
         ) : (

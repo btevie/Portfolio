@@ -1,5 +1,5 @@
 /** Hands pasted text / dropped files from anywhere in the app to the upload flow. Files can't be serialised, so this lives in memory. */
-export type Dropped = { files: File[]; text: string };
+export type Dropped = { files: File[]; text: string; /** Set when the paste or drop clearly names its kind, so the reader can apply the safer defaults. */ medical?: boolean };
 type Listener = (d: Dropped) => void;
 
 let pending: Dropped | null = null;

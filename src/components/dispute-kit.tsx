@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { copySensitive } from "@/lib/clipboard";
 import Link from "next/link";
+import { MoreOptions } from "@/components/more-options";
 import { CalendarPlus, Check, ClipboardCopy, Lock, Share2, MailPlus, Printer } from "lucide-react";
 import { storedLicenseKey, useCan } from "@/lib/license-store";
 import { privateTerms } from "@/lib/redact";
@@ -261,8 +262,10 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
             {canSend && <>
             <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
+            <MoreOptions label="Share or copy instead">
             {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
             <CopyMorph done={copied === "ok"} className="min-h-11" onClick={async () => { if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>
+            </MoreOptions>
             </>}
             <Button className="min-h-11" onClick={() => setStep(1)}>Back</Button>
           </div>

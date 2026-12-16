@@ -36,7 +36,7 @@ export type PaymentStatus = "unpaid" | "paid" | "overdue";
 export interface InvoiceIntegrity { version: 1; payloadSha256: string; ingestedAt: string }
 
 /** What a quote, purchase order, timesheet or rate card allows, to check a bill's quantities (and prices) against. */
-export type ApprovedKind = "quote" | "po" | "timesheet" | "rate_card";
+export type ApprovedKind = "quote" | "po" | "timesheet" | "rate_card" | "receipt";
 export interface ApprovedLine {
   /** Words that must appear in the bill line's description. */
   match: string;
@@ -90,21 +90,29 @@ export interface Invoice {
   edits?: Record<string, FieldEdit>;
   /** The person left this bill out of price history (a one-off or a bad read). It is still audited and still counts for duplicate checks. */
   excludeFromHistory?: boolean;
+  /** Machine-readable payment or invoice files kept with the bill (Swiss QR-bill, ISO 20022, e-invoice XML), compared with what the bill shows. */
+  payloads?: import("./niche/types").StructuredPayload[];
   /** Where the vendor asks to be paid, as read from the bill or typed by the person. Used only to compare with the vendor's confirmed baseline. */
   payDetails?: PayDetails;
   /** The day the person says they paid this bill. Used to check late fees against timely payment. */
   paidOn?: ISODate;
+  /** The day the bank or card statement showed the payment. Separate from the invoice dates: a payment that posts after the due day is not late if it was sent in time. */
+  postedOn?: ISODate;
+  /** The day the money cleared. Informs timing only, never an amount. */
+  settledOn?: ISODate;
   /** Payment terms as printed or carried in an e-invoice ("2/10 net 30"). Read for early-payment discounts; never edited by the reader. */
   paymentTerms?: string;
   /** Where this record came from: the vendor's own bill (default), a card/store charge or a bank statement line. Used to find the same charge recorded twice. */
   recordKind?: "bill" | "card" | "statement";
   /**
    * The vendor cancelled this bill, or a corrected bill replaced it. It stays on record but is not owed, not spend, not a payable and not price history.
-   * `supersededBy` is the replacement bill's id when there is one. A payment already recorded on a voided bill is a refund owed to you.
+   * `supersededBy` is the replacement's id when there is one: a revised bill, or a credit memo that reverses it. Replacements can chain (A → B → C). A payment already recorded on a voided bill is a refund owed to you.
    */
   voided?: { on: ISODate; reason?: string; supersededBy?: string };
   /** Quotes, purchase orders, timesheets and rate cards the person attached to check this bill's units and prices against. */
   approved?: ApprovedDoc[];
+  /** An agreed holdback on this bill, tracked apart from any disputed difference. */
+  retention?: Retention;
   /** Monotonic ordering used to break date ties (original before re-send). */
   createdAt: number;
   /** The file and source lines this bill was read from. Absent for demo, hand-entered and older bills. */
@@ -117,7 +125,8 @@ export interface Invoice {
   resends?: BillResend[];
 }
 
-export interface BillResend { on: ISODate; file?: string; sha256?: string }
+/** `revisedTotal` is set when the copy carried a different total (a corrected version): the saved total is not changed. */
+export interface BillResend { on: ISODate; file?: string; sha256?: string; revisedTotal?: string }
 
 export type PayMethod = "bank_transfer" | "direct_debit" | "card" | "cheque" | "other";
 /** Payment instructions on one bill. Every field is optional: only what is present is compared. */
@@ -157,6 +166,8 @@ export interface ApState {
   payeeBaselines?: Record<string, PayeeBaseline>;
   /** Bills whose changed payment details the person checked directly with the vendor: invoice id to the details that were checked. */
   verified?: Record<string, { sig: string; on: ISODate }>;
+  /** Bills that arrived right before a holiday or month end and that the person confirmed are expected: invoice id to the timing that was confirmed. */
+  timingOk?: Record<string, { sig: string; on: ISODate }>;
   coding?: Record<string, CodingEntry>;
   /** Free-form labels per bill (at most 8 each), kept beside the single category. */
   tags?: Record<string, string[]>;
@@ -167,7 +178,17 @@ export interface ApState {
 }
 
 /** `rate` and `date` are the reference rate on the bill's date and never move. `nowRate`/`nowDate` are an optional later valuation rate, kept beside it. */
-export interface FxPin { to: Currency; rate: string; date: ISODate; nowRate?: string; nowDate?: ISODate }
+export interface FxPin {
+  to: Currency; rate: string; date: ISODate; nowRate?: string; nowDate?: ISODate;
+  /** The rate the money actually moved at (bank or card statement). Recorded once, beside the capture rate, which never changes. Separates currency movement from an overcharge. */
+  settledRate?: string; settledDate?: ISODate;
+}
+
+/**
+ * Money the buyer holds back under the contract until a later release (construction retention, holdback). It is not a billing error and not a dispute.
+ * `amount` is what was withheld when the bill was issued. `inTotal` says whether the printed total is already net of it ("less retention") or still gross.
+ */
+export interface Retention { amount: string; /** Contract rate in percent, when known, to check the amount against. */ rate?: string; inTotal: boolean; releaseOn?: ISODate; releasedAmount?: string; releasedOn?: ISODate }
 /**
  * What the vendor did when it priced in another currency: its own price list amount in `from`, the rate it applied
  * (invoice currency per 1 `from`) and, optionally, the reference rate the person looked up for that day. The two currencies
@@ -227,6 +248,8 @@ export interface VendorContract {
   upliftCapPct?: string;
   /** The day you ended the agreement. A bill dated after it is flagged unless it is a closing bill. */
   cancelledOn?: ISODate;
+  /** Opt-in terms for the niche audit packs (structured payloads, usage tiers, logistics, hospitality). */
+  niche?: import("./niche/types").NicheTerms;
   /** The smallest amount per bill the agreement commits you to (before tax). A shortfall line above it is flagged. */
   minimumSpend?: string;
   /** Days after the due date the vendor allows before a late fee may apply. */
@@ -616,5 +639,33 @@ export interface AppState {
   activity?: ActivityEntry[];
   /** Negotiation guard: promised deals, billing rails and cancellation dates. Absent in data saved by older versions. */
   guard?: GuardState;
+  /** Forensic layer: contract ceilings, human reviews of payment-rail signals, approval thresholds. Absent in data saved by older versions. */
+  forensic?: ForensicState;
   settings: UserSettings;
+}
+
+/** Contract limits typed from the agreement, per vendor. Renewal date and notice days are read from `Vendor.contract`, never entered twice. */
+export interface ContractTerms {
+  /** Per-unit ceilings for lines whose description contains `match`. */
+  caps?: { id: string; match: string; maxUnitPrice: string; unit?: string; validFrom?: ISODate; validTo?: ISODate; note?: string }[];
+  /** Volume bands (whole quantity, not marginal): from `fromQty` units up, the unit price may not exceed `maxUnitPrice`. */
+  bands?: { id: string; match: string; fromQty: string; maxUnitPrice: string }[];
+  /** Escalation limit: a unit price may not rise more than this percent over the same item's price at least `afterDays` earlier. */
+  escalation?: { maxPct: string; afterDays?: number };
+  /** The most one bill may total, tax included. */
+  maxInvoiceTotal?: string;
+  /** The day written notice was given. With the vendor's renewal date and notice days it decides whether the next term binds you. */
+  noticeGivenOn?: ISODate;
+  currency: Currency;
+}
+export type SignalDecision = "cleared" | "escalated";
+/** A person's decision on one bill's payment-rail signals. It holds only for the exact signals reviewed (`sig`). */
+export interface SignalReview { sig: string; decision: SignalDecision; on: ISODate; note?: string }
+export interface ForensicState {
+  terms?: Record<string, ContractTerms>;
+  reviews?: Record<string, SignalReview>;
+  /** Approval limit per currency (decimal string): bills just under it, close together, are scored as split. */
+  thresholds?: Record<string, string>;
+  /** Claim size from which a discrepancy goes into the clawback dossier, per currency. */
+  highValue?: Record<string, string>;
 }

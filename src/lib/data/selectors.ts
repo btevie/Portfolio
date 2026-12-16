@@ -1,3 +1,4 @@
+import { billPaymentDays, inTransit } from "../timing";
 import { watchlist } from "../watchlist";
 import { caseAging, caseFigures, localDay, nextAction as caseNextAction } from "../recovery";
 import { deadlineState, deadlineWhen, emptyMedical, missingShort, needsChecks } from "../medical-tracking";
@@ -21,7 +22,9 @@ export const today = () => todayISO();
 export function paymentStatusAt(invoice: Invoice, asOf = today()): Invoice["paymentStatus"] {
   if (invoice.paymentStatus !== "unpaid") return invoice.paymentStatus;
   const due = parseISO(invoice.dueDate), now = parseISO(asOf);
-  return due !== null && now !== null && due < now ? "overdue" : "unpaid";
+  if (due === null || now === null || due >= now) return "unpaid";
+  // Seen on the bank or card statement but not cleared yet: still in transit, not late.
+  return inTransit(billPaymentDays(invoice), asOf) ? "unpaid" : "overdue";
 }
 
 export type Audits = Record<string, AuditResult>;

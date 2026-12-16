@@ -125,8 +125,8 @@ describe("L2 input is bounded", () => {
     const rows = (n: number) => "description,quantity,unit_price\n" + Array.from({ length: n }, () => "Item,1,1.00").join("\n");
     expect(() => parseCsv(rows(MAX_LINES + 1), "EUR")).toThrow(/more than 500/);
     expect(parseCsv(rows(MAX_LINES), "EUR").lines).toHaveLength(MAX_LINES);
-    expect(() => parseCsv(`description,quantity,unit_price\nX,1,${"9".repeat(40)}`, "EUR")).toThrow(/non-negative/);
-    expect(() => parseCsv("description,quantity,unit_price\nX,-1,5", "EUR")).toThrow(/non-negative/);
+    expect(() => parseCsv(`description,quantity,unit_price\nX,1,${"9".repeat(40)}`, "EUR")).toThrow(/is not a number \(up to 12 digits/);
+    expect(() => parseCsv("description,quantity,unit_price\nX,-1,5", "EUR")).toThrow(/less than zero/);
   });
   it("text lines beyond the cap are refused", () => {
     const body = Array.from({ length: MAX_LINES + 1 }, () => "Item | 1 | 1.00 | 1.00").join("\n");

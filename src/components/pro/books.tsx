@@ -29,7 +29,7 @@ export function Books() {
       <AccountingExport period={period} hasBills={hasBills} />
       <ClientOnly><CsvTemplatesPanel /></ClientOnly>
       <ActivityLog />
-      <p className="text-xs text-muted-foreground">Month-end sign-off lives on <Link href="/close" className="text-primary hover:underline">the close page</Link>.</p>
+      <p className="text-xs text-muted-foreground">Month-end sign-off lives on <Link href="/close" className="text-primary hover:underline">the close page</Link>. Contract limits, payment-rail signals, cross-workspace checks and the clawback dossier are on <Link href="/forensics" className="text-primary hover:underline">Forensic review</Link>.</p>
     </div>
   );
 }

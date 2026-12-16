@@ -17,6 +17,8 @@ import { celebrate, haptic } from "@/lib/celebrate";
 import { catchMoment } from "@/lib/catch-kinds";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PastePreview } from "@/components/paste-preview";
+import { taxBasisCheck } from "@/lib/extraction/multi-invoice";
+import { useSessionDraft } from "@/lib/use-session-draft";
 import { splitBills } from "@/lib/extraction/split";
 import { shrinkIfHuge } from "@/lib/extraction/shrink-image";
 import { PhoneLink } from "@/components/phone-link";
@@ -24,7 +26,11 @@ import { applyVendorMemory } from "@/lib/extraction/vendor-memory";
 import Link from "next/link";
 import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import { subscribe, takePending, type Dropped } from "@/lib/drop-inbox";
+import { createBatchGuard } from "@/lib/ingest/batch-guard";
 import { expandBundle } from "@/lib/ingest/expand";
+import { prepareBatch } from "@/lib/ingest/prepare";
+import { explain, type FixAction } from "@/lib/ingest/problems";
+import { INTAKE_STEPS, stepStates } from "@/lib/ingest/stages";
 import { INTAKE_ACCEPT } from "@/lib/ingest/convert";
 import { handOverStatement } from "@/lib/ingest/statement-handoff";
 import { alreadyRecorded, matchReply, replyEvent, type Mail } from "@/lib/ingest/reply-link";
@@ -32,7 +38,7 @@ import { today } from "@/lib/data/selectors";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { reconcile } from "@/lib/extraction/reconcile";
-import { Camera, AlertCircle, Check, CheckCircle2, Download, Eye, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { Camera, AlertCircle, Check, CheckCircle2, Download, Eye, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, RefreshCw, ShieldCheck, X, ClipboardPaste, ArrowRight } from "lucide-react";
 import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification } from "@/lib/data/selectors";
 import { isSimulated } from "@/lib/evidence";
@@ -46,7 +52,7 @@ import { extractInvoice, splitPdfInvoices } from "@/lib/extraction";
 import { CSV_TEMPLATE, MESSY_EXAMPLES, SAMPLE_TEXT } from "@/lib/extraction/parsers";
 import { analyzeCsvOffThread } from "@/lib/compute-offthread";
 import { CSV_FIELDS, mappedText, missingRequired, neededKeys, rememberMapping, splitInvoices, type CsvAnalysis, type CsvMap } from "@/lib/extraction/csv-map";
-import { MAX_FILES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey, MAX_DESC_CHARS } from "@/lib/extraction/types";
+import { MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey, MAX_DESC_CHARS } from "@/lib/extraction/types";
 import { sniffFile, validateFile } from "@/lib/extraction/validate";
 import { RULES } from "@/lib/audit/engine";
 import { newId } from "@/lib/ids";
@@ -61,7 +67,9 @@ import { crossFoot, fieldKey, nextUncertain, TAG_LABEL, type FieldTag, type Repa
 import { useStill } from "@/lib/use-still";
 import { bytesFingerprint, findImportDupe, textFingerprint, type DupeChoice, type ImportDupe } from "@/lib/import-dupes";
 
-type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping" | "duplicate" | "skipped" | "linked";
+const isPasteDraft = (x: unknown): x is { text: string } => !!x && typeof x === "object" && typeof (x as { text?: unknown }).text === "string" && (x as { text: string }).text.length <= 20_000;
+
+type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping" | "duplicate" | "skipped" | "linked" | "cancelled";
 interface Job {
   id: string; name: string; size?: number; type?: string; file?: File; text?: string;
   /** The file as the person added it, kept in this tab only (never saved or sent) so it can be viewed and downloaded next to its result. */
@@ -70,6 +78,12 @@ interface Job {
   readNotes?: string[]; confirmTotal?: boolean;
   /** CSV text of one invoice split off a multi-invoice sheet. */
   csvText?: string;
+  /** Dropped as a medical bill or insurer statement: it is always confirmed by the person before it is saved. */
+  medical?: boolean;
+  /** How far along: 0 Reading, 1 Parsing, 2 Checking, 3 Done (see INTAKE_STEPS). */
+  step?: number;
+  /** A placeholder shown while a drop is being opened (ZIPs unpacked, emails opened, pictures converted). It is replaced by the real rows. */
+  intake?: string;
   state: JobState; progress: number; stage: string; error?: string; extracted?: ExtractedInvoice; invoiceId?: string; csv?: CsvAnalysis;
   /** Fingerprint of the file or text, kept so the same bill added again can be noticed. */
   sha?: string;
@@ -80,7 +94,7 @@ interface Job {
 }
 
 const STAGES = [
-  { at: 12, label: "Reading document" }, { at: 40, label: "Extracting fields" },
+  { at: 12, label: "Reading" }, { at: 40, label: "Parsing" }, { at: 75, label: "Checking" },
 ];
 
 function downloadCsvTemplate() {
@@ -117,6 +131,9 @@ export function UploadFlow() {
   const [tab, setTab] = useUrlParam<"files" | "text">("tab", ["files", "text"], example ? "text" : "files");
   const [text, setText] = useState(example?.text ?? "");
   const [pasted, setPasted] = useState(false);
+  // A reload or crash keeps what was typed (this tab only, never sent anywhere); an example link wins over an old draft.
+  const draftValue = useMemo(() => ({ text }), [text]);
+  useSessionDraft("paste", draftValue, isPasteDraft, (d) => { if (!example && d.text) setText(d.text); }, (d) => !d.text.trim());
 
   // Paste anywhere on the page: copy the bill (an email, a receipt, a note) and press Ctrl/Cmd+V. It lands in the paste box, ready to check.
   useEffect(() => {
@@ -139,6 +156,11 @@ export function UploadFlow() {
   // Overlapping runs (a paste during a batch) must not clear "busy" early, and a job is only ever read once.
   const active = useRef(0);
   const claimed = useRef(new Set<string>());
+  const queue = useRef(0); // bumped by "cancel all", so a loop that is working through files does not start the next one
+  const reserved = useRef(0); // room taken by drops that are still being prepared
+  const jobsNow = useRef<Job[]>([]);
+  useEffect(() => { jobsNow.current = jobs; }, [jobs]);
+  const autoRun = useRef(false); // set when files should be read the moment they are in, without pressing the button
   const begin = () => { active.current += 1; setBusy(true); };
   const end = () => { active.current = Math.max(0, active.current - 1); if (active.current === 0) setBusy(false); };
   const patch = useCallback((id: string, p: Partial<Job>) => setJobs((js) => js.map((j) => (j.id === id ? { ...j, ...p } : j))), []);
@@ -152,42 +174,76 @@ export function UploadFlow() {
     return alreadyRecorded(r, event) ? "that reply is already on the timeline." : actions.recordRecoveryEvent(id, event);
   }
   const asBill = useRef(new WeakSet<File>());
-  type Unpacked = { files: File[]; notes: string[]; texts: { name: string; text: string }[]; rejected: { name: string; reason: string }[] };
-  async function unpack(list: File[]): Promise<Unpacked> {
+  type Unpacked = { files: File[]; notes: string[]; texts: { name: string; text: string }[]; rejected: { name: string; reason: string }[]; cancelled?: boolean };
+  async function unpack(list: File[], signal?: AbortSignal): Promise<Unpacked> {
     if (list.every((f) => asBill.current.has(f))) return { files: list, notes: [], texts: [], rejected: [] };
     // Native bill files go straight on; everything else (spreadsheets, bank files, documents, pictures from a camera, emails, ZIPs) is opened on this device first.
     if (list.every((f) => /\.(pdf|csv|xml|png|jpe?g|webp)$/i.test(f.name))) return { files: list, notes: [], texts: [], rejected: [] };
-    const x = await expandBundle(list, { onProgress: (p) => setNotice(p.done < p.total ? `Opening ${Math.min(p.done + 1, p.total)} of ${p.total}: ${p.name}` : "") });
+    const x = await expandBundle(list, { signal, guard: createBatchGuard({ onPause: setNotice }), onProgress: (p) => setNotice(p.done < p.total ? `Opening ${Math.min(p.done + 1, p.total)} of ${p.total}: ${p.name}` : "") });
+    if (x.cancelled) return { files: [], notes: [], texts: [], rejected: [], cancelled: true };
     const files = [...x.files], notes = [...x.notes];
     if (x.statements.length) setStatements((p) => [...p, ...x.statements]);
     for (const { name, mail, file, taken } of x.mails) {
-      const s = getSnapshotState();
-      const hit = mail.billLines?.length ? null : matchReply(mail, s.recovery, s.invoices);
-      if (!hit || (taken && !hit.strong)) { if (!taken) files.push(file); continue; }
-      if (hit.strong) { const err = record(hit.record.id, mail); notes.push(err ? `${name}: ${err}` : `${name}: added as a reply to "${hit.record.title}" (${hit.why}).`); }
-      else setSuggested((p) => [...p, { name, mail, file, id: hit.record.id, title: hit.record.title, why: hit.why }]);
+      try { // a mail that cannot be matched to a case is simply checked as a bill: it never stops the rest
+        const s = getSnapshotState();
+        const hit = mail.billLines?.length ? null : matchReply(mail, s.recovery, s.invoices);
+        if (!hit || (taken && !hit.strong)) { if (!taken) files.push(file); continue; }
+        if (hit.strong) { const err = record(hit.record.id, mail); notes.push(err ? `${name}: ${err}` : `${name}: added as a reply to "${hit.record.title}" (${hit.why}).`); }
+        else setSuggested((p) => [...p, { name, mail, file, id: hit.record.id, title: hit.record.title, why: hit.why }]);
+      } catch { if (!taken) files.push(file); }
     }
     return { files, notes, texts: x.texts, rejected: x.rejected };
   }
 
-  async function addFiles(list: FileList | File[]) {
-    const { files: incoming, notes, texts, rejected } = await unpack(Array.from(list));
-    const room = MAX_FILES - jobs.length;
-    if (incoming.length > room) notes.unshift(`You can check up to ${MAX_FILES} files at once; ${incoming.length - Math.max(room, 0)} were skipped.`);
-    setNotice(notes.join(" "));
-    // Cheap checks on the browser-reported name/type/size first, then the file's real leading bytes.
-    let shrunk = 0;
-    const next: Job[] = await Promise.all(incoming.slice(0, Math.max(room, 0)).map(async (orig) => {
-      const f = await shrinkIfHuge(orig); // a photo over the size limit is made smaller on this device instead of refused
-      if (f !== orig) shrunk++;
-      const error = validateFile(f) ?? (await sniffFile(f));
-      return { id: newId(), name: f.name, size: f.size, type: f.type, file: f, blob: f, state: error ? "invalid" : "ready", progress: 0, stage: "", error: error ?? undefined } as Job;
-    }));
-    // Documents read to text become bills like pasted text (one text may hold several bills); a file that could not be read is listed with the reason.
-    const fromDocs: Job[] = texts.flatMap((t) => { const bills = splitBills(t.text); return bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `${t.name} · bill ${n + 1} of ${bills.length}` : t.name, text: b, blob: new Blob([b], { type: "text/plain" }), type: "text/plain", state: "ready", progress: 0, stage: "" }) as Job); });
-    const failed: Job[] = rejected.map((r) => ({ id: newId(), name: r.name, state: "invalid", progress: 0, stage: "", error: r.reason }) as Job);
-    setJobs((js) => [...js, ...next, ...fromDocs, ...failed]);
-    if (shrunk) setNotice([...notes, `${shrunk} large photo${shrunk === 1 ? " was" : "s were"} made smaller on this device so it can be read. Nothing was uploaded.`].join(" "));
+  // Each drop gets its own stop button: the drop is opened one file at a time, so stopping takes effect between files.
+  const intakes = useRef(new Map<string, AbortController>());
+  function stopIntake(batch: string) {
+    intakes.current.get(batch)?.abort();
+    setJobs((js) => js.filter((j) => j.intake !== batch));
+  }
+
+  async function addFiles(list: FileList | File[], opts: { auto?: boolean; medical?: boolean } = {}) {
+    const dropped = Array.from(list);
+    if (!dropped.length) return;
+    const medical = Boolean(opts.medical); // belongs to this drop's jobs: a later drop must not change it
+    // More files while a batch is running, or after one finished: carry straight on, no second button to press.
+    const auto = opts.auto || busy || jobs.some((j) => j.state === "done");
+    if (auto) autoRun.current = true;
+    const batch = newId();
+    const ac = new AbortController();
+    intakes.current.set(batch, ac);
+    // Every dropped file shows up at once, "Reading", so nothing looks frozen while ZIPs are opened or photos are made smaller.
+    const marks: Job[] = dropped.slice(0, 100).map((f, n) => ({ id: `${batch}:${n}`, intake: batch, name: f.name, size: f.size, state: "running", step: 0, progress: 3, stage: INTAKE_STEPS[0] }) as Job);
+    setJobs((js) => [...js, ...marks]);
+    let kept: string[] = []; // what opening the drop already did, such as a reply filed on a case
+    let held = 0;
+    const stopped = () => { setJobs((js) => js.filter((j) => j.intake !== batch)); setNotice(kept.length ? `Stopped. No bills from that drop were added. Already done: ${kept.join(" ")}` : "Stopped. Nothing from that drop was added."); };
+    try {
+      const { files: incoming, notes, texts, rejected, cancelled } = await unpack(dropped, ac.signal);
+      kept = notes.filter((n) => n.includes(": added as a reply to "));
+      if (cancelled || ac.signal.aborted) return stopped();
+      const room = MAX_FILES - jobsNow.current.filter((j) => !j.intake).length - reserved.current;
+      held = Math.min(incoming.length, Math.max(room, 0));
+      reserved.current += held;
+      if (incoming.length > room) notes.unshift(`You can check up to ${MAX_FILES} files at once; ${incoming.length - Math.max(room, 0)} were skipped.`);
+      setNotice(notes.join(" "));
+      // Each file is judged on its own, so one that cannot be opened never stops the rest of the drop.
+      const prepared = await prepareBatch(incoming.slice(0, Math.max(room, 0)), { shrink: shrinkIfHuge, validate: validateFile, sniff: sniffFile, maxBytes: MAX_FILE_BYTES });
+      if (ac.signal.aborted) return stopped();
+      const next: Job[] = prepared.map((pr) => ({ id: newId(), name: pr.file.name, size: pr.file.size, type: pr.file.type, file: pr.file, blob: pr.file, state: pr.error ? "invalid" : "ready", medical, progress: 0, stage: "", error: pr.error ?? undefined }) as Job);
+      const shrunk = prepared.filter((pr) => pr.shrunk).length;
+      // Documents read to text become bills like pasted text (one text may hold several bills); a file that could not be read is listed with the reason.
+      const readDocs: Job[] = texts.flatMap((t) => { const bills = splitBills(t.text); return bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `${t.name} · bill ${n + 1} of ${bills.length}` : t.name, text: b, blob: new Blob([b], { type: "text/plain" }), type: "text/plain", state: "ready", medical, progress: 0, stage: "" }) as Job); });
+      const docRoom = Math.max(0, room - next.length), fromDocs = readDocs.slice(0, docRoom);
+      if (readDocs.length > docRoom) { notes.unshift(`You can check up to ${MAX_FILES} files at once; ${readDocs.length - docRoom} bills from documents were skipped.`); setNotice(notes.join(" ")); }
+      const failed: Job[] = rejected.map((r) => ({ id: newId(), name: r.name, state: "invalid", progress: 0, stage: "", error: r.reason }) as Job);
+      if (auto) autoRun.current = true; // an earlier drop's run may have used up the request while this one was still opening
+      setJobs((js) => [...js.filter((j) => j.intake !== batch), ...next, ...fromDocs, ...failed]);
+      if (shrunk) setNotice([...notes, `${shrunk} large photo${shrunk === 1 ? " was" : "s were"} made smaller on this device so it can be read. Nothing was uploaded.`].join(" "));
+    } catch (e) {
+      setJobs((js) => js.filter((j) => j.intake !== batch));
+      setNotice(`That drop could not be opened${e instanceof Error && e.message ? ` (${e.message.slice(0, 120)})` : ""}. ${kept.length ? `No bills were added. Already done: ${kept.join(" ")}` : "Nothing was added."} Try the files one at a time.`);
+    } finally { reserved.current -= held; intakes.current.delete(batch); }
   }
 
   /** Taking a row off the list can be undone from the toast: nothing is lost by a slip of the thumb. */
@@ -201,14 +257,14 @@ export function UploadFlow() {
   /** The person's answer to "you already have this": skip it, remember it as a re-sent copy of the saved bill, or keep both. */
   function resolveDupe(job: Job, choice: DupeChoice) {
     if (choice === "keep") { if (job.extracted) { begin(); process(job, job.extracted, undefined, "keep").finally(end); } return; }
-    if (choice === "link" && job.dupe) actions.linkResend(job.dupe.match.id, { on: today(), file: job.name.slice(0, 200), ...(job.sha ? { sha256: job.sha } : {}) });
+    if (choice === "link" && job.dupe) actions.linkResend(job.dupe.match.id, { on: today(), file: job.name.slice(0, 200), ...(job.sha ? { sha256: job.sha } : {}), ...(job.dupe.linkAs === "revision" ? { revisedTotal: job.dupe.incomingTotal } : {}) });
     patch(job.id, { state: choice === "link" ? "linked" : "skipped", progress: 100, stage: "", extracted: undefined, file: undefined });
   }
 
   /** After a failure: run the same file or text again, without adding it a second time. */
   function retry(job: Job) {
     const source = job.file ?? (job.blob instanceof File ? job.blob : undefined);
-    if (!source && job.text === undefined) return;
+    if (!source && job.text === undefined && job.csvText === undefined) return;
     claimed.current.delete(job.id);
     const again: Job = { ...job, file: source, state: "ready", progress: 0, stage: "", error: undefined };
     setJobs((js) => js.map((j) => (j.id === job.id ? again : j)));
@@ -216,16 +272,40 @@ export function UploadFlow() {
     process(again).finally(end);
   }
 
-  /** Extract → (optional human review) → store. The File reference is dropped as soon as processing finishes or needs review. */
+  // A run belongs to one token. Cancelling drops the token, so a run that is still busy can no longer show or save anything.
+  const runs = useRef(new Map<string, symbol>());
+  const stops = useRef(new Map<string, () => void>());
   async function process(job: Job, override?: ExtractedInvoice, csvText?: string, choice?: DupeChoice) {
     if (override === undefined && csvText === undefined) { if (claimed.current.has(job.id)) return; claimed.current.add(job.id); }
-    patch(job.id, { state: "running", error: undefined, progress: 4, stage: STAGES[0].label });
+    const token = Symbol(job.id);
+    runs.current.set(job.id, token);
+    let stop = () => {};
+    const stopped = new Promise<void>((res) => { stop = res; });
+    stops.current.set(job.id, stop);
+    try { await Promise.race([run(job, token, override, csvText, choice), stopped]); }
+    finally { if (stops.current.get(job.id) === stop) stops.current.delete(job.id); }
+  }
+
+  /** Stops one file at once. The reader may still be busy for a moment, but nothing it finds is shown or saved, and Try again starts it fresh. */
+  function cancel(job: Job) {
+    runs.current.delete(job.id); claimed.current.delete(job.id);
+    stops.current.get(job.id)?.(); stops.current.delete(job.id);
+    patch(job.id, { state: "cancelled", step: 0, progress: 0, stage: "", error: undefined });
+  }
+  function cancelAll() { queue.current += 1; for (const j of jobs) { if (j.intake) stopIntake(j.intake); else if (j.state === "running") cancel(j); } }
+
+  /** Extract → (optional human review) → store. The File reference is dropped as soon as processing finishes or needs review. */
+  async function run(job: Job, token: symbol, override?: ExtractedInvoice, csvText?: string, choice?: DupeChoice) {
+    // Once the person cancels, whatever this run was still doing is thrown away: nothing is shown or saved from it.
+    const alive = () => runs.current.get(job.id) === token;
+    const upd = (id: string, p: Partial<Job>) => { if (alive()) patch(id, p); };
+    upd(job.id, { state: "running", error: undefined, progress: 4, stage: STAGES[0].label, step: override ? 2 : 0 });
     try {
       // The fingerprint is taken once, before the file is let go, so a repeat of this exact file can be recognised later.
       let sha: string | null = job.sha ?? null;
       if (!sha) {
         sha = job.text !== undefined ? textFingerprint(job.text) : job.file ? await bytesFingerprint(await job.file.arrayBuffer()) : null;
-        if (sha) patch(job.id, { sha });
+        if (sha) upd(job.id, { sha });
       }
       let extracted = override;
       // One PDF can hold several invoices: each is checked on its own, so none is read as part of another.
@@ -234,10 +314,12 @@ export function UploadFlow() {
         pdfData = await job.file.arrayBuffer();
         const parts = await splitPdfInvoices(pdfData);
         if (parts) {
-          const made: Job[] = parts.map((p) => ({ id: newId(), name: `${job.name} · ${p.label}`, text: p.text, blob: job.blob ?? new Blob([p.text], { type: "text/plain" }), type: job.blob ? job.type : "text/plain", state: "ready", progress: 0, stage: "", readNotes: p.notes, confirmTotal: p.incomplete }));
+          if (!alive()) return;
+          const made: Job[] = parts.map((p) => ({ id: newId(), name: `${job.name} · ${p.label}`, text: p.text, blob: job.blob ?? new Blob([p.text], { type: "text/plain" }), type: job.blob ? job.type : "text/plain", state: "ready", medical: job.medical, progress: 0, stage: "", readNotes: p.notes, confirmTotal: p.incomplete }));
           setJobs((js) => { const at = js.findIndex((j) => j.id === job.id); return at < 0 ? [...js, ...made] : [...js.slice(0, at), ...made, ...js.slice(at + 1)]; });
           notify({ message: `${job.name} holds ${parts.length} invoices. Each is checked on its own.` });
-          for (const m of made) await process(m);
+          const q = queue.current;
+          for (const m of made) { if (queue.current !== q) break; await process(m); }
           return;
         }
       }
@@ -247,7 +329,7 @@ export function UploadFlow() {
         if (fileText !== undefined && csvText === undefined && job.csvText === undefined) {
           // Column names that are not Overbill's own need the user's confirmation before anything is read from them.
           const a = await analyzeCsvOffThread(fileText);
-          if (a.status === "confirm") { patch(job.id, { state: "mapping", progress: 0, stage: "", csv: a, file: undefined }); return; }
+          if (a.status === "confirm") { upd(job.id, { state: "mapping", progress: 0, stage: "", csv: a, file: undefined }); return; }
           fileText = a.text;
           mapped = a.basis !== "exact";
         }
@@ -256,51 +338,59 @@ export function UploadFlow() {
           const groups = splitInvoices(fileText);
           if (groups.length === 1) fileText = groups[0].csv;
           if (groups.length > 1) {
-            const made: Job[] = groups.map((g) => ({ id: newId(), name: `${job.name.replace(/\.csv$/i, "")} · ${g.label}.csv`, text: undefined, csvText: g.csv, blob: new Blob([g.csv], { type: "text/csv" }), type: "text/csv", state: "ready", progress: 0, stage: "" }));
+            if (!alive()) return;
+            const made: Job[] = groups.map((g) => ({ id: newId(), name: `${job.name.replace(/\.csv$/i, "")} · ${g.label}.csv`, text: undefined, csvText: g.csv, blob: new Blob([g.csv], { type: "text/csv" }), type: "text/csv", state: "ready", medical: job.medical, progress: 0, stage: "" }));
             setJobs((js) => { const at = js.findIndex((j) => j.id === job.id); return at < 0 ? [...js, ...made] : [...js.slice(0, at), ...made, ...js.slice(at + 1)]; });
             notify({ message: `${job.name} lists ${groups.length} invoices. Each is checked on its own.` });
-            for (const m of made) await process(m);
+            const q = queue.current;
+            for (const m of made) { if (queue.current !== q) break; await process(m); }
             return;
           }
         }
         const xmlText = job.file && /\.xml$/i.test(job.name) ? await job.file.text() : undefined; // structured e-invoice: read exactly, never sent to an AI reader
         const fileData = pdfData ?? (job.file && /\.(pdf|eml|png|jpe?g|webp)$/i.test(job.name) ? await job.file.arrayBuffer() : undefined);
-        patch(job.id, { progress: STAGES[1].at, stage: STAGES[1].label });
+        upd(job.id, { progress: STAGES[1].at, stage: STAGES[1].label, step: 1 });
         if (!extracted) {
           // Photos and scans report how far the text reader has got, so the bar moves instead of sitting still.
-          const onOcr = (e: Event) => { const d = (e as CustomEvent<{ fraction: number; stage: string }>).detail; patch(job.id, { progress: Math.round(12 + d.fraction * 33), stage: d.stage }); };
+          const onOcr = (e: Event) => { const d = (e as CustomEvent<{ fraction: number; stage: string }>).detail; upd(job.id, { progress: Math.round(12 + d.fraction * 33), stage: d.stage }); };
           window.addEventListener("overbill:ocr-progress", onOcr);
           try { extracted = await extractInvoice(job.text !== undefined ? { kind: "text", text: job.text } : { kind: "file", name: job.name, type: job.type ?? "", size: job.size ?? 0, text: fileText ?? xmlText, data: fileData }, { defaultCurrency: state.settings.currency }); } finally { window.removeEventListener("overbill:ocr-progress", onOcr); }
         }
         if (job.readNotes?.length || job.confirmTotal) extracted = { ...extracted, notes: [...(job.readNotes ?? []), ...(extracted.notes ?? [])], ...(job.confirmTotal ? { lowConfidence: [...new Set([...extracted.lowConfidence, "total" as const])] } : {}) };
         extracted = applyVendorMemory(extracted, getSnapshotState());
+        if (job.medical && !extracted.medical) extracted = { ...extracted, medical: true }; // dropped as a medical bill or insurer statement
         // A medical bill is always confirmed by the person first: a misread figure here costs the most.
         if (extracted.medical) extracted = { ...extracted, lowConfidence: [...new Set([...extracted.lowConfidence, "vendorName", "date", "total"])] as ExtractedInvoice["lowConfidence"] };
         // A scanned name that is close to, but not exactly, a vendor you already have (or a common utility) is probably a misread: ask instead of saving it.
         if (suggestVendor(extracted.vendorName, [...getSnapshotState().vendors.flatMap((x) => [x.name, ...(x.aliases ?? [])]), ...KNOWN_UTILITIES]) && !extracted.lowConfidence.includes("vendorName")) extracted = { ...extracted, lowConfidence: [...extracted.lowConfidence, "vendorName"] };
-        if (extracted.lowConfidence.length) { patch(job.id, { state: "review", progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
+        if (extracted.lowConfidence.length) { upd(job.id, { state: "review", step: 2, progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
       }
+      if (!alive()) return;
+      upd(job.id, { step: 2, progress: STAGES[2].at, stage: STAGES[2].label });
       const built = buildInvoice(extracted, getSnapshotState(), undefined, job.name);
       const { newVendor } = built;
       const invoice = sha ? { ...built.invoice, sourceSha256: sha } : built.invoice;
       // The same bill arriving twice is the person's call, never a silent second record.
       if (choice !== "keep") {
         const dupe = findImportDupe(invoice, getSnapshotState().invoices, sha);
-        if (dupe) { patch(job.id, { state: "duplicate", progress: 100, stage: "Already saved?", dupe, extracted, file: undefined }); return; }
+        if (dupe) { upd(job.id, { state: "duplicate", progress: 100, stage: "Already saved?", dupe, extracted, file: undefined }); return; }
       }
+      if (!alive()) return;
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
       // A contract end date printed on the bill becomes the vendor's renewal date, unless the person already set one.
       if (extracted.contractEnd && extracted.contractEnd >= localISODate()) { const v = getSnapshotState().vendors.find((x) => x.id === invoice.vendorId); if (v && !v.contract?.renewalDate) actions.updateVendor(v.id, { contract: { ...v.contract, renewalDate: extracted.contractEnd } }); }
-      patch(job.id, { state: "done", progress: 100, stage: "Done", invoiceId: invoice.id, file: undefined, extracted: undefined, proposals: extracted.ruleProposals });
+      upd(job.id, { state: "done", step: 3, progress: 100, stage: "Done", invoiceId: invoice.id, file: undefined, extracted: undefined, proposals: extracted.ruleProposals });
     } catch (e) {
+      if (!alive()) return;
       haptic([40, 60, 40]); // a short double buzz: this one did not work
-      patch(job.id, { state: "failed", progress: 0, stage: "", file: undefined, error: e instanceof Error ? e.message : "Something went wrong reading this invoice." });
+      upd(job.id, { state: "failed", progress: 0, stage: "", file: undefined, error: e instanceof Error ? e.message : "Something went wrong reading this invoice." });
     }
   }
 
   async function runAll() {
     begin();
-    try { for (const j of jobs.filter((x) => x.state === "ready")) await process(j); } finally { end(); }
+    const q = queue.current;
+    try { for (const j of jobs.filter((x) => x.state === "ready")) { if (queue.current !== q) break; await process(j); } } finally { end(); }
   }
 
   function addText() {
@@ -315,20 +405,20 @@ export function UploadFlow() {
     setJobs((js) => [...js, ...made]);
     setText("");
     begin();
-    (async () => { for (const j of made) await process(j); })().finally(end);
+    const q = queue.current;
+    (async () => { for (const j of made) { if (queue.current !== q) break; await process(j); } })().finally(end);
   }
 
   const ready = jobs.filter((j) => j.state === "ready");
 
   // Paste / drop from anywhere in the app lands here and is checked straight away.
-  const autoRun = useRef(false);
   const intake = useRef<(d: Dropped) => void>(() => {});
   const handleDrop = (d: Dropped) => {
-    if (d.files.length) { autoRun.current = true; void addFiles(d.files); return; }
+    if (d.files.length) { void addFiles(d.files, { auto: true, medical: d.medical }); return; }
     const t = d.text.trim();
     if (!t) return;
     if (t.length > MAX_TEXT_CHARS) { setNotice(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`); return; }
-    const job: Job = { id: newId(), name: "Pasted invoice text", text: t, state: "ready", progress: 0, stage: "" };
+    const job: Job = { id: newId(), name: "Pasted invoice text", medical: Boolean(d.medical), text: t, state: "ready", progress: 0, stage: "" };
     setJobs((js) => [...js, job]);
     begin();
     process(job).finally(end);
@@ -339,11 +429,19 @@ export function UploadFlow() {
     if (first) intake.current(first);
     return subscribe((d) => intake.current(d));
   }, []);
+  // The first row that needs the person (a figure to confirm, a repeat to decide) is brought into view once, so nobody scrolls to find it.
+  const attention = jobs.find((j) => ["review", "duplicate", "mapping"].includes(j.state))?.id;
+  const shown = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!attention || shown.current === attention) return;
+    shown.current = attention;
+    document.querySelector(`[data-job="${attention}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [attention]);
   useEffect(() => {
     if (!autoRun.current || busy || !ready.length) return;
     autoRun.current = false;
     void runAll();
-  }, [busy, ready.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [busy, ready.length]);
 
   return (
     <>
@@ -351,6 +449,7 @@ export function UploadFlow() {
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
           {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping", "duplicate"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
+          <Handoff jobs={jobs} onMore={() => { setTab("files"); setTimeout(() => (document.querySelector('[data-slot="file-dropzone"] input[type="file"]') as HTMLInputElement | null)?.click(), 150); }} />
           <ol aria-label="How it works" className="hidden grid-cols-3 gap-2 sm:grid">
             {["Add your bill", "We check it against your history", "See what we found"].map((s, n) => (
               <motion.li key={s} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.08 * n, ease: [0.23, 1, 0.32, 1] }}
@@ -373,7 +472,7 @@ export function UploadFlow() {
                 <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of an invoice" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
               <FileDropzone
-                onFiles={addFiles} accept={INTAKE_ACCEPT} inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
+                onFiles={(l) => void addFiles(l)} accept={INTAKE_ACCEPT} inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
                 hint={`Drop anything: PDF, photo or scan, spreadsheet, bank file, Word, email or ZIP, mixed together · up to ${MAX_FILES} files`}
               />
               <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Your bill stays on this device. We check totals, line items, tax and price changes; you review any flagged charges before acting.</p>
@@ -421,8 +520,14 @@ export function UploadFlow() {
           {jobs.length > 0 && (
             <Card>
               <SectionHeader title={`${jobs.length} item${jobs.length === 1 ? "" : "s"}`} description="Files are read on this device and never sent to a server." />
+              {(jobs.filter((j) => j.state === "running").length > 1 || (busy && ready.length > 0 && jobs.some((j) => j.state === "running")) || jobs.filter((j) => j.state === "duplicate").length > 1) && (
+                <div className="flex flex-wrap gap-2 border-b border-line px-5 py-2 max-sm:px-3">
+                  {(jobs.filter((j) => j.state === "running").length > 1 || (busy && ready.length > 0 && jobs.some((j) => j.state === "running"))) && <Button size="sm" className="min-h-11" onClick={cancelAll}><X className="size-3.5" aria-hidden />Cancel all</Button>}
+                  {jobs.filter((j) => j.state === "duplicate").length > 1 && <Button size="sm" className="min-h-11" onClick={() => jobs.filter((j) => j.state === "duplicate").forEach((j) => resolveDupe(j, "skip"))}>Skip all {jobs.filter((j) => j.state === "duplicate").length} repeats</Button>}
+                </div>
+              )}
               <ul className="divide-y divide-line">
-                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onRetry={() => retry(j)} onConfirm={(e) => process(j, e)} onDupe={(c) => resolveDupe(j, c)} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
+                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onRetry={() => retry(j)} onCancel={() => (j.intake ? stopIntake(j.intake) : cancel(j))} onPaste={() => { remove(j.id); setTab("text"); setTimeout(() => document.getElementById("paste")?.focus(), 50); }} onConfirm={(e) => process(j, e)} onDupe={(c) => resolveDupe(j, c)} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
               </ul>
               {ready.length > 0 && (
                 <div className="flex justify-end border-t border-line p-4"><Button variant="primary" disabled={busy} onClick={runAll}>{busy ? <LoaderCircle className="ig-spin size-4" aria-hidden /> : null}Read and check {ready.length} invoice{ready.length === 1 ? "" : "s"}</Button></div>
@@ -512,26 +617,27 @@ function ScanProgress({ job }: { job: Job }) {
   const reduce = useStill();
   const isImage = job.type?.startsWith("image/");
   const steps = [
-    "Document received",
-    isImage ? "Enhancing image clarity" : "Reading your document",
-    "Extracting line items",
-    `Running ${RULES.length} checks`,
+    { name: INTAKE_STEPS[0], detail: isImage ? "Enhancing image clarity" : "Opening your document" },
+    { name: INTAKE_STEPS[1], detail: "Extracting line items" },
+    { name: INTAKE_STEPS[2], detail: `Running ${RULES.length} checks` },
+    { name: INTAKE_STEPS[3], detail: "" },
   ];
-  // "Document received" is real and already done, so the tracker starts at 1 of 4 and the pipeline fills the rest.
-  const active = job.state === "review" ? 2 : job.progress < 40 ? 1 : 2; // the checks themselves run the moment the bill is saved
-  const shown = job.state === "review" ? blendedPct(active, steps.length, 0) : blendedPct(1, steps.length, job.progress / 100);
+  // Four plain stages, each really reached: Reading, Parsing, Checking, Done. `step` is set by the run itself, never guessed from the bar.
+  const active = Math.min(job.step ?? 0, steps.length - 1);
+  const shown = blendedPct(active, steps.length, job.state === "review" || active !== 1 ? 0 : (job.progress - STAGES[0].at) / (STAGES[1].at + 5 - STAGES[0].at));
   const cheer = encouragement(active, steps.length);
   return (
     <div className="mt-3" role="group" aria-label={`Progress for ${job.name}`}>
       <p className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground"><Owl size={32} mood="scan" />{job.state === "review" ? "Almost there. Check these for me?" : "Hoo's counting? Your owl is checking every line."}</p>
       <ol className="space-y-1.5">
-        {steps.map((label, i) => {
+        {steps.map(({ name, detail }, i) => {
+          const label = name;
           const done = i < active;
           const now = i === active && job.state === "running";
           return (
             <li key={label} aria-current={now ? "step" : undefined} className={cn("flex items-center gap-2.5 text-sm transition-colors", now ? "text-foreground" : done ? "text-muted-foreground" : "text-muted-foreground/70")}>
               <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold transition-colors", done ? "bg-primary text-primary-foreground" : now ? "bg-primary/15 text-primary ring-1 ring-primary/40" : "bg-muted text-muted-foreground")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span>
-              <span>{label}{now ? "…" : ""}</span>
+              <span><span className={cn(now && "font-medium")}>{label}</span>{detail ? <span className="text-muted-foreground"> · {detail}</span> : null}{now ? "…" : ""}</span>
             </li>
           );
         })}
@@ -582,27 +688,29 @@ function Attachment({ job }: { job: Job }) {
   );
 }
 
-function JobRow({ job, busy, onRemove, onRetry, onConfirm, onDupe, onMap }: { job: Job; busy: boolean; onRemove: () => void; onRetry: () => void; onConfirm: (e: ExtractedInvoice) => void; onDupe: (c: DupeChoice) => void; onMap: (m: CsvMap) => void }) {
+function JobRow({ job, busy, onRemove, onRetry, onCancel, onPaste, onConfirm, onDupe, onMap }: { job: Job; busy: boolean; onRemove: () => void; onRetry: () => void; onCancel: () => void; onPaste: () => void; onConfirm: (e: ExtractedInvoice) => void; onDupe: (c: DupeChoice) => void; onMap: (m: CsvMap) => void }) {
   return (
-    <motion.li layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }} className="px-5 py-4 max-sm:px-3" data-state={job.state}>
+    <motion.li layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }} className="px-5 py-4 max-sm:px-3" data-state={job.state} data-job={job.id}>
       <div className="flex items-start gap-3">
         <span className="relative mt-0.5 grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg border border-border/50 bg-muted text-primary"><Icon name={job.name} type={job.type} />{job.state === "running" && <span aria-hidden className="scan-beam absolute inset-x-0 top-0 h-full motion-reduce:hidden" />}</span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
             <p className="truncate text-sm font-medium">{job.name} {job.size ? <span className="font-normal text-muted-foreground">({kb(job.size)})</span> : null}</p>
+            {job.state === "running" && <Button size="sm" className="min-h-11 shrink-0" onClick={onCancel} aria-label={`Cancel ${job.name}`}><X className="size-3.5" aria-hidden />Cancel</Button>}
             {job.state !== "running" && !(busy && job.state === "ready") && <button type="button" onClick={onRemove} aria-label={`Remove ${job.name}`} className="cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-canvas hover:text-ink"><X className="size-4" /></button>}
           </div>
           {job.state === "ready" && <p className="text-sm text-muted-foreground">Ready to check</p>}
-          {(job.state === "invalid" || job.state === "failed") && <p role="alert" className="mt-1 flex items-start gap-1.5 text-sm text-bad"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{job.error}</p>}
-          {job.state === "failed" && <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1"><Button size="sm" className="min-h-11" disabled={busy} onClick={onRetry}><RefreshCw className="size-3.5" aria-hidden />Try again</Button><p className="min-w-0 flex-1 basis-56 text-sm text-muted-foreground">Or add this bill without any AI or extra software: paste its text (use the Paste text tab above) or upload it as a CSV.</p></div>}
-          {(job.state === "running" || job.state === "review") && (
+          {(job.state === "invalid" || job.state === "failed") && <Trouble job={job} busy={busy} onRetry={onRetry} onPaste={onPaste} onRemove={onRemove} />}
+          {job.state === "cancelled" && <div role="status" className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">Cancelled. Nothing was added.<Button size="sm" className="min-h-11" disabled={busy} onClick={onRetry}><RefreshCw className="size-3.5" aria-hidden />Try again</Button></div>}
+          {job.state === "running" && job.intake && <StageTrack step={0} name={job.name} />}
+          {((job.state === "running" && !job.intake) || job.state === "review") && (
             <ScanProgress job={job} />
           )}
           {job.state === "mapping" && job.csv && <MappingForm a={job.csv} onMap={onMap} />}
           {job.state === "review" && job.extracted && <div className="max-sm:-ml-[3.25rem]"><SourceCheck blob={job.blob} name={job.name} extracted={job.extracted} /><ReviewForm e={job.extracted} onConfirm={onConfirm} /></div>}
           {job.state === "duplicate" && job.dupe && <DupePrompt dupe={job.dupe} onChoose={onDupe} />}
           {job.state === "skipped" && <p role="status" className="mt-1 text-sm text-muted-foreground">Skipped. Nothing was added: you already have this bill.</p>}
-          {job.state === "linked" && <p role="status" className="mt-1 text-sm text-muted-foreground">Linked as a re-sent copy of the bill you already have. Nothing was added or counted twice.</p>}
+          {job.state === "linked" && <p role="status" className="mt-1 text-sm text-muted-foreground">{job.dupe?.linkAs === "revision" ? "Linked as a revision of the bill you already have. The saved bill is unchanged and nothing was counted twice." : "Linked as a re-sent copy of the bill you already have. Nothing was added or counted twice."}</p>}
           {job.state === "done" && job.invoiceId && <div className="mt-1.5"><ResultChip id={job.invoiceId} />{job.proposals?.length ? <RuleProposals invoiceId={job.invoiceId} proposals={job.proposals} /> : null}</div>}
           {job.state !== "invalid" && <Attachment job={job} />}
           {job.state === "done" && <p className="mt-1 text-xs text-muted-foreground">The file itself is not saved: only the extracted fields are kept (unencrypted, this browser). View or download it here before you close this page.</p>}
@@ -612,19 +720,69 @@ function JobRow({ job, busy, onRemove, onRetry, onConfirm, onDupe, onMap }: { jo
   );
 }
 
-/** Asks what to do when a bill repeats one already saved. Nothing is stored until the person answers. */
+/** Asks what to do when a bill repeats one already saved. Nothing is stored until the person answers. One line and three buttons; the rest is one tap away. */
 function DupePrompt({ dupe, onChoose }: { dupe: ImportDupe; onChoose: (c: DupeChoice) => void }) {
   const m = dupe.match;
+  const revision = dupe.linkAs === "revision";
   return (
-    <div role="group" aria-label="This bill may already be saved" data-testid="dupe-prompt" className="mt-2 rounded-xl bg-warn-bg p-4 text-sm text-warn ring-1 ring-warn-line">
+    <div role="group" aria-label="This bill may already be saved" data-testid="dupe-prompt" className="mt-2 rounded-xl bg-warn-bg p-3 text-sm text-warn ring-1 ring-warn-line">
       <p className="flex items-start gap-2 font-semibold"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{dupe.headline}</p>
       <p className="mt-1 pl-6">{dupe.detail} <Link href={`/invoices/${m.id}`} className="font-medium underline underline-offset-2">Open the saved bill</Link></p>
-      <div className="mt-3 flex flex-wrap gap-2 pl-6">
-        <Button size="sm" variant="primary" className="min-h-11" onClick={() => onChoose("skip")}>Skip this copy</Button>
-        {dupe.canLink && <Button size="sm" className="min-h-11" onClick={() => onChoose("link")}>Link as re-sent copy</Button>}
-        <Button size="sm" className="min-h-11" onClick={() => onChoose("keep")}>Keep both bills</Button>
+      <div className="mt-2 flex flex-wrap gap-2 pl-6">
+        <Button size="sm" variant="primary" className="min-h-11" onClick={() => onChoose("skip")}>Skip</Button>
+        <Button size="sm" className="min-h-11" onClick={() => onChoose("keep")}>Keep separate</Button>
+        {dupe.canLink && <Button size="sm" className="min-h-11" onClick={() => onChoose("link")}>{revision ? "Link as revision" : "Link as re-sent copy"}</Button>}
       </div>
-      <p className="mt-2 pl-6 text-xs">{dupe.canLink ? "Skip adds nothing. Link adds nothing too, but notes on the saved bill that it arrived again. Keep saves this as a second bill, and the checks will flag the repeat." : "Skip adds nothing. Keep saves this as a separate bill."}</p>
+      <details className="mt-2 pl-6 text-xs">
+        <summary className="min-h-6 cursor-pointer font-medium">What do these do?</summary>
+        <p className="mt-1">{`Skip adds nothing. Keep separate saves this as its own bill, and the checks will flag the repeat.${dupe.canLink ? ` Link adds nothing either, but notes on the saved bill that ${revision ? "a revised copy with another total arrived (the saved total stays as it is)" : "it arrived again"}.` : ""}`}</p>
+      </details>
+    </div>
+  );
+}
+
+/** What went wrong with a file, what to do about it, and a button for each way out. */
+function Trouble({ job, busy, onRetry, onPaste, onRemove }: { job: Job; busy: boolean; onRetry: () => void; onPaste: () => void; onRemove: () => void }) {
+  const p = explain(job.error ?? "");
+  const can = (a: FixAction) => p.actions.includes(a);
+  const retryable = job.state === "failed" && can("retry");
+  return (
+    <div role="alert" data-testid="intake-problem" data-code={p.code} className="mt-1">
+      <p className="flex items-start gap-1.5 text-sm text-bad"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{p.message}</p>
+      <p className="mt-1 pl-5.5 text-sm text-muted-foreground">{p.fix}</p>
+      <div className="mt-1.5 flex flex-wrap gap-2 pl-5.5">
+        {retryable && <Button size="sm" className="min-h-11" disabled={busy} onClick={onRetry}><RefreshCw className="size-3.5" aria-hidden />Try again</Button>}
+        {can("paste") && <Button size="sm" className="min-h-11" onClick={onPaste}><ClipboardPaste className="size-3.5" aria-hidden />Paste the text instead</Button>}
+        {can("remove") && <Button size="sm" className="min-h-11" onClick={onRemove}><X className="size-3.5" aria-hidden />Remove</Button>}
+      </div>
+    </div>
+  );
+}
+
+/** The four plain stages for a file that is still being opened. */
+function StageTrack({ step, name }: { step: number; name: string }) {
+  const st = stepStates(step, false);
+  return (
+    <ol aria-label={`Progress for ${name}`} className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      {INTAKE_STEPS.map((l, i) => <li key={l} aria-current={st[i] === "active" ? "step" : undefined} className={cn("flex items-center gap-1", st[i] === "active" && "font-medium text-foreground")}>{st[i] === "done" ? <Check className="size-3" aria-hidden /> : st[i] === "active" ? <LoaderCircle className="ig-spin size-3" aria-hidden /> : <span aria-hidden className="size-3 rounded-full border border-line" />}{l}</li>)}
+    </ol>
+  );
+}
+
+/** When everything has settled: where to go next, and a way to add more without leaving. It never moves the page for you, so edits and the open filters on other pages stay as they are. */
+function Handoff({ jobs, onMore }: { jobs: Job[]; onMore: () => void }) {
+  const { state, audits } = useAudited();
+  const open = ["ready", "running", "review", "mapping", "duplicate"];
+  const done = jobs.filter((j) => j.state === "done" && j.invoiceId);
+  if (!done.length || jobs.some((j) => open.includes(j.state))) return null;
+  const withFindings = done.filter((j) => (audits[j.invoiceId!]?.findings ?? []).some((f) => !f.informational && isOpen(state, f)));
+  const count = withFindings.reduce((n, j) => n + audits[j.invoiceId!].findings.filter((f) => !f.informational && isOpen(state, f)).length, 0);
+  const href = withFindings.length === 1 ? `/invoices/${withFindings[0].invoiceId}` : withFindings.length > 1 ? "/findings" : done.length === 1 ? `/invoices/${done[0].invoiceId}` : "/invoices";
+  return (
+    <div role="status" data-testid="handoff" className="flex flex-wrap items-center gap-3 rounded-xl bg-card p-3 text-sm ring-1 ring-border">
+      <p className="min-w-0 flex-1 basis-48"><strong className="font-semibold">{done.length} bill{done.length === 1 ? "" : "s"} checked.</strong> {count ? `${count} finding${count === 1 ? " needs" : "s need"} your eye.` : "Nothing to review right now (not a guarantee)."}</p>
+      <Link href={href} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90">{count ? (withFindings.length === 1 ? "Open the bill" : "Review findings") : done.length === 1 ? "Open the bill" : "See your bills"}<ArrowRight className="size-4" aria-hidden /></Link>
+      <button type="button" onClick={onMore} className="min-h-11 cursor-pointer rounded-full px-3 font-medium text-muted-foreground hover:bg-muted">Add more files</button>
     </div>
   );
 }
@@ -676,7 +834,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const [edited, setEdited] = useState(false);
   const [recalc, setRecalc] = useState(false);
   const num = (x: string) => x.trim().replace(",", ".");
-  const rowsOk = (!edited || rows.length > 0) && rows.every((l) => l.description.trim() && [l.quantity, l.unitPrice, l.total].every((x) => isValidDecimal(num(x)) && !num(x).startsWith("-")));
+  const rowsOk = (!edited || rows.length > 0) && rows.every((l) => l.description.trim() && [l.quantity, l.unitPrice, l.total].every((x) => isValidDecimal(num(x)))); // a credit or adjustment line may be negative; the invoice total may not
   const cleanRows = rows.map((l) => ({ ...l, quantity: num(l.quantity), unitPrice: num(l.unitPrice), total: num(l.total) }));
   const sumOf = (kind: "item" | "fee") => cleanRows.filter((l) => l.kind === kind).reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2);
   const figures = recalc && rowsOk ? { subtotal: sumOf("item"), fees: sumOf("fee") } : {};
@@ -705,6 +863,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
     if (ev.key === "Enter" && uncertain.has(key)) { ev.preventDefault(); setConfirmedKeys(new Set([...confirmedKeys, key])); const rest = new Set(uncertain); rest.delete(key); go(nextUncertain(order, rest, key, 1, true)); }
   };
   const rec = reconcile({ ...e, ...figures, lines: rowsOk ? cleanRows : e.lines }, amountOrRaw(v.total));
+  const taxBasis = useMemo(() => (rowsOk && isValidDecimal(num(v.total)) ? taxBasisCheck({ lines: cleanRows, discounts: e.discounts, total: num(v.total), currency: v.currency as ExtractedInvoice["currency"], taxRate: e.taxRate, taxAmount: e.taxAmount }) : null), [rowsOk, cleanRows, v.total, v.currency, e.discounts, e.taxRate, e.taxAmount]);
   // Credit notes are kept as positive amounts, but people write them as "-100", so the sign is accepted and dropped there.
   const totalClean = amountOrRaw(e.isCredit ? v.total.trim().replace(/^[-\u2212]\s*/, "") : v.total);
   // Messy bills often have no number or due date. Those may be left blank: today's date and 30-day terms are used and labelled as assumptions.
@@ -755,7 +914,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
       {rows.length > 0 && (
         <p role="status" data-testid="reconcile" className={cn("mb-3 flex items-start gap-2 rounded-lg px-3 py-2 text-sm ring-1", rec.status === "ok" ? "bg-ok-bg text-ok ring-ok-line" : rec.status === "off" ? "bg-warn-bg text-warn ring-warn-line" : "bg-muted text-muted-foreground ring-line")}>
           {rec.status === "ok" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden /> : <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />}
-          <span>{rec.message}{rec.dateProblem ? ` ${rec.dateProblem}` : ""}{rec.status === "ok" ? " That is a good sign, not a guarantee: still check the vendor and dates." : ""}</span>
+          <span>{rec.message}{rec.dateProblem ? ` ${rec.dateProblem}` : ""}{rec.status === "ok" ? " That is a good sign, not a guarantee: still check the vendor and dates." : ""}{taxBasis && taxBasis.basis === "mixed" ? ` ${taxBasis.message}` : ""}</span>
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">

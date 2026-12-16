@@ -26,6 +26,9 @@ export function validateFx(i: Invoice, pin: FxPin): string | null {
   if (pin.nowRate !== undefined && (!isValidDecimal(pin.nowRate) || D(pin.nowRate).lte(0))) return "Enter the current rate above zero, or leave it empty.";
   if (pin.nowDate !== undefined && parseISO(pin.nowDate) === null) return "Enter the date of the current rate.";
   if (pin.nowRate !== undefined && pin.nowDate === undefined) return "Enter the date of the current rate.";
+  if (pin.settledRate !== undefined && (!isValidDecimal(pin.settledRate) || D(pin.settledRate).lte(0))) return "Enter the settlement rate above zero, or leave it empty.";
+  if (pin.settledRate !== undefined && (pin.settledDate === undefined || parseISO(pin.settledDate) === null)) return "Enter the day the payment settled.";
+  if (pin.settledDate !== undefined && pin.settledDate < pin.date) return "The settlement day cannot be before the capture day.";
   return null;
 }
 export function validateFxCharged(i: Invoice, c: FxCharged): string | null {

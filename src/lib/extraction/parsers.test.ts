@@ -11,7 +11,7 @@ describe("CSV import", () => {
   });
 
   it("reports every bad row at once, not just the first", () => {
-    const csv = "description,quantity,unit_price\nA,1,10.00\nB,x,5\nC,2,-3\nD,1,4";
+    const csv = "description,quantity,unit_price\nA,1,10.00\nB,x,5\nC,2,\nD,1,4";
     expect(() => parseCsv(csv, "EUR")).toThrow(/Row 3.*Row 4/);
   });
 });

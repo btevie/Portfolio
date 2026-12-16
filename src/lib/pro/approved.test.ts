@@ -107,3 +107,31 @@ describe("leading decimal separators", () => {
     expect(parseApprovedCsv("item,hours,rate\nDev,.5,100\nOps,\",5\",100", "timesheet").lines.map((l) => l.quantity)).toEqual(["0.5", "0.5"]);
   });
 });
+
+describe("delivery receipt: received vs billed quantity", () => {
+  it("reads a receipt's received column and ignores any price on it", () => {
+    const r = parseApprovedCsv("Item,Received,Price\nSenior consultant,40,95.00", "receipt");
+    expect(r.lines).toEqual([{ match: "Senior consultant", quantity: "40" }]);
+  });
+  it("flags units billed beyond what arrived, priced in whole minor units", () => {
+    const inv = invoice([doc("receipt", [{ match: "Senior consultant", quantity: "40" }, { match: "Design workshop", quantity: "2" }], "GR-9")]);
+    const rows = matchApproved(inv).rows;
+    expect(rows.find((r) => r.match === "Senior consultant")).toMatchObject({ status: "over_quantity", overQty: "2", overQtyMinor: "19000", kind: "receipt" });
+    expect(rows.find((r) => r.match === "Design workshop")?.status).toBe("ok");
+    const f = approvedRules(inv, ctx).filter((x) => x.id.includes("pro-units"));
+    expect(f).toHaveLength(1);
+    expect(f[0].title).toMatch(/only 40 received/);
+  });
+  it("raises nothing when what was received covers what was billed, even if part of it is still to come", () => {
+    expect(approvedRules(invoice([doc("receipt", [{ match: "Senior consultant", quantity: "42" }, { match: "Design workshop", quantity: "5" }])]), ctx)).toEqual([]);
+  });
+  it("does not treat a receipt as the approved scope, and does not compare prices", () => {
+    const f = approvedRules(invoice([doc("receipt", [{ match: "Senior consultant", quantity: "42", unitPrice: "1.00" }])]), ctx);
+    expect(f.filter((x) => x.id.includes("pro-scope") || x.id.includes("pro-rate"))).toEqual([]);
+  });
+  it("is kept when saved data is read back", () => {
+    const state = stateWith([invoice([doc("receipt", [{ match: "Senior consultant", quantity: "40" }])])]);
+    const back = parseStoredState(JSON.stringify(state));
+    expect(back?.state.invoices[0].approved?.[0].kind).toBe("receipt");
+  });
+});

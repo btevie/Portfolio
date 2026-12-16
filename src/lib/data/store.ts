@@ -1,9 +1,11 @@
 "use client";
+import { cleanPayloads } from "../niche/validate";
+import { MAX_PAYLOADS, MAX_PAYLOAD_CHARS, type NicheTerms, type PayloadKind } from "../niche/types";
 import { closeSnapshot } from "../ledger/snapshot";
 import { saveChain } from "../state-ledger";
 import { useSyncExternalStore } from "react";
 import type {
-  BillResend, InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxCharged, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
+  BillResend, InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxCharged, FxPin, Invoice, Retention, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
 } from "../types";
 import { newId } from "../ids";
 import { todayISO } from "../calendar-date";
@@ -27,6 +29,7 @@ import { pruneLinks } from "./prune-links";
 import { vaultEnabled } from "./vault-session";
 import { notify } from "../toast";
 import { forgetPins } from "../prefs";
+import { timingFlag } from "../ap/pre-payment";
 import { applyEdit, carryEdits, validateEdit, validateFx, validateFxCharged, validatePartial } from "../bill-ops";
 import { recordEdits, simulate, type SandboxEdits } from "../sim/what-if";
 import { normalizeVendor } from "../audit/normalize";
@@ -37,6 +40,8 @@ import { appendWorkpaper, type WorkpaperInput } from "../ap/workpaper";
 import { autoCode, cleanBucket } from "../ap/coding";
 import { withTags } from "../ap/category";
 import { baselineFromInvoice, checkPayeeDrift, cleanPayDetails } from "../ap/payee-drift";
+import { masterDataGate, scanRails } from "../forensic/rail-signals";
+import { cleanForensic } from "../forensic/validate";
 import { createSeedState, recovery as seedRecovery, createSampleState, type SampleKind } from "./seed";
 import { validateDeal } from "../guard/deals";
 import { subActions } from "../subs/store";
@@ -51,6 +56,8 @@ import { MAX_APPROVED_DOCS } from "../pro/approved";
 import type { ApprovedDoc } from "../types";
 import { applyRetainer as applyRetainerTo, guardCreditApplication, refundRetainer as refundRetainerOn, reverseRetainerApplication as reverseApplication, type ApplyInput } from "../pro/drawdown";
 import { restoreInvoice as restoreBill, voidInvoice as voidBill } from "../ledger/adjustments";
+import { recordSettlementRate } from "../engine/fx-settlement";
+import { validateRetention } from "../engine/retention";
 
 const SERVER_STATE: AppState = createSeedState();
 let repo: Repository = localRepository;
@@ -93,6 +100,8 @@ export function freezeSaves() { saveFrozen = true; if (saveTimer) { clearTimeout
 export function flushSave() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   if (saveFrozen || !dirty || state === null) return;
+  // Another tab saved since this tab last looked: writing now would silently replace its work. Keep this tab's copy aside and say so.
+  if (repo.changedElsewhere?.()) { adoptOtherTab(); return; }
   dirty = false;
   const failed = !repo.save(state);
   if (!failed) saveChain(state); // tamper-evident ledger, refreshed with every successful save
@@ -204,12 +213,42 @@ function withStatus(i: Invoice, paymentStatus: "paid" | "unpaid"): Invoice {
 }
 const uid = (p: string) => `${p}-${newId().slice(0, 8)}`;
 
+/**
+ * Another tab changed the data. This tab takes the newer copy. If it had changes of its own that were not saved yet, they are not thrown away:
+ * they wait here as a `TabConflict` until the person chooses (keep the other tab's data, or put this tab's changes back over it).
+ */
+export interface TabConflict { mine: AppState; at: number }
+let conflict: TabConflict | null = null;
+const conflictListeners = new Set<() => void>();
+const announceConflict = () => conflictListeners.forEach((l) => l());
+function adoptOtherTab() {
+  const mine = dirty && state !== null ? state : null;
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  dirty = false;
+  clearHistory(); state = null;
+  if (mine) { conflict = { mine, at: Date.now() }; announceConflict(); }
+  else if (typeof window !== "undefined" && !vaultEnabled()) notify({ message: "Updated with changes made in another tab" });
+  listeners.forEach((l) => l());
+}
+export const tabConflict = (): TabConflict | null => conflict;
+export const useTabConflict = (): TabConflict | null => useSyncExternalStore((l) => { conflictListeners.add(l); return () => conflictListeners.delete(l); }, () => conflict, () => null);
+/** Keep what the other tab saved and drop this tab's unsaved changes. */
+export function keepOtherTab() { conflict = null; announceConflict(); }
+/** Put this tab's unsaved changes back over what the other tab saved. One undoable change, so the other tab's version is still recoverable. */
+export function keepThisTab() {
+  const c = conflict;
+  if (!c) return;
+  conflict = null; announceConflict();
+  tracked("Kept this tab's changes over another tab's", () => update(() => c.mine));
+}
+
 if (typeof window !== "undefined") {
   // Another tab wrote new data: adopt it instead of overwriting it with a stale copy on the next save.
   window.addEventListener("storage", (e) => {
     if (e.key === "overbill:v1" && !isKnownRaw(e.newValue)) {
       if (e.newValue && !parseStoredState(e.newValue)) return; // never adopt a damaged copy
-      clearHistory(); state = null; listeners.forEach((l) => l()); }
+      adoptOtherTab();
+    }
   });
 }
 
@@ -225,7 +264,13 @@ export async function hydrateStore(): Promise<void> {
 
 if (typeof window !== "undefined") {
   // Another tab saved big data (kept in IndexedDB): reload it here, unless this tab is still opening or has no big data.
-  onBigDataChanged(() => { if (!needsHydration() && window.localStorage.getItem("overbill:big") === "1") void hydrateStore(); });
+  onBigDataChanged(() => {
+    if (needsHydration() || window.localStorage.getItem("overbill:big") !== "1") return;
+    const mine = dirty && state !== null ? state : null;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    dirty = false;
+    void hydrateStore().then(() => { if (mine) { conflict = { mine, at: Date.now() }; announceConflict(); } });
+  });
 }
 
 export function useAppState(): AppState {
@@ -358,7 +403,7 @@ export const actions = {
     });
   },
   removeEobLine(invoiceId: string, lineId: string) {
-    return tracked("Statement line removed", () => {
+    return withUndo("Statement line removed", () => {
     update((s) => {
       const before = s.medicalBills?.[invoiceId];
       if (!before) return s;
@@ -426,7 +471,7 @@ export const actions = {
     });
   },
   removeMedicalDeadline(invoiceId: string, deadlineId: string) {
-    return tracked("Deadline removed", () => {
+    return withUndo("Deadline removed", () => {
     update((s) => {
       const before = s.medicalBills?.[invoiceId];
       return before ? { ...s, medicalBills: { ...s.medicalBills, [invoiceId]: { ...before, deadlines: before.deadlines.filter((d) => d.id !== deadlineId) } } } : s;
@@ -518,10 +563,32 @@ export const actions = {
     if (!inv) return "That bill no longer exists.";
     const error = pin ? validateFx(inv, pin) : null;
     if (error) return error;
+    const old = inv.fx;
+    if (old?.settledRate && (!pin || pin.to !== old.to || pin.rate !== old.rate || pin.date !== old.date)) return "The pinned rate cannot change once a settlement rate is recorded.";
     withUndo(pin ? "Rate pinned" : "Rate removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => {
       if (i.id !== id) return i;
       const { fx: _f, ...rest } = i; void _f;
       return pin ? { ...rest, fx: pin } : rest;
+    }) })));
+    return null;
+  },
+  /** Record the rate the payment actually settled at, beside the pinned capture rate. Recorded once; the capture figures never change. */
+  recordSettlement(id: string, rate: string, date: string): string | null {
+    const r = recordSettlementRate(current().invoices, id, rate, date);
+    if (!r.ok) return r.error;
+    withUndo("Settlement rate recorded", () => update((s) => ({ ...s, invoices: r.invoices })));
+    return null;
+  },
+  /** Record (or with null, remove) an agreed holdback on a bill, kept apart from any disputed difference. */
+  setRetention(id: string, value: Retention | null): string | null {
+    const inv = current().invoices.find((i) => i.id === id);
+    if (!inv) return "That bill no longer exists.";
+    const error = value ? validateRetention(inv, value) : null;
+    if (error) return error;
+    withUndo(value ? "Retention recorded" : "Retention removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => {
+      if (i.id !== id) return i;
+      const { retention: _r, ...rest } = i; void _r;
+      return value ? { ...rest, retention: value } : rest;
     }) })));
     return null;
   },
@@ -721,8 +788,25 @@ export const actions = {
     tracked("Document attached to a bill", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, approved: [...(i.approved ?? []), { ...doc, name: doc.name.trim().slice(0, 120) || "Attached document", id: uid("ap"), addedOn: today() }] } : i)) })));
     return null;
   },
+  /** Keep a Swiss QR-bill, ISO 20022 or e-invoice file with a bill, to compare with what the bill shows. Stays in this browser. */
+  attachPayload(invoiceId: string, kind: PayloadKind, text: string, name?: string): string | null {
+    const inv = current().invoices.find((i) => i.id === invoiceId);
+    if (!inv) return "That bill no longer exists.";
+    const clean = cleanPayloads([{ kind, text: text.trim(), ...(name ? { name: name.slice(0, 200) } : {}) }]);
+    if (!clean) return text.length > MAX_PAYLOAD_CHARS ? "That file is too large to keep." : "Paste the text of the code or file first.";
+    if ((inv.payloads?.length ?? 0) >= MAX_PAYLOADS) return `A bill can keep at most ${MAX_PAYLOADS} such files.`;
+    tracked("Payment file attached to a bill", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, payloads: [...(i.payloads ?? []), ...clean] } : i)) })));
+    return null;
+  },
+  removePayload(invoiceId: string, index: number) {
+    withUndo("Payment file removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => { if (i.id !== invoiceId) return i; const left = (i.payloads ?? []).filter((_, n) => n !== index); const { payloads: _p, ...rest } = i; void _p; return left.length ? { ...rest, payloads: left } : rest; }) })));
+  },
+  /** Opt-in terms for the niche audit packs on one vendor. Null clears them. */
+  setNicheTerms(vendorId: string, terms: NicheTerms | null) {
+    return tracked("Niche audit terms saved", () => update((s) => ({ ...s, vendors: s.vendors.map((v) => { if (v.id !== vendorId) return v; const { niche: _n, ...rest } = v.contract ?? {}; void _n; const contract = terms ? { ...rest, niche: terms } : rest; return { ...v, contract: Object.keys(contract).length ? contract : undefined }; }) })));
+  },
   removeApproved(invoiceId: string, docId: string) {
-    tracked("Attached document removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => { if (i.id !== invoiceId) return i; const left = (i.approved ?? []).filter((d) => d.id !== docId); const { approved: _a, ...rest } = i; void _a; return left.length ? { ...rest, approved: left } : rest; }) })));
+    withUndo("Attached document removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => { if (i.id !== invoiceId) return i; const left = (i.approved ?? []).filter((d) => d.id !== docId); const { approved: _a, ...rest } = i; void _a; return left.length ? { ...rest, approved: left } : rest; }) })));
   },
   reverseCreditSettlement(creditId: string, eventId: string, reason: string) { return tracked("Credit settlement reversed", () => creditAction((s) => reverseSettlement(s, creditId, eventId, reason, creditCtx()))); },
   addCreditNote(creditId: string, text: string) { return tracked("Credit note comment added", () => creditAction((s) => addCreditNote(s, creditId, text, creditCtx()))); },
@@ -745,12 +829,41 @@ export const actions = {
     return tracked("Payment details saved", () => update((s) => withWork({ ...s, invoices: s.invoices.map((i) => { if (i.id !== invoiceId) return i; const { payDetails: _p, ...rest } = i; void _p; return clean ? { ...rest, payDetails: clean } : rest; }) }, { kind: "override", ref: `inv:${invoiceId}`, summary: clean ? "Payment details entered by hand" : "Typed payment details removed", detail: { account: clean?.iban ? `…${clean.iban.slice(-4)}` : clean?.accountSuffix ? `…${clean.accountSuffix}` : "none", method: clean?.method ?? "none", payee: clean?.payee ?? "none" } })));
   },
   /** Confirms (or clears) where this vendor really wants to be paid. Later bills are compared with it. */
-  setPayeeBaseline(vendorId: string, details: import("../types").PayDetails | null) {
+  setPayeeBaseline(vendorId: string, details: import("../types").PayDetails | null): { ok: true } | { ok: false; error: string } {
     const clean = details ? cleanPayDetails(details) : null;
-    return tracked("Payment baseline saved", () => update((s) => {
+    // Master-data change: a vendor's confirmed account is not rewritten while a bill with changed details is still unreviewed.
+    if (clean) {
+      const s = current(), gate = masterDataGate(scanRails(s.invoices.filter((i) => i.vendorId === vendorId), s.vendors, { baselines: s.ap?.payeeBaselines, forensic: s.forensic }), s.forensic?.reviews, vendorId);
+      if (!gate.allowed) return { ok: false, error: gate.reason ?? "Review the changed payment details first." };
+    }
+    tracked("Payment baseline saved", () => update((s) => {
       const { [vendorId]: _old, ...others } = s.ap?.payeeBaselines ?? {}; void _old;
       const payeeBaselines = clean ? { ...others, [vendorId]: { ...clean, confirmedOn: today() } } : others;
       return withWork({ ...s, ap: { ...s.ap, payeeBaselines } }, { kind: "baseline", ref: `vendor:${vendorId}`, summary: clean ? `Confirmed payment details for ${s.vendors.find((v) => v.id === vendorId)?.name ?? "vendor"}` : "Confirmed payment details cleared", detail: { account: clean?.iban ? `…${clean.iban.slice(-4)}` : clean?.accountSuffix ? `…${clean.accountSuffix}` : "none", method: clean?.method ?? "none", payee: clean?.payee ?? "none" } });
+    }));
+    return { ok: true };
+  },
+  /** Contract limits typed from the agreement. Null removes them. Invalid input is cleaned the way a restored backup would be. */
+  setContractTerms(vendorId: string, terms: import("../types").ContractTerms | null) {
+    return tracked("Contract limits saved", () => update((s) => {
+      if (!s.vendors.some((v) => v.id === vendorId)) return s;
+      const { [vendorId]: _o, ...rest } = s.forensic?.terms ?? {}; void _o;
+      const clean = terms ? cleanForensic({ terms: { [vendorId]: terms } }, new Set([vendorId])).forensic?.terms?.[vendorId] : undefined;
+      const next = clean ? { ...rest, [vendorId]: clean } : rest;
+      return { ...s, forensic: { ...s.forensic, terms: Object.keys(next).length ? next : undefined } };
+    }));
+  },
+  /** A person's decision on one bill's payment-rail signals. It holds only for the exact signals shown (`sig`). */
+  reviewRailSignals(invoiceId: string, sig: string, decision: "cleared" | "escalated", note?: string) {
+    return tracked(decision === "cleared" ? "Payment signals cleared" : "Payment signals escalated", () => update((s) => withWork({ ...s, forensic: { ...s.forensic, reviews: { ...s.forensic?.reviews, [invoiceId]: { sig, decision, on: today(), ...(note?.trim() ? { note: note.trim().slice(0, 300) } : {}) } } } }, { kind: "override", ref: `inv:${invoiceId}`, summary: decision === "cleared" ? `Payment-rail signals reviewed and cleared${note?.trim() ? ` (${note.trim().slice(0, 100)})` : ""}` : "Payment-rail signals escalated: payment stays blocked", detail: { sig, decision } })));
+  },
+  /** The approval limit (`thresholds`) or the high-value claim size (`highValue`) for one currency. Null clears it. */
+  setForensicLimit(kind: "thresholds" | "highValue", currency: string, amount: string | null) {
+    return tracked("Forensic limit saved", () => update((s) => {
+      const { [currency]: _o, ...rest } = s.forensic?.[kind] ?? {}; void _o;
+      const clean = amount ? cleanForensic({ [kind]: { [currency]: amount.trim() } }, new Set()).forensic?.[kind]?.[currency] : undefined;
+      const next = clean ? { ...rest, [currency]: clean } : rest;
+      return { ...s, forensic: { ...s.forensic, [kind]: Object.keys(next).length ? next : undefined } };
     }));
   },
   /** Uses one bill's payment details as the vendor's confirmed baseline. Returns false when the bill shows none. */
@@ -758,8 +871,7 @@ export const actions = {
     const inv = current().invoices.find((i) => i.id === invoiceId);
     const b = inv ? baselineFromInvoice(inv, today()) : null;
     if (!inv || !b) return false;
-    actions.setPayeeBaseline(inv.vendorId, b);
-    return true;
+    return actions.setPayeeBaseline(inv.vendorId, b).ok;
   },
   /** "I checked these details with the vendor": clears the hold for exactly the details found now. A later change holds the bill again. */
   verifyPayee(invoiceId: string, note?: string) {
@@ -769,6 +881,20 @@ export const actions = {
       const r = checkPayeeDrift(inv, s.ap?.payeeBaselines?.[inv.vendorId]);
       return withWork({ ...s, ap: { ...s.ap, verified: { ...s.ap?.verified, [invoiceId]: { sig: r.sig, on: today() } } } }, { kind: "override", ref: `inv:${invoiceId}`, summary: `Payment details checked with the vendor: hold released${note ? ` (${note.slice(0, 100)})` : ""}`, detail: { diffs: r.diffs.map((d) => `${d.field}: ${d.expected} → ${d.actual}`), ...(note ? { note: note.slice(0, 200) } : {}) } });
     }));
+  },
+  /** "This bill arriving at month end or before a holiday is expected": clears the timing hold for exactly that arrival. */
+  confirmTiming(invoiceId: string) {
+    return tracked("Arrival timing confirmed", () => update((s) => {
+      const inv = s.invoices.find((i) => i.id === invoiceId);
+      const f = inv ? timingFlag(inv, s.ap) : null;
+      if (!inv || !f) return s;
+      return withWork({ ...s, ap: { ...s.ap, timingOk: { ...s.ap?.timingOk, [invoiceId]: { sig: f.sig, on: today() } } } }, { kind: "override", ref: `inv:${invoiceId}`, summary: `Arrival timing confirmed as expected: hold released (${f.label})`, detail: { arrived: f.arrived, target: f.target } });
+    }));
+  },
+  /** Held bills the person chose to put on a payment list anyway, one line each, with what was holding them. */
+  logHeldIncluded(items: { invoiceId: string; reasons: string[] }[]) {
+    if (!items.length) return;
+    update((s) => withWork(s, items.map((x) => ({ kind: "override" as const, ref: `inv:${x.invoiceId}`, summary: "Held bill included in the payment list anyway", detail: { reasons: x.reasons.map((r) => r.slice(0, 160)).slice(0, 8) } }))));
   },
   /** The person's own bucket for a bill. This is what automatic coding learns from. */
   setCoding(invoiceId: string, bucket: string) {
@@ -785,7 +911,7 @@ export const actions = {
   setCodingMany(invoiceIds: string[], bucket: string): number {
     const b = cleanBucket(bucket);
     let n = 0;
-    tracked("Bills coded", () => update((s) => {
+    withUndo("Bills coded", () => update((s) => {
       const ids = [...new Set(invoiceIds)].filter((id) => s.invoices.some((i) => i.id === id && !i.isCredit) && s.ap?.coding?.[id]?.bucket !== b);
       n = ids.length;
       if (!n || !b) { n = 0; return s; }
@@ -798,7 +924,7 @@ export const actions = {
   /** Adds and removes tags on one or many bills. Returns how many bills changed. */
   editTags(invoiceIds: string[], add: string[], remove: string[] = []): number {
     let n = 0;
-    tracked("Tags changed", () => update((s) => {
+    withUndo("Tags changed", () => update((s) => {
       const tags = { ...s.ap?.tags };
       for (const id of invoiceIds) {
         if (!s.invoices.some((i) => i.id === id)) continue;
@@ -816,7 +942,7 @@ export const actions = {
   /** Codes bills that have no bucket yet from vendor history. Returns how many were coded. */
   autoCodeBills(period?: string): number {
     let n = 0;
-    tracked("Bills auto-coded", () => update((s) => {
+    withUndo("Bills auto-coded", () => update((s) => {
       const add = autoCode(s.invoices, s.vendors, s.ap?.coding, today(), period);
       n = Object.keys(add).length;
       return n ? withWork({ ...s, ap: { ...s.ap, coding: { ...s.ap?.coding, ...add } } }, { kind: "coding", ref: period ? `period:${period}` : "all", summary: `Auto-coded ${n} bill${n === 1 ? "" : "s"} from vendor history`, detail: { count: n, by: "vendor history" } }) : s;
@@ -859,7 +985,7 @@ export const actions = {
     })));
   },
   removeVendorException(id: string) {
-    return tracked("Exception removed", () => {
+    return withUndo("Exception removed", () => {
     update((s) => ({ ...s, settings: { ...s.settings, exceptions: s.settings.exceptions.filter((e) => e.id !== id) } }));
     });
   },
@@ -955,7 +1081,7 @@ export const actions = {
   /** Clear the sample set but keep the profile and settings. */
   startEmpty() {
     keepCopy("Before clearing data");
-    withUndo("Data cleared", () => update((s) => pruneLinks({ ...s, activity: undefined, retainers: undefined, guard: undefined, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }, { invoices: new Set(s.invoices.map((i) => i.id)), vendors: new Set(s.vendors.map((v) => v.id)), cases: new Set(s.recovery.map((r) => r.id)) }, 0)));
+    withUndo("Data cleared", () => update((s) => pruneLinks({ ...s, activity: undefined, retainers: undefined, guard: undefined, forensic: undefined, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }, { invoices: new Set(s.invoices.map((i) => i.id)), vendors: new Set(s.vendors.map((v) => v.id)), cases: new Set(s.recovery.map((r) => r.id)) }, 0)));
   },
   /** Remove every invoice, vendor and record, and blank the profile. Preferences (currency, sensitivity, toggles) are kept. */
   /** Resolves false if an older copy could not be removed. */
@@ -965,7 +1091,7 @@ export const actions = {
     forgetPins();
     const gone = clearSnapshot(); // "erase everything" must not leave an old copy behind
     if (typeof window !== "undefined") { writeViews([]); subActions.reset(); } // saved views name vendors and amounts; the subscription list names plans
-    update((s) => ({ ...s, activity: undefined, retainers: undefined, ap: undefined, guard: undefined, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
+    update((s) => ({ ...s, activity: undefined, retainers: undefined, ap: undefined, guard: undefined, forensic: undefined, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
     return gone;
   },
 };

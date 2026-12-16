@@ -7,6 +7,7 @@ import { parseRolling, rollingRaw, ROLLING_BUDGET, ROLLING_MAX, subscribeRolling
 import { parseStoredState } from "@/lib/data/validate-state";
 import { downloadBlob } from "@/lib/download";
 import { exportCsv, exportJson, filterInvoices, type DisputeFilter, type ExportFilter } from "@/lib/filtered-export";
+import { lineItemsCsv } from "@/lib/line-items-csv";
 import { STATUS_LABEL } from "@/lib/format";
 import { useRedact } from "@/lib/prefs";
 import { notify } from "@/lib/toast";
@@ -51,6 +52,11 @@ export function FilteredExport() {
     const w = exportWarning("filtered", out.text, s, { redacted: filter.redact, includeMedical: f.includeMedical });
     notify({ message: `Exported ${out.count} invoice${out.count === 1 ? "" : "s"} as ${kind.toUpperCase()}${w.warn ? `. Not masked: ${w.lines[0].replace(/^It contains /, "it holds ").replace(/\.$/, "")}. Keep the file private.` : ""}` });
   };
+  const runLines = () => {
+    const out = lineItemsCsv(s, filter);
+    downloadBlob(out.text, "overbill-line-items.csv", "text/csv");
+    notify({ message: `Exported ${out.rows} line${out.rows === 1 ? "" : "s"} from ${out.invoices} invoice${out.invoices === 1 ? "" : "s"}, with exact amounts in whole cents.` });
+  };
   const check = "flex min-h-11 cursor-pointer items-center gap-2 text-sm";
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -63,6 +69,7 @@ export function FilteredExport() {
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <Button disabled={!count || bad} title={!count ? "Nothing to export yet" : bad ? "The start date is after the end date" : undefined} onClick={() => run("csv")}>Download CSV</Button>
         <Button disabled={!count || bad} title={!count ? "Nothing to export yet" : bad ? "The start date is after the end date" : undefined} onClick={() => run("json")}>Download JSON</Button>
+        <Button disabled={!count || bad} title="One row per invoice line, amounts in whole cents too" onClick={runLines}>Download line items (CSV)</Button>
         <p role="status" className="text-sm text-muted-foreground">{bad ? "The start date is after the end date." : `${count} invoice${count === 1 ? "" : "s"} match.`}</p>
       </div>
     </div>

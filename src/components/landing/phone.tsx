@@ -31,7 +31,7 @@ export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobi
                     </span>
                   </div>
                   {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized, lossless files: sharper than the on-the-fly optimiser */}
-                  <img src="/screens/home-8k-v2.png" width={4320} height={8072} alt="The Overbill dashboard: the invoice to review first, key figures and spending" decoding="async" fetchPriority={variant === "desktop" ? "high" : "auto"} className="absolute inset-x-0 top-[5.2%] h-[94.8%] w-full object-cover object-top" />
+                  <img src="/screens/home-live.png" width={1080} height={2019} alt="The Overbill dashboard: the invoice to review first, key figures and spending" decoding="async" fetchPriority={variant === "desktop" ? "high" : "auto"} className="absolute inset-x-0 top-[5.2%] h-[94.8%] w-full object-cover object-top" />
                   <span aria-hidden className="absolute top-[1.4%] left-1/2 z-20 h-[3%] w-[30%] -translate-x-1/2 rounded-full bg-black" />
                   <span aria-hidden className="absolute bottom-[1.2%] left-1/2 z-20 h-[0.6%] w-[34%] -translate-x-1/2 rounded-full bg-slate-900" />
                 </div>

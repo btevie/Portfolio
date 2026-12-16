@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui";
+import { setDemoLaunched } from "@/lib/demo-flag";
 import { actions, getSnapshotState, hasOwnData } from "@/lib/data/store";
 import { actionQueue, auditAll } from "@/lib/data/selectors";
 import { D } from "@/lib/audit/money";
@@ -39,6 +40,7 @@ export default function Demo() {
     ran.current = true;
     if (hasOwnData(getSnapshotState())) return; // the page re-renders with the question
     actions.resetDemo();
+    setDemoLaunched(true);
     router.replace(landing());
   }, [router]);
 
@@ -50,7 +52,7 @@ export default function Demo() {
       <div className="grid gap-2 sm:flex sm:flex-wrap">
         <Link href="/dashboard" className="inline-flex h-12 items-center justify-center rounded-full border px-6 text-base font-semibold hover:bg-muted">Keep my data</Link>
         <Link href="/data" className="inline-flex h-12 items-center justify-center rounded-full border px-6 text-base font-semibold hover:bg-muted">Download a backup</Link>
-        <Button variant="primary" className="h-12 px-6 text-base" onClick={() => { actions.resetDemo(); router.replace(landing()); }}>Replace with sample data</Button>
+        <Button variant="primary" className="h-12 px-6 text-base" onClick={() => { actions.resetDemo(); setDemoLaunched(true); router.replace(landing()); }}>Replace with sample data</Button>
       </div>
     </main>
   );

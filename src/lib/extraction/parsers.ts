@@ -1,6 +1,7 @@
 import { tableShape } from "../../security/budget";
 import { clipLines } from "./limits";
 import { D, isValidDecimal, round2, str2 } from "../audit/money";
+import { signed, splitSign } from "../engine/signed";
 import { parseISO } from "../audit/normalize";
 import { isCurrency, SYMBOLS } from "../currencies";
 import type { Currency } from "../types";
@@ -27,6 +28,14 @@ const num = (s: string | undefined): string | undefined => {
   if (c !== null) return isValidDecimal(c) ? c : undefined;
   const plain = c0.replace(/\s/g, "");
   return isValidDecimal(plain) && !plain.startsWith("-") ? plain : undefined;
+};
+/** A line figure that may carry a sign ("-5.00", "−5.00", "(5.00)", "5.00-", "5.00 CR"). The digits are read exactly like any other amount; a zero never keeps a sign. */
+const signedNum = (s: string | undefined): string | undefined => {
+  if (!s) return undefined;
+  const sp = splitSign(s);
+  if (!sp) return undefined;
+  const v = num(sp.core);
+  return v === undefined ? undefined : signed(v, sp.negative);
 };
 const optionalNumber = (raw: string | undefined, field: string): string | undefined => {
   if (raw === undefined || !raw.trim()) return undefined;
@@ -98,6 +107,8 @@ function finalize(p: {
   }, D(0));
   const taxAmount = p.taxAmount ?? (taxInclusive ? str2(embeddedTax) : taxableGroups.size ? str2(estimatedTax) : "0.00");
   const total = p.total ?? str2(D(subtotal).minus(discounts).plus(D(taxAmount)).plus(fees));
+  // Credit lines may bring a bill down to nothing, but never below it: a bill that nets to less than zero is a credit memo and belongs in as one, with positive figures.
+  if (D(total).isNegative() || D(subtotal).isNegative() || D(fees).isNegative()) throw new Error("The credit lines are larger than the charges, so this bill adds up to less than zero. Upload it as a credit note instead.");
   const low: FieldKey[] = [];
   const homograph = vendorName !== undefined && hasMixedScriptHomograph(vendorName);
   if (!vendorName || homograph) low.push("vendorName");
@@ -123,7 +134,7 @@ function finalize(p: {
 }
 
 const line = (description: string, quantity: string, unitPrice: string, total: string | undefined, kind: "item" | "fee", taxRate?: string): Line => ({
-  description: cleanText(description, MAX_DESC_CHARS) || "Item", quantity, unitPrice, total: total ?? str2(round2(D(quantity).times(D(unitPrice)))), kind, taxRate,
+  description: cleanText(description, MAX_DESC_CHARS) || "Item", quantity, unitPrice, total: total ?? signed(str2(round2(D(quantity).abs().times(D(unitPrice).abs()))), D(quantity).isNegative() !== D(unitPrice).isNegative()), kind, taxRate,
 });
 
 /** Header-based CSV. Required: description, quantity, unit_price. Optional: line_total, kind, vendor, invoice_number, invoice_date, due_date, currency, tax_rate, discounts, tax, total, subtotal. */
@@ -142,10 +153,13 @@ export function parseCsv(text: string, defaultCurrency: Currency): ExtractedInvo
   const problems: string[] = [];
   const lines: Line[] = [];
   rows.slice(1).forEach((r, i) => {
-    const q = num(col(r, "quantity")), p = num(col(r, "unit_price"));
-    if (!q || !p) { problems.push(`Row ${i + 2}: ${!q ? "quantity" : "unit price"} "${(col(r, !q ? "quantity" : "unit_price") ?? "").slice(0, 20)}" is not a non-negative number (up to 12 digits)`); return; }
+    const q = signedNum(col(r, "quantity")), p = signedNum(col(r, "unit_price"));
+    if (!q || !p) { problems.push(`Row ${i + 2}: ${!q ? "quantity" : "unit price"} "${(col(r, !q ? "quantity" : "unit_price") ?? "").slice(0, 20)}" is not a number (up to 12 digits; a credit or adjustment line may be negative)`); return; }
+    if (q.startsWith("-") && p.startsWith("-")) { problems.push(`Row ${i + 2}: quantity and unit price are both negative, which would turn a credit into a charge. Give the sign once.`); return; }
     const kind = col(r, "kind")?.toLowerCase() === "fee" ? "fee" : "item";
-    const lineTotal = optionalNumber(col(r, "line_total", "total_line"), `Row ${i + 2} line total`);
+    const rawTotal = col(r, "line_total", "total_line");
+    const lineTotal = rawTotal === undefined ? undefined : signedNum(rawTotal);
+    if (rawTotal !== undefined && lineTotal === undefined) throw new Error(`Row ${i + 2} line total must be a number with up to 12 digits and 6 decimal places.`);
     const lineRate = optionalRate(col(r, "line_tax_rate"), `Row ${i + 2} tax rate`);
     lines.push(line(col(r, "description") ?? "Item", q, p, lineTotal, kind, lineRate ?? taxRate));
   });

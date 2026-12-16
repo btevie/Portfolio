@@ -30,7 +30,7 @@ describe("A1 secrets and environment hygiene", () => {
   });
   it("only the OAuth client id, the checkout link, the bot-check site key, the passkey domain and feature switches are public env variables", () => {
     const used = new Set(sourceFiles().flatMap((f) => [...readFileSync(f, "utf8").matchAll(/NEXT_PUBLIC_[A-Z0-9_]+/g)].map((m) => m[0])));
-    expect([...used].sort()).toEqual(["NEXT_PUBLIC_CHECKOUT_URL", "NEXT_PUBLIC_GOOGLE_CLIENT_ID", "NEXT_PUBLIC_OVERBILL_MOCK_EXTRACTION", "NEXT_PUBLIC_OVERBILL_RP_ID", "NEXT_PUBLIC_PAYWALL", "NEXT_PUBLIC_TURNSTILE_SITE_KEY"]);
+    expect([...used].sort()).toEqual(["NEXT_PUBLIC_APP_VERSION", "NEXT_PUBLIC_CHECKOUT_URL", "NEXT_PUBLIC_GOOGLE_CLIENT_ID", "NEXT_PUBLIC_OVERBILL_MOCK_EXTRACTION", "NEXT_PUBLIC_OVERBILL_RP_ID", "NEXT_PUBLIC_PAYWALL", "NEXT_PUBLIC_TURNSTILE_SITE_KEY"]);
     expect(read(".env.example")).toMatch(/NEXT_PUBLIC_GOOGLE_CLIENT_ID=\s*$/m); // the example never carries a value
   });
   it(".gitignore blocks env files, keys, certificates and local backup dumps", () => {

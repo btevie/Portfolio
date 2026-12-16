@@ -29,6 +29,7 @@ import { setSound, useSound } from "@/lib/sound";
 import { setTactile, useTactile } from "@/lib/haptics";
 import { setCalm, useCalm } from "@/lib/prefs";
 import { EraseDialog } from "@/components/erase-dialog";
+import { FeedbackLink } from "@/components/feedback-link";
 import { Button, Disclosure, Field, fieldClass, Modal, Toggle } from "@/components/ui";
 import { DarkModeRow } from "@/components/theme-toggle";
 import { cn } from "@/lib/cn";
@@ -244,6 +245,10 @@ export function SettingsView() {
                   <Row label="Fictional example bills" hint={hasSample ? "Takes the examples out. Your own records stay." : "Loads a made-up set so you can try things out."}>
                     <Button onClick={() => { if (hasSample) actions.removeSample(); else if (hasOwnData(s)) setConfirm("sample"); else loadSample(); }}><FlaskConical className="size-4" aria-hidden />{hasSample ? "Remove sample data" : "Load sample data"}</Button>
                   </Row>
+                </Group>
+
+                <Group title="Beta feedback">
+                  <Row label="Send feedback" hint="Opens an email with the app version and browser basics. No bills, vendors, amounts or names are added."><FeedbackLink className="inline-flex min-h-10 items-center rounded-full border px-4 text-sm font-semibold hover:bg-muted">Write an email</FeedbackLink></Row>
                 </Group>
 
                 <Group title="Screen sharing">

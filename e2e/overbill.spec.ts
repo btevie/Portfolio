@@ -94,7 +94,7 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   const prompt = page.getByTestId("dupe-prompt");
   await expect(prompt).toBeVisible({ timeout: 15_000 });
-  await prompt.getByRole("button", { name: "Keep both bills" }).click();
+  await prompt.getByRole("button", { name: "Keep separate" }).click();
   const again = page.getByRole("link", { name: /See what we found|Open invoice/ });
   await expect(again).toBeVisible({ timeout: 15_000 });
   await again.click();
@@ -582,7 +582,7 @@ test("a file that is not a backup is refused and nothing changes", async ({ page
 
 test("one tap on the sample opens a real audit: exact amount first, next steps below the findings", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "See an overcharge caught" }).first().click();
+  await page.getByRole("link", { name: "Try sample messy bill" }).first().click();
   await expect(page).toHaveURL(/\/invoices\/inv-/);
   await expect(page.getByRole("heading", { name: "Findings" })).toBeVisible();
   const steps = page.getByTestId("next-steps");

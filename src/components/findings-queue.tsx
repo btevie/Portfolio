@@ -3,12 +3,12 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ListChecks } from "lucide-react";
 import { BulkBar, RowCheck, useSelection, type BulkAction } from "@/components/bulk-bar";
-import { Card, EmptyState, PageHeader, Pill, PillTabs } from "@/components/ui";
+import { buttonClass, Card, EmptyState, LinkButton, PageHeader, Pill, PillTabs } from "@/components/ui";
 import { formatMoney } from "@/lib/audit/money";
 import { useAudited } from "@/lib/data/hooks";
 import { actions } from "@/lib/data/store";
 import { downloadBlob } from "@/lib/download";
-import { DECISION_FOR, planBulk, queueCsv, queueKey, rankFindings, type BulkKind, type QueueItem, type QueueView } from "@/lib/findings-queue";
+import { DECISION_FOR, nextStep, planBulk, queueCsv, queueKey, rankFindings, type BulkKind, type QueueItem, type QueueView } from "@/lib/findings-queue";
 import { isTypingTarget } from "@/lib/keys";
 import { proofFor } from "@/lib/proof";
 import { cn } from "@/lib/cn";
@@ -24,7 +24,11 @@ const WORDS: Record<Exclude<BulkKind, "export">, { label: string; ask: string; d
 export function FindingsQueue() {
   const { state, audits } = useAudited();
   const [view, setView] = useState<QueueView>("decide");
-  const lanes = useMemo(() => rankFindings(state, audits, view), [state, audits, view]);
+  const [showApproved, setShowApproved] = useState(false);
+  const tuck = view === "decide" && !showApproved;
+  const lanes = useMemo(() => rankFindings(state, audits, view, tuck), [state, audits, view, tuck]);
+  // Approved findings are decided, so Decide now keeps them behind a toggle.
+  const approved = useMemo(() => (view === "decide" ? rankFindings(state, audits, "decide").flatMap((l) => l.items).filter((i) => i.decision === "confirmed").length : 0), [state, audits, view]);
   const items = useMemo(() => lanes.flatMap((l) => l.items), [lanes]);
   const sel = useSelection(items.map((i) => i.id));
   const byInvoice = useMemo(() => new Map(state.invoices.map((i) => [i.id, i])), [state.invoices]);
@@ -78,13 +82,14 @@ export function FindingsQueue() {
       {total > 0 && <BulkBar selected={sel.ids.size} total={total} onAll={sel.all} onClear={sel.clear} actions={bulk} />}
       <p className="sr-only" role="status" aria-live="polite">{notice}</p>
       {total > 0 && <p className="mt-2 text-xs text-muted-foreground">Keys: J/K move · X tick · C approve · H hold · D dismiss · E export · Shift+A tick all · Esc clear</p>}
+      {view === "decide" && approved > 0 && <button type="button" aria-pressed={showApproved} onClick={() => setShowApproved(!showApproved)} className="mt-3 min-h-11 cursor-pointer text-sm font-semibold text-primary hover:underline">{showApproved ? "Hide" : "Show"} {approved} approved</button>}
       {total === 0 ? (
-        <EmptyState icon={ListChecks} title={view === "held" ? "Nothing on hold" : "No open findings"}>{view === "held" ? "Findings you hold wait here until you take them off hold." : "When a bill is checked and something looks wrong, it is listed here."}</EmptyState>
+        <EmptyState icon={ListChecks} title={view === "held" ? "Nothing on hold" : approved ? "All decided" : "No open findings"} action={view === "held" || approved ? undefined : <LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>{view === "held" ? "Findings you hold wait here until you take them off hold." : approved ? "Everything left is approved. Show it above to start disputes." : "A bill with something wrong lists it here."}</EmptyState>
       ) : lanes.map((lane) => (
         <section key={lane.currency} aria-label={`${lane.currency} findings`} className="mt-5">
           <h2 className="flex items-baseline justify-between gap-3 font-heading text-base font-semibold"><span>{lane.currency} · {lane.items.length} finding{lane.items.length === 1 ? "" : "s"}</span><span className="num text-sm text-muted-foreground">{formatMoney(lane.atStake, lane.currency)} at stake</span></h2>
           <ul className="mt-2 space-y-2">
-            {lane.items.map((it, n) => <Row key={it.id} it={it} rank={n + 1} checked={sel.ids.has(it.id)} onToggle={() => sel.toggle(it.id)} proof={byInvoice.get(it.invoiceId) ? proofFor(it.finding, byInvoice.get(it.invoiceId)!).formula : ""} />)}
+            {lane.items.map((it, n) => <Row key={it.id} it={it} rank={n + 1} onApprove={() => actions.bulkDecide([it.id], "confirmed")} checked={sel.ids.has(it.id)} onToggle={() => sel.toggle(it.id)} proof={byInvoice.get(it.invoiceId) ? proofFor(it.finding, byInvoice.get(it.invoiceId)!).formula : ""} />)}
           </ul>
         </section>
       ))}
@@ -92,8 +97,8 @@ export function FindingsQueue() {
   );
 }
 
-function Row({ it, rank, checked, onToggle, proof }: { it: QueueItem; rank: number; checked: boolean; onToggle: () => void; proof: string }) {
-  const f = it.finding;
+function Row({ it, rank, checked, onToggle, proof, onApprove }: { it: QueueItem; rank: number; checked: boolean; onToggle: () => void; proof: string; onApprove: () => void }) {
+  const f = it.finding, next = nextStep(it);
   return (
     <li data-nav-row data-queue-id={it.id} tabIndex={-1} className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <Card className={cn("flex items-start gap-1 p-2 pr-4", checked && "ring-2 ring-primary/50")}>
@@ -110,7 +115,10 @@ function Row({ it, rank, checked, onToggle, proof }: { it: QueueItem; rank: numb
           <Link href={`/invoices/${it.invoiceId}?finding=${encodeURIComponent(f.id)}`} className="mt-1 block min-h-11 text-sm font-semibold hover:underline">{f.title}<span className="block text-xs font-normal text-muted-foreground">{it.vendorName} {it.number}</span></Link>
           {proof && <p className="num text-xs text-muted-foreground">{proof}</p>}
         </div>
-        <div className="shrink-0 py-1.5 text-right"><p className="num font-heading text-base font-semibold">{formatMoney(f.amountAtRisk, it.currency)}</p><p className="num text-xs text-muted-foreground" title="Amount at stake × confidence weight">score {it.score.replace(/\.?0+$/, "")}</p></div>
+        <div className="shrink-0 py-1.5 text-right"><p className="num font-heading text-base font-semibold">{formatMoney(f.amountAtRisk, it.currency)}</p><p className="num text-xs text-muted-foreground" title="Amount at stake × confidence weight">score {it.score.replace(/\.?0+$/, "")}</p>
+          {next.kind === "approve"
+            ? <button type="button" onClick={onApprove} className={cn(buttonClass("primary", "sm"), "mt-2")}>{next.label}</button>
+            : <Link href={`/invoices/${it.invoiceId}?finding=${encodeURIComponent(f.id)}`} className={cn(buttonClass("primary", "sm"), "mt-2")}>{next.label}</Link>}</div>
       </Card>
     </li>
   );

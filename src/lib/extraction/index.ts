@@ -7,6 +7,7 @@ import { absoluteAmounts, isCreditDocument } from "./credit";
 import { parseEmlSandboxed } from "./sandbox-parser";
 import { pdfLinesToText } from "./pdf-layout";
 import { hasTextLayer, MAX_PDF_PAGES, PdfPageLimitError, pdfToImages, readPdf, type PdfRead } from "./pdf";
+import { segmentPdf } from "./multi-invoice";
 import { analyzePages, groupLabel, missingPageNote, type PdfInvoiceGroup } from "./pdf-pages";
 import { crossCheckEInvoice, xcheckNotes } from "./einvoice-xcheck";
 import { pickInvoiceXml } from "../ingest/hybrid-pdf";
@@ -15,6 +16,7 @@ import { applyArithmeticRepair } from "./ocr-arithmetic";
 import { findContractEnd } from "../contract-end";
 import { lastOcrRepairs } from "./ocr-clean";
 import { reconcile } from "./reconcile";
+import { MAX_PAYLOAD_CHARS } from "../niche/types";
 import { eInvoiceToExtracted, looksLikeEInvoice, parseEInvoice } from "../audit/domains/einvoice";
 import { statementToText } from "./statement";
 import { isLocalAiOn, localAiEnrich } from "./local-ai";
@@ -91,7 +93,7 @@ function readHybrid(r: PdfRead): ExtractedInvoice | null {
     const out = eInvoiceToExtracted(inv);
     lastText = "";
     return {
-      ...out, method: "pdf", rawText: visible.slice(0, MAX_TEXT_CHARS),
+      ...out, ...(hit.xml.length <= MAX_PAYLOAD_CHARS ? { payloads: [{ kind: "einvoice" as const, text: hit.xml, name: hit.name.slice(0, 200) }] } : {}), method: "pdf", rawText: visible.slice(0, MAX_TEXT_CHARS),
       notes: [`Read from the invoice XML inside this PDF (${hit.name}): the amounts are exact, not read from the page.`, ...xcheckNotes(check), ...(out.notes ?? []).slice(1)],
       lowConfidence: check.status === "mismatch" ? [...new Set([...out.lowConfidence, "total" as const])] : out.lowConfidence,
     };
@@ -131,12 +133,12 @@ export async function splitPdfInvoices(data: ArrayBuffer): Promise<PdfPart[] | n
   const xml = pickInvoiceXml(r.attachments);
   if (xml) { try { parseEInvoice(xml.xml); return null; } catch { /* unreadable XML: the page is read instead, so it can still be split */ } }
   if (!hasTextLayer(r.pages)) return null;
-  const groups = analyzePages(r.pages);
+  const seg = segmentPdf(r.pages), groups = seg.segments.map((s) => s.group);
   if (groups.length < 2) return null;
   assertPageLimit(groups);
   return groups.map((g, i) => {
     const note = missingPageNote(g, i, groups.length);
-    return { label: groupLabel(g), pages: g.pages, text: visibleText(g.text.split("\n")), notes: [`${groupLabel(g)}: one of ${groups.length} invoices found in this file.`, ...(note ? [note] : [])], incomplete: !!note };
+    return { label: groupLabel(g), pages: g.pages, text: visibleText(g.text.split("\n")), notes: [`${groupLabel(g)}: one of ${groups.length} invoices found in this file.`, ...(seg.summaryPages.length ? [`Page ${seg.summaryPages.join(", ")} is a statement summary that repeats these invoices; it was left out so nothing is counted twice.`] : []), ...(note ? [note] : [])], incomplete: !!note };
   });
 }
 
@@ -178,7 +180,7 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     const xml = input.text ?? "";
     if (!looksLikeEInvoice(xml)) throw new Error("This XML is not a UBL, XRechnung or ZUGFeRD / Factur-X invoice.");
     lastText = "";
-    return eInvoiceToExtracted(parseEInvoice(xml));
+    return { ...eInvoiceToExtracted(parseEInvoice(xml)), ...(xml.length <= MAX_PAYLOAD_CHARS ? { payloads: [{ kind: "einvoice" as const, text: xml, name: input.name.slice(0, 200) }] } : {}) };
   }
   if (input.name.toLowerCase().endsWith(".csv") && (input.text ?? "").length > MAX_INPUT_CHARS) throw new Error("This CSV is too large to read safely. Split it into smaller files.");
   if (input.name.toLowerCase().endsWith(".csv")) return withCredit(canonicalizeText(input.text ?? ""), (t) => parseCsv(t, ctx.defaultCurrency));

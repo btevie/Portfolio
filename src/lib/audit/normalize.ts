@@ -17,9 +17,12 @@ export function normalizeVendor(name: string): string {
   vendorCache.set(name, out);
   return out;
 }
+/** A processor prefix such as "SQ *" or "PAYPAL *" is not part of the merchant's name ("Square Inc" has no "*"). */
+const PROCESSOR_PREFIX = /^\s*(?:(?:sq|square|pp|paypal|stripe|sp|tst|gg|zettle|izettle|sumup|mollie|paddle|pos|ach)\s*\*\s*)+/i;
 function computeVendor(name: string): string {
   const key = name
     .normalize("NFKC")
+    .replace(PROCESSOR_PREFIX, "")
     .toLowerCase()
     .replace(/\./g, "")
     .replace(/,/g, " ")
@@ -48,6 +51,24 @@ function computeNumber(n: string): string {
   const withoutLabel = source.replace(/^(?:(?:invoice|inv)(?=\b|\d|[:#.-])(?:\s*(?:no\.?|number))?|no\.?(?=\s|\d|[:#.-])|number(?=\s|\d|[:#.-]))\s*[:#.-]?\s*/, "");
   const s = withoutLabel.replace(/^#+/, "").replace(NON_ALNUM, "");
   return keyOr(s.replace(/^0+(?=\d)/, ""), n);
+}
+
+/**
+ * The invoice number with revision decorations removed, for spotting a bill re-issued under a changed number:
+ * "INV-500-A", "INV-500 rev1", "500 (2)", "500_v2", "500 copy" and "500/R2" all give "500".
+ * Only a trailing marker is dropped, never digits that belong to the number, and a number with nothing left returns "".
+ */
+const REVISION_TAIL = /(?:[\s._/-]*\((?:\d{1,2}|[a-z])\)|[\s._/-]+(?:rev(?:ision|ised)?|re-?issue[d]?|copy|dup(?:licate)?|corrected|amended|v|r)[\s._-]*\d{0,2}|[\s._/-]+[a-z](?![a-z0-9])|[\s._/-]+(?:rev(?:ision|ised)?|copy|dup(?:licate)?|corrected|amended|reissued?)|(?<=\d)(?:rev|r|v)\d{1,2})\s*$/i;
+const baseCache = new Map<string, string>();
+export function invoiceNumberBase(n: string): string {
+  const hit = baseCache.get(n);
+  if (hit !== undefined) return hit;
+  let s = n.normalize("NFKC").trim();
+  for (let k = 0; k < 2; k++) { const next = s.replace(REVISION_TAIL, ""); if (next === s) break; s = next; }
+  const out = /\d/.test(s) ? normalizeInvoiceNumber(s) : "";
+  if (baseCache.size > 5000) baseCache.clear();
+  baseCache.set(n, out);
+  return out;
 }
 
 // The same descriptions are normalised over and over (every earlier invoice, for every later one), so results are remembered.

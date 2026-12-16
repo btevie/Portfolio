@@ -32,10 +32,8 @@ import { downloadBlob } from "@/lib/download";
 import { inPeriod, overMinimum, PERIODS } from "@/lib/list-filters";
 import { localISODate, normalizeAmountInput } from "@/lib/parse-guards";
 import { usePrinting } from "@/lib/print";
-import { SAMPLE_AUDIT_HREF } from "@/components/sample-audit-cta";
 import { categoryOptions, codingOf, hasTag, inCategory, tagOptions, tagsOf, UNCODED } from "@/lib/ap/category";
-import { ClassBadge, EmptyState, LinkButton, MotionItem, MotionRow, Pill } from "@/components/ui";
-import { ContinueOn } from "@/components/continue-on";
+import { buttonClass, ClassBadge, EmptyState, LinkButton, MotionItem, MotionRow, Pill } from "@/components/ui";
 
 const noSubscribe = () => () => {};
 
@@ -291,7 +289,7 @@ export function InvoiceList() {
       </header>
 
       {state.invoices.length === 0 ? (
-        <EmptyState icon={FileText} title="No bills yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton><LinkButton href={SAMPLE_AUDIT_HREF}>Try a sample audit</LinkButton></div>}>Your bill history starts here. Add a bill to start checking for overcharges.</EmptyState>
+        <EmptyState icon={FileText} title="No bills yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>Your bill history starts here. Add a bill to start checking for overcharges.</EmptyState>
       ) : (
         <>
           <div className="mb-5">
@@ -366,15 +364,7 @@ export function InvoiceList() {
             )}
             {filtersOpen && <PeriodBreakdown rows={rows} />}
             {rows.length === 0 ? (
-              <EmptyState icon={Search} title="Nothing matches that" action={<div className="flex w-full flex-col items-center gap-2"><button type="button" onClick={clearFilters} className="min-h-11 text-sm font-semibold text-primary hover:underline">Clear filters</button><ContinueOn bare title="Or try" steps={[
-                ...(q.trim() ? [{ id: "q", label: `Clear the search “${q.trim().slice(0, 24)}”`, onClick: () => setQ("") }] : []),
-                ...(status !== "all" ? [{ id: "status", label: "Show every status", count: counts.all, onClick: () => set("status", "all") }] : []),
-                ...(vendorFilter ? [{ id: "vendor", label: "Show every vendor", onClick: () => set("vendor", "") }] : []),
-                ...(payFilter ? [{ id: "pay", label: "Any payment status", onClick: () => set("pay", "") }] : []),
-                ...(period ? [{ id: "period", label: "Any date", onClick: () => set("period", "") }] : []),
-                ...(counts.attention > 0 && status !== "attention" ? [{ id: "attn", label: "Look at flagged bills", count: counts.attention, onClick: () => { setQ(""); setMany({ status: "attention", vendor: "", pay: "", period: "", min: "", cur: "", quick: "" }); } }] : []),
-                { id: "recurring", label: "Check recurring charges", href: "/subscriptions" },
-              ].slice(0, 3)} /></div>}>Try a different search or filter to see more invoices.</EmptyState>
+              <EmptyState icon={Search} title="Nothing matches that" action={<button type="button" onClick={clearFilters} className={buttonClass("primary")}>Clear filters</button>}>Try a different search or filter.</EmptyState>
             ) : (
               <>
                 <div className="mt-5 space-y-2 md:hidden print:hidden">

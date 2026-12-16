@@ -53,6 +53,11 @@ export function cleanAp(x: unknown): { ap?: ApState; dropped: number; chainBroke
     for (const [k, v] of Object.entries(x.verified)) { if (safeKey(k) && isObj(v) && str(v.sig, 300) && day(v.on)) o[k] = { sig: v.sig, on: v.on }; else dropped++; }
     if (Object.keys(o).length) ap.verified = o;
   }
+  if (isObj(x.timingOk)) {
+    const o: NonNullable<ApState["timingOk"]> = {};
+    for (const [k, v] of Object.entries(x.timingOk)) { if (safeKey(k) && isObj(v) && str(v.sig, 120) && day(v.on)) o[k] = { sig: v.sig, on: v.on }; else dropped++; }
+    if (Object.keys(o).length) ap.timingOk = o;
+  }
   if (isObj(x.coding)) {
     const o: Record<string, CodingEntry> = {};
     for (const [k, v] of Object.entries(x.coding)) {

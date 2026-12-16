@@ -49,6 +49,7 @@ export function CommandPalette() {
       { id: "p-rec", label: "Disputes", icon: PiggyBank, run: go("/disputes") },
       { id: "p-pay", label: "Bills to pay", icon: Wallet, run: go("/pay-run") },
       { id: "p-close", label: "Month-end close", icon: Wallet, run: go("/close") },
+      { id: "p-forensics", label: "Forensic review", hint: "Contract limits, payment-rail signals, cross-entity checks, clawback dossier", icon: FileSpreadsheet, run: go("/forensics") },
       { id: "p-books", label: "Books and controls", hint: "Retainers, exports, workspaces, change log", icon: FileSpreadsheet, run: go("/books") },
       { id: "p-fq", label: "Findings: ranked list and bulk actions", icon: ListChecks, run: go("/findings") },
       { id: "p-tri", label: "Review queue (triage)", icon: Wallet, run: go("/triage") },

@@ -4,6 +4,7 @@ import { normalizeDescription, normalizeInvoiceNumber, parseISO } from "../audit
 import { splitCsv } from "../extraction/parsers";
 import { realBills } from "../parity/bills";
 import type { Invoice, ISODate } from "../types";
+import { billPaymentDays, paymentStartDay, postingFitsBill, SETTLEMENT_LAG_DAYS } from "../timing";
 import { addDays, cents, dayDiff, fromCents, make, money, type ReconFinding } from "./common";
 import { groupFindings, type StatementLink } from "./grouping";
 
@@ -46,24 +47,32 @@ export function quoteDrift(inv: Invoice, quotes: Quote[]): ReconFinding[] {
 }
 
 /* ───────────── statements ───────────── */
-export interface StatementLine { id: string; date: ISODate; ref: string; description: string; amount: string; kind: "charge" | "payment" | "credit" }
-export interface Statement { id: string; vendorId: string; label: string; currency: string; lines: StatementLine[] }
+export interface StatementLine { id: string; date: ISODate; ref: string; description: string; amount: string; kind: "charge" | "payment" | "credit"; /** The day the row cleared, when the statement gives one. `date` is the day it posted. */ settled?: ISODate }
+/** `opening` and `closing` are the balances the statement prints, signed: positive is owed to the vendor, negative is a credit in your favour. */
+export interface Statement { id: string; vendorId: string; label: string; currency: string; lines: StatementLine[]; opening?: string; closing?: string }
 
 const CREDITISH = /\b(credit|refund|reversal|storno|korting|adjustment|waiver|goodwill)\b/i;
 /** Rows of "date, reference, description, amount". A negative amount is a payment or a credit. */
-export function parseStatement(text: string): { lines: StatementLine[]; error?: string } {
+const BALANCE_ROW = /^\s*(opening|closing|balance\s+(?:b\/?f|c\/?f|brought|carried)|brought\s+forward|carried\s+forward|previous\s+balance|new\s+balance)\b/i;
+const OPENING_WORD = /^\s*(opening|balance\s+(?:b\/?f|brought)|brought\s+forward|previous)/i;
+export function parseStatement(text: string): { lines: StatementLine[]; error?: string; opening?: string; closing?: string } {
   const rows = splitCsv(text.trim(), text.includes(";") ? ";" : text.includes("\t") ? "\t" : ",").filter((r) => r.some((c) => c.trim()));
   if (rows[0] && /^(date|datum)$/i.test(rows[0][0].trim())) rows.shift();
   if (!rows.length) return { lines: [], error: "Paste rows like: 2026-10-05, INV-1001, Hosting October, 120.00" };
   if (rows.length > 500) return { lines: [], error: "Keep a statement under 500 rows." };
   const lines: StatementLine[] = [];
+  let opening: string | undefined, closing: string | undefined;
   for (const [n, r] of rows.entries()) {
-    const [date = "", ref = "", description = "", amount = ""] = r.map((c) => c.trim());
+    const [date = "", ref = "", description = "", amount = "", settled = ""] = r.map((c) => c.trim());
+    // "Opening balance" / "Closing balance" rows carry the printed balances, not a charge. A zero balance is allowed.
+    const bal = BALANCE_ROW.test(description) || BALANCE_ROW.test(ref) ? /^(-?)(\d{1,10}(?:\.\d{1,2})?)$/.exec(amount.replace(",", ".")) : null;
+    if (bal) { const v = `${bal[1] && !D(bal[2]).isZero() ? "-" : ""}${bal[2]}`; if (OPENING_WORD.test(description) || OPENING_WORD.test(ref)) opening = v; else closing = v; continue; }
     const m = /^(-?)(\d{1,10}(?:\.\d{1,2})?)$/.exec(amount.replace(",", "."));
     if (parseISO(date) === null || !m || D(m[2]).isZero()) return { lines: [], error: `Row ${n + 1} should be: date (YYYY-MM-DD), reference, description, amount (negative for a payment or credit).` };
-    lines.push({ id: `l${n + 1}`, date, ref: ref.slice(0, 60), description: description.slice(0, 120), amount: m[2], kind: m[1] ? (CREDITISH.test(description) ? "credit" : "payment") : "charge" });
+    lines.push({ id: `l${n + 1}`, date, ref: ref.slice(0, 60), description: description.slice(0, 120), amount: m[2], kind: m[1] ? (CREDITISH.test(description) ? "credit" : "payment") : "charge", ...(settled && parseISO(settled) !== null ? { settled } : {}) });
   }
-  return { lines };
+  if (!lines.length) return { lines: [], error: "Paste rows like: 2026-10-05, INV-1001, Hosting October, 120.00" };
+  return { lines, ...(opening !== undefined ? { opening } : {}), ...(closing !== undefined ? { closing } : {}) };
 }
 
 /** Statement against the bills you saved: orphan charges, amounts that differ, payments that do not match, and credits that do not match. */
@@ -96,7 +105,7 @@ function matchStatement(st: Statement, invoices: Invoice[], opt: { grouped?: Set
   const charges = st.lines.filter((x) => x.kind === "charge").sort((a, b) => Number(!!byRef(b.ref, charged)) - Number(!!byRef(a.ref, charged)));
   for (const l of charges) {
     let inv = byRef(l.ref, charged);
-    if (!inv && !normalizeInvoiceNumber(l.ref)) inv = charged.find((i) => !claimed.has(i.id) && cents(i.total) === cents(l.amount) && Math.abs(dayDiff(i.date, l.date)) <= 7);
+    if (!inv && !normalizeInvoiceNumber(l.ref)) inv = charged.find((i) => !claimed.has(i.id) && cents(i.total) === cents(l.amount) && postingFitsBill(i, l.date));
     if (!inv) { o(null, { key: `${st.id}:${l.id}`, kind: "orphan_charge", severity: cents(l.amount) >= 5000 ? "high" : "medium", title: `Statement charge with no bill: ${l.description || l.ref}`, detail: `The statement lists ${money(l.amount, st.currency)} on ${l.date} that matches none of your saved bills.`,
       expected: "A bill for this charge", actual: money(l.amount, st.currency), amount: fromCents(cents(l.amount)), evidence: [src(l)], uncertainty: "The bill may simply not be saved here yet." }, l.date); continue; }
     claimed.add(inv.id); matchedInv.set(inv.id, inv);
@@ -115,7 +124,11 @@ function matchStatement(st: Statement, invoices: Invoice[], opt: { grouped?: Set
     const got = paid.get(inv.id) ?? 0;
     if (!got && !matchedInv.has(inv.id)) continue;
     const total = cents(inv.total), claimedPaid = inv.paymentStatus === "paid" ? total : inv.paidAmount ? cents(inv.paidAmount) : 0;
-    if (got && got < total && claimedPaid > got) o(inv, { key: `${st.id}:${inv.id}:short`, kind: "payment_mismatch", severity: "high", title: `Paid in full here, short on the statement: ${inv.number}`, detail: `Your records show ${money(fromCents(claimedPaid), st.currency)} paid, the statement received ${money(fromCents(got), st.currency)}. ${money(fromCents(claimedPaid - got), st.currency)} is unaccounted for.`,
+    // A payment sent in the last days of the period may not have posted yet: that is timing, not a shortfall.
+    const sentDay = paymentStartDay(billPaymentDays(inv)), transit = !!sentDay && !!to && sentDay >= addDays(to, -SETTLEMENT_LAG_DAYS);
+    if (got && got < total && claimedPaid > got && transit) o(inv, { key: `${st.id}:${inv.id}:transit`, kind: "payment_mismatch", severity: "low", title: `Payment may still be in transit: ${inv.number}`, detail: `You sent it on ${sentDay}, within ${SETTLEMENT_LAG_DAYS} days of the statement's last day (${to}). The statement shows ${money(fromCents(got), st.currency)} so far. Check the next statement before treating it as short.`,
+      expected: money(fromCents(claimedPaid), st.currency), actual: money(fromCents(got), st.currency), amount: "0.00", evidence: [`Bill ${inv.number} sent ${sentDay}`, `Statement runs to ${to}`], uncertainty: "If it is still missing on the next statement, it is short." });
+    else if (got && got < total && claimedPaid > got) o(inv, { key: `${st.id}:${inv.id}:short`, kind: "payment_mismatch", severity: "high", title: `Paid in full here, short on the statement: ${inv.number}`, detail: `Your records show ${money(fromCents(claimedPaid), st.currency)} paid, the statement received ${money(fromCents(got), st.currency)}. ${money(fromCents(claimedPaid - got), st.currency)} is unaccounted for.`,
       expected: money(fromCents(claimedPaid), st.currency), actual: money(fromCents(got), st.currency), amount: fromCents(claimedPaid - got), evidence: [`Bill ${inv.number} total ${money(inv.total, st.currency)}`, `Payments on statement: ${money(fromCents(got), st.currency)}`], uncertainty: "A payment still in transit, or sent without the reference, would explain this." });
     else if (got > total) o(inv, { key: `${st.id}:${inv.id}:over`, kind: "payment_mismatch", severity: "medium", title: `Overpaid on the statement: ${inv.number}`, detail: `The statement received ${money(fromCents(got), st.currency)} against a ${money(inv.total, st.currency)} bill. ${money(fromCents(got - total), st.currency)} should be credited or refunded.`,
       expected: money(inv.total, st.currency), actual: money(fromCents(got), st.currency), amount: fromCents(got - total), evidence: [`Payments on statement: ${money(fromCents(got), st.currency)}`], uncertainty: "The extra may already be a credit on the account." });

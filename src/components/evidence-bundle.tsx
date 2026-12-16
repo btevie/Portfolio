@@ -5,6 +5,7 @@ import { buildBundle, replayBundle } from "@/lib/audit/replay";
 import { getSnapshotState } from "@/lib/data/store";
 import { downloadBlob } from "@/lib/download";
 import { Button, Disclosure } from "@/components/ui";
+import { MoreOptions } from "@/components/more-options";
 
 export function EvidenceBundleCard({ invoiceId, number }: { invoiceId: string; number: string }) {
   const [status, setStatus] = useState("");
@@ -20,7 +21,7 @@ export function EvidenceBundleCard({ invoiceId, number }: { invoiceId: string; n
   return (
     <Disclosure className="mb-4" title="Audit replay and evidence" subtitle="Run the checks again, or export the figures, findings and timeline">
       <p className="text-sm text-muted-foreground">The file holds this vendor&apos;s bills, your settings, decisions and disputes. Check it before sharing.</p>
-      <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" onClick={() => run(false)}>Re-run checks</Button><Button size="sm" onClick={() => run(true)}><Download className="size-3.5" aria-hidden />Download bundle</Button></div>
+      <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="primary" onClick={() => run(true)}><Download className="size-3.5" aria-hidden />Download bundle</Button><MoreOptions label="Re-run instead"><Button size="sm" onClick={() => run(false)}>Re-run checks</Button></MoreOptions></div>
       <p role="status" className="mt-2 text-sm">{status}</p>
     </Disclosure>
   );

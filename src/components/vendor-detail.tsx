@@ -1,4 +1,5 @@
 "use client";
+import { NicheTermsCard } from "@/components/niche/niche-terms-card";
 import { isSimulated } from "@/lib/evidence";
 import { VendorDiagnostics } from "@/components/vendor-diagnostics";
 import { VendorQuant } from "@/components/quant/vendor-quant";
@@ -192,6 +193,7 @@ export function VendorDetail({ id }: { id: string }) {
           </Disclosure>
 
           <ContractCard key={vendor.id} vendor={vendor} />
+          <NicheTermsCard key={`nt-${vendor.id}`} vendor={vendor} />
           <VendorLeverage key={`lev-${vendor.id}`} vendor={vendor} />
 
           <Disclosure title="Monitoring" subtitle={vendor.monitoring.enabled ? "On" : "Off"}>
@@ -237,7 +239,7 @@ function ContractCard({ vendor }: { vendor: Vendor }) {
     if (cancelled && parseISO(cancelled) === null) return setMsg({ ok: false, text: "Enter the day you ended the agreement as a real date." });
     if (minSpend && !/^\d{1,9}(\.\d{1,2})?$/.test(minSpend)) return setMsg({ ok: false, text: "The minimum spend is an amount such as 500 or 250.50." });
     if (grace && !/^\d{1,2}$/.test(grace)) return setMsg({ ok: false, text: "Grace period is a whole number of days, up to 99." });
-    const next = { ...(cancelled ? { cancelledOn: cancelled } : {}), ...(minSpend ? { minimumSpend: minSpend } : {}), ...(grace ? { graceDays: Number(grace) } : {}), ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}), ...(c?.tariffs?.length ? { tariffs: c.tariffs } : {}), ...(c?.usage?.length ? { usage: c.usage } : {}) };
+    const next = { ...(cancelled ? { cancelledOn: cancelled } : {}), ...(minSpend ? { minimumSpend: minSpend } : {}), ...(grace ? { graceDays: Number(grace) } : {}), ...(renewal ? { renewalDate: renewal } : {}), ...(notice ? { noticeDays: Number(notice) } : {}), ...(cap ? { upliftCapPct: cap } : {}), ...(c?.tariffs?.length ? { tariffs: c.tariffs } : {}), ...(c?.usage?.length ? { usage: c.usage } : {}), ...(c?.niche ? { niche: c.niche } : {}) };
     actions.updateVendor(vendor.id, { contract: Object.keys(next).length ? next : undefined });
     if (cancelled && cancelled !== c?.cancelledOn) void logMilestone({ kind: "cancellation_logged", vendorId: vendor.id, summary: `Agreement with ${vendor.name} ended on ${cancelled}` });
     setMsg({ ok: true, text: Object.keys(next).length ? "Saved. Overbill will use these in its checks and reminders." : "Contract details cleared." });

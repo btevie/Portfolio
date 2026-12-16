@@ -7,7 +7,6 @@ import { CalendarClock } from "lucide-react";
 import { EmptyState, LinkButton } from "@/components/ui";
 import { isSimulated } from "@/lib/evidence";
 import { DiscountWatch } from "@/components/ap/discount-watch";
-import { SAMPLE_AUDIT_HREF } from "@/lib/sample-href";
 import { D, formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
 import { actionQueue, dashboardMetrics, stakeByVendor } from "@/lib/data/selectors";
@@ -29,7 +28,7 @@ export function OutlookView() {
   const limit = (s: (typeof stats)[number]) => (s.vendor.billing === "variable" ? 15 : 5);
   const moved = stats.filter((s) => s.changePct !== null && s.changePct >= 5 && s.vendor.monitoring.enabled).sort((a, b) => b.changePct! - a.changePct!);
   if (!state.invoices.some((i) => !i.isCredit)) return (
-    <EmptyState icon={CalendarClock} title="Nothing to forecast yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton><LinkButton href={SAMPLE_AUDIT_HREF}>Try a sample bill</LinkButton></div>}>Add bills and your monthly spending and price changes show here.</EmptyState>
+    <EmptyState icon={CalendarClock} title="Nothing to forecast yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>Add bills and your monthly spending and price changes show here.</EmptyState>
   );
   return (
     <div className="grid min-w-0 gap-4">

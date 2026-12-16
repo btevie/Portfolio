@@ -1,5 +1,6 @@
 "use client";
 import { StorageBanner } from "@/components/storage-banner";
+import { TabConflictBanner } from "@/components/tab-conflict-banner";
 import { useCalm } from "@/lib/prefs";
 import { downloadBlob } from "@/lib/download";
 import { markBackedUp } from "@/lib/backup";
@@ -47,7 +48,7 @@ const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/pri
 
 const NAV = [
   { href: "/invoices", label: "Bills", icon: CuteBills, match: ["/invoices", "/vendors", "/subscriptions"] },
-  { href: "/dashboard", label: "Home", icon: CuteHome, match: ["/dashboard", "/pay-run", "/todo", "/close", "/books", "/findings", "/triage"] },
+  { href: "/dashboard", label: "Home", icon: CuteHome, match: ["/dashboard", "/pay-run", "/todo", "/close", "/books", "/forensics", "/findings", "/triage"] },
   { href: "/outlook", label: "Outlook", icon: CutePurse, match: ["/outlook"] },
   { href: "/disputes", label: "Disputes", icon: CuteChat, match: ["/disputes", "/reconcile"] },
   { href: "/settings", label: "Settings", icon: CuteSliders, match: ["/settings"] },
@@ -191,6 +192,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {hasSample && <div className={path === "/dashboard" ? "max-lg:hidden" : undefined}><SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} hasOwnBills={hasOwnData(appState)} /></div>}
           <QuickStrip path={path} />
           {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. <button type="button" onClick={() => { downloadBlob(JSON.stringify({ ...appState, exportedAt: new Date().toISOString() }, null, 2), "overbill-backup.json", "application/json"); markBackedUp(); }} className="ml-1 min-h-8 cursor-pointer font-semibold underline underline-offset-2">Download a copy now</button>, then free space by deleting old bills or clearing other site data.</div>}
+          <TabConflictBanner />
           <StorageBanner />
           {persist.dropped > 0 && <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div>}
 

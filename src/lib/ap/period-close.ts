@@ -6,9 +6,10 @@ import { isOpen, type Audits } from "../data/selectors";
 import { STATUS_LABEL } from "../format";
 import type { AppState, AuditFinding, Invoice, ISODate } from "../types";
 import { priorPeriodAdjustments, isVoided } from "../ledger/adjustments";
+import { expectedBills, intervalWords } from "../expected-bills";
 import { driftScan, isDriftHeld } from "./payee-drift";
 
-export type CloseItemId = "unreviewed" | "disputes" | "credits" | "uncoded" | "payee" | "overdue" | "adjustments";
+export type CloseItemId = "unreviewed" | "disputes" | "credits" | "uncoded" | "payee" | "overdue" | "adjustments" | "expected";
 export interface CloseRow { id: string; label: string; detail: string; href: string }
 export interface CloseItem { id: CloseItemId; title: string; hint: string; count: number; rows: CloseRow[]; done: boolean }
 export interface CloseChecklist { period: string; items: CloseItem[]; openItems: number; ready: boolean; billsInPeriod: number }
@@ -45,6 +46,7 @@ export function closeChecklist(state: AppState, audits: Audits, period: string, 
   const payee = inPeriod.filter((i) => isDriftHeld(drift[i.id]));
   const overdue = bills.filter((i) => i.paymentStatus !== "paid" && parseISO(i.dueDate) !== null && i.dueDate <= end && i.date <= end && i.dueDate < today);
 
+  const expected = expectedBills(bills.filter((i) => i.date <= end), today < end ? today : end, { closeDate: end });
   const mk = (id: CloseItemId, title: string, hint: string, rows: CloseRow[]): CloseItem => ({ id, title, hint, count: rows.length, rows, done: rows.length === 0 });
   const items = [
     mk("unreviewed", "Unreviewed bills", "Bills with a finding you have not confirmed, dismissed or resolved.", unreviewed.map((i) => ({ id: i.id, label: label(i), detail: audits[i.id] ? `${openOf(i).length} open finding${openOf(i).length === 1 ? "" : "s"}` : "Not audited yet", href: `/invoices/${i.id}` }))),
@@ -54,7 +56,8 @@ export function closeChecklist(state: AppState, audits: Audits, period: string, 
     mk("payee", "Payment details to verify", "Bills whose bank details differ from the confirmed ones.", payee.map((i) => ({ id: i.id, label: label(i), detail: drift[i.id].headline, href: `/invoices/${i.id}` }))),
     mk("overdue", "Unpaid and due by month end", "Bills past their due date at the end of the month that are still unpaid.", overdue.map((i) => ({ id: i.id, label: label(i), detail: `${balanceDue(i)} ${i.currency} due ${i.dueDate}`, href: `/invoices/${i.id}` }))),
     mk("adjustments", "Corrections to earlier months", "Bills voided or credited after their month was signed off. Those months stay as signed; carry the change into this one.", adjustments.map((a) => ({ id: `${a.invoiceId}:${a.kind}`, label: a.text, detail: `${a.amount} ${a.currency} · ${a.on}`, href: `/invoices/${a.invoiceId}` }))),
+    mk("expected", "Bills that have not arrived", "Vendors that bill on a steady rhythm and have not sent this period's bill yet. Chase them or accrue it. Not a blocker.", expected.map((e) => ({ id: `${e.vendorId}:${e.currency}`, label: e.vendorName, detail: `${intervalWords(e.intervalDays)}; expected ${e.expectedOn}${e.state === "overdue" ? `, ${e.daysLate} days late` : ""}; last ${e.lastNumber} on ${e.lastDate}`, href: `/vendors/${e.vendorId}` }))),
   ];
-  const openItems = items.reduce((a, i) => a + i.count, 0);
-  return { period, items, openItems, ready: items.every((i) => i.id === "disputes" || i.id === "adjustments" || i.done), billsInPeriod: inPeriod.length };
+  const openItems = items.reduce((a, i) => a + (i.id === "expected" ? 0 : i.count), 0); // a bill that has not arrived is a prompt, never a blocker
+  return { period, items, openItems, ready: items.every((i) => i.id === "disputes" || i.id === "adjustments" || i.id === "expected" || i.done), billsInPeriod: inPeriod.length };
 }

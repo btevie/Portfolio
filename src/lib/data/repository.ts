@@ -18,6 +18,8 @@ export interface Repository {
   /** Returns false when the state could not be persisted (storage full or blocked). */
   save(state: AppState): boolean;
   clear(): void;
+  /** True when another tab has written newer data than this tab last read or wrote, so saving now would silently replace it. */
+  changedElsewhere?(): boolean;
 }
 
 const KEY = "overbill:v1";
@@ -86,7 +88,14 @@ export const damagedData = () => corrupt;
 /** Starts fresh but leaves snapshots, the second copy and the quarantined text alone. */
 export function safeReset() { try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(BIG_KEY); } catch { /* ignore */ } corrupt = null; }
 
+/** Plain (unlocked, small-data) mode only: the stored text is not what this tab last saw. Big data and the lock have their own change signals. */
+function storedChangedSinceSeen(): boolean {
+  if (typeof window === "undefined" || vaultEnabled() || isBig()) return false;
+  try { const raw = window.localStorage.getItem(KEY); return raw !== null && raw !== lastRaw; } catch { return false; }
+}
+
 export const localRepository: Repository = {
+  changedElsewhere: storedChangedSinceSeen,
   load() {
     if (isBig()) return null; // the store waits for hydrateBig()
     try {

@@ -36,6 +36,27 @@ import { amountOrRaw } from "@/lib/parse-guards";
 import { usePrinting } from "@/lib/print";
 import { Button, Card, Disclosure, EmptyState, Field, fieldClass, LinkButton, Modal, SPRING } from "@/components/ui";
 import { ContinueOn } from "@/components/continue-on";
+import { CREDIT_WAIT_NUDGE, creditWaits } from "@/lib/dispute-credit-wait";
+
+/** Credits and refunds the vendor promised and has not delivered, oldest first. Shows nothing until there is one. */
+function CreditWaitList({ records }: { records: RecoveryRecord[] }) {
+  const day = today();
+  const waits = useMemo(() => creditWaits(records, day), [records, day]);
+  if (!waits.length) return null;
+  const aged = waits.filter((w) => w.band !== "waiting").length;
+  return (
+    <Disclosure className="mb-3 ring-1 ring-line" title={`Waiting on a credit or refund (${waits.length})`} subtitle={aged ? `${aged} promised more than ${CREDIT_WAIT_NUDGE} days ago` : "Promised, not received yet"} defaultOpen={aged > 0}>
+      <ul data-testid="credit-waits" className="divide-y divide-border/60 px-4 pb-3 text-sm">
+        {waits.map((w) => (
+          <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <Link href={`/disputes?case=${w.id}`} className="inline-flex min-h-9 min-w-0 items-center text-left hover:underline"><span className="break-words"><span className="font-medium">{w.vendorName}</span> <span className="text-xs text-muted-foreground">{w.title}</span></span></Link>
+            <span className="num text-right"><span className="font-semibold">{formatMoney(w.owed, w.currency)}</span> <span className={cn("block text-xs", w.band === "overdue" ? "font-medium text-bad" : w.band === "aging" ? "font-medium text-warn" : "text-muted-foreground")}>{w.days} day{w.days === 1 ? "" : "s"} since the promise</span></span>
+          </li>
+        ))}
+      </ul>
+    </Disclosure>
+  );
+}
 
 /** One click to the next stage. */
 const NEXT: Partial<Record<RecoveryStatus, { to: RecoveryStatus; label: string }>> = {
@@ -109,6 +130,7 @@ export function Recovery() {
 
       <p className="mb-2 text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check quotes and statements</Link></p>
       <ClawbackWatch />
+      <CreditWaitList records={state.recovery} />
       <div className="grid grid-cols-1 gap-3">
         <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
           <div role="group" aria-label="Dispute counts" className={cn("grid grid-cols-3 gap-1 rounded-[1.5rem] bg-muted p-1.5", state.recovery.length === 0 && "lg:col-span-2")}>
@@ -193,7 +215,7 @@ export function Recovery() {
           {sel.on && <BulkBar selected={picked.length} total={matched.length} onAll={sel.all} onClear={sel.clear} actions={bulkActions} />}
 
           {state.recovery.length === 0 ? (
-            <Card className="mt-3"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<div className="flex flex-wrap justify-center gap-2"><LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton><LinkButton href="/demo?to=top">See a sample dispute</LinkButton></div>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
+            <Card className="mt-3"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
           ) : list.length === 0 ? (
             <div className="mt-3 space-y-3 rounded-xl bg-card px-4 py-6"><p className="text-center text-sm text-muted-foreground">{lateOnly ? "No overdue follow-ups here." : `No ${filter === "resolved" ? "resolved" : "pending"} disputes.`}</p><ContinueOn bare title="Try this instead" steps={[...(lateOnly ? [{ id: "all-open", label: "Show every case in this list", count: groups[filter].length, onClick: () => setLateOnly(false) }] : []), ...(filter !== "all" && groups.all.length ? [{ id: "all", label: "Show all disputes", count: groups.all.length, onClick: () => show("all") }] : []), ...(filter === "resolved" && groups.pending.length ? [{ id: "pending", label: "See your pending disputes", count: groups.pending.length, onClick: () => show("pending") }] : []), ...(filter === "pending" && groups.resolved.length ? [{ id: "resolved", label: "Look back at closed cases", count: groups.resolved.length, onClick: () => show("resolved") }] : []), { id: "upload", label: "Check another bill", href: "/invoices/new" }].slice(0, 3)} /></div>
           ) : (

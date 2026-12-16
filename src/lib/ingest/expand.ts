@@ -2,6 +2,7 @@ import type { EmlContent } from "../extraction/eml";
 import { parseEmlSandboxed } from "../extraction/sandbox-parser";
 import { convertFile, extOf, fingerprint, INTAKE_EXT, makeFile, type Converted } from "./convert";
 import type { Decoder } from "./images";
+import { releaseBuffer, type BatchGuard } from "./batch-guard";
 import { msgToEml } from "./msg";
 import { readZip } from "./zip";
 
@@ -10,10 +11,11 @@ export const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
 const IMAGE_NAME = /\.(png|jpe?g|webp|heic|heif|tiff?|bmp)$/i;
 
 /** `taken` means the email's attachments are already in `files`; otherwise the email itself is still to be dealt with. */
-export interface Expanded extends Converted { mails: { name: string; mail: EmlContent; file: File; taken: boolean }[] }
+export interface Expanded extends Converted { mails: { name: string; mail: EmlContent; file: File; taken: boolean }[]; /** True when the person stopped the run: what was opened so far is returned, nothing is deduplicated. */ cancelled?: boolean; /** Why the run stopped early on memory or storage pressure. Files not opened are listed in `rejected`. */ paused?: "memory" | "storage" }
 
 export interface Progress { done: number; total: number; name: string }
-export interface ExpandOptions { parse?: (b: ArrayBuffer) => Promise<EmlContent>; decode?: Decoder; onProgress?: (p: Progress) => void }
+export interface ExpandOptions { parse?: (b: ArrayBuffer) => Promise<EmlContent>; decode?: Decoder; onProgress?: (p: Progress) => void; /** Stops between files. The file being read when it fires is finished, then the run ends. */ signal?: AbortSignal; /** Asked before each file: waits while memory clears, stops the run cleanly when it does not or storage is full. */ guard?: BatchGuard }
+const tick = () => new Promise<void>((r) => setTimeout(r, 0)); // lets the page paint and answer clicks between files
 
 /**
  * Opens whatever was dropped, on this device: ZIP bundles, saved emails (.eml and Outlook .msg, with their attachments), spreadsheets, bank
@@ -27,19 +29,30 @@ export async function expandBundle(input: File[], parseOrOpts: ExpandOptions | (
   let total = Math.min(input.length, 100), done = 0;
   const take = (c: Converted) => { out.files.push(...c.files); out.texts.push(...c.texts); out.statements.push(...c.statements); out.notes.push(...c.notes); out.rejected.push(...c.rejected); };
   async function one(f: File, fromZip: boolean) {
+    if (o.signal?.aborted) return;
+    if (out.paused) { out.rejected.push({ name: f.name, reason: `${f.name}: not opened (the run paused). Add it again in a smaller batch.` }); done++; return; }
+    if (o.guard) {
+      const g = await o.guard(f.size);
+      if (!g.ok) { out.paused = g.reason; out.notes.push(g.message); out.rejected.push({ name: f.name, reason: `${f.name}: not opened (${g.reason === "memory" ? "low memory" : "storage full"}). Add it again later.` }); done++; return; }
+      if (g.note && !out.notes.includes(g.note)) out.notes.push(g.note);
+    }
     o.onProgress?.({ done, total, name: f.name });
-    try { await open(f, fromZip); } finally { done++; o.onProgress?.({ done, total, name: f.name }); }
+    // One file that cannot even be looked at (deleted, unreadable, a reader that throws) is listed with its reason; the others carry on.
+    try { await open(f, fromZip); } catch (e) { out.rejected.push({ name: f.name, reason: `${f.name}: ${e instanceof Error && e.message ? e.message : "could not be read."}` }); } finally { done++; o.onProgress?.({ done, total, name: f.name }); await tick(); }
   }
   async function open(f: File, fromZip: boolean) {
     let ext = extOf(f.name);
     if (ext === "zip" && !fromZip) {
       if (f.size > MAX_ARCHIVE_BYTES) { out.rejected.push({ name: f.name, reason: `${f.name} is larger than 25 MB.` }); return; }
+      const zipBuf = await f.arrayBuffer();
       try {
-        const z = await readZip(await f.arrayBuffer(), WANTED);
+        const z = await readZip(zipBuf, WANTED);
         total += z.files.length;
-        for (const e of z.files) await one(makeFile(e.name, e.data as BlobPart), true);
+        // Each entry is dropped as soon as it is read, so a big archive never holds every file at once.
+        for (const e of z.files) { const data = e.data; e.data = new Uint8Array(0); await one(makeFile(e.name, data as BlobPart), true); }
         out.notes.push(`${f.name}: ${z.files.length} file${z.files.length === 1 ? "" : "s"} unpacked on this device.`, ...z.skipped.slice(0, 5));
       } catch (e) { out.rejected.push({ name: f.name, reason: `${f.name}: ${e instanceof Error ? e.message : "could not be opened."}` }); }
+      finally { releaseBuffer(zipBuf); }
       return;
     }
     if (ext === "msg" && f.size <= MAX_ARCHIVE_BYTES) {
@@ -48,7 +61,8 @@ export async function expandBundle(input: File[], parseOrOpts: ExpandOptions | (
     }
     if ((ext !== "eml" && ext !== "msg") || f.size > MAX_ARCHIVE_BYTES) { take(await convertFile(f, { decode: o.decode })); return; }
     let mail: EmlContent;
-    try { mail = await parse(await f.arrayBuffer()); } catch { out.files.push(f); return; } // the normal reader will say what is wrong
+    const mailBuf = await f.arrayBuffer();
+    try { mail = await parse(mailBuf); } catch { out.files.push(f); return; } finally { releaseBuffer(mailBuf); } // the normal reader will say what is wrong
     const files = mail.files ?? [];
     const docs = [...mail.pdfs, ...files.filter((x) => !IMAGE_NAME.test(x.name))];
     // Pictures are usually logos; they are only used when there is nothing else and no billing table.
@@ -63,7 +77,8 @@ export async function expandBundle(input: File[], parseOrOpts: ExpandOptions | (
     }
     out.mails.push({ name: f.name, mail, file: f, taken: attached.length > 0 });
   }
-  for (const f of input.slice(0, 100)) await one(f, false);
+  for (const f of input.slice(0, 100)) { if (o.signal?.aborted) break; await one(f, false); }
+  if (o.signal?.aborted) { out.cancelled = true; return out; }
   if (input.length > 100) out.notes.push(`${input.length - 100} files were not opened: add at most 100 at once.`);
   await dedupe(out);
   return out;

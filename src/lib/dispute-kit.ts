@@ -117,13 +117,23 @@ export const TONE_LABEL: Record<DisputeTone, string> = { friendly: "Friendly", f
 export const TONE_DAYS: Record<DisputeTone, number> = { friendly: 14, firm: 14, final: 7 };
 export interface ToneOptions { tone: DisputeTone; /** The person says this bill was collected by SEPA direct debit. */ sepa?: boolean; /** Agreed rates, vendor terms and earlier bills, so the sources can name them. */ cite?: CiteContext }
 
+/** Four to five short labelled lines: which invoice, how much is in question, what is asked, and by when. Plain text, nothing to sign in to. */
+function referenceBlock(invoice: Invoice, request: DisputeRequest, amountAtStake: string | null, tone: DisputeTone, money: (v: string) => string): string[] {
+  const rows: [string, string][] = [
+    ["Invoice", `${invoice.number}, dated ${fmtDate(invoice.date)}, total ${money(invoice.total)}`],
+    ...(amountAtStake ? [["Amount in question", `up to ${amountAtStake}`] as [string, string]] : []),
+    ["What I ask", REQUEST_LABEL[request]],
+    ...(tone !== "friendly" ? [["Reply within", `${TONE_DAYS[tone]} days`] as [string, string]] : []),
+  ];
+  return rows.map(([k, v]) => `${k}: ${v}`);
+}
+
 export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: FindingDecision | undefined, senderName: string, request: DisputeRequest = defaultRequest(f), opts: ToneOptions = { tone: "friendly" }): DisputeKit {
   const confirmed = decision === "confirmed";
   const money = (v: string) => formatMoney(v, invoice.currency);
   const amountAtStake = D(f.amountAtRisk).gt(0) ? money(f.amountAtRisk) : null;
   const lines = relatedLines(invoice, f).map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: money(l.unitPrice), total: money(l.total), kind: l.kind }));
   const subject = `${opts.tone === "final" ? "Final notice: disputed" : confirmed ? "Query on" : "Clarification requested for"} invoice ${invoice.number} (${fmtDate(invoice.date)})`;
-  const lineRef = lines.length === 1 ? `, line "${lines[0].description}"` : "";
   const hasCompare = f.expected && f.actual && f.difference && f.difference !== "—";
   const legalNote = trapSpecificGuidance(f);
   const citations = citationsFor(f, invoice, opts.cite);
@@ -143,7 +153,10 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
     greeting,
     "",
     ...(opts.tone === "friendly" ? ["I hope you are well.", ""] : []),
-    `I'm reviewing invoice ${invoice.number} dated ${fmtDate(invoice.date)} for ${money(invoice.total)}${lineRef}. ${confirmed ? "Our records show" : "It appears that"}: ${f.explanation}`,
+    // Reference block first: a billing team can find the invoice and the ask without reading the paragraph.
+    ...referenceBlock(invoice, request, amountAtStake, opts.tone, money),
+    "",
+    `${lines.length === 1 ? `On the line "${lines[0].description}": ` : ""}${confirmed ? "Our records show" : "It appears that"}: ${f.explanation}`,
     ...(legalNote ? ["", `For reference, my understanding of the rules (please correct me if I have this wrong): ${legalNote}`] : []),
     ...table,
     ...(amountAtStake ? ["", `The amount in question is up to ${amountAtStake} including tax.`] : []),

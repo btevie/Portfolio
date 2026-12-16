@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { ContractWindow } from "@/components/ui/domain-icons";
 import { contractCountdowns } from "@/lib/contract-end";
+import { renewalAlerts } from "@/lib/renewal-alerts";
 import { useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
 
@@ -11,6 +12,7 @@ import { cn } from "@/lib/cn";
 export function ContractCountdown() {
   const state = useAppState();
   const items = useMemo(() => contractCountdowns(state.vendors, undefined, undefined, state.invoices), [state.vendors, state.invoices]);
+  const alerts = useMemo(() => new Map(renewalAlerts(state.vendors, state.invoices).map((a) => [a.vendorId, a])), [state.vendors, state.invoices]);
   if (!items.length) return null;
   return (
     <section aria-label="Contracts ending soon" className="bg-card px-4 py-3 text-sm" data-testid="contract-countdown">
@@ -23,6 +25,8 @@ export function ContractCountdown() {
               {c.phase === "passed" ? "Notice date passed" : c.phase === "closing" ? `Cancel window closes in ${c.cancelInDays} day${c.cancelInDays === 1 ? "" : "s"}` : `Cancel window open for ${c.cancelInDays} more days`}
               {" · "}{c.noticeEntered ? `${c.noticeDays}-day notice (yours)` : "one month's notice assumed, add yours on the vendor page"}
               {c.lastBill ? ` · last bill ${c.lastBill.label}` : ""}
+              {alerts.get(c.vendorId)?.kind === "rate_lock" ? " · rate lock ends here" : ""}
+              {alerts.get(c.vendorId)?.worstCaseMinor !== alerts.get(c.vendorId)?.lastBillMinor ? ` · up to ${alerts.get(c.vendorId)?.currency} ${alerts.get(c.vendorId)?.worstCase} at your price cap` : ""}
             </span>
           </li>
         ))}

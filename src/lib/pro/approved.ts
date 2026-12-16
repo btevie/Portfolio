@@ -18,7 +18,7 @@ const num = (s: string | undefined): string | undefined => { const t = s?.trim()
 
 const H = {
   item: /^(item|description|task|service|activity|role|person|name|employee|consultant|resource|product|omschrijving|taak)$/,
-  qty: /^(qty|quantity|units|hours|hrs|hour|uren|aantal|days|approved_?(qty|hours|units))$/,
+  qty: /^(qty|quantity|units|hours|hrs|hour|uren|aantal|days|(approved|received|delivered)_?(qty|quantity|hours|units)|received|delivered)$/,
   price: /^(rate|price|unit_?price|hourly_?rate|unit_?cost|tarief|prijs|approved_?(rate|price))$/,
   date: /^(date|day|datum|month|period|maand)$/,
 };
@@ -54,7 +54,7 @@ export function parseApprovedCsv(text: string, kind: ApprovedKind, opts: { month
     const k = normalizeDescription(match), cur = sums.get(k);
     if (cur) { if (qty !== undefined) cur.qty = (cur.qty ?? D(0)).plus(qty); if (price !== undefined && cur.price === undefined) cur.price = price; } else sums.set(k, { match, ...(qty !== undefined ? { qty: D(qty) } : {}), ...(price !== undefined ? { price } : {}) });
   }
-  const lines = [...sums.values()].map<ApprovedLine>((s) => ({ match: s.match, ...(kind !== "rate_card" && s.qty ? { quantity: s.qty.toString() } : {}), ...(s.price !== undefined ? { unitPrice: s.price } : {}) }));
+  const lines = [...sums.values()].map<ApprovedLine>((s) => ({ match: s.match, ...(kind !== "rate_card" && s.qty ? { quantity: s.qty.toString() } : {}), ...(s.price !== undefined && kind !== "receipt" ? { unitPrice: s.price } : {}) }));
   if (!lines.length) return { lines: [], error: "No usable rows. Each row needs an item and a quantity (or a rate).", skipped };
   if (lines.length > MAX_APPROVED_LINES) return { lines: [], error: `Keep it under ${MAX_APPROVED_LINES} items.`, skipped };
   if (kind !== "rate_card" && lines.every((l) => l.quantity === undefined)) return { lines: [], error: "That file has no quantities or hours.", skipped };
@@ -94,7 +94,7 @@ export function matchApproved(inv: Invoice): ApprovedCheck {
       // Money at the billed unit price, rounded once.
       const overQtyMinor = toMinor(over.times(unit).toFixed(8), cur);
       let priceExcess = D(0);
-      if (a.unitPrice !== undefined) for (const l of lines) { const lu = D(l.unitPrice); if (lu.gt(D(a.unitPrice))) priceExcess = priceExcess.plus(lu.minus(D(a.unitPrice)).times(D(l.quantity))); }
+      if (a.unitPrice !== undefined && doc.kind !== "receipt") for (const l of lines) { const lu = D(l.unitPrice); if (lu.gt(D(a.unitPrice))) priceExcess = priceExcess.plus(lu.minus(D(a.unitPrice)).times(D(l.quantity))); }
       const overPriceMinor = toMinor(priceExcess.toFixed(8), cur);
       const status: ApprovedStatus = over.gt(0) && overPriceMinor > BigInt(0) ? "both" : over.gt(0) ? "over_quantity" : overPriceMinor > BigInt(0) ? "over_price" : approvedQty !== null && qty.lt(approvedQty) ? "under" : "ok";
       rows.push({ docId: doc.id, kind: doc.kind, docName: doc.name, match: a.match, lineId: lines[0].id, lineIds: lines.map((l) => l.id), billedQty: qty.toString(), approvedQty: approvedQty?.toString() ?? null, billedUnit: unit.toDecimalPlaces(4).toString(), approvedUnit: a.unitPrice ?? null, overQty: over.toString(), overQtyMinor: overQtyMinor.toString(), overPriceMinor: overPriceMinor.toString(), status });
@@ -106,7 +106,7 @@ export function matchApproved(inv: Invoice): ApprovedCheck {
   return { rows, outOfScope };
 }
 
-const KIND_LABEL: Record<ApprovedKind, string> = { quote: "quote", po: "purchase order", timesheet: "timesheet", rate_card: "rate card" };
+const KIND_LABEL: Record<ApprovedKind, string> = { quote: "quote", po: "purchase order", timesheet: "timesheet", rate_card: "rate card", receipt: "delivery receipt" };
 export const approvedKindLabel = (k: ApprovedKind) => KIND_LABEL[k];
 
 /** Findings from the attached documents: billed beyond approved units or hours, priced above the approved rate, or not in the approved scope at all. */
@@ -120,13 +120,13 @@ export const approvedRules: Rule = (inv) => {
       const risk = withTax(D(fromMinor(BigInt(r.overQtyMinor), inv.currency)), lineTaxFactor(inv, line.taxRate));
       findings.push(makeFinding(inv, {
         ruleId: "contract_rate", key: `pro-units-${r.docId}-${line.id}`, classification: "REVIEW_NEEDED", severity: "high",
-        title: `Billed ${r.billedQty}, ${kind} allows ${r.approvedQty}: "${r.match}"`,
-        explanation: `The ${kind} "${r.docName}" ${r.kind === "timesheet" ? "records" : "approves"} ${r.approvedQty} for this item. The bill charges ${r.billedQty}, which is ${r.overQty} more.`,
+        title: r.kind === "receipt" ? `Billed ${r.billedQty}, only ${r.approvedQty} received: "${r.match}"` : `Billed ${r.billedQty}, ${kind} allows ${r.approvedQty}: "${r.match}"`,
+        explanation: r.kind === "receipt" ? `The ${kind} "${r.docName}" shows ${r.approvedQty} received for this item. The bill charges ${r.billedQty}, which is ${r.overQty} more than arrived.` : `The ${kind} "${r.docName}" ${r.kind === "timesheet" ? "records" : "approves"} ${r.approvedQty} for this item. The bill charges ${r.billedQty}, which is ${r.overQty} more.`,
         expected: `${r.approvedQty} units`, actual: `${r.billedQty} units`, difference: formatMoney(risk, inv.currency),
         evidence: [`Bill line "${line.description}": ${r.billedQty} at ${r.billedUnit}`, `${kind[0].toUpperCase()}${kind.slice(1)} "${r.docName}": ${r.approvedQty}`, `Extra units at the billed price: ${m(r.overQtyMinor)}`],
         confidence: "high", confidenceReason: `Compares the bill with the ${kind} you attached.`,
-        uncertainty: r.kind === "timesheet" ? "Time logged somewhere else, or an approved change order, can explain extra hours." : "A change order or a later approval can explain extra units.",
-        recommendedAction: `Send the ${kind} and ask for the extra ${r.overQty} to be credited or approved in writing.`, amountAtRisk: risk,
+        uncertainty: r.kind === "receipt" ? "A part delivery still on its way, or a receipt that was not updated, can explain the gap." : r.kind === "timesheet" ? "Time logged somewhere else, or an approved change order, can explain extra hours." : "A change order or a later approval can explain extra units.",
+        recommendedAction: r.kind === "receipt" ? `Ask the vendor to credit the ${r.overQty} not received, or to prove it was delivered.` : `Send the ${kind} and ask for the extra ${r.overQty} to be credited or approved in writing.`, amountAtRisk: risk,
       }));
     }
     if (r.overPriceMinor !== "0" && r.approvedUnit !== null) {

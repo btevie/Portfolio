@@ -1,7 +1,9 @@
+import { cleanNicheTerms, cleanPayloads } from "../niche/validate";
 import { bracketDepth, within } from "../../security/budget";
 import { isCurrency } from "../currencies";
 import { cleanAp, cleanDetails } from "../ap/validate";
 import { cleanGuard } from "../guard/validate";
+import { cleanForensic } from "../forensic/validate";
 import { cleanActivity, cleanRetainers } from "../pro/validate";
 import { MAX_CREDIT_EVENTS } from "../credits";
 import { isValidDecimal, MAX_INT_DIGITS } from "../audit/money";
@@ -23,6 +25,8 @@ const str = (x: unknown, max = 500): x is string => typeof x === "string" && x.l
 const recordId = (x: unknown): x is string => typeof x === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/.test(x);
 // Credit notes are unsupported, so a negative amount in saved or restored data is never legitimate.
 const dec = (x: unknown): x is string => typeof x === "string" && !x.trim().startsWith("-") && isValidDecimal(x);
+/** A line figure may be negative (a credit or adjustment line); the magnitude still has to be a plain bounded decimal. */
+const sdec = (x: unknown): x is string => typeof x === "string" && isValidDecimal(x.trim().replace(/^-/, ""));
 const oneOf = <T extends string>(x: unknown, set: readonly T[]): x is T => typeof x === "string" && (set as readonly string[]).includes(x);
 const optDec = (x: unknown) => x === undefined || dec(x);
 
@@ -38,7 +42,7 @@ const MAX_LINES = 500;
 export const MAX_RECORDS = { invoices: 5000, vendors: 1000, contractRates: 2000, recovery: 5000 } as const;
 
 function line(x: unknown): x is InvoiceLineItem {
-  return isObj(x) && recordId(x.id) && str(x.description, 300) && dec(x.quantity) && dec(x.unitPrice) && dec(x.total)
+  return isObj(x) && recordId(x.id) && str(x.description, 300) && sdec(x.quantity) && sdec(x.unitPrice) && sdec(x.total)
     && oneOf(x.kind, ["item", "fee"] as const) && optDec(x.taxRate)
     && (x.action === undefined || oneOf(x.action, ["pay", "hold", "dispute"] as const));
 }
@@ -108,8 +112,15 @@ const isoDate = (x: unknown): x is string => str(x, 40) && parseISO(x) !== null;
 
 const qtyOk = (x: unknown) => x === undefined || (typeof x === "string" && /^\d{1,9}(\.\d{1,6})?$/.test(x));
 function validApproved(x: unknown): boolean {
-  return Array.isArray(x) && x.length <= 6 && x.every((d) => isObj(d) && str(d.id, 80) && oneOf(d.kind, ["quote", "po", "timesheet", "rate_card"] as const) && str(d.name, 120) && isoDate(d.addedOn)
+  return Array.isArray(x) && x.length <= 6 && x.every((d) => isObj(d) && str(d.id, 80) && oneOf(d.kind, ["quote", "po", "timesheet", "rate_card", "receipt"] as const) && str(d.name, 120) && isoDate(d.addedOn)
     && Array.isArray(d.lines) && d.lines.length <= 300 && d.lines.every((l) => isObj(l) && str(l.match, 120) && l.match.length > 0 && qtyOk(l.quantity) && qtyOk(l.unitPrice) && (l.unit === undefined || str(l.unit, 20))));
+}
+
+/** Niche audit terms kept on a vendor: malformed parts are dropped, the vendor is kept. */
+function cleanVendorNiche(v: Vendor): Vendor {
+  if (!v.contract || !("niche" in v.contract)) return v;
+  const niche = cleanNicheTerms(v.contract.niche), { niche: _n, ...rest } = v.contract; void _n;
+  return { ...v, contract: niche ? { ...rest, niche } : rest };
 }
 
 /** Optional bill fields added later: a malformed one is removed, the bill itself is kept. */
@@ -117,24 +128,30 @@ export function cleanInvoiceExtras(i: Invoice): Invoice {
   const bad: (keyof Invoice)[] = [];
   if (i.paidAmount !== undefined && !(dec(i.paidAmount) && Number(i.paidAmount) > 0 && Number(i.paidAmount) < Number(i.total))) bad.push("paidAmount");
   const fx: unknown = i.fx;
-  if (fx !== undefined && !(isObj(fx) && isCurrency(fx.to) && dec(fx.rate) && Number(fx.rate) > 0 && str(fx.date, 12) && parseISO(fx.date) !== null && (fx.nowRate === undefined || (dec(fx.nowRate) && Number(fx.nowRate) > 0)) && (fx.nowDate === undefined || (str(fx.nowDate, 12) && parseISO(fx.nowDate) !== null)))) bad.push("fx");
+  if (fx !== undefined && !(isObj(fx) && isCurrency(fx.to) && dec(fx.rate) && Number(fx.rate) > 0 && str(fx.date, 12) && parseISO(fx.date) !== null && (fx.nowRate === undefined || (dec(fx.nowRate) && Number(fx.nowRate) > 0)) && (fx.nowDate === undefined || (str(fx.nowDate, 12) && parseISO(fx.nowDate) !== null)) && (fx.settledRate === undefined || (dec(fx.settledRate) && Number(fx.settledRate) > 0 && str(fx.settledDate, 12) && parseISO(fx.settledDate) !== null)))) bad.push("fx");
+  const rt: unknown = i.retention;
+  if (rt !== undefined && !(isObj(rt) && dec(rt.amount) && Number(rt.amount) > 0 && typeof rt.inTotal === "boolean" && (rt.rate === undefined || (dec(rt.rate) && Number(rt.rate) > 0 && Number(rt.rate) <= 100))
+    && (rt.releaseOn === undefined || isoDate(rt.releaseOn)) && (rt.releasedOn === undefined || isoDate(rt.releasedOn)) && (rt.releasedAmount === undefined || (dec(rt.releasedAmount) && Number(rt.releasedAmount) <= Number(rt.amount))))) bad.push("retention");
   const fc: unknown = i.fxCharged;
   if (fc !== undefined && !(isObj(fc) && isCurrency(fc.from) && fc.from !== i.currency && dec(fc.amount) && Number(fc.amount) > 0 && dec(fc.rate) && Number(fc.rate) > 0 && (fc.refRate === undefined || (dec(fc.refRate) && Number(fc.refRate) > 0)) && (fc.refDate === undefined || isoDate(fc.refDate)))) bad.push("fxCharged");
   const ed: unknown = i.edits;
   if (ed !== undefined && !(isObj(ed) && Object.keys(ed).length <= 2000 && Object.entries(ed).every(([k, v]) => k !== "__proto__" && k.length <= 200 && isObj(v) && str(v.from, 300) && str(v.to, 300) && str(v.at, 12)))) bad.push("edits");
   if (i.excludeFromHistory !== undefined && typeof i.excludeFromHistory !== "boolean") bad.push("excludeFromHistory");
   if (i.paidOn !== undefined && !isoDate(i.paidOn)) bad.push("paidOn");
+  if (i.postedOn !== undefined && !isoDate(i.postedOn)) bad.push("postedOn");
+  if (i.settledOn !== undefined && !isoDate(i.settledOn)) bad.push("settledOn");
   if (i.paymentTerms !== undefined && !str(i.paymentTerms, 200)) bad.push("paymentTerms");
   const vd: unknown = i.voided;
   if (vd !== undefined && !(isObj(vd) && isoDate(vd.on) && (vd.reason === undefined || str(vd.reason, 300)) && (vd.supersededBy === undefined || recordId(vd.supersededBy)))) bad.push("voided");
   if (i.recordKind !== undefined && !oneOf(i.recordKind, ["bill", "card", "statement"])) bad.push("recordKind");
   if (i.payDetails !== undefined && cleanDetails(i.payDetails) === null) bad.push("payDetails");
   if (i.integrity !== undefined && !validInvoiceIntegrity(i.integrity)) bad.push("integrity");
+  if (i.payloads !== undefined && (cleanPayloads(i.payloads)?.length ?? -1) !== i.payloads.length) bad.push("payloads");
   if (i.approved !== undefined && !validApproved(i.approved)) bad.push("approved");
   if (i.origin !== undefined && !originOk(i.origin)) bad.push("origin");
   if (i.sourceSha256 !== undefined && !(typeof i.sourceSha256 === "string" && /^[a-f0-9]{64}$/.test(i.sourceSha256))) bad.push("sourceSha256");
   const rs: unknown = i.resends;
-  if (rs !== undefined && !(Array.isArray(rs) && rs.length <= 50 && rs.every((r) => isObj(r) && isoDate(r.on) && (r.file === undefined || str(r.file, 200)) && (r.sha256 === undefined || (typeof r.sha256 === "string" && /^[a-f0-9]{64}$/.test(r.sha256)))))) bad.push("resends");
+  if (rs !== undefined && !(Array.isArray(rs) && rs.length <= 50 && rs.every((r) => isObj(r) && isoDate(r.on) && (r.file === undefined || str(r.file, 200)) && (r.sha256 === undefined || (typeof r.sha256 === "string" && /^[a-f0-9]{64}$/.test(r.sha256))) && (r.revisedTotal === undefined || (typeof r.revisedTotal === "string" && /^-?\d{1,15}(\.\d{1,6})?$/.test(r.revisedTotal)))))) bad.push("resends");
   if (!bad.length) return i;
   const out = { ...i };
   for (const k of bad) delete out[k];
@@ -233,9 +250,9 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     if (!old || (parseISO(i.date) ?? 0) > (parseISO(old.date) ?? 0) || (i.date === old.date && i.createdAt > old.createdAt)) latestCurrency.set(i.vendorId, i);
   }
   const fallbackCurrency = isObj(x.settings) && isCurrency(x.settings.currency) ? x.settings.currency : seed.settings.currency;
-  const vendorItems = ven.items.map((v) => v.expectedAmount && !v.expectedCurrency
+  const vendorItems = ven.items.map((v) => cleanVendorNiche(v.expectedAmount && !v.expectedCurrency
     ? { ...v, expectedCurrency: latestCurrency.get(v.id)?.currency ?? fallbackCurrency }
-    : v);
+    : v));
   // An invoice whose vendor record is missing (dropped as invalid, or lost from a hand-edited backup) would still count in
   // totals but vanish from every vendor screen. Rebuild a plain vendor from the invoice so nothing is silently hidden.
   const knownVendors = new Set(vendorItems.map((v) => v.id));
@@ -337,7 +354,9 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
   dropped += retainerClean.dropped + activityClean.dropped;
   const guardClean = cleanGuard(x.guard, new Set(vendorItems.map((v) => v.id)));
   dropped += guardClean.dropped;
-  return { state: { ...(apClean.ap ? { ap: apClean.ap } : {}), ...(retainerClean.retainers ? { retainers: retainerClean.retainers } : {}), ...(activityClean.activity ? { activity: activityClean.activity } : {}), ...(guardClean.guard ? { guard: guardClean.guard } : {}), ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
+  const forensicClean = cleanForensic(x.forensic, new Set(vendorItems.map((v) => v.id)));
+  dropped += forensicClean.dropped;
+  return { state: { ...(apClean.ap ? { ap: apClean.ap } : {}), ...(retainerClean.retainers ? { retainers: retainerClean.retainers } : {}), ...(activityClean.activity ? { activity: activityClean.activity } : {}), ...(guardClean.guard ? { guard: guardClean.guard } : {}), ...(forensicClean.forensic ? { forensic: forensicClean.forensic } : {}), ...(Object.keys(triage).length ? { triage } : {}), ...(outOfPocket ? { plan: outOfPocket } : {}), version: 1, user, vendors: vendorItems, invoices: inv.items.map(cleanInvoiceExtras), contractRates: rt.items, recovery: recoveryItems, credits: creditItems, decisions, ...(Object.keys(decisionReasons).length ? { decisionReasons } : {}), ...(Object.keys(medicalBills).length ? { medicalBills } : {}), ...(plan ? { medicalPlan: plan } : {}), ...(Object.keys(medicalVisits).length ? { medicalVisits } : {}), ...(Object.keys(snoozes).length ? { snoozes } : {}), settings: s }, dropped };
 }
 
 export const LIMITS = { MAX_LINES, MAX_INT_DIGITS };

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { FeedbackLink } from "@/components/feedback-link";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const FOOTER = [["How it works", "/how-it-works"], ["Help", "/help"], ["Your data", "/data"], ["Pricing", "/pricing"], ["Privacy", "/privacy"], ["Terms", "/terms"]] as const;
@@ -9,6 +10,7 @@ export function SiteFooter() {
     <footer className="border-t px-5 py-8 text-sm text-muted-foreground">
       <nav aria-label="Footer" className="mx-auto flex max-w-2xl flex-wrap gap-x-6 gap-y-3">
         {FOOTER.map(([label, href]) => <Link key={href} href={href} className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-foreground">{label}</Link>)}
+        <FeedbackLink className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-foreground" />
       </nav>
     </footer>
   );

@@ -18,8 +18,12 @@ export interface ImportDupe {
   headline: string;
   /** What matched, in plain words. */
   detail: string;
-  /** "Link as re-sent copy" only makes sense when the figures are the same bill; an overlap with different figures is skip or keep. */
+  /** Whether "link" is offered. Same figures: a re-sent copy. Same number with a different total: a revision. Without a number to go by, only skip or keep. */
   canLink: boolean;
+  /** What linking means: "resend" notes the bill arrived again; "revision" notes that a corrected version with another total arrived. Neither changes the saved bill or adds a record. */
+  linkAs: "resend" | "revision";
+  /** The total on the incoming bill, kept as written so a revision link can record it without touching the saved one. */
+  incomingTotal: string;
 }
 
 /** The same pasted text, however it is spaced or capitalised, gives the same fingerprint. */
@@ -54,14 +58,14 @@ export function findImportDupe(c: Invoice, existing: Invoice[], sha?: string | n
   const sameFile = sha ? pool.filter((o) => o.sourceSha256 === sha || (o.resends ?? []).some((r) => r.sha256 === sha)) : [];
   if (sameFile.length) {
     const m = nearest(c, sameFile);
-    return { kind: "same-file", match: m, canLink: true, headline: "You already added this exact file", detail: `It is byte-for-byte the file behind ${label(m)}, dated ${m.date}, ${money(m)}.` };
+    return { kind: "same-file", incomingTotal: c.total, match: m, canLink: true, linkAs: "resend", headline: "You already added this exact file", detail: `It is byte-for-byte the file behind ${label(m)}, dated ${m.date}, ${money(m)}.` };
   }
 
   const resent = pool.filter((o) => isDuplicateCopy(o, c));
   if (resent.length) {
     const m = nearest(c, resent);
     const days = gap(c, m);
-    return { kind: "resend", match: m, canLink: true, headline: "This looks like a re-sent copy of a bill you already have",
+    return { kind: "resend", incomingTotal: c.total, match: m, canLink: true, linkAs: "resend", headline: "This looks like a re-sent copy of a bill you already have",
       detail: `Same vendor, invoice number and total (${money(m)}) as ${label(m)}${days === 0 ? ", with the same date" : `, dated ${days} day${days === 1 ? "" : "s"} apart`}.` };
   }
 
@@ -70,13 +74,13 @@ export function findImportDupe(c: Invoice, existing: Invoice[], sha?: string | n
   const revised = number ? sameVendor.filter((o) => normalizeInvoiceNumber(o.number) === number && !D(o.total).eq(D(c.total))) : [];
   if (revised.length) {
     const m = nearest(c, revised);
-    return { kind: "overlap", match: m, canLink: false, headline: "This invoice number is already saved with a different total",
+    return { kind: "overlap", incomingTotal: c.total, match: m, canLink: true, linkAs: "revision", headline: "This invoice number is already saved with a different total",
       detail: `${label(m)} is saved as ${money(m)} and this one says ${money(c)}. It may be a corrected version, or a misread.` };
   }
   const unnumbered = sameVendor.filter((o) => (!number || !normalizeInvoiceNumber(o.number)) && D(o.total).eq(D(c.total)) && gap(c, o) <= DUPLICATE_COPY_WINDOW_DAYS);
   if (unnumbered.length) {
     const m = nearest(c, unnumbered);
-    return { kind: "overlap", match: m, canLink: false, headline: "A bill with the same vendor, total and date is already saved",
+    return { kind: "overlap", incomingTotal: c.total, match: m, canLink: false, linkAs: "resend", headline: "A bill with the same vendor, total and date is already saved",
       detail: `${label(m)}, ${money(m)}, dated ${m.date}. One of the two has no invoice number, so Overbill cannot tell if it is the same bill.` };
   }
   return null;

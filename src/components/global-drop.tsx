@@ -5,7 +5,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { UploadCloud } from "lucide-react";
 import { SPRING } from "@/components/ui";
 import { deliver } from "@/lib/drop-inbox";
-import { detectPaste, PASTE_LABEL } from "@/lib/polish";
+import { detectPaste } from "@/lib/polish";
+import { dropMessage, routeDrop } from "@/lib/drop-route";
+import { notify } from "@/lib/toast";
 
 const editable = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
@@ -15,10 +17,14 @@ export function GlobalDrop() {
   const router = useRouter();
   const path = usePathname();
   const [over, setOver] = useState(false);
-  const [offer, setOffer] = useState<{ files: File[]; text: string; label: string } | null>(null);
 
   useEffect(() => {
-    const send = (files: File[], text: string) => { deliver({ files, text }); if (path !== "/invoices/new") router.push("/invoices/new"); };
+    // No mode to pick and no question to answer: work out what it is, say so once, and start checking. Back returns to where you were.
+    const send = (files: File[], text: string) => {
+      const kind = routeDrop(files, text);
+      deliver({ files, text, medical: kind === "medical" });
+      if (path !== "/invoices/new") { notify({ message: dropMessage(kind, files.length), actionLabel: "Go back", restore: () => router.back() }); router.push("/invoices/new"); }
+    };
     const onPaste = (e: ClipboardEvent) => {
       if (editable(e.target)) return;
       const files = Array.from(e.clipboardData?.files ?? []);
@@ -26,8 +32,7 @@ export function GlobalDrop() {
       const kind = files.length ? "file" : detectPaste(text);
       if (!kind) return; // ordinary text: leave it alone
       e.preventDefault();
-      if (path === "/invoices/new") send(files, files.length ? "" : text); // already there to check something
-      else setOffer({ files, text: files.length ? "" : text, label: kind === "file" ? "A file is on your clipboard" : PASTE_LABEL[kind] });
+      send(files, files.length ? "" : text);
     };
     let depth = 0;
     const onEnter = (e: DragEvent) => { if (hasFiles(e)) { depth++; setOver(true); } };
@@ -40,7 +45,7 @@ export function GlobalDrop() {
         if (editable(e.target)) return;
         const text = e.dataTransfer?.getData("text/plain").trim() ?? "";
         const kind = detectPaste(text);
-        if (kind) { e.preventDefault(); setOffer({ files: [], text, label: PASTE_LABEL[kind] }); }
+        if (kind) { e.preventDefault(); send([], text); }
         return;
       }
       e.preventDefault();
@@ -59,14 +64,6 @@ export function GlobalDrop() {
 
   return (
     <>
-    {offer && (
-      <div role="region" aria-label="Pasted content" data-no-print onKeyDown={(e) => { if (e.key === "Escape") setOffer(null); }}
-        className="fixed inset-x-3 top-16 z-[65] mx-auto flex max-w-md flex-wrap items-center gap-2 rounded-xl bg-card p-4 text-sm shadow-lg ring-1 ring-border">
-        <p role="status" className="min-w-0 flex-1 basis-40"><strong className="font-semibold">{offer.label}.</strong> <span className="text-muted-foreground">It stays on this device.</span></p>
-        <button type="button" onClick={() => { const o = offer; setOffer(null); deliver({ files: o.files, text: o.text }); router.push("/invoices/new"); }} className="min-h-11 cursor-pointer rounded-full bg-primary px-4 font-semibold text-primary-foreground">Check this now</button>
-        <button type="button" onClick={() => setOffer(null)} className="min-h-11 cursor-pointer rounded-full px-3 font-medium text-muted-foreground hover:bg-muted">Not now</button>
-      </div>
-    )}
     <AnimatePresence>
       {over && (
         <motion.div aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}

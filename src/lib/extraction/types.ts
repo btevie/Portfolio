@@ -29,6 +29,8 @@ export interface ExtractedInvoice {
   contractEnd?: string;
   /** Where the bill says to pay, when it states it in structured form (an e-invoice). Compared with the vendor's confirmed details. */
   payDetails?: import("../types").PayDetails;
+  /** The structured file the figures were read from (e-invoice XML), kept so the audit can compare it with the bill later. */
+  payloads?: import("../niche/types").StructuredPayload[];
   /** Payment terms carried by a structured invoice ("2/10 net 30"), kept for the early-payment discount tracker. */
   paymentTerms?: string;
   /** What a forgiving read assumed, shown to the user so nothing guessed passes as certain. */
