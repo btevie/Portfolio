@@ -1,4 +1,5 @@
 "use client";
+import { senderName } from "@/lib/sender";
 import { celebrate } from "@/lib/celebrate";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
@@ -291,7 +292,7 @@ export function SubsHub() {
       {(sum.zombies.length + sum.trials.length + sum.hikes.length + dealAlerts.length + chargeAlerts.length) > 0 ? (
         <Fold title="Needs attention" hint={<span className="num font-semibold text-foreground">{sum.hikes.length > 0 ? `${fmt(sum.hikeYearly)} / year in rises` : sum.zombies.length + sum.trials.length + dealAlerts.length + chargeAlerts.length}</span>}>
         <div className="space-y-3 p-3">
-        <AirlockPanel subs={shown} asOf={day} sender={state.user.name} />
+        <AirlockPanel subs={shown} asOf={day} sender={senderName(state.user)} />
         {(sum.trials.length > 0 || sum.hikes.length > 0 || sum.zombies.length > 0) && (
           <Card className="mb-4">
             <ul className="divide-y divide-line text-sm">
@@ -306,7 +307,7 @@ export function SubsHub() {
         )}
         </div>
         </Fold>
-      ) : <AirlockPanel subs={shown} asOf={day} sender={state.user.name} />}
+      ) : <AirlockPanel subs={shown} asOf={day} sender={senderName(state.user)} />}
       {subs.length > 0 && <>
       <section aria-label="This month" className="mb-2 rounded-3xl bg-card px-4 py-2.5 shadow-[var(--shadow-sm)]">
         <MonthPill year={ym.y} month={ym.m} onMove={moveMonth} />
@@ -349,7 +350,7 @@ export function SubsHub() {
           )}
           <Card className="mb-4">
             {listed.length === 0 && <p className="px-5 py-4 text-sm text-muted-foreground">Nothing matches this filter.</p>}
-            <ul className="divide-y divide-line">{listed.slice(safePage * PAGE, safePage * PAGE + PAGE).map((s) => <SubRow key={s.key} s={s} sender={state.user.name} focus={focus?.key === s.key ? focus.n : undefined} />)}</ul>
+            <ul className="divide-y divide-line">{listed.slice(safePage * PAGE, safePage * PAGE + PAGE).map((s) => <SubRow key={s.key} s={s} sender={senderName(state.user)} focus={focus?.key === s.key ? focus.n : undefined} />)}</ul>
             {pages > 1 && <nav aria-label="Subscription pages" className="flex items-center justify-between border-t border-line px-4 py-2">
               <button type="button" disabled={safePage === 0} onClick={() => setPage(safePage - 1)} className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-medium hover:bg-muted disabled:opacity-40"><ChevronLeft className="size-4" aria-hidden />Previous</button>
               <span className="text-sm text-muted-foreground" aria-live="polite">Page {safePage + 1} of {pages}</span>
@@ -367,7 +368,7 @@ export function SubsHub() {
           <Fold title="More tips"><div className="p-3"><InsightsCards subs={shown} asOf={day} /></div></Fold>
         </>)}
       {tab === "calendar" && <Calendar key={`${ym.y}-${ym.m}`} subs={subs} day={day} currency={currency} year={ym.y} month={ym.m} />}
-      {tab === "price" && <><PriceRises subs={shown} sender={state.user.name} /><WatchView bare hideCreep /><div className="mt-4"><DebitWatch /></div></>}
+      {tab === "price" && <><PriceRises subs={shown} sender={senderName(state.user)} /><WatchView bare hideCreep /><div className="mt-4"><DebitWatch /></div></>}
       {tab === "deals" && <><DealGuard /><SovereigntyCard /></>}
       {tab === "add" && <AddForm />}
       </SlideView>

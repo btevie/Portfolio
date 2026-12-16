@@ -21,7 +21,7 @@ export function sideStore(key: string, apply: (json: string | null) => void) {
     if (old !== null) { apply(old); void sealSide(key, old).then(() => { try { window.localStorage.removeItem(key); } catch { /* ignore */ } }, () => reportSave(false)); }
     else unseal();
   };
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
     subscribeLock(sync);
     if (vaultEnabled() && isUnlocked()) sync(); // a store created after the lock opened has no lock transition to wait for
     window.addEventListener("storage", (e) => {

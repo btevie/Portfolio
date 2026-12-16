@@ -1,4 +1,5 @@
 "use client";
+import { GlobalDrop } from "@/components/global-drop";
 import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { Calculator, LockKeyhole, ShieldCheck } from "lucide-react";
@@ -12,7 +13,7 @@ import { actions, useAppState } from "@/lib/data/store";
 
 const LINES = [["Catch", "the"], ["overcharge"], ["before", "you", "pay", "it."]];
 const NAV = [["How it works", "/how-it-works", ""], ["Pricing", "/pricing", ""], ["Privacy", "/privacy", ""]] as const;
-const TRUST = [[ShieldCheck, "0 server uploads · Runs locally"], [Calculator, "Deterministic minor-unit math"], [LockKeyhole, "Client-side encrypted vault"]] as const;
+const TRUST = [[ShieldCheck, "Your bill files are never uploaded"], [Calculator, "Shows the sum behind every flag"], [LockKeyhole, "Optional password lock"]] as const;
 
 export function Hero() {
   const reduce = useReducedMotion();
@@ -21,6 +22,7 @@ export function Hero() {
   const rise = (delay: number) => ({ initial: reduce ? (false as const) : { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { delay } });
   return (
     <div className="bg-background text-foreground [font-family:var(--font-display),system-ui,sans-serif]">
+    <GlobalDrop />
     <div className="relative min-h-dvh overflow-hidden">
       {/* Desktop: the colour panel on the right holds the sign-in links and the proof card */}
       <div aria-hidden className="absolute top-[30px] right-0 bottom-0 hidden w-[34%] rounded-t-[2.5rem] bg-[#12402f] lg:block" />
@@ -58,7 +60,7 @@ export function Hero() {
             ))}
           </h1>
           <motion.p {...rise(0.85)} className="mt-5 max-w-[46ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">
-            Overbill checks every line to the exact cent for overcharges, duplicates and billing leaks. It runs 100% in your browser: zero uploads, zero signup.
+            Overbill checks every line to the exact cent for overcharges, duplicates and billing leaks. It reads your bills in your browser: no file uploads, no account needed.
           </motion.p>
 
           <motion.div {...rise(1)} className="mt-8 max-w-[34rem] sm:mt-10">
@@ -67,7 +69,7 @@ export function Hero() {
               ? <p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">Sample bills are loaded in this browser. <button type="button" onClick={() => { actions.removeSample(); setDemoLaunched(false); }} className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-foreground underline underline-offset-2">Clear sample data</button></p>
               : null}
             <ul className="mt-9 grid gap-3 border-t border-foreground/10 pt-5 text-sm text-muted-foreground sm:grid-cols-3 sm:gap-6">
-              {TRUST.map(([Icon, t]) => <li key={t} className="flex items-start gap-2"><Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /><span>{t.split(/(minor-unit)/).map((x, i) => i === 1 ? <span key={i} className="whitespace-nowrap">{x}</span> : x)}</span></li>)}
+              {TRUST.map(([Icon, t]) => <li key={t} className="flex items-start gap-2"><Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /><span>{t}</span></li>)}
             </ul>
           </motion.div>
         </div>

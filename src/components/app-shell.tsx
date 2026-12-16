@@ -130,6 +130,8 @@ function SampleBar({ canSwitch, canSignUp, hasOwnBills }: { canSwitch: boolean; 
   );
 }
 
+const subscribeNever = () => () => {};
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const motionPref = useCalm() ? "always" as const : "user" as const;
@@ -152,6 +154,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const needsLogin = !PUBLIC_PATHS.has(path) && serverSession?.enabled === true && serverSession.stage !== "full";
   useEffect(() => { if (needsLogin) router.replace("/log-in"); }, [needsLogin, router]);
   // Back/forward cache: the browser may restore a frozen copy of a page, decrypted data included, after the vault has locked. Reload instead.
+  // The server only knows the sample bills. Until this browser has read its own data, show nothing rather than someone else's totals.
+  const onClient = useSyncExternalStore(subscribeNever, () => true, () => false);
   useEffect(() => {
     // A page restored from the back/forward cache was frozen: it never saw another tab lock the vault or its own idle timer expire, and its
     // in-memory key is still there. So a restored page is always locked first (the key is dropped), then reloaded, whatever isLocked() says.
@@ -189,15 +193,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <BackupNudge className="mx-4 mt-2 w-fit lg:hidden" />
-          {hasSample && <div className={path === "/dashboard" ? "max-lg:hidden" : undefined}><SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} hasOwnBills={hasOwnData(appState)} /></div>}
+          {onClient && hasSample && <div className={path === "/dashboard" ? "max-lg:hidden" : undefined}><SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} hasOwnBills={hasOwnData(appState)} /></div>}
           <QuickStrip path={path} />
-          {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. <button type="button" onClick={() => { downloadBlob(JSON.stringify({ ...appState, exportedAt: new Date().toISOString() }, null, 2), "overbill-backup.json", "application/json"); markBackedUp(); }} className="ml-1 min-h-8 cursor-pointer font-semibold underline underline-offset-2">Download a copy now</button>, then free space by deleting old bills or clearing other site data.</div>}
+          {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. <button type="button" onClick={() => void Promise.all([import("@/lib/guard/sovereignty"), import("@/lib/subs/store"), import("@/lib/money/store"), import("@/lib/leverage-store")]).then(([w, subs, money, lev]) => { downloadBlob(w.workspaceFile(appState, subs.subActions.read(), money.getMoneyState(), lev.leverageSnapshot()), "overbill-backup.json", "application/json"); markBackedUp(); })} className="ml-1 min-h-8 cursor-pointer font-semibold underline underline-offset-2">Download a copy now</button>, then free space by deleting old bills or clearing other site data.</div>}
           <TabConflictBanner />
           <StorageBanner />
           {persist.dropped > 0 && <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div>}
 
           <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-3 pb-32 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
-            <div key={path} className="slide-in-r"><LockRequired active={serverSession?.enabled === true && path !== "/settings" && hasOwnData(appState)}>{children}</LockRequired></div>
+            <div key={path} className="slide-in-r"><LockRequired active={serverSession?.enabled === true && path !== "/settings" && hasOwnData(appState)}>{onClient ? children : <div aria-hidden className="space-y-4"><div className="h-9 w-48 animate-pulse rounded-full bg-muted" /><div className="h-40 animate-pulse rounded-2xl bg-muted" /><div className="h-24 animate-pulse rounded-2xl bg-muted" /></div>}</LockRequired></div>
           </main>
 
           <Celebration />

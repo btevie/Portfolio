@@ -1,6 +1,6 @@
 /* Overbill service worker: lets the app open offline. It only caches pages and static files from this same origin,
  * never anything you typed or uploaded (that lives in the browser's own storage, not in these caches). */
-const VERSION = "overbill-v4"; // bumped so every older cache is deleted on activate
+const VERSION = "overbill-v5"; // bumped so every older cache is deleted on activate
 const PAGES = `${VERSION}-pages`;
 const STATIC = `${VERSION}-static`;
 
@@ -23,8 +23,13 @@ self.addEventListener("fetch", (event) => {
   // Pages: network first so you always see the latest, the cached copy when you are offline.
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req)
-        .then((res) => { if (res.ok) { const copy = res.clone(); caches.open(PAGES).then((c) => c.put(req, copy)); } return res; })
+      (() => {
+        const live = fetch(req).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(PAGES).then((c) => c.put(req, copy)); } return res; });
+        event.waitUntil(live.catch(() => {}));
+        // A connection that stalls is as bad as none: after 2.5 s use the saved copy of this page, if there is one.
+        const saved = new Promise((resolve) => setTimeout(async () => { const hit = await caches.match(req); if (hit) resolve(hit); }, 2500));
+        return Promise.race([live, saved]);
+      })()
         .catch(async () => (await caches.match(req)) || (await caches.match("/dashboard")) || new Response("You are offline, and this page has not been opened before.", { status: 503, headers: { "content-type": "text/plain" } })),
     );
     return;

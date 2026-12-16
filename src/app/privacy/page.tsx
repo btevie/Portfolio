@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageShell, Section } from "@/components/site/page-shell";
 
-export const metadata: Metadata = { title: "Privacy" };
+export const metadata: Metadata = { robots: { index: true, follow: true }, title: "Privacy" };
 
 const link = "font-semibold text-primary underline";
 

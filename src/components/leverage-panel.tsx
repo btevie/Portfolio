@@ -1,4 +1,5 @@
 "use client";
+import { senderName } from "@/lib/sender";
 import { useEffect, useMemo, useState } from "react";
 import { actions } from "@/lib/data/store";
 import { today } from "@/lib/data/selectors";
@@ -186,7 +187,7 @@ export function InvoiceVat({ inv }: { inv: Invoice }) {
   const supplier = prefs.supplierCountry[inv.vendorId] ?? "";
   const override = prefs.rateOverrides[supplier];
   const findings = useMemo(() => (supplier ? auditVat(inv, { supplierCountry: supplier, buyerCountry: prefs.buyerCountry, buyerVatId: prefs.buyerVatId, rateOverride: override }) : []), [inv, supplier, prefs.buyerCountry, prefs.buyerVatId, override]);
-  const req = useMemo(() => (findings.length ? buildVatCorrectionRequest(inv, findings, { sender: state.user.name, buyerVatId: prefs.buyerVatId, buyerCountry: prefs.buyerCountry, supplierCountry: supplier }) : null), [findings, inv, state.user.name, prefs.buyerVatId, prefs.buyerCountry, supplier]);
+  const req = useMemo(() => (findings.length ? buildVatCorrectionRequest(inv, findings, { sender: senderName(state.user), buyerVatId: prefs.buyerVatId, buyerCountry: prefs.buyerCountry, supplierCountry: supplier }) : null), [findings, inv, state.user, prefs.buyerVatId, prefs.buyerCountry, supplier]);
   const builtin = COUNTRY_RATES[supplier] ? [COUNTRY_RATES[supplier].standard, ...COUNTRY_RATES[supplier].reduced] : [];
   const [copied, setCopied] = useState(false);
   const sel = (label: string, value: string, on: (v: string) => void) => <label className="text-xs text-muted-foreground">{label}<select className={fieldClass} value={value} onChange={(e) => on(e.target.value)}><option value="">Not set</option>{COUNTRIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>;

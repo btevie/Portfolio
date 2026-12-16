@@ -16,7 +16,10 @@ const body = Nunito({ subsets: ["latin"], variable: "--font-body" });
 const display = Fredoka({ subsets: ["latin"], variable: "--font-display" });
 const firaCode = Fira_Code({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-fira-code" });
 
+const siteUrl = (() => { try { return process.env.OVERBILL_PUBLIC_URL ? new URL(process.env.OVERBILL_PUBLIC_URL) : undefined; } catch { return undefined; } })();
+
 export const metadata: Metadata = {
+  ...(siteUrl ? { metadataBase: siteUrl } : {}),
   title: { default: "Overbill", template: "%s · Overbill" },
   description: "Know what changed, what looks wrong, and what you could be overpaying, before you pay.",
   robots: { index: false, follow: false },

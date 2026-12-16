@@ -1,6 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import { D } from "../audit/money";
+import { sideStore } from "../data/side-store";
 import { parseISO } from "../audit/normalize";
 import type { StatementLink } from "./grouping";
 import type { RateHold } from "./hold";
@@ -53,13 +54,16 @@ function dropSample(s: ReconStore): ReconStore {
 }
 const listeners = new Set<() => void>();
 let cache: ReconStore = EMPTY_RECON, loaded = false;
+const parse = (json: string | null): ReconStore => { try { return cleanRecon(JSON.parse(json ?? "null")); } catch { return EMPTY_RECON; } };
+// Statements hold amounts and descriptions, so they are sealed with the rest of the data when the lock is on.
+const side = sideStore(KEY, (json) => { cache = parse(json); loaded = true; listeners.forEach((l) => l()); });
 function load(): ReconStore {
-  if (!loaded && typeof localStorage !== "undefined") { loaded = true; try { cache = cleanRecon(JSON.parse(localStorage.getItem(KEY) ?? "null")); } catch { cache = EMPTY_RECON; } }
+  if (!loaded && typeof localStorage !== "undefined") { loaded = true; cache = parse(side.read()); }
   return cache;
 }
 function save(next: ReconStore) {
   cache = cleanRecon(next);
-  try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch { /* full or blocked: the change still shows until reload */ }
+  side.write(JSON.stringify(cache)); // full or blocked: the save-status banner is raised and the change still shows until reload
   listeners.forEach((l) => l());
 }
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };

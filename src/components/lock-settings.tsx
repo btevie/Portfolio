@@ -1,6 +1,10 @@
 "use client";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { downloadBlob } from "@/lib/download";
+import { workspaceFile } from "@/lib/guard/sovereignty";
+import { getMoneyState } from "@/lib/money/store";
+import { leverageSnapshot } from "@/lib/leverage-store";
+import { subActions } from "@/lib/subs/store";
 import { useState, useSyncExternalStore } from "react";
 import { Download, LockKeyhole } from "lucide-react";
 import { markBackedUp } from "@/lib/backup";
@@ -32,7 +36,7 @@ export function LockSettings() {
   async function backup() {
     setBusy(true); setMsg(null);
     try {
-      const sealed = await encryptBackup(JSON.stringify({ ...getSnapshotState(), exportedAt: new Date().toISOString() }), pass);
+      const sealed = await encryptBackup(workspaceFile(getSnapshotState(), subActions.read(), getMoneyState(), leverageSnapshot()), pass);
       downloadBlob(sealed, "overbill-backup.encrypted.json", "application/json");
       markBackedUp(); setSaved(true);
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't create the backup." }); }

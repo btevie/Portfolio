@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { triggerHaptic } from "@/lib/haptics";
 import { actions, flushSave, getSnapshotState, setRepository } from "@/lib/data/store";
 import { localRepository } from "@/lib/data/repository";
+import { eraseExtras } from "@/lib/data/erase-extras";
 import { announceUnlocked, eraseVault, flushSeal, hiddenLockSeconds, idleMinutes, lastSealFailed, isLocked, lockVault, subscribeLock, takeFailedTries, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
 import { notify } from "@/lib/toast";
 import { Button, fieldClass, Modal } from "@/components/ui";
@@ -97,7 +98,7 @@ function UnlockScreen() {
       </form>
       <Modal open={erase} onClose={() => setErase(false)} title="Erase everything on this device?">
         <p className="text-sm text-muted-foreground">Nobody can recover locked data without {passkey ? "the passkey" : "the password"}, including us. Erasing removes it permanently from this browser. A backup file you saved elsewhere still works.</p>
-        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setErase(false)}>Cancel</Button><Button variant="danger" onClick={() => { erased.current += 1; void eraseVault().then((ok) => { if (!ok) notify({ message: "Some saved data could not be removed. Clear this site’s data in your browser settings.", tone: "bad" }); }); setRepository(localRepository); setErase(false); }}>Erase everything</Button></div>
+        <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setErase(false)}>Cancel</Button><Button variant="danger" onClick={() => { erased.current += 1; void eraseVault().then(async (ok) => (await eraseExtras()) && ok).then((ok) => { if (!ok) notify({ message: "Some saved data could not be removed. Clear this site’s data in your browser settings.", tone: "bad" }); }); setRepository(localRepository); setErase(false); }}>Erase everything</Button></div>
       </Modal>
     </main>
   );

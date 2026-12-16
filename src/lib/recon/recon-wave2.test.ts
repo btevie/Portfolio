@@ -178,7 +178,9 @@ describe("recon store", () => {
   let mod: typeof import("./store");
   beforeAll(async () => {
     const mem = new Map<string, string>();
-    vi.stubGlobal("localStorage", { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) });
+    const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal("window", { localStorage: storage });
     mod = await import("./store");
   });
   it("reads a save from before groups and rates existed", () => {

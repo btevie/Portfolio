@@ -60,6 +60,8 @@ export async function writeBackupFile(json: string): Promise<void> {
       import("./guard/sovereignty"), import("./subs/store"), import("./money/store"), import("./leverage-store"),
     ]);
     const ws = readWorkspace(json), state = ws ? JSON.parse(ws.state) : JSON.parse(json);
+    // Never replace a backup by itself with a copy that holds none of the person's bills: that is what an erase or a sample reset looks like.
+    if (!(Array.isArray(state?.invoices) && state.invoices.some((i: { source?: string }) => i?.source !== "demo"))) return;
     await write(h, workspaceFile(state, subActions.read(), getMoneyState(), leverageSnapshot()));
   });
   writeQueue = task.catch(() => {});

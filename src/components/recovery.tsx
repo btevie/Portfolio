@@ -1,4 +1,5 @@
 "use client";
+import { useAudited } from "@/lib/data/hooks";
 import { DisputeOutcomes } from "@/components/insights-panels";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { SavingsCard } from "@/components/savings-card";
@@ -88,7 +89,8 @@ export function Recovery() {
     openBlobInTab(savingsReportHtml(state, auditAll(state), { redact }));
   }
   // Flagged money that has no case behind it: without this, the figures read zero next to a bill showing a possible overcharge.
-  const unfiled = useMemo(() => stakeSplit(state, auditAll(state)).filter((t) => t.noCase.gt(0)), [state]);
+  const { audits: liveAudits } = useAudited();
+  const unfiled = useMemo(() => stakeSplit(state, liveAudits).filter((t) => t.noCase.gt(0)), [state, liveAudits]);
   const [adding, setAdding] = useState(false);
   const sp = useSearchParams();
   const [openId, setOpenId] = useState<string | null>(sp.get("case")); // /recovery?case=<id> opens that case (linked from the invoice finding)

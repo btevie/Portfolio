@@ -1,4 +1,5 @@
 "use client";
+import { senderName } from "@/lib/sender";
 import { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, Copy, Eye, Trash2 } from "lucide-react";
 import { Button, Card, Field, fieldClass, Pill, SectionHeader } from "@/components/ui";
@@ -139,7 +140,7 @@ export function DealGuard() {
       <Card className="mb-4">
         <SectionHeader title="Deals on watch" description="Each one is compared with the vendor's next saved bill. A deal that is not there, or is short by even one cent, is re-opened here." />
         {statuses.length === 0 ? <p className="p-4 text-sm text-muted-foreground sm:p-5">Nothing on watch. Log a discount, a fee waiver or a credit after a call and it will be checked for you.</p>
-          : <ul className="divide-y divide-line">{statuses.map((s) => <DealRow key={s.deal.id} s={s} sender={state.user.name} />)}</ul>}
+          : <ul className="divide-y divide-line">{statuses.map((s) => <DealRow key={s.deal.id} s={s} sender={senderName(state.user)} />)}</ul>}
       </Card>
     </>
   );

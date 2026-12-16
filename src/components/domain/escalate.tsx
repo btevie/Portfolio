@@ -1,4 +1,5 @@
 "use client";
+import { senderName } from "@/lib/sender";
 import { useState } from "react";
 import { copySensitive } from "@/lib/clipboard";
 import { invoiceExposure, today } from "@/lib/data/selectors";
@@ -23,7 +24,7 @@ export function EscalationGenerator({ inv, open }: { inv: Invoice; open: AuditFi
 }
 
 function Form({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
-  const sender = useAppState().user.name;
+  const sender = senderName(useAppState().user);
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction>(saved);
   const rails = railsFor(jurisdiction, !!inv.medical);
   const [picked, setRail] = useState<Rail>(rails[0]);

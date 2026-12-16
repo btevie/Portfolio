@@ -4,6 +4,8 @@ import { Download, ShieldCheck } from "lucide-react";
 import { Button, Modal, fieldClass } from "@/components/ui";
 import { useBackupStamp } from "@/lib/backup";
 import { actions } from "@/lib/data/store";
+import { eraseExtras } from "@/lib/data/erase-extras";
+import { stopBackupFile } from "@/lib/file-backup";
 import { ERASE_WORD, eraseGate } from "@/lib/erase-guard";
 import { forgetLocalFlags } from "@/lib/get-started";
 import { clearLeverage } from "@/lib/leverage-store";
@@ -30,9 +32,11 @@ export function EraseDialog({ onClose, onBackup, hasOwnData, onDone, action = "E
   const last = useBackupStamp();
   const backedUp = typeof last === "number" && last >= openedAt;
   const gate = eraseGate({ typed, backedUp, withoutBackup, hasOwnData });
-  const erase = () => {
+  const erase = async () => {
     if (!gate.canErase) return;
-    void actions.clearAll().then(onDone);
+    // First of all: forget the automatic backup file, so nothing below can write emptied data over it.
+    await stopBackupFile().catch(() => { /* no file was chosen, or IndexedDB is unavailable */ });
+    void actions.clearAll().then(async (ok) => { const rest = await eraseExtras(); onDone(ok && rest); });
     moneyActions.replace(EMPTY_MONEY); // the money hub and the evidence timeline live beside the main data
     clearLeverage();
     forgetLocalFlags();
@@ -56,7 +60,7 @@ export function EraseDialog({ onClose, onBackup, hasOwnData, onDone, action = "E
         <input id="erase-word" autoComplete="off" autoCapitalize="characters" spellCheck={false} className={`${fieldClass} mt-1.5`} value={typed} onChange={(e) => setTyped(e.target.value)} />
       </label>
       <p className="mt-2 text-xs text-muted-foreground" role="status" data-testid="erase-hint">{gate.hint}</p>
-      <div className="mt-5 flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button variant="danger" disabled={!gate.canErase} onClick={erase}>{action}</Button></div>
+      <div className="mt-5 flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button variant="danger" disabled={!gate.canErase} onClick={() => void erase()}>{action}</Button></div>
     </Modal>
   );
 }

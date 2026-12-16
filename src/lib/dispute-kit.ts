@@ -204,10 +204,11 @@ export function kitSummaryText(invoice: Invoice, f: AuditFinding, kit: DisputeKi
 }
 
 /** A mailto: link from untrusted text. Control characters (CR/LF would add mail headers) are removed from the subject; the body keeps its line breaks, encoded. */
-export function safeMailto(subject: string, body: string, maxBody = 1800): string {
+export function safeMailto(subject: string, body: string, maxBody = 1800, to = ""): string {
+  const addr = /^[^\s@,;:?&<>"%]+@[^\s@,;:?&<>"%]+\.[^\s@,;:?&<>"%]+$/.test(to.trim()) ? encodeURIComponent(to.trim()).replace(/%40/g, "@") : ""; // anything that is not one plain address is left out
   const s = subject.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
   const b = body.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "");
-  return `mailto:?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b.length > maxBody ? `${b.slice(0, maxBody)}\n…` : b)}`;
+  return `mailto:${addr}?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b.length > maxBody ? `${b.slice(0, maxBody)}\n…` : b)}`;
 }
 
 export interface PackOptions { /** Mask names, numbers and addresses. Needs `state`. */ redact?: boolean; state?: AppState; /** Words to mask, when there is no `state` (on the server). */ terms?: string[] }

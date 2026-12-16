@@ -1,10 +1,11 @@
 "use client";
+import { useAudited } from "@/lib/data/hooks";
 
 import { downloadBlob } from "@/lib/download";
 import { useMemo, useState } from "react";
 import { BadgeCheck, Download, Share2 } from "lucide-react";
 import { useAppState } from "@/lib/data/store";
-import { auditAll, recoveryStats, stakeSplit } from "@/lib/data/selectors";
+import { recoveryStats, stakeSplit } from "@/lib/data/selectors";
 import { savingsHeadline } from "@/lib/savings-card";
 import { Button } from "@/components/ui";
 
@@ -17,7 +18,8 @@ export function SavingsCard() {
   const stats = useMemo(() => recoveryStats(mine, cur), [mine, cur]);
   const real = state.invoices.filter((i) => i.source === "upload" && !i.isCredit);
   // Cases already include what is disputed; add only the flagged money that has no case, so nothing is counted twice.
-  const noCase = useMemo(() => stakeSplit({ ...state, invoices: state.invoices.filter((i) => i.source === "upload") }, auditAll(state)).find((t) => t.currency === cur)?.noCase ?? 0, [state, cur]);
+  const { audits } = useAudited();
+  const noCase = useMemo(() => stakeSplit({ ...state, invoices: state.invoices.filter((i) => i.source === "upload") }, audits).find((t) => t.currency === cur)?.noCase ?? 0, [state, audits, cur]);
   const card = savingsHeadline({ currency: cur, recovered: stats.recovered.toFixed(2), flagged: stats.potential.plus(noCase).toFixed(2), billsChecked: real.length, casesRecovered: mine.filter((r) => r.status === "recovered" && r.currency === cur).length });
   const [msg, setMsg] = useState("");
   if (card.empty) return null;

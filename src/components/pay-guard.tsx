@@ -3,8 +3,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import { triggerHaptic } from "@/lib/haptics";
 import { IbanHold } from "@/components/ui/domain-icons";
 import { formatMoney } from "@/lib/audit/money";
-import { useAudited } from "@/lib/data/hooks";
-import { auditAll, invoiceExposure, isOpen } from "@/lib/data/selectors";
+import { useAudited, TWO_STAGE_FROM } from "@/lib/data/hooks";
+import { auditAll, invoiceExposure, isOpen, peekAudit } from "@/lib/data/selectors";
 import { actions, getSnapshotState } from "@/lib/data/store";
 import type { AppState, Invoice } from "@/lib/types";
 import { checkPayeeDrift, isVerified } from "@/lib/ap/payee-drift";
@@ -36,13 +36,15 @@ export function requestPaid(id: string) {
   const state = getSnapshotState();
   const inv = state.invoices.find((i) => i.id === id);
   if (!inv) return;
-  if (exposureOf(state, auditAll(state), inv).gt(0) || driftOf(state, inv) || timingOf(state, inv)) setPending(id);
+  // On a large book the full audit may still be running: ask in the dialog, which waits for it, instead of freezing this click or trusting the quick subset.
+  const audits = state.invoices.length > TWO_STAGE_FROM ? peekAudit(state) : auditAll(state);
+  if (!audits || exposureOf(state, audits, inv).gt(0) || driftOf(state, inv) || timingOf(state, inv)) setPending(id);
   else actions.setInvoicePaymentStatus(id, "paid");
 }
 
 export function PayGuard() {
   const id = useSyncExternalStore(subscribe, () => pending, () => null);
-  const { state, audits } = useAudited();
+  const { state, audits, provisional } = useAudited();
   const inv = state.invoices.find((i) => i.id === id);
   const drift = inv ? driftOf(state, inv) : null;
   const timing = inv ? timingOf(state, inv) : null;
@@ -66,7 +68,7 @@ export function PayGuard() {
         <Button onClick={() => setPending(null)}>Cancel</Button>
         {drift && <Button data-haptic="heavy" onClick={() => { if (inv) actions.verifyPayee(inv.id); }}>I checked these details with the vendor</Button>}
         {timing && <Button data-haptic="heavy" onClick={() => { if (inv) actions.confirmTiming(inv.id); }}>Yes, I expected this bill</Button>}
-        <Button variant="danger" data-haptic="heavy" disabled={!!drift || !!timing} onClick={() => { if (inv) actions.setInvoicePaymentStatus(inv.id, "paid"); setPending(null); }}>{drift ? "Hold: details unchecked" : timing ? "Hold: timing unconfirmed" : "Pay full amount anyway"}</Button>
+        <Button variant="danger" data-haptic="heavy" disabled={!!drift || !!timing || provisional} onClick={() => { if (inv) actions.setInvoicePaymentStatus(inv.id, "paid"); setPending(null); }}>{provisional ? "Checking this bill…" : drift ? "Hold: details unchecked" : timing ? "Hold: timing unconfirmed" : "Mark paid anyway"}</Button>
       </div>
     </Modal>
   );

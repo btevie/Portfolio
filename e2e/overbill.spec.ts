@@ -327,7 +327,7 @@ test("pasted text and CSV are parsed for real; missing fields trigger a review s
   await page.goto("/invoices/new");
   const csv = "description,quantity,unit_price\nConsulting,10,90.00\n";
   await page.getByLabel("Choose invoice files").setInputFiles({ name: "acme.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-  await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
+  // a single file is checked as soon as it is picked
   await expect(page.getByText(/A few details are unclear/)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("Please confirm").first()).toBeVisible();
   await page.getByLabel("Vendor", { exact: true }).fill("Meridian Accounting");
@@ -358,7 +358,7 @@ test("mobile layout: bottom bar navigates", async ({ page }) => {
 test("an unreadable PDF is refused instead of showing made-up figures", async ({ page }) => {
   await page.goto("/invoices/new");
   await page.getByLabel("Choose invoice files").setInputFiles(pdf("my-real-invoice.pdf"));
-  await page.getByRole("button", { name: /Read and check \d+ invoice/ }).click();
+  // a single file is checked as soon as it is picked
   await expect(page.getByText(/could not be opened|can't be read|couldn.t read/i).first()).toBeVisible({ timeout: 15_000 });
   await page.goto("/invoices");
   await expect(page.getByText("Simulated", { exact: true })).toHaveCount(0);
@@ -428,7 +428,7 @@ test("an oversized CSV is rejected with a clear message", async ({ page }) => {
   await page.goto("/invoices/new");
   const rows = "description,quantity,unit_price\n" + Array.from({ length: 501 }, () => "Item,1,1.00").join("\n");
   await page.getByLabel("Choose invoice files").setInputFiles({ name: "big.csv", mimeType: "text/csv", buffer: Buffer.from(rows) });
-  await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
+  // a single file is checked as soon as it is picked
   await expect(page.locator("main [role=alert]")).toContainText("more than 500 line items");
 });
 
@@ -979,7 +979,7 @@ test("a ZIP of invoices and an email with a billing table are read on the upload
   await page.goto("/invoices/new");
   const html = "<p>Invoice number: ZZ-77</p><p>Invoice date: 2026-11-01</p><p>Due date: 2026-12-01</p><p>Currency: EUR</p><table><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr><tr><td>Hosting</td><td>2</td><td>10.00</td><td>20.00</td></tr><tr><td>Total</td><td>20.00</td></tr></table>";
   await page.getByLabel("Choose invoice files").setInputFiles({ name: "mail.eml", mimeType: "message/rfc822", buffer: Buffer.from(`From: "Zed Hosting" <bill@zed.test>\r\nSubject: Invoice\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${html}`) });
-  await page.getByRole("button", { name: /Read and check/ }).click();
+  // a single file is checked as soon as it is picked
   await expect(page.getByText(/confirm/i).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("#rv-date")).toHaveValue("2026-11-01");
   // a stored (uncompressed) one-file ZIP holding a CSV

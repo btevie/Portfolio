@@ -4,7 +4,7 @@ import { keepAnchor, TYPICAL_CONTINGENCY_LABEL } from "@/lib/anchors";
 import { formatMoney } from "@/lib/audit/money";
 import { PageShell, Section } from "@/components/site/page-shell";
 
-export const metadata: Metadata = { title: "Pricing" };
+export const metadata: Metadata = { robots: { index: true, follow: true }, title: "Pricing" };
 
 const CHECKOUT = process.env.NEXT_PUBLIC_CHECKOUT_URL;
 const Buy = ({ plan }: { plan: string }) => CHECKOUT

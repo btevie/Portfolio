@@ -32,7 +32,7 @@ test("files added after the first batch carry on by themselves, and Remove clear
   await page.goto("/invoices/new");
   const input = page.getByLabel("Choose invoice files");
   await input.setInputFiles(csv("Alpha", "5.00"));
-  await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
+  // a single file is checked as soon as it is picked
   await confirm(page);
   await expect(page.getByTestId("handoff")).toBeVisible({ timeout: 20_000 });
   await input.setInputFiles([csv("Beta", "6.00"), locked]);
@@ -47,7 +47,7 @@ test("a repeat offers Skip, Keep separate and, for a corrected total, Link as re
   const input = page.getByLabel("Choose invoice files");
   const bill = (total: string) => ({ name: "inv.csv", mimeType: "text/csv", buffer: Buffer.from(`vendor,invoice_number,date,description,quantity,unit_price\nZed Hosting,Z-1,2026-11-01,Plan,1,${total}\n`) });
   await input.setInputFiles(bill("100.00"));
-  await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
+  // a single file is checked as soon as it is picked
   await confirm(page);
   await expect(page.getByTestId("handoff")).toBeVisible({ timeout: 20_000 });
   await input.setInputFiles({ ...bill("120.00"), name: "inv-v2.csv" });

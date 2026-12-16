@@ -1,4 +1,5 @@
 "use client";
+import { senderName } from "@/lib/sender";
 import { useState } from "react";
 import { Disclosure, fieldClass, Pill } from "@/components/ui";
 import { D, formatMoney } from "@/lib/audit/money";
@@ -105,8 +106,8 @@ function Scripts({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
   const [pick, setPick] = useState("");
   const category = billCategory(inv, state.vendors.find((v) => v.id === inv.vendorId));
   const f = open.find((x) => x.id === pick) ?? open[0];
-  const context: PlayContext = f ? findingContext(inv, f, category, state.user.name)
-    : { kind: "review", category, vendorName: inv.vendorName, sender: state.user.name, invoiceNumber: inv.number, currency: inv.currency, detail: `I am reviewing what I pay: ${formatMoney(inv.total, inv.currency)} on this bill.` };
+  const context: PlayContext = f ? findingContext(inv, f, category, senderName(state.user))
+    : { kind: "review", category, vendorName: inv.vendorName, sender: senderName(state.user), invoiceNumber: inv.number, currency: inv.currency, detail: `I am reviewing what I pay: ${formatMoney(inv.total, inv.currency)} on this bill.` };
   return (
     <div className="space-y-3">
       {open.length > 1 && <label className="block text-sm font-medium">About<select className={`${fieldClass} mt-1`} value={f?.id} onChange={(e) => setPick(e.target.value)}>{open.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></label>}

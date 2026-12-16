@@ -1,4 +1,5 @@
 "use client";
+import { usePageTitle } from "@/lib/use-page-title";
 import { NicheTermsCard } from "@/components/niche/niche-terms-card";
 import { isSimulated } from "@/lib/evidence";
 import { VendorDiagnostics } from "@/components/vendor-diagnostics";
@@ -24,7 +25,7 @@ import { D, formatMoney, isValidDecimal } from "@/lib/audit/money";
 import { amountOrRaw, localISODate } from "@/lib/parse-guards";
 import { useVendorStats } from "@/lib/data/hooks";
 import { detectRecurring, isOpen } from "@/lib/data/selectors";
-import { actions } from "@/lib/data/store";
+import { actions, useAppState } from "@/lib/data/store";
 import { fmtDate } from "@/lib/format";
 import { parseISO } from "@/lib/audit/normalize";
 import type { Vendor, VendorCategory } from "@/lib/types";
@@ -38,6 +39,7 @@ import { statusTone } from "@/components/vendor-list";
 const CATEGORIES: VendorCategory[] = ["Medical", "Infrastructure", "Cloud usage", "Telecom", "Workspace", "Software", "Professional services", "Other"];
 
 export function VendorDetail({ id }: { id: string }) {
+  usePageTitle(useAppState().vendors.find((v) => v.id === id)?.name, "Vendor");
   const { state, audits, stats } = useVendorStats();
   const s = stats.find((x) => x.vendor.id === id);
   const [expected, setExpected] = useState<string | null>(null);

@@ -1,4 +1,5 @@
 "use client";
+import { senderName } from "@/lib/sender";
 import { downloadBlob } from "@/lib/download";
 import Link from "next/link";
 import { useState } from "react";
@@ -57,7 +58,7 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
   const money = (v: string) => formatMoney(v, inv.currency);
 
   function open(kind: RequestKind, includeFigure = withFigure) {
-    const r = buildMedicalRequest(kind, inv, m, state.user.name, { includeStatementFigure: includeFigure });
+    const r = buildMedicalRequest(kind, inv, m, senderName(state.user), { includeStatementFigure: includeFigure });
     setDraft({ kind, text: `Subject: ${r.subject}\n\n${r.message}`, notes: r.notes, subject: r.subject }); setCopied(null); setAccount(""); setAcctInput("");
   }
   function saveFigure() {

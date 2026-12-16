@@ -8,16 +8,27 @@ npm run dev            # http://localhost:3000
 npm test               # vitest: deterministic audit engine (unit tests: audit rules, security regressions, recovery metrics)
 npx playwright install chromium && npm run test:e2e   # end-to-end tests (port 3100)
 ```
-Design direction: `docs/DESIGN.md`. All data is fictional demo data stored in localStorage; reset it in Settings.
+Design direction: `docs/DESIGN.md`. A fresh browser shows fictional sample bills. Bills you add are stored in this browser (localStorage, moving to IndexedDB when they outgrow it).
+
+`.npmrc` sets `ignore-scripts=true`, so `predev` / `prebuild` do not run: run `npm run build:sandbox` by hand after a fresh install or a parser change.
 
 Integration boundaries: `src/lib/data/repository.ts` (swap localStorage for an API/DB) and `src/lib/extraction/types.ts` (file size/type limits and extraction method types).
 
 ## Security & privacy model (read before deploying)
 
-Overbill is a **local-first demo**: bill data is kept in the browser, and by default there are no real accounts. "Sign up" and "Log in" set up or look up a **local profile** (name, email, optional picture) saved in this browser. The password is stored only as a salted PBKDF2 hash and is checked on the Log in screen (with a back-off after repeated failures), but it is a screen lock, not encryption: saved data stays readable in `localStorage` regardless. **The profile is not a security boundary.** Only the optional **Lock** feature in Settings (`src/lib/vault.ts`, passphrase or passkey) encrypts the data.
+Overbill is **local-first**: bill data is kept in the browser. Whether it is encrypted depends on how you use it:
+
+| How it is used | Where bills live | Encrypted at rest? |
+|---|---|---|
+| No sign-up | This browser | No, unless you turn on the Lock in Settings |
+| Sign up with a password (local profile) | This browser | Yes: password sign-up turns the Lock on |
+| Sign in with Google (local profile) | This browser | No, unless you turn on the Lock |
+| Server accounts (`OVERBILL_SERVER_AUTH`) | This browser; the server holds the account only | Only with the Lock on |
+
+A local profile is **not a server-side security boundary**. There is no password recovery for the Lock.
 
 - **Dispute packs are built on the server** (`/api/pro/dispute-pack`), which checks the licence when `NEXT_PUBLIC_PAYWALL=1`. It receives what is printed on the pack and saves nothing. Medical bills are never sent: their pack is built in the browser. File contents are never saved; CSV files are read in the browser. Choosing a password at sign-up checks it against known leaks: the first 5 characters of its SHA-1 go through this app to Have I Been Pwned (never the password). The one optional network use beyond that is **Sign in with Google**: only when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set, signing in loads Google's script and may show the Google profile picture from Google. The CSP is widened for Google only in that case. The sign-in token is read in the browser, not verified by a server, and only fills in the local profile.
-- **Extracted fields are stored unencrypted** in `localStorage` (`overbill:v1`). Anyone with access to the browser profile, an extension, or another script on the same origin can read or alter them. Stored data is validated on load (bad records are skipped and the user is told), but it is **not a trust boundary**: totals such as "recovered" are self-attested.
+- **Without the Lock, extracted fields are stored unencrypted** (`overbill:v1`). Anyone with access to the browser profile, an extension, or another script on the same origin can read or alter them. Stored data is validated on load (bad records are skipped and the user is told), but it is **not a trust boundary**: totals such as "recovered" are self-attested.
 - **PDFs with a selectable text layer are parsed in the browser by pattern** (check the figures; layouts vary). Scanned PDFs and photos use on-device OCR and require the user to confirm the highlighted fields. A PDF that pdf.js cannot open (for example, encrypted or corrupt) is refused with a message; Overbill never substitutes made-up figures for a real file. CSV, saved email and pasted text remain available.
 - **Backups and sample data:** restoring a backup shows what it holds and asks before replacing your data; saved and restored records are validated (no negative amounts, unique ids, at most 5000 invoices/recovery cases). `/demo` never replaces data you created: it asks first. Profile pictures are checked for pixel size from the file header before decoding.
 - **Input limits:** 10 MB per file, 10 files, 500 line items, amounts up to 12 integer / 6 decimal digits, no negatives (credit notes unsupported), invisible/bidi characters stripped.

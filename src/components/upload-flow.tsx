@@ -207,8 +207,7 @@ export function UploadFlow() {
     if (!dropped.length) return;
     const medical = Boolean(opts.medical); // belongs to this drop's jobs: a later drop must not change it
     // More files while a batch is running, or after one finished: carry straight on, no second button to press.
-    const auto = opts.auto || busy || jobs.some((j) => j.state === "done");
-    if (auto) autoRun.current = true;
+    const auto = opts.auto || busy || jobs.some((j) => j.state === "done") || (dropped.length === 1 && jobs.length === 0); // one bill needs no second button; several wait, so the list can be pruned first
     const batch = newId();
     const ac = new AbortController();
     intakes.current.set(batch, ac);
@@ -237,7 +236,8 @@ export function UploadFlow() {
       const docRoom = Math.max(0, room - next.length), fromDocs = readDocs.slice(0, docRoom);
       if (readDocs.length > docRoom) { notes.unshift(`You can check up to ${MAX_FILES} files at once; ${readDocs.length - docRoom} bills from documents were skipped.`); setNotice(notes.join(" ")); }
       const failed: Job[] = rejected.map((r) => ({ id: newId(), name: r.name, state: "invalid", progress: 0, stage: "", error: r.reason }) as Job);
-      if (auto) autoRun.current = true; // an earlier drop's run may have used up the request while this one was still opening
+      // Asked for only now that there is something to read: a drop of nothing but unreadable files must not start a later, unrelated batch.
+      if (auto && (next.some((j) => j.state === "ready") || fromDocs.length)) autoRun.current = true;
       setJobs((js) => [...js.filter((j) => j.intake !== batch), ...next, ...fromDocs, ...failed]);
       if (shrunk) setNotice([...notes, `${shrunk} large photo${shrunk === 1 ? " was" : "s were"} made smaller on this device so it can be read. Nothing was uploaded.`].join(" "));
     } catch (e) {

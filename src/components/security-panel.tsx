@@ -4,7 +4,8 @@ import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui";
 import { localRepository } from "@/lib/data/repository";
 import { setRepository } from "@/lib/data/store";
-import { eraseVault, lockVault } from "@/lib/data/vault-session";
+import { eraseSealedOnly, eraseVault, lockVault } from "@/lib/data/vault-session";
+import { eraseExtras } from "@/lib/data/erase-extras";
 import { panic, type WipeGroup } from "@/security/panic";
 import { verifyBundle } from "@/security/manifest";
 
@@ -24,7 +25,7 @@ export function PanicPanel() {
 
   async function run(scope: "lock" | "selected" | "all") {
     setBusy(true);
-    const r = await panic(scope, picked, { dropMemory: () => { lockVault(); setRepository(localRepository); }, storage: localStorage, session: sessionStorage, clearIdb: eraseVault });
+    const r = await panic(scope, picked, { dropMemory: () => { lockVault(); setRepository(localRepository); }, storage: localStorage, session: sessionStorage, clearSealed: eraseSealedOnly, clearIdb: async () => { const ok = await eraseVault(); return (await eraseExtras()) && ok; } });
     setBusy(false); setConfirm(null);
     if (scope === "lock") { setMsg({ ok: true, text: "Locked. The key and the decrypted copy were dropped from memory." }); return; }
     setMsg(r.failed.length ? { ok: false, text: `Wiped ${r.removed.length} stored item${r.removed.length === 1 ? "" : "s"}, but this could not be cleared: ${r.failed.join(", ")}. Clear this site's data in the browser settings.` } : { ok: true, text: `Wiped ${r.removed.length} stored item${r.removed.length === 1 ? "" : "s"}. Reloading…` });

@@ -68,10 +68,11 @@ function Deck({ items, onClose }: { items: QueueItem[]; onClose: () => void }) {
   }
   // Keyboard-first: A approve, D dispute, S snooze, Z undo. Typing in a field is never hijacked.
   const keys = useRef({ choose, undo });
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => { keys.current = { choose, undo }; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || isTypingTarget(e.target) || document.querySelector('[role="dialog"],[role="alertdialog"]')) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || isTypingTarget(e.target) || [...document.querySelectorAll('[role="dialog"],[role="alertdialog"]')].some((d) => !d.contains(root.current))) return; // another dialog on top owns the keys; the one holding this deck does not
       const act = KEYS[e.key.toLowerCase()];
       if (!act) return;
       e.preventDefault();
@@ -82,7 +83,7 @@ function Deck({ items, onClose }: { items: QueueItem[]; onClose: () => void }) {
   }, []);
 
   return (
-    <div>
+    <div ref={root}>
       <div className="flex items-center justify-between gap-2">
         <p className="num text-sm text-muted-foreground" aria-live="polite">{at} of {items.length} checked{last ? ` · ${LAST[last]}` : ""}</p>
         <SoundToggle className="-my-2" />

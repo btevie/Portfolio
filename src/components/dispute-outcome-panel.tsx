@@ -1,4 +1,5 @@
 "use client";
+import { senderName } from "@/lib/sender";
 import Link from "next/link";
 import { useState } from "react";
 import { formatMoney } from "@/lib/audit/money";
@@ -23,7 +24,7 @@ export function OutcomePanel({ r }: { r: RecoveryRecord }) {
   const bal = disputeBalance(r, memos.map((m) => app.invoices.find((i) => i.id === m.memoId)!).filter(Boolean));
   if (!outcome) return null;
   const offer = analyseOffer(r);
-  const draft = nextEscalationDraft(r, asOf, app.user.name);
+  const draft = nextEscalationDraft(r, asOf, senderName(app.user));
   const text = `${draft.subject}\n\n${draft.body}`;
   return (
     <section aria-label="Vendor outcome" className="rounded-xl border border-line bg-card p-3 text-sm">

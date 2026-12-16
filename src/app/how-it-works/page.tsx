@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageShell, Section } from "@/components/site/page-shell";
 
-export const metadata: Metadata = { title: "How it works" };
+export const metadata: Metadata = { robots: { index: true, follow: true }, title: "How it works" };
 
 const STEPS = [
   ["Add your bill", "Upload a CSV or paste invoice text to read it in your browser. Text PDFs are parsed there too. Photos and scanned PDFs use on-device text recognition (OCR), then ask you to confirm the highlighted fields. A file the reader cannot open is refused with a message; no example figures are filled in for your files."],

@@ -224,7 +224,10 @@ export function pastDueCount(state: AppState, asOf?: string): number {
   return dedupeCopies(real).filter(({ invoice }) => paymentStatusAt(invoice, asOf) === "overdue").length;
 }
 
-export function dashboardMetrics(state: AppState, audits: Audits, monthCount = 6): DashboardMetrics {
+export function dashboardMetrics(input: AppState, audits: Audits, monthCount = 6): DashboardMetrics {
+  // Once the person has a bill of their own, the headline numbers are theirs alone: the sample bills stay in the list but never count towards them.
+  const own = input.invoices.some((i) => i.source !== undefined && i.source !== "demo" && !i.isCredit && !isSimulated(i));
+  const state = own ? { ...input, invoices: input.invoices.filter((i) => i.source !== "demo"), recovery: input.recovery.filter((r) => r.source !== "demo") } : input;
   const currency = state.settings.currency;
   const open = openFindings(state, audits);
   const stake = atStakeByCurrency(state, audits);

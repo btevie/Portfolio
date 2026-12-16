@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageShell } from "@/components/site/page-shell";
 
-export const metadata: Metadata = { title: "Help" };
+export const metadata: Metadata = { robots: { index: true, follow: true }, title: "Help" };
 
 const FAQ: [string, string][] = [
   ["What files can I check?", "CSV files, pasted invoice text and PDFs with selectable text are read in your browser (PDF layout is matched by pattern, so check the figures). Photos and scanned PDFs use on-device text recognition (OCR), which can misread figures; confirm the highlighted fields before the audit runs. A file that cannot be opened is refused with a message; no example figures are filled in for your files."],

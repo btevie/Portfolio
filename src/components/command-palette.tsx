@@ -3,7 +3,7 @@ import { isTypingTarget } from "@/lib/keys";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCheck, Download, FileSpreadsheet, FileText, ListChecks, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
-import { openAuditProof } from "@/components/quant/quant-panel";
+import { openAuditProof } from "@/components/quant/audit-proof-open";
 import { openFrontier3 } from "@/components/quant/frontier3-open";
 import { openFrontier4 } from "@/components/quant/frontier4-open";
 import { useAppState } from "@/lib/data/store";

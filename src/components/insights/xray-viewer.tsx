@@ -84,7 +84,7 @@ function Viewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
 
   async function attach(f: File | undefined) {
     if (!f) return;
-    const error = f.size > MAX_FILE_BYTES || !/\.(pdf|png|jpe?g|webp)$/i.test(f.name) ? "Choose a PDF or image." : validateFile(f) ?? (await sniffFile(f));
+    const error = !/\.(pdf|png|jpe?g|webp)$/i.test(f.name) ? "Choose a PDF, PNG, JPG or WebP file." : f.size > MAX_FILE_BYTES ? `This file is ${Math.ceil(f.size / 1048576)} MB. The limit is ${Math.floor(MAX_FILE_BYTES / 1048576)} MB.` : validateFile(f) ?? (await sniffFile(f));
     if (error) { alert(error); return; }
     keepForSession(inv.id, f); setFile(f);
   }

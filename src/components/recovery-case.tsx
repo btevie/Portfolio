@@ -1,4 +1,5 @@
 "use client";
+import { senderName } from "@/lib/sender";
 import { CaseClockPanel } from "@/components/parity/case-clock-panel";
 import { CaseProgress } from "@/components/insights/case-progress";
 import { ToneExport } from "@/components/quant/tone-export";
@@ -64,7 +65,7 @@ const reveal = (el: HTMLElement | null) => { el?.scrollIntoView({ block: "neares
 
 export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another case, so a finished one leads on to the next. */ onNext?: (id: string) => void }) {
   const app = useAppState();
-  const userName = app.user.name;
+  const userName = senderName(app.user);
   const vendorExists = app.vendors.some((v) => v.id === r.vendorId); // removing sample data can leave a case whose vendor page no longer exists
   const f = caseFigures(r);
   const act = nextAction(r, today());

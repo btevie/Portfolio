@@ -1,4 +1,5 @@
 "use client";
+import { senderName } from "@/lib/sender";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button, Card, Disclosure, fieldClass, PageHeader, Pill, SectionHeader } from "@/components/ui";
@@ -19,7 +20,7 @@ export function WatchView({ bare = false, hideCreep = false }: { bare?: boolean;
   const state = useAppState();
   const day = today();
   const w = useMemo(() => billWatch(state, day), [state, day]);
-  const base = (c: { vendorName: string; currency: string }) => ({ vendorName: c.vendorName, currency: c.currency, sender: state.user.name });
+  const base = (c: { vendorName: string; currency: string }) => ({ vendorName: c.vendorName, currency: c.currency, sender: senderName(state.user) });
   const cliffContext = (c: PromoCliff): PlayContext => ({ ...base(c), kind: "promo_cliff", category: c.category, detail: `My promotional rate for “${c.match}” (${formatMoney(c.promoPrice, c.currency)}) ends on ${c.ends}, after which it becomes ${formatMoney(c.standardPrice, c.currency)}.` });
   return (
     <>

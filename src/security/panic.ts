@@ -23,6 +23,8 @@ export interface PanicDeps {
   session?: Pick<Storage, "clear">;
   /** Clears the IndexedDB copies (snapshot, mirror, big records, sealed copy). Resolves false when something stayed. */
   clearIdb?: () => Promise<boolean>;
+  /** Clears only the sealed copy, for a wipe that ticks the lock but not the data. */
+  clearSealed?: () => Promise<boolean>;
 }
 export interface PanicReport { memory: true; removed: string[]; idbCleared: boolean | null; failed: string[] }
 
@@ -40,8 +42,9 @@ export async function panic(scope: PanicScope, groups: WipeGroup[], deps: PanicD
     try { deps.storage.removeItem(k); report.removed.push(k); } catch { report.failed.push(k); }
   }
   if (!chosen) { try { deps.session?.clear(); } catch { report.failed.push("session"); } }
-  if (deps.clearIdb && (!chosen || chosen.has("data") || chosen.has("sealed"))) {
-    try { report.idbCleared = await deps.clearIdb(); } catch { report.idbCleared = false; }
+  const clear = !chosen || chosen.has("data") ? deps.clearIdb : chosen.has("sealed") ? deps.clearSealed : undefined;
+  if (clear) {
+    try { report.idbCleared = await clear(); } catch { report.idbCleared = false; }
     if (report.idbCleared === false) report.failed.push("indexeddb");
   }
   return report;

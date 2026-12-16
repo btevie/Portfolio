@@ -1,4 +1,5 @@
 "use client";
+import { senderName } from "@/lib/sender";
 
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { Owl } from "@/components/ui/owl";
@@ -45,7 +46,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const canSend = useCan("dispute-send");
   const canPack = useCan("dispute-pack");
   const { state } = useAudited();
-  const sender = state.user.name;
+  const sender = senderName(state.user);
   const [scope, setScope] = useState<string>(findings.length === 1 ? findings[0].id : ALL);
   const [stage, setStage] = useState<DisputeStage>("day0");
   // What the user typed into the [blank] chips; applied to every stage so an account number is typed once.
@@ -78,7 +79,8 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const inScope = finding ? [finding] : findings;
 
   // Most mail apps cap the link length, so a long note is trimmed here; "Copy to clipboard" always has the full text.
-  const mailto = safeMailto(later?.subject ?? opzeg?.subject ?? kit?.subject ?? `Invoice ${inv.number}: query about charges`, text);
+  const [to, setTo] = useState("");
+  const mailto = safeMailto(later?.subject ?? opzeg?.subject ?? kit?.subject ?? `Invoice ${inv.number}: query about charges`, text, undefined, to);
 
   async function copyText(value: string, ok: "ok" | "evidence"): Promise<boolean> {
     try {
@@ -99,7 +101,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   }
 
   async function addFollowUp() {
-    const ics = followUpCalendar({ uid: `followup-${inv.id}-${Date.now()}`, title: `Follow up: ${inv.vendorName} ${activeLetter ? "cancellation" : "invoice query"} (${inv.number})`, description: `Check whether ${inv.vendorName} has replied or refunded. Overbill never sends anything for you.` });
+    const ics = followUpCalendar({ days: 7, uid: `followup-${inv.id}-${Date.now()}`, title: `Follow up: ${inv.vendorName} ${activeLetter ? "cancellation" : "invoice query"} (${inv.number})`, description: `Check whether ${inv.vendorName} has replied or refunded. Overbill never sends anything for you.` });
     const name = `overbill-follow-up-${inv.number.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 60)}.ics`;
     const shared = await shareFile(new File([ics], name, { type: "text/calendar" }), "Follow-up reminder");
     if (shared === "shared" || shared === "cancelled") return; // phones: the share sheet saves it to Calendar or Files. Unsupported or failed falls back to a download.
@@ -248,7 +250,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm">{kit.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul>
           {kit.citations.length > 0 && <><h3 className="mt-4 text-sm font-semibold">Where to check it</h3><CiteChips className="mt-1.5" citations={kit.citations} /></>}
           <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"><strong className="text-foreground">What we can’t be sure about:</strong> {kit.uncertainty}</p>
-          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph>{canPack && <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} />Hide names and numbers in the pack</label>}{canPack ? <><Button size="sm" onClick={() => void printPack()}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button><Button size="sm" onClick={() => void savePack()}>Save pack with SHA-256 file</Button></> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div>{packError && <p role="alert" className="mt-2 text-sm text-muted-foreground">{packError}</p>}</div>
+          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph>{canPack && <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} />Hide names and numbers in the pack</label>}{canPack ? <><Button size="sm" onClick={() => void printPack()}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button><Button size="sm" onClick={() => void savePack()}>Save pack with SHA-256 file</Button></> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div>{canPack && <p className="mt-2 text-xs text-muted-foreground" data-testid="pack-notice">The pack is put together on our server: the vendor, amounts, bill lines and your message are sent to make it, and are not kept. A bill marked medical is made on this device.</p>}{packError && <p role="alert" className="mt-2 text-sm text-muted-foreground">{packError}</p>}</div>
         </Disclosure>
       )}
 
@@ -257,10 +259,11 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
       {step === 2 && (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Overbill never sends anything for you, and this is information, not legal advice. Pick how you want to send it. We’ll move this bill to Disputes and remind you in 7 days.</p>
+          <p className="text-sm text-muted-foreground">Overbill never sends anything for you, and this is information, not legal advice. Pick how you want to send it. We’ll move this bill to Disputes, and you can add a follow-up to your calendar.</p>
           {!canSend && <UpgradeCard feature="dispute-send" />}
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
             {canSend && <>
+            <label className="w-full text-xs text-muted-foreground">Their email address (optional, it’s usually printed on the bill)<input type="email" autoComplete="off" value={to} onChange={(e) => setTo(e.target.value)} placeholder="billing@…" className="mt-1 h-11 w-full rounded-xl border bg-card px-3 text-sm text-foreground" /></label>
             <a href={mailto} onClick={logDisputed} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground"><MailPlus className="size-4" aria-hidden />Open in Mail</a>
             <MoreOptions label="Share or copy instead">
             {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
@@ -276,8 +279,8 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       {step === 3 && (
         <div role="status" className="space-y-3">
           <p className="flex items-center gap-2 text-base font-semibold text-ok"><Owl size={36} mood="win" /><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. Keep a copy of what you sent and the date." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
-          {stage === "day0" && <p className="text-sm text-muted-foreground">We’ll remind you in 7 days if the vendor hasn’t replied.</p>}
-          <div className="flex flex-wrap gap-2"><a href="/disputes" className="inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (14 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
+          {stage === "day0" && <p className="text-sm text-muted-foreground">Add a reminder to your calendar, so you hear about it if the vendor doesn’t reply within a week. Overbill can’t message you while it’s closed.</p>}
+          <div className="flex flex-wrap gap-2"><a href="/disputes" className="inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (7 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
           <ContinueFromData ctx={{ invoiceId: inv.id, skip: ["/disputes"] }} title="While you wait for a reply" className="mt-2 max-w-none" />
         </div>
       )}

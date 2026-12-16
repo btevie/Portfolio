@@ -12,9 +12,18 @@ export const TWO_STAGE_FROM = 150;
 // Many mounted views ask for the same state's audits at once: share the instant verdicts and the one in-flight worker job per state.
 const fastCache = new WeakMap<object, Audits>(), inflight = new WeakMap<object, Promise<Audits>>();
 const fastFor = (state: AppState) => { let a = fastCache.get(state); if (!a) fastCache.set(state, (a = auditAllFast(state))); return a; };
+// The newest full result. While a new one is being worked out, bills that have not changed keep their full findings, so totals do not dip and bounce back.
+let last: { invoices: Map<string, object>; audits: Audits } | null = null;
+function whilePending(state: AppState): Audits {
+  const fast = fastFor(state);
+  if (!last) return fast;
+  const out: Audits = { ...fast };
+  for (const i of state.invoices) if (last.invoices.get(i.id) === i && last.audits[i.id]) out[i.id] = last.audits[i.id];
+  return out;
+}
 function deepFor(state: AppState): Promise<Audits> {
   let p = inflight.get(state);
-  if (!p) inflight.set(state, (p = auditStateOffThread(state).then((audits) => { primeAudit(state, audits); return audits; })));
+  if (!p) inflight.set(state, (p = auditStateOffThread(state).then((audits) => { primeAudit(state, audits); last = { invoices: new Map(state.invoices.map((i) => [i.id, i])), audits }; return audits; })));
   return p;
 }
 
@@ -35,7 +44,7 @@ export function useAudited() {
     deepFor(state).then((audits) => { if (live) setDeep({ state, audits }); }).catch(() => { if (live) setDeep({ state, audits: auditAll(state) }); });
     return () => { live = false; };
   }, [state, settled]);
-  const audits = useMemo(() => (!big || known ? auditAll(state) : deep?.state === state ? deep.audits : fastFor(state)), [state, big, known, deep]);
+  const audits = useMemo(() => (!big || known ? auditAll(state) : deep?.state === state ? deep.audits : whilePending(state)), [state, big, known, deep]);
   return { state, audits, provisional: !settled };
 }
 

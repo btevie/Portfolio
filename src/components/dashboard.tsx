@@ -206,8 +206,8 @@ export function Dashboard() {
               </Link>
               <p className="mt-2 text-xs text-muted-foreground">Based on {m.invoicesChecked} bill{m.invoicesChecked === 1 ? "" : "s"} checked</p>
             </div>
-            {spending}
             <TriageButton className="flex h-auto min-h-14 w-full items-center justify-center rounded-full border-0 bg-primary px-3 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition-transform hover:bg-primary active:scale-[0.98]" fallback={<Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex h-auto min-h-14 w-full items-center justify-center rounded-full border-0 bg-primary px-3 text-base font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition-transform hover:bg-primary active:scale-[0.98]">{flagged ? "Check flagged bills" : "Check a bill"}</Link>} />
+            {spending}
             <p className="mx-auto w-fit rounded-full bg-card/80 px-4 py-2 text-center text-xs text-muted-foreground ring-1 ring-foreground/25"><Link href="/pay-run" className="font-medium text-foreground underline-offset-4 hover:underline">Bills to pay</Link> · Nothing is sent without you.</p>
           </section>
         </div>

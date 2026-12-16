@@ -1,4 +1,5 @@
 "use client";
+import { senderName } from "@/lib/sender";
 import { useMemo, useState } from "react";
 import { Copy } from "lucide-react";
 import { fieldClass } from "@/components/ui";
@@ -34,7 +35,7 @@ export function RailPanel({ s }: { s: Sub }) {
       <div><p className="font-medium">Stop the payment route</p><ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">{g.revoke.map((x) => <li key={x}>{x}</li>)}</ul></div>
       <p className="text-muted-foreground"><span className="font-medium text-foreground">If it still charges you ({g.windowDays} days is typical):</span> {g.chargeback}</p>
       <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
-        <button type="button" className="inline-flex min-h-11 cursor-pointer items-center gap-1 font-medium text-primary hover:underline" onClick={() => { void copySensitive(revocationNotice({ rail, name: s.name, sender: state.user.name, date: cancelledOn ?? today(), amount: String(s.amount), currency: s.currency })).then(() => setCopied(true)); }}><Copy aria-hidden className="size-4" />{copied ? "Notice copied" : "Copy payment-revocation notice"}</button>
+        <button type="button" className="inline-flex min-h-11 cursor-pointer items-center gap-1 font-medium text-primary hover:underline" onClick={() => { void copySensitive(revocationNotice({ rail, name: s.name, sender: senderName(state.user), date: cancelledOn ?? today(), amount: String(s.amount), currency: s.currency })).then(() => setCopied(true)); }}><Copy aria-hidden className="size-4" />{copied ? "Notice copied" : "Copy payment-revocation notice"}</button>
         {cancelledOn && <span className="text-xs text-muted-foreground">Marked cancelled on {cancelledOn}. A bill dated after that is flagged.</span>}
       </div>
     </div>

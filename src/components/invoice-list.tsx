@@ -18,7 +18,6 @@ import { isSimulated } from "@/lib/evidence";
 import { atStakeByCurrency, effectiveClassification, invoiceExposure, isOpen, paymentStatusAt, stakeSplit } from "@/lib/data/selectors";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { DigitForensics } from "@/components/quant/deep-analysis";
 import { CreditStatusPill } from "@/components/credit-tracker";
 import { allCreditPositions, creditBalanceByCurrency, creditsToResolve, formatBalances } from "@/lib/credits";
 import { PeriodBreakdown, QuickChips } from "@/components/bill-visuals";
@@ -59,12 +58,12 @@ function BillHealth({ clear, review, overdue, stake, split, others, onReview }: 
     <section aria-label="Summary" className="flex flex-col items-center rounded-xl bg-card px-4 py-3 text-center">
       <h2 className="font-sans text-sm font-normal text-muted-foreground">{stake ? "You may be overpaying" : "Nothing flagged"}</h2>
       {stake
-        ? <Link href="/disputes" aria-label={`You may be overpaying ${stake}. Open disputes`} className="num font-heading text-3xl leading-tight font-semibold tracking-tight">{whole}<span className="text-muted-foreground">{cents}</span></Link>
+        ? <Link href="/invoices?status=attention" aria-label={`You may be overpaying ${stake}. Show the flagged bills`} className="num font-heading text-3xl leading-tight font-semibold tracking-tight">{whole}<span className="text-muted-foreground">{cents}</span></Link>
         : <p className="num font-heading text-3xl leading-tight font-semibold">{clear}<span className="text-muted-foreground">/{total}</span></p>}
       {split && <p className="num text-xs text-muted-foreground" data-testid="stake-split">{split}</p>}
       {others.length > 0 && <p className="num text-sm text-muted-foreground">Also {others.join(", ")}</p>}
       <ul className="mt-2 grid w-full flex-1 grid-cols-3 content-center divide-x divide-border rounded-lg bg-muted/60 py-1.5">
-        {([[overdue, "Overdue, to check", "text-bad"], [review, "Other to check", "text-warn"], [clear, "Nothing flagged", "text-ok"]] as const).map(([n, label, tone]) => (
+        {([[overdue, "Overdue", "text-bad"], [review, "Needs checking", "text-warn"], [clear, "Nothing flagged", "text-ok"]] as const).map(([n, label, tone]) => (
           <li key={label} className="px-1"><span className={cn("num block font-heading text-base leading-tight font-semibold", n > 0 ? tone : "text-muted-foreground")}>{n}</span><span className="block text-xs text-muted-foreground">{label}</span></li>
         ))}
       </ul>
@@ -205,22 +204,24 @@ export function InvoiceList() {
     return result;
   }, [state, audits]);
 
+  // Everything that depends only on the bills and their audits, worked out once and not again for every letter typed in search.
+  const base = useMemo(() => state.invoices.map((invoice) => {
+    const open = (audits[invoice.id]?.findings ?? []).filter((finding) => isOpen(state, finding, audits))
+      .sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
+    return {
+      invoice,
+      classification: effectiveClassification(state, audits[invoice.id], audits),
+      finding: open[0],
+      amountAtRisk: isSimulated(invoice) ? D(0) : invoiceExposure(open, invoice.total), // an invented bill has no real money at stake
+      searchText: `${invoice.vendorName} ${invoice.number} ${codingOf(state, invoice)?.bucket ?? ""} ${tagsOf(state, invoice).join(" ")} ${invoice.date} ${invoice.dueDate} ${invoice.total} ${invoice.isCredit ? "credit note" : ""} ${invoice.medical ? "medical" : ""} ${open.map((finding) => finding.title).join(" ")}`.toLowerCase(),
+    };
+  }), [state, audits]);
+
   const { rows, chipTotals } = useMemo(() => {
     const asOf = localISODate();
     const extraMatch = (i: Invoice) => inPeriod(i.date, period, asOf) && overMinimum(i, normalizeAmountInput(minText), minCur);
     const needle = dq.trim().toLowerCase();
-    const matched = state.invoices
-      .map((invoice) => {
-        const open = (audits[invoice.id]?.findings ?? []).filter((finding) => isOpen(state, finding, audits))
-          .sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity]);
-        return {
-          invoice,
-          classification: effectiveClassification(state, audits[invoice.id], audits),
-          finding: open[0],
-          amountAtRisk: isSimulated(invoice) ? D(0) : invoiceExposure(open, invoice.total), // an invented bill has no real money at stake
-          searchText: `${invoice.vendorName} ${invoice.number} ${codingOf(state, invoice)?.bucket ?? ""} ${tagsOf(state, invoice).join(" ")} ${invoice.date} ${invoice.dueDate} ${invoice.total} ${invoice.isCredit ? "credit note" : ""} ${invoice.medical ? "medical" : ""} ${open.map((finding) => finding.title).join(" ")}`.toLowerCase(),
-        };
-      })
+    const matched = base
       .filter(({ classification, searchText, invoice }) =>
         (!vendorFilter || invoice.vendorId === vendorFilter) &&
         inCategory(state, invoice, catFilter) && hasTag(state, invoice, tagFilter) &&
@@ -241,7 +242,7 @@ export function InvoiceList() {
       awaiting: state.recovery.some((c) => c.invoiceId === r.invoice.id && c.status === "disputed") });
     const all = matched.map(facts);
     return { rows: matched.filter((_, i) => matchesChips(all[i], active)), chipTotals: chipCounts(all, active) };
-  }, [state, audits, dq, status, sort, vendorFilter, payFilter, quick, encrypted, period, minText, minCur, catFilter, tagFilter]);
+  }, [state, base, dq, status, sort, vendorFilter, payFilter, quick, encrypted, period, minText, minCur, catFilter, tagFilter]);
 
   const pageCount = printing ? 1 : Math.max(1, Math.ceil(rows.length / pageSize));
   const page = Math.min(requestedPage, pageCount);
@@ -429,7 +430,6 @@ export function InvoiceList() {
             )}
           </section>
           <BillPatterns />
-          <div className="mt-5"><DigitForensics /></div>
         </>
       )}
     </div>

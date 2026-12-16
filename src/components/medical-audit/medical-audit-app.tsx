@@ -96,7 +96,7 @@ function Workspace({ v, bills, open, setOpen, mask, reload }: { v: MedicalVault;
           </div>
         )}
       </div>
-      <div>{open === "new" ? <NewBill v={v} done={async (id) => { await reload(); setOpen(id); }} /> : sel ? <Result b={sel} mask={mask} /> : <div className="space-y-4"><p className="text-sm text-muted-foreground">Add a bill, or pick one on the left.</p><Visits bills={bills} mask={mask} onOpen={setOpen} /></div>}</div>
+      <div>{open === "new" ? <NewBill v={v} done={async (id) => { await reload(); setOpen(id); }} /> : sel ? <Result b={sel} mask={mask} onDelete={async () => { await v.deleteBill(sel.id); setOpen(null); await reload(); notify({ message: "Bill and its attachments deleted.", tone: "ok" }); }} /> : <div className="space-y-4"><p className="text-sm text-muted-foreground">Add a bill, or pick one on the left.</p><Visits bills={bills} mask={mask} onOpen={setOpen} /></div>}</div>
     </div>
   );
 }
@@ -185,7 +185,8 @@ function NewBill({ v, done }: { v: MedicalVault; done: (id: string) => Promise<v
   );
 }
 
-function Result({ b, mask }: { b: WorkspaceBill; mask: boolean }) {
+function Result({ b, mask, onDelete }: { b: WorkspaceBill; mask: boolean; onDelete: () => Promise<void> }) {
+  const [confirm, setConfirm] = useState<string | null>(null);
   const r = useMemo(() => runMedicalAudit(b.bill, b.eob, [], b.estimate), [b]);
   const cur = b.bill.currency, f = (n: number) => fmt(n, cur), show = (s: string) => (mask ? redactPhi(s, b.phi) : s);
   // Letters and exports are always masked; the person fills their own details in before sending.
@@ -204,9 +205,13 @@ function Result({ b, mask }: { b: WorkspaceBill; mask: boolean }) {
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={() => void copy(medicalDisputeLetter(r.findings, ctx))}>Copy dispute letter</Button>
           <Button variant="secondary" onClick={() => void copy(itemizedBillRequest(ctx))}>Copy itemized-bill request</Button>
-          <Button variant="secondary" onClick={() => downloadBlob(medicalWorkpaperCsv(r.findings, { currency: cur, phi: b.phi }), `medical-workpaper-${today()}.csv`, "text/csv")}>Workpaper (names hidden)</Button>
+          <Button variant="secondary" onClick={() => { if (confirm !== b.id + ":csv") return setConfirm(b.id + ":csv"); setConfirm(null); downloadBlob(medicalWorkpaperCsv(r.findings, { currency: cur, phi: b.phi }), `medical-workpaper-${today()}.csv`, "text/csv"); }}>{confirm === b.id + ":csv" ? "Download unencrypted file" : "Workpaper (names hidden)"}</Button>
         </div>
       )}
+      {confirm === b.id + ":csv" && <p role="alert" className="text-sm text-muted-foreground">This file is not encrypted. Names are hidden, but procedure codes, dates and amounts are still health information. Keep it somewhere private.</p>}
+      {confirm === b.id + ":delete" ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-bad">Delete this bill and its attachments? This cannot be undone.</span><Button size="sm" variant="danger" onClick={() => void onDelete().catch((e: Error) => notify({ message: e.message, tone: "bad" }))}>Delete bill</Button><Button size="sm" variant="secondary" onClick={() => setConfirm(null)}>Cancel</Button></div>
+      ) : <Button size="sm" variant="secondary" onClick={() => setConfirm(b.id + ":delete")}>Delete this bill…</Button>}
     </div>
   );
 }

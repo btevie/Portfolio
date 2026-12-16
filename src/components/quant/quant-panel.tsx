@@ -20,8 +20,7 @@ import { Frontier4Panel } from "./frontier4-panel";
 import { Fingerprint, MathTelemetry, OutlierTelemetry, RuleTelemetry } from "./telemetry";
 import { ForensicTelemetry } from "./forensic-telemetry";
 
-export const OPEN_AUDIT_PROOF = "overbill-open-audit-proof";
-export const openAuditProof = () => window.dispatchEvent(new Event(OPEN_AUDIT_PROOF));
+import { OPEN_AUDIT_PROOF } from "./audit-proof-open";
 
 export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; invoices: Invoice[]; settings: Parameters<typeof configFromSettings>[0]; open: AuditFinding[] }) {
   const search = useSearchParams();

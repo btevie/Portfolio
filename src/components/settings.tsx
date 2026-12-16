@@ -3,6 +3,10 @@ import { BackupExtras } from "@/components/insights/backup-extras";
 import { MutedChecks } from "@/components/insights/muted-checks";
 import Link from "next/link";
 import { downloadBlob } from "@/lib/download";
+import { subActions } from "@/lib/subs/store";
+import { workspaceFile } from "@/lib/guard/sovereignty";
+import { getMoneyState } from "@/lib/money/store";
+import { leverageSnapshot } from "@/lib/leverage-store";
 import { markBackedUp, useBackupAge } from "@/lib/backup";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -129,7 +133,7 @@ export function SettingsView() {
   const setReminder = (patch: Partial<typeof st.reminders>) => { actions.updateSettings({ reminders: { ...st.reminders, ...patch } }); saved("Saved."); };
 
   function exportData() {
-    const blob = new Blob([JSON.stringify({ ...s, exportedAt: new Date().toISOString() }, null, 2)], { type: "application/json" });
+    const blob = new Blob([workspaceFile(s, subActions.read(), getMoneyState(), leverageSnapshot())], { type: "application/json" });
     downloadBlob(blob, "overbill-export.json"); markBackedUp();
     saved("Exported your data as JSON.");
   }
