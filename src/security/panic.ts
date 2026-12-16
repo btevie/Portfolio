@@ -8,13 +8,13 @@ export type WipeGroup = "data" | "sealed" | "password" | "settings";
 
 /** Which stored keys belong to which group. A key is matched by exact name or by `name:` / `name-` prefix. */
 export const GROUP_KEYS: Record<WipeGroup, string[]> = {
-  data: ["overbill:v1", "overbill:big", "overbill:snapshot", "overbill:rolling", "overbill:undo", "overbill:subs:v1", "overbill:money:v1", "overbill:chain", "overbill:corrupt", "overbill:schema"],
+  data: ["overbill:v1", "overbill:big", "overbill:snapshot", "overbill:rolling", "overbill:undo", "overbill:subs:v1", "overbill:money:v1", "overbill:chain", "overbill:corrupt", "overbill:schema", "overbill:recon", "overbill-ws"],
   sealed: ["overbill:vault"],
   password: ["overbill:pw", "overbill:signed-in"],
   settings: [],
 };
 const matches = (key: string, names: string[]) => names.some((n) => key === n || key.startsWith(`${n}:`) || key.startsWith(`${n}-`));
-const ours = (key: string) => key.startsWith("overbill:") || key.startsWith("overbill.");
+const ours = (key: string) => key.startsWith("overbill:") || key.startsWith("overbill.") || key.startsWith("overbill-ws:");
 
 export interface PanicDeps {
   /** Drops the key and the decrypted state held in memory. Must not wait for a save. */

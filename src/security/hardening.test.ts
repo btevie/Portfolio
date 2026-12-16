@@ -179,3 +179,16 @@ describe("worker watchdog", () => {
     expect(made).toHaveLength(2); expect(second.subject).toBe("s");
   });
 });
+
+describe("panic wipe coverage", () => {
+  const stored = ["overbill:recon:v1", "overbill-ws:main:overbill:v1", "unrelated:key"];
+  const wipe = async (scope: "selected" | "all") => {
+    const keys = [...stored];
+    const storage = { get length() { return keys.length; }, key: (i: number) => keys[i] ?? null, removeItem: (k: string) => { keys.splice(keys.indexOf(k), 1); } };
+    await panic(scope, ["data"], { dropMemory: () => {}, storage });
+    return keys;
+  };
+  it.each(["selected", "all"] as const)("removes parked workspaces and reconciliation data (%s)", async (scope) => {
+    expect(await wipe(scope)).toEqual(["unrelated:key"]);
+  });
+});
