@@ -226,7 +226,6 @@ export function Dashboard() {
                 {flagged || top ? <AlertCircle className="size-5 text-warn" aria-hidden /> : <CheckCircle2 className="size-5 text-ok" aria-hidden />}
                 <span data-testid="plain-summary">{flagged ? <>{m.needsReview.length} bill{m.needsReview.length === 1 ? " needs" : "s need"} a closer look</> : "Nothing flagged"}</span>
               </Link>
-              {flagged && actions[0]?.reason && <p data-testid="flag-why" className="mx-auto mt-3 max-w-sm text-sm text-muted-foreground"><span className="font-semibold text-foreground">Why: </span>{actions[0].reason}</p>}
               <p className="mt-3 text-xs text-muted-foreground">Based on {m.invoicesChecked} bill{m.invoicesChecked === 1 ? "" : "s"} checked</p>
             </Reveal>
             <Reveal at={1.35}><TriageButton className="flex h-auto min-h-[4.25rem] w-full items-center justify-center rounded-full border-0 bg-primary px-6 text-lg font-semibold text-primary-foreground transition-transform hover:bg-primary active:scale-[0.98]" fallback={<Link href={flagged ? "/invoices?status=attention" : "/invoices/new"} className="flex h-auto min-h-[4.25rem] w-full items-center justify-center rounded-full border-0 bg-primary px-6 text-lg font-semibold text-primary-foreground transition-transform hover:bg-primary active:scale-[0.98]">{flagged ? "Check flagged bills" : "Check a bill"}</Link>} /></Reveal>
@@ -242,7 +241,7 @@ export function Dashboard() {
       <Reveal at={0.12}><MoneyStripBar state={state} audits={audits} /></Reveal>
       <div className="grid min-w-0 grid-cols-2 items-start gap-x-14">
         {figures}
-        <Reveal at={1.0}><NextActions actions={actions} /></Reveal>
+        <Reveal at={1.0} className="-mt-5"><NextActions actions={actions} /></Reveal>
       </div>
       {parts.length > 1 && (
         <details>
@@ -259,8 +258,8 @@ export function Dashboard() {
       {/* The sample bar is hidden on this screen on a phone, so say it here. */}
       {state.invoices.some((i) => i.source === "demo") && <p className="-mb-4 w-fit rounded-full border border-line bg-muted px-3 py-1 text-xs font-medium" data-testid="sample-badge">{hasOwnData(state) ? "Includes sample data" : "Sample data, not your bills"}</p>}
       {figures}
-      <Reveal at={1.7}><MoneyStripBar state={state} audits={audits} /></Reveal>
-      <Reveal at={1.85}><NextActions actions={actions} compact /></Reveal>
+      <Reveal at={1.7} className="-mt-3"><NextActions actions={actions} compact /></Reveal>
+      <Reveal at={1.85}><MoneyStripBar state={state} audits={audits} /></Reveal>
     </div>
   );
 }

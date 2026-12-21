@@ -115,8 +115,6 @@ describe("mail inbox", () => {
   });
   it("a new address stops the old one", async () => {
     const r = await post(inbox, "inbox", "rotate", {}, cookie);
-    // A fresh sign-up may be asked to confirm its password first; either way the old address must keep working until a rotate succeeds.
-    if (r.res.status === 403) { expect(store.userForRecipient(address)).toBe(userId); return; }
     expect(r.res.status).toBe(200);
     expect(r.json.address).not.toBe(address);
     expect(store.userForRecipient(address)).toBeNull();

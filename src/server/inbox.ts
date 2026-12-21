@@ -83,7 +83,18 @@ export const allowedName = (name: string) => ALLOWED.test(name);
 export type NewItem = { source: ItemSource; sender: string; subject: string; filename: string; bytes: Buffer; /** Same value twice means the same bill. */ dedupeKey: string };
 export type AddResult = "added" | "duplicate" | "skipped_medical" | "too_large" | "full" | "refused";
 
-const cleanName = (s: string) => s.replace(/[\\/\0-\x1f]/g, "_").slice(0, 120) || "bill";
+/** Cleans a file name and keeps its extension when the name is too long, so the type check still sees it. */
+const cleanName = (s: string) => {
+  const t = s.replace(/[\\/\0-\x1f]/g, "_");
+  if (t.length <= 120) return t || "bill";
+  const ext = /\.[A-Za-z0-9]{1,5}$/.exec(t)?.[0] ?? "";
+  return t.slice(0, 120 - ext.length) + ext;
+};
+/** Skipped and note rows do not count toward MAX_PENDING, so they get their own cap; the oldest go first. */
+const MAX_MARKERS = 200;
+function trimMarkers(d: ReturnType<typeof db>, userId: string): void {
+  d.prepare("DELETE FROM mail_items WHERE user_id = ? AND status = 'skipped' AND note <> 'taken' AND id NOT IN (SELECT id FROM mail_items WHERE user_id = ? AND status = 'skipped' AND note <> 'taken' ORDER BY received_at DESC LIMIT ?)").run(userId, userId, MAX_MARKERS);
+}
 const clip = (s: string, n: number) => s.replace(/[\0-\x08\x0b-\x1f]/g, " ").slice(0, n);
 
 export function addItem(userId: string, it: NewItem): AddResult {
@@ -98,6 +109,7 @@ export function addItem(userId: string, it: NewItem): AddResult {
     if (looksMedical(sender, subject, filename, bodyText)) {
       d.prepare("INSERT INTO mail_items (id, user_id, source, status, dedupe, received_at, sender, subject, filename, size, note, sealed) VALUES (?, ?, ?, 'skipped', ?, ?, ?, ?, ?, 0, ?, NULL)")
         .run(id, userId, it.source, dedupe, now, "", "", "", "Looks like a medical bill, so it was not kept on the server. Add it from your device in the medical audit.");
+      trimMarkers(d, userId);
       return "skipped_medical";
     }
     if (it.bytes.length > MAX_ITEM_BYTES) return "too_large";
@@ -111,8 +123,11 @@ export function addItem(userId: string, it: NewItem): AddResult {
 }
 
 /** Removes what has waited too long. */
-export function sweepInbox(): void {
+let lastSweep = 0;
+export function sweepInbox(force = false): void {
   const d = db(), now = Date.now();
+  if (!force && now - lastSweep < 60_000) return;
+  lastSweep = now;
   d.prepare("DELETE FROM mail_items WHERE note <> 'taken' AND received_at < ?").run(now - KEEP_DAYS * 86_400_000);
   d.prepare("DELETE FROM mail_items WHERE note = 'taken' AND received_at < ?").run(now - TOMBSTONE_DAYS * 86_400_000);
 }
@@ -142,4 +157,5 @@ export function addNote(userId: string, dedupeKey: string, subject: string, note
   if (d.prepare("SELECT 1 FROM mail_items WHERE user_id = ? AND dedupe = ?").get(userId, dedupe)) return;
   d.prepare("INSERT INTO mail_items (id, user_id, source, status, dedupe, received_at, sender, subject, filename, size, note, sealed) VALUES (?, ?, 'forward', 'skipped', ?, ?, '', ?, '', 0, ?, NULL)")
     .run(randomUUID(), userId, dedupe, Date.now(), clip(subject, 200), clip(note, 300));
+  trimMarkers(d, userId);
 }

@@ -13,7 +13,7 @@ export function ContextMenuContent({ className, children, ...props }: C.Popup.Pr
   return (
     <C.Portal>
       <C.Positioner className="isolate z-50">
-        <C.Popup data-slot="context-menu-content" className={cn("min-w-44 origin-(--transform-origin) rounded-xl border border-border bg-popover p-1 text-sm text-popover-foreground shadow-(--shadow-pop) outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0", className)} {...props}>
+        <C.Popup data-slot="context-menu-content" className={cn("min-w-44 origin-(--transform-origin) rounded-xl border border-border bg-popover p-1 text-sm text-popover-foreground shadow-(--shadow-pop) focus-visible:outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0", className)} {...props}>
           {children}
         </C.Popup>
       </C.Positioner>

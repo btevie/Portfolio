@@ -6,20 +6,22 @@ import { addItem, addNote, allowedName, userForRecipient, type AddResult } from 
  * One incoming email, from Postmark's inbound JSON or from the same fields in plain form. Other services can be pointed at this
  * with a small forwarder: send {to, from, subject, text, attachments: [{filename, contentBase64}]}.
  */
+/** A field that is too long is cut, not a reason to drop the whole message. */
+const t = (n: number) => z.string().transform((v) => v.slice(0, n)).optional();
 const Attachment = z.object({
-  Name: z.string().max(300).optional(), filename: z.string().max(300).optional(),
+  Name: t(300), filename: t(300),
   Content: z.string().optional(), contentBase64: z.string().optional(),
-  ContentType: z.string().max(120).optional(),
-  ContentID: z.string().max(500).optional(), contentId: z.string().max(500).optional(),
-  Disposition: z.string().max(40).optional(), disposition: z.string().max(40).optional(),
+  ContentType: t(120),
+  ContentID: t(500), contentId: t(500),
+  Disposition: t(40), disposition: t(40),
 });
 const Mail = z.object({
-  To: z.string().max(2000).optional(), to: z.string().max(2000).optional(),
-  OriginalRecipient: z.string().max(500).optional(),
-  From: z.string().max(500).optional(), from: z.string().max(500).optional(),
-  Subject: z.string().max(1000).optional(), subject: z.string().max(1000).optional(),
-  MessageID: z.string().max(500).optional(), messageId: z.string().max(500).optional(),
-  TextBody: z.string().max(400_000).optional(), text: z.string().max(400_000).optional(),
+  To: t(2000), to: t(2000),
+  OriginalRecipient: t(500),
+  From: t(500), from: t(500),
+  Subject: t(1000), subject: t(1000),
+  MessageID: t(500), messageId: t(500),
+  TextBody: t(400_000), text: t(400_000),
   Attachments: z.array(Attachment).max(20).optional(), attachments: z.array(Attachment).max(20).optional(),
 });
 
@@ -57,7 +59,8 @@ export function handleInbound(raw: unknown): InboundOutcome {
     if (!allowedName(name) || !b64) continue;
     const bytes = Buffer.from(b64, "base64");
     // Inline pictures (logos, signatures) are part of the message, not a bill. They neither count as one nor block the body fallback.
-    const inline = !!(a.ContentID ?? a.contentId) || /inline/i.test(a.Disposition ?? a.disposition ?? "") || (/^image\//i.test(a.ContentType ?? "") && bytes.length < 30_000 && !/invoice|factuur|rekening|bill|receipt|scan/i.test(name));
+    const isImage = /^image\//i.test(a.ContentType ?? "") || /\.(png|jpe?g|gif|webp)$/i.test(name);
+    const inline = isImage && (!!(a.ContentID ?? a.contentId) || /inline/i.test(a.Disposition ?? a.disposition ?? "") || (bytes.length < 30_000 && !/invoice|factuur|rekening|bill|receipt|scan/i.test(name)));
     if (inline) continue;
     any = true;
     results.push(addItem(userId, { source: "forward", sender, subject, filename: name, bytes, dedupeKey: `${id}|${name}|${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}` }));

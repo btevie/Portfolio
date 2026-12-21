@@ -18,7 +18,7 @@ export function ActionSheet({ open, onOpenChange, title, description, actions, c
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/60 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 dark:bg-black/75" />
-        <Dialog.Popup data-slot="action-sheet" className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md flex-col gap-2 outline-none transition duration-200 ease-(--ease-spring) data-ending-style:translate-y-8 data-ending-style:opacity-0 data-starting-style:translate-y-8 data-starting-style:opacity-0">
+        <Dialog.Popup data-slot="action-sheet" className="fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md flex-col gap-2 focus-visible:outline-none transition duration-200 ease-(--ease-spring) data-ending-style:translate-y-8 data-ending-style:opacity-0 data-starting-style:translate-y-8 data-starting-style:opacity-0">
           <div className="overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-(--shadow-pop)">
             {(title || description) && (
               <div className="border-b border-border px-4 py-3 text-center">

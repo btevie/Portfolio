@@ -579,6 +579,8 @@ main > .slide-in-r { background: transparent; }
 /* Error shake: runs once when a field becomes invalid. The red border and message carry the meaning; the shake is only a nudge. */
 @keyframes shake { 0%, 100% { translate: 0 0; } 20% { translate: -6px 0; } 40% { translate: 5px 0; } 60% { translate: -3px 0; } 80% { translate: 2px 0; } }
 :is(input, textarea, select, [role="combobox"], .shake)[aria-invalid="true"], .shake { animation: shake 0.38s cubic-bezier(.36,.07,.19,.97); }
+:root[data-calm] :is(input, textarea, select, [role="combobox"], .shake)[aria-invalid="true"], :root[data-calm] .shake { animation: none; }
+@media (prefers-reduced-motion: reduce) { :is(input, textarea, select, [role="combobox"], .shake)[aria-invalid="true"], .shake { animation: none; } }
 
 /* Skeleton: organic shimmer. */
 @keyframes skel-a { from { background-position: 220% 0; } to { background-position: -120% 0; } }
@@ -643,14 +645,14 @@ main > .slide-in-r { background: transparent; }
 /* Checkbox: a box that fills and a tick that draws left to right. Defaults sit in the base layer so a size class on the input still wins. */
 @layer base { input[type="checkbox"]:not([role="switch"]) { width: 1.25rem; height: 1.25rem; } }
 input[type="checkbox"]:not([role="switch"]) { appearance: none; -webkit-appearance: none; flex-shrink: 0; display: inline-grid; place-content: center; vertical-align: middle; cursor: pointer; border: 1.5px solid var(--color-input, #94a3b8); border-radius: 0.375rem; background: var(--color-card, transparent); transition: background-color 0.18s, border-color 0.18s, scale 0.18s var(--ease-spring, ease); }
-input[type="checkbox"]:not([role="switch"])::before { content: ""; width: 72%; height: 72%; background: var(--primary-foreground, #fff); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; clip-path: inset(0 100% 0 0); transition: clip-path 0.22s ease-out 0.05s; }
+input[type="checkbox"]:not([role="switch"])::before { content: ""; width: 0.9rem; height: 0.9rem; background: var(--primary-foreground, #fff); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; clip-path: inset(0 100% 0 0); transition: clip-path 0.22s ease-out 0.05s; }
 input[type="checkbox"]:not([role="switch"]):checked { background: var(--primary); border-color: var(--primary); animation: like-pop 0.28s var(--ease-spring, ease-out); }
 input[type="checkbox"]:not([role="switch"]):checked::before { clip-path: inset(0 0 0 0); }
 input[type="checkbox"]:not([role="switch"]):indeterminate { background: var(--primary); border-color: var(--primary); }
 input[type="checkbox"]:not([role="switch"]):indeterminate::before { clip-path: inset(0); -webkit-mask: none; mask: none; height: 2px; width: 60%; border-radius: 1px; }
 input[type="checkbox"]:not([role="switch"]):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 input[type="checkbox"]:not([role="switch"]):disabled { cursor: not-allowed; opacity: 0.5; }
-@media (forced-colors: active) { input[type="checkbox"]:not([role="switch"]):checked { appearance: auto; } input[type="checkbox"]:not([role="switch"])::before { display: none; } }
+@media (forced-colors: active) { input[type="checkbox"]:not([role="switch"]):is(:checked, :indeterminate) { appearance: auto; } input[type="checkbox"]:not([role="switch"])::before { display: none; } }
 @media (prefers-reduced-motion: reduce) { input[type="checkbox"]:not([role="switch"]), input[type="checkbox"]:not([role="switch"])::before { transition: none; } input[type="checkbox"]:not([role="switch"]):checked { animation: none; } }
 :root[data-calm] input[type="checkbox"]:not([role="switch"]):checked { animation: none; }
 @keyframes num-pop { 0% { scale: 0.85; opacity: 0.4; } 60% { scale: 1.06; opacity: 1; } 100% { scale: 1; } }
@@ -668,11 +670,11 @@ input[type="checkbox"]:not([role="switch"]):disabled { cursor: not-allowed; opac
 @media (prefers-reduced-transparency: reduce) { .liquid-glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--color-card); } .liquid-glass::after { display: none; } }
 @media (forced-colors: active) { .liquid-glass { border-color: ButtonText; background: ButtonFace; } .liquid-glass::after { display: none; } }
 @media (prefers-reduced-motion: reduce) { .liquid-glass, .liquid-glass:hover, .liquid-glass:active { scale: 1; transition: none; } }
+:root[data-calm] :is(.liquid-glass, .liquid-glass:hover, .liquid-glass:active) { scale: 1; transition: none; }
+:root[data-calm] .liquid-glass::after { transition: none; }
 
 /* Bouncy switch: the knob stretches while pressed and overshoots into place. */
 [data-slot="switch"] [data-slot="switch-thumb"] { transition: translate 0.45s cubic-bezier(.34,1.7,.5,1), width 0.2s, background-color 0.2s; }
-[data-slot="switch"]:active:not([data-disabled]) [data-slot="switch-thumb"] { width: 1.3rem; }
-[data-slot="switch"][data-size="sm"]:active:not([data-disabled]) [data-slot="switch-thumb"] { width: 1rem; }
 @media (prefers-reduced-motion: reduce) { [data-slot="switch"] [data-slot="switch-thumb"] { transition: none; } }
 :root[data-calm] [data-slot="switch"] [data-slot="switch-thumb"] { transition: none; }
 
@@ -694,3 +696,9 @@ input[type="checkbox"]:not([role="switch"]):disabled { cursor: not-allowed; opac
 .px-chip { transform: translate3d(calc(var(--px, 0) * 24px), calc(var(--py, 0) * 16px), 90px); }
 :root[data-calm] :is(.px-back, .px-card, .px-chip) { transform: none; }
 @media (prefers-reduced-motion: reduce) { .px-back, .px-card, .px-chip { transform: none; } }
+
+/* Backdrop calm-down: the hills stay, but quieter, and they fade out toward the top where the headline and text sit, so the figures read against an almost flat ground. */
+body::before { opacity: 1; -webkit-mask-image: linear-gradient(to bottom, transparent 20%, #000 55%); mask-image: linear-gradient(to bottom, transparent 20%, #000 55%); }
+:root:not([data-theme="light"]) body::before { opacity: 1; }
+@media (min-width: 1024px) { body::before { -webkit-mask-image: linear-gradient(to bottom, transparent 20%, #000 50%); mask-image: linear-gradient(to bottom, transparent 20%, #000 50%); } }
+

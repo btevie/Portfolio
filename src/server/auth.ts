@@ -4,6 +4,7 @@ import { agentHash, audit, sweepAudit } from "./audit";
 import { getDb } from "./db";
 import { ipPrefix } from "./http";
 import { sweepLimits } from "./limits";
+import { sweepInbox } from "./inbox";
 import { keyed, open, previousKeyed, previousPurposeKey, purposeKey, seal, sealedWithPrevious } from "./secrets";
 import { sweepTokens } from "./tokens";
 
@@ -30,7 +31,8 @@ export const validEmail = (e: string) => e.length <= 254 && /^[^\s@<>()[\]\\,;:"
 function sweep() {
   const now = Date.now();
   getDb().prepare("DELETE FROM sessions WHERE expires_at <= ? OR last_seen <= ?").run(now, now - IDLE_MS);
-  sweepLimits(); sweepTokens(); sweepAudit();
+  sweepLimits(); sweepTokens(); sweepAudit(); sweepInbox();
+  recoveryKey(); // saves the old keys and re-seals the current one after a rotation, even if nobody uses a recovery code
 }
 
 const tokenIn = (req: NextRequest, name: string) => { const t = req.cookies.get(name)?.value; return t && t.length <= 128 ? t : null; };

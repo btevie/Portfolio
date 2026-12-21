@@ -10,9 +10,8 @@ import type { AppState } from "@/lib/types";
 /** Recoverable & saved, in one glance: what is flagged, what is being disputed, what came back. Each figure opens the list behind it. */
 export function MoneyStripBar({ state, audits, className }: { state: AppState; audits: Audits; className?: string }) {
   const s = useMemo(() => moneyStrip(state, audits), [state, audits]);
-  if (!s.flagged.gt(0) && !s.disputed.gt(0) && !s.saved.gt(0)) return null;
+  if (!s.disputed.gt(0) && !s.saved.gt(0)) return null; // flagged money is already the big figure on the dashboard, so it is not repeated here
   const tiles = [
-    { id: "flagged", label: "Flagged", short: "Flagged", hint: "not disputed yet", value: s.flagged, href: "/invoices?status=attention", tone: "text-warn" },
     { id: "disputed", label: "In dispute", short: "Disputed", hint: "not received yet", value: s.disputed, href: "/disputes", tone: "text-primary" },
     { id: "saved", label: "Credited / saved", short: "Saved", hint: "recorded as back", value: s.saved, href: "/disputes", tone: "text-ok" },
   ];

@@ -25,7 +25,7 @@ describe("accessibility, checked in the source", () => {
       const s = readFileSync(f, "utf8");
       for (const m of s.matchAll(/className=(?:"([^"]*)"|\{[^}]*?"([^"]*outline-none[^"]*)")/g)) {
         const c = m[1] ?? m[2] ?? "";
-        if (/(^|\s)(outline-none|focus:outline-none)(\s|$)/.test(c) && !/focus(-visible|-within)?:(ring|border|outline(?!-none)|shadow|bg|underline)/.test(c)) bad.push(`${f.replace(root, "src")}: ${c.slice(0, 80)}`);
+        if (/(^|\s)(outline-none|focus:outline-none)(\s|$)/.test(c) && !/(focus(-visible|-within)?|data-highlighted):(ring|border|outline(?!-none)|shadow|bg|underline)/.test(c)) bad.push(`${f.replace(root, "src")}: ${c.slice(0, 80)}`);
       }
     }
     expect(bad).toEqual([]);

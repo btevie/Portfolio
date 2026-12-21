@@ -47,12 +47,12 @@ test.describe("flagged lines", () => {
 
 test.describe("recoverable and saved", () => {
   for (const [name, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
-    test(`Home shows the three figures on ${name}`, async ({ page }) => {
+    test(`Home shows the dispute and saved figures on ${name}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await open(page, "/dashboard");
       const strip = page.getByTestId("money-strip");
       await expect(strip).toBeVisible();
-      await expect(strip.getByTestId("money-strip-flagged")).toContainText("€381.76");
+      await expect(strip.getByTestId("money-strip-flagged")).toHaveCount(0); // flagged money is the big figure above, not repeated here
       await expect(strip.getByTestId("money-strip-saved")).toContainText("€192.40");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });

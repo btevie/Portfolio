@@ -31,6 +31,8 @@ async function post(action: string, body: unknown, cookie = "") {
   return { status: res.status, json: await res.json() as Record<string, unknown>, session: /ob_session=[^;,]+/.exec(set)?.[0] ?? "", device: /ob_device=[^;,]+/.exec(set)?.[0] ?? "" };
 }
 const EMAIL = "ada@example.com", PW = "correct horse purple stapler", PW2 = "velvet anchor mosaic lantern";
+/** The password the account has right now: the emailed-reset test changes it, and later tests follow it instead of assuming it ran. */
+let current = PW;
 let device = "", userId = "";
 const acct = () => `fail:acct:${secrets.keyed("identifier", EMAIL)}`;
 const count = (key: string) => limits.failures(key);
@@ -134,7 +136,7 @@ describe("review fixes", { timeout: 60_000 }, () => {
     expect((await post("login", { email: EMAIL, password: PW })).status).toBe(429);
     const token = tokens.issueToken("reset", 60_000, { userId });
     expect((await post("forgot-confirm", { token, next: PW2 })).status).toBe(200);
-    expect((await post("login", { email: EMAIL, password: PW2 })).status).toBe(200);
+    expect((await post("login", { email: EMAIL, password: PW2 })).status).toBe(200); current = PW2;
   });
 
   describe("when strangers have used up a shared limit", () => {
@@ -148,27 +150,27 @@ describe("review fixes", { timeout: 60_000 }, () => {
     it.each([["global:login", 600], ["fail:anon", 300]])("lets a person who passes the bot check in (%s)", async (key, max) => {
       turnstile();
       fill(key, max);
-      const asked = await post("login", { email: EMAIL, password: PW2 });
+      const asked = await post("login", { email: EMAIL, password: current });
       expect([asked.status, asked.json.code]).toEqual([403, "BOT_CHECK_REQUIRED"]);
-      expect((await post("login", { email: EMAIL, password: PW2, challenge: "robot" })).status).toBe(403);
-      expect((await post("login", { email: EMAIL, password: PW2, challenge: "human" })).status).toBe(200);
+      expect((await post("login", { email: EMAIL, password: current, challenge: "robot" })).status).toBe(403);
+      expect((await post("login", { email: EMAIL, password: current, challenge: "human" })).status).toBe(200);
     });
 
     it("still holds that person to the account's own limit", async () => {
       turnstile();
       fill("global:login", 600); fill(acct(), 5);
-      expect((await post("login", { email: EMAIL, password: PW2, challenge: "human" })).status).toBe(429);
+      expect((await post("login", { email: EMAIL, password: current, challenge: "human" })).status).toBe(429);
     });
 
     it("caps the people let through", async () => {
       turnstile();
       fill("global:login", 600); fill("global:login:human", 300);
-      expect((await post("login", { email: EMAIL, password: PW2, challenge: "human" })).status).toBe(429);
+      expect((await post("login", { email: EMAIL, password: current, challenge: "human" })).status).toBe(429);
     });
 
     it.each([["global:login", 600], ["fail:anon", 300]])("still refuses when there is no bot check to pass (%s)", async (key, max) => {
       fill(key, max);
-      expect((await post("login", { email: EMAIL, password: PW2 })).status).toBe(429);
+      expect((await post("login", { email: EMAIL, password: current })).status).toBe(429);
     });
   });
 

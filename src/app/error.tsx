@@ -11,9 +11,15 @@ async function rescue(): Promise<{ text: string; name: string } | null> {
   const sealed = get("overbill:vault");
   if (sealed) {
     let text: string | null = sealed;
-    try { if (JSON.parse(sealed).inIdb) text = (await kvGet<string>("vault-sealed")) ?? null; } catch { /* hand over what is there */ }
-    return text ? { text, name: "overbill-locked-data.json" } : null;
+    let inIdb = false;
+    try { inIdb = !!JSON.parse(sealed).inIdb; } catch { /* the text itself is the copy */ }
+    if (inIdb) {
+      // The sealed copy lives in IndexedDB. If it cannot be read, do not hand over the small marker as if it were the data.
+      try { text = (await kvGet<string>("vault-sealed")) ?? null; } catch { throw new Error("sealed copy unreadable"); }
+    }
+    if (text) return { text, name: "overbill-locked-data.json" };
   }
+  // No sealed copy to hand over: fall through to the other copies instead of giving up.
   const plain = get("overbill:v1");
   if (plain) return { text: plain, name: "overbill-backup.json" };
   if (get("overbill:big")) { const big = await entityLoad().catch(() => null); if (big) return { text: JSON.stringify(big), name: "overbill-backup.json" }; }

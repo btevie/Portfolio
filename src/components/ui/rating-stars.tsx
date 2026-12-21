@@ -14,7 +14,7 @@ export function RatingStars({ value, onChange, max = 5, size = 20, label = "Rati
     return (
       <span role="img" aria-label={`${label}: ${value} out of ${max}`} className={cn("inline-flex gap-0.5", className)}>
         {Array.from({ length: max }, (_, i) => (
-          <StarIcon key={i} aria-hidden width={size} height={size} className={i < Math.round(value) ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"} />
+          <StarIcon key={i} aria-hidden width={size} height={size} className={i < Math.round(value) ? "fill-warn text-warn" : "text-muted-foreground/40"} />
         ))}
       </span>
     )
@@ -32,7 +32,7 @@ export function RatingStars({ value, onChange, max = 5, size = 20, label = "Rati
             tabIndex={value === n || (value === 0 && n === 1) ? 0 : -1}
             onMouseEnter={() => setHover(n)} onClick={() => onChange(n)}
             className="grid size-11 cursor-pointer place-items-center rounded-full outline-none transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-90">
-            <StarIcon aria-hidden width={size} height={size} className={cn("transition-colors", n <= shown ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40")} />
+            <StarIcon aria-hidden width={size} height={size} className={cn("transition-colors", n <= shown ? "fill-warn text-warn" : "text-muted-foreground/40")} />
           </button>
         )
       })}
