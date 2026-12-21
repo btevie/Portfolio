@@ -582,7 +582,7 @@ test("a file that is not a backup is refused and nothing changes", async ({ page
 
 test("one tap on the sample opens a real audit: exact amount first, next steps below the findings", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Try sample messy bill" }).first().click();
+  await page.getByRole("link", { name: "Try a sample bill" }).first().click();
   await expect(page).toHaveURL(/\/invoices\/inv-/);
   await expect(page.getByRole("heading", { name: "Findings" })).toBeVisible();
   const steps = page.getByTestId("next-steps");

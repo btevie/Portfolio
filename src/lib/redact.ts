@@ -17,7 +17,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** The exact names and numbers this person's data holds: profile, people on medical bills, and invoice numbers. */
 export function privateTerms(s: AppState): string[] {
   const first = s.user.name.trim().split(/\s+/)[0] ?? ""; // a note or greeting often uses the first name alone
-  const all = [s.user.name, first, s.user.email, s.user.company, ...Object.values(s.medicalBills ?? {}).map((b) => b.forPerson ?? ""), ...s.invoices.map((i) => i.number)];
+  const all = [s.user.name, first, s.user.email, s.user.company, ...Object.values(s.medicalBills ?? {}).map((b) => b.forPerson ?? ""), ...s.invoices.map((i) => i.number), ...(s.settings.redactTerms ?? [])];
   return [...new Set(all.map((t) => t.trim()).filter((t) => t.length >= 3))].sort((a, b) => b.length - a.length);
 }
 

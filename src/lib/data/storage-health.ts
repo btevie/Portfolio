@@ -86,3 +86,18 @@ let last = 0;
 /** At most one estimate every 30 s, so a burst of saves costs nothing. */
 export function refreshSoon(now = Date.now()) { if (now - last < 30_000) return; last = now; void refreshStorageHealth(); }
 export function resetStorageHealthForTests() { refused = false; refusals = 0; persistedNow = null; current = assess({}); last = 0; }
+
+/**
+ * Can this browser keep data at all? Private or restricted modes may refuse every write (or throw on first touch of localStorage).
+ * Writes and removes one tiny test key. "blocked" means data will vanish when the tab closes; "full" means room ran out.
+ */
+export type StorageProbe = "ok" | "blocked" | "full";
+export function probeStorage(store?: Pick<Storage, "setItem" | "removeItem">): StorageProbe {
+  try {
+    const s = store ?? (typeof window === "undefined" ? undefined : window.localStorage);
+    if (!s) return "blocked";
+    s.setItem("overbill:probe", "1"); s.removeItem("overbill:probe");
+    return "ok";
+  } catch (e) { return isQuotaError(e) ? "full" : "blocked"; }
+}
+export const BLOCKED_MESSAGE = "This browser is not letting Overbill keep anything (private or restricted mode). You can still check bills, but nothing will be here after you close this tab. Download a backup before you leave, or open Overbill in a normal window.";

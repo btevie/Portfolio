@@ -41,6 +41,11 @@ export function CoverageMap() {
         </ul>
       )}
       {rows.length > 0 && (
+        <ul aria-label="What the symbols mean" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {Object.values(CELL).map(({ Icon, cls, word }) => <li key={word} className="inline-flex items-center gap-1.5"><span className={cn("grid size-5 place-items-center rounded", cls)}><Icon className="size-3" aria-hidden /></span>{word}</li>)}
+        </ul>
+      )}
+      {rows.length > 0 && (
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[640px] border-separate border-spacing-y-1 text-xs">
             <caption className="sr-only">Months billed and settled per vendor</caption>

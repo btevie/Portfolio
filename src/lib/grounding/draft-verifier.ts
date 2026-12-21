@@ -19,18 +19,22 @@ const REASON: Record<FigureKind, string> = {
   rate: "This percentage is not on the bill or in the check results.",
 };
 
-export function verifyDraft(draft: string, rec: VerifiedRecord): DraftCheck {
+/** Reads the verified record once and returns a cheap checker, so a draft can be re-checked on every keystroke. */
+export function prepareVerifier(rec: VerifiedRecord): (draft: string, dismissed?: ReadonlySet<string>) => DraftCheck {
   const known: Record<FigureKind, Set<string>> = { amount: new Set(rec.minor), date: new Set(rec.dates), code: new Set((rec.codes ?? []).map((c) => c.toUpperCase())), rate: new Set() };
   for (const text of rec.corpus) for (const f of extractFigures(text, true)) for (const r of f.readings) known[f.kind].add(r);
-  // A plain figure in the record also counts as itself when it is written in full: "1250" and "12.50" both come from the same string scan above.
-  const found = extractFigures(draft);
-  const violations: Violation[] = [];
-  for (const f of found) {
-    if (f.readings.some((r) => known[f.kind].has(r))) continue;
-    violations.push({ kind: f.kind, text: f.text, index: f.index, reason: REASON[f.kind] });
-  }
-  return { ok: violations.length === 0, violations, checked: found.length };
+  return (draft, dismissed) => {
+    const found = extractFigures(draft);
+    const violations: Violation[] = [];
+    for (const f of found) {
+      if (f.readings.some((r) => known[f.kind].has(r)) || dismissed?.has(f.text)) continue;
+      violations.push({ kind: f.kind, text: f.text, index: f.index, reason: REASON[f.kind] });
+    }
+    return { ok: violations.length === 0, violations, checked: found.length };
+  };
 }
+
+export const verifyDraft = (draft: string, rec: VerifiedRecord, dismissed?: ReadonlySet<string>): DraftCheck => prepareVerifier(rec)(draft, dismissed);
 
 export const draftWarning = (c: DraftCheck): string | null =>
   c.ok ? null : `${c.violations.length} figure${c.violations.length === 1 ? "" : "s"} in this note ${c.violations.length === 1 ? "is" : "are"} not on the bill or in the checks: ${[...new Set(c.violations.map((v) => v.text))].slice(0, 5).join(", ")}. Check ${c.violations.length === 1 ? "it" : "them"} before sending.`;

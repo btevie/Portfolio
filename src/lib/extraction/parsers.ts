@@ -2,7 +2,7 @@ import { tableShape } from "../../security/budget";
 import { clipLines } from "./limits";
 import { D, isValidDecimal, round2, str2 } from "../audit/money";
 import { signed, splitSign } from "../engine/signed";
-import { parseISO } from "../audit/normalize";
+import { normalizeInvoiceNumber, normalizeVendor, parseISO } from "../audit/normalize";
 import { isCurrency, SYMBOLS } from "../currencies";
 import type { Currency } from "../types";
 import { cleanText } from "./sanitize";
@@ -149,6 +149,15 @@ export function parseCsv(text: string, defaultCurrency: Currency): ExtractedInvo
   const col = (r: string[], ...names: string[]) => { for (const n of names) { const i = head.indexOf(n); if (i >= 0 && r[i]?.trim()) return r[i].trim(); } return undefined; };
   for (const need of ["description", "quantity", "unit_price"]) if (!head.includes(need)) throw new Error(`The CSV is missing a "${need}" column.`);
   const first = (...n: string[]) => { for (const r of rows.slice(1)) { const v = col(r, ...n); if (v) return v; } return undefined; };
+  // One file is one bill. Rows that disagree would be added into one total, mixing currencies or two bills.
+  const sameOnEveryRow = (label: string, read: (v: string) => string, ...names: string[]) => {
+    const seen = new Set<string>();
+    for (const r of rows.slice(1)) { const v = col(r, ...names); if (v) seen.add(read(v)); }
+    if (seen.size > 1) throw new Error(`The CSV has more than one ${label} (${[...seen].slice(0, 3).map((v) => cleanText(v, 40)).join(", ")}). Upload one bill per file.`);
+  };
+  sameOnEveryRow("currency", (v) => toCurrency(v) ?? v.toUpperCase(), "currency");
+  sameOnEveryRow("invoice number", normalizeInvoiceNumber, "invoice_number");
+  sameOnEveryRow("vendor", normalizeVendor, "vendor");
   const taxRate = optionalRate(first("tax_rate"), "Tax rate");
   const problems: string[] = [];
   const lines: Line[] = [];

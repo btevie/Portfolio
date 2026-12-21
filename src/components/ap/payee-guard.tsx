@@ -2,7 +2,8 @@
 import { useMemo, useState } from "react";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { actions } from "@/lib/data/store";
-import { checkPayeeDrift, driftScan, isDriftHeld, readPayDetails, suggestBaseline } from "@/lib/ap/payee-drift";
+import { checkPayeeDrift, readPayDetails, suggestBaseline } from "@/lib/ap/payee-drift";
+import { isRemittanceHeld, remittanceScan } from "@/lib/ap/remittance-alerts";
 import { today } from "@/lib/data/selectors";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -16,7 +17,7 @@ const maskIban = (i: string) => `${i.slice(0, 4)} … ${i.slice(-4)}`;
 export function PayeeGuard({ vendor, state }: { vendor: Vendor; state: AppState }) {
   const base = state.ap?.payeeBaselines?.[vendor.id];
   const bills = useMemo(() => state.invoices.filter((i) => i.vendorId === vendor.id && !i.isCredit).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).slice(0, 8), [state.invoices, vendor.id]);
-  const drift = useMemo(() => driftScan(bills, state.vendors, state.ap), [bills, state.vendors, state.ap]);
+  const drift = useMemo(() => remittanceScan(bills, state.vendors, state.ap), [bills, state.vendors, state.ap]);
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState<PayDetails>({});
   const [msg, setMsg] = useState("");
@@ -29,7 +30,7 @@ export function PayeeGuard({ vendor, state }: { vendor: Vendor; state: AppState 
     if (!r.ok) { setMsg(r.error); return; }
     setEdit(false); setMsg(f.iban?.trim() || f.accountSuffix?.trim() || f.payee?.trim() || f.method ? "Confirmed payment details saved. New bills are compared with them." : "Confirmed payment details cleared.");
   }
-  const held = bills.filter((b) => isDriftHeld(drift[b.id]));
+  const held = bills.filter((b) => isRemittanceHeld(drift[b.id]));
 
   return (
     <Card data-testid="payee-guard">
@@ -59,8 +60,9 @@ export function PayeeGuard({ vendor, state }: { vendor: Vendor; state: AppState 
         )}
         <ul className="divide-y divide-border/60 text-sm">
           {bills.map((b) => {
-            const r = drift[b.id], d = readPayDetails(b), res = r ?? checkPayeeDrift(b, base, vendor.name);
-            const held = isDriftHeld(r);
+            const r = drift[b.id], d = readPayDetails(b), res = r?.drift ?? checkPayeeDrift(b, base, vendor.name);
+            const held = isRemittanceHeld(r);
+            const notes = (r?.alerts ?? []).filter((a) => !a.field || !res.diffs.some((x) => x.field === a.field)).map((a) => a.message);
             return (
               <li key={b.id} className="space-y-1.5 py-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -69,6 +71,7 @@ export function PayeeGuard({ vendor, state }: { vendor: Vendor; state: AppState 
                 </div>
                 <p className="num text-xs text-muted-foreground">{d.iban ? maskIban(d.iban) : d.accountSuffix ? `…${d.accountSuffix}` : "no account on the bill"}{d.payee ? ` · ${d.payee}` : ""}{d.method ? ` · ${METHODS.find((m) => m.value === d.method)?.label}` : ""}</p>
                 {res.diffs.map((x) => <p key={x.field + x.actual} className="text-xs text-bad">{x.field === "iban" || x.field === "accountSuffix" ? "Account" : x.field === "method" ? "Method" : "Payee"}: expected {x.expected}, bill says {x.actual}. {x.note}</p>)}
+                {notes.map((n) => <p key={n} className="text-xs text-bad">{n}</p>)}
                 <div className="flex flex-wrap gap-3 text-xs">
                   {held && <button type="button" className="font-medium text-primary hover:underline" onClick={() => actions.verifyPayee(b.id)}>I checked these with the vendor</button>}
                   {!base && (d.iban || d.accountSuffix) && <button type="button" className="font-medium text-primary hover:underline" onClick={() => { if (!actions.baselineFromBill(b.id)) setMsg("Review this vendor's changed payment details first (Forensic review)."); }}>Use this bill as the confirmed details</button>}

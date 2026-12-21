@@ -1,3 +1,4 @@
+import { owedBills } from "./data/selectors";
 import { balanceDue } from "./bill-ops";
 import { D, Decimal } from "./audit/money";
 import { daysBetween, normalizeVendor, parseISO } from "./audit/normalize";
@@ -21,7 +22,7 @@ export interface CashFlow { currency: Currency; buckets: CashFlowBucket[]; total
  */
 export function cashFlow(invoices: Invoice[], todayIso: string, amountOf: (i: Invoice) => string = balanceDue): CashFlow[] {
   const today = parseISO(todayIso);
-  const unpaid = invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i) && !i.voided && D(amountOf(i)).gt(0));
+  const unpaid = owedBills(invoices).map((o) => o.bill).filter((i) => D(amountOf(i)).gt(0));
   const byCurrency = new Map<Currency, Invoice[]>();
   for (const i of unpaid) byCurrency.set(i.currency, [...(byCurrency.get(i.currency) ?? []), i]);
   const bucketOf = (i: Invoice): FlowBucket => {

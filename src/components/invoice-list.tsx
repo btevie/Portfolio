@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, ArrowDownLeft, ArrowUpDown, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, Plus, Search, SlidersHorizontal, X, HeartPulse } from "lucide-react";
+import { AlertCircle, ArrowDownLeft, ArrowUpDown, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, Search, SlidersHorizontal, X, HeartPulse, Smartphone } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { parseISO } from "@/lib/audit/normalize";
 import { useAudited } from "@/lib/data/hooks";
@@ -34,6 +34,7 @@ import { usePrinting } from "@/lib/print";
 import { categoryOptions, codingOf, hasTag, inCategory, tagOptions, tagsOf, UNCODED } from "@/lib/ap/category";
 import { HiddenFindings } from "@/components/hidden-findings";
 import { hiddenSummary } from "@/lib/hidden-findings";
+import { DissolveGhost, GooeyPlus, useDissolveClear } from "@/components/ui/fx";
 import { buttonClass, ClassBadge, EmptyState, LinkButton, MotionItem, MotionRow, Pill } from "@/components/ui";
 
 const noSubscribe = () => () => {};
@@ -178,6 +179,7 @@ export function InvoiceList() {
     if (key === "page") window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const setQ = (value: string) => setSearch("invoices", value);
+  const dissolve = useDissolveClear(q, () => setQ(""));
   const chips = parseChips(sp.get("quick"));
   const quick = chips.join(",");
   const encrypted = useSyncExternalStore(noSubscribe, vaultEnabled, () => false);
@@ -262,7 +264,10 @@ export function InvoiceList() {
 
   const split = useMemo(() => {
     const t = stakeSplit(state, audits)[0];
-    return t ? `${formatMoney(t.disputed.toFixed(2), t.currency)} disputed · ${formatMoney(t.total.minus(t.disputed).toFixed(2), t.currency)} not disputed yet` : null;
+    if (!t) return null;
+    const m = (v: typeof t.total) => formatMoney(v.toFixed(2), t.currency);
+    // Same three buckets as Disputes: a drafted case is not "disputed", and not "not disputed" either.
+    return [`${m(t.disputed)} disputed`, ...(t.drafted.gt(0) ? [`${m(t.drafted)} drafted, not sent`] : []), `${m(t.noCase)} not disputed yet`].join(" · ");
   }, [state, audits]);
 
   // Month totals span all pages, so a month split across two pages shows the same honest count on both.
@@ -289,7 +294,7 @@ export function InvoiceList() {
     <div className="mx-auto max-w-3xl lg:max-w-none">
       <header className="mb-4 flex items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Bills</h1>
-        <Link href="/invoices/new" aria-label="Add a bill" className="grid size-12 place-items-center rounded-full lg:hidden bg-primary text-primary-foreground outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95"><Plus className="size-5" aria-hidden /></Link>
+        <GooeyPlus label="Add a bill" direction="down" step={58} className="size-12 lg:hidden" actions={[{ href: "/invoices/new", label: "Check a bill", icon: FileText }, { href: "/phone", label: "Send from phone", icon: Smartphone }]} />
       </header>
 
       {state.invoices.length === 0 ? (
@@ -311,8 +316,9 @@ export function InvoiceList() {
             <div className="flex items-center gap-2">
               <div className="relative min-w-0 flex-1 -translate-y-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                <DissolveGhost text={dissolve.ghost} className="right-10 left-10" />
                 <input aria-label="Search invoices" type="search" enterKeyHint="search" placeholder="Search" value={q} onChange={(event) => setQ(event.target.value)} className="h-11 w-full min-w-0 rounded-full bg-muted pr-10 pl-10 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden" />
-                {q && <button type="button" onClick={() => setQ("")} aria-label="Clear search" className="absolute top-1/2 right-0.5 grid size-9 -translate-y-1/2 place-items-center rounded-full text-muted-foreground active:scale-90"><X className="size-4" aria-hidden /></button>}
+                {q && <button type="button" onClick={dissolve.clear} aria-label="Clear search" className="absolute top-1/2 right-0.5 grid size-9 -translate-y-1/2 place-items-center rounded-full text-muted-foreground active:scale-90"><X className="size-4" aria-hidden /></button>}
               </div>
               <span className="hidden sm:contents"><SortMenu value={sort} onChange={(v) => set("sort", v)} /></span>
               <button type="button" data-filter-focus aria-expanded={filtersOpen} aria-controls="more-filters" onClick={() => setFiltersShown(!filtersOpen)} className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-muted px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"><SlidersHorizontal className="size-4" aria-hidden />Filter</button>

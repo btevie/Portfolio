@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { IconSwap, SwapText } from "@/components/ui/fx";
 import { Button } from "@/components/ui";
 import { copySensitive } from "@/lib/clipboard";
 import { proofText } from "@/lib/proof";
@@ -12,8 +13,8 @@ export function CopyProof({ f, inv }: { f: AuditFinding; inv: Invoice }) {
   return (
     <>
     <Button size="sm" className="min-h-11" onClick={copy}>
-      {said === "Copied" ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
-      {said || "Copy proof"}
+      <IconSwap k={said === "Copied" ? "ok" : "copy"}>{said === "Copied" ? <Check className="size-4" /> : <Copy className="size-4" />}</IconSwap>
+      <SwapText>{said || "Copy proof"}</SwapText>
     </Button>
     <span role="status" className="sr-only">{said}</span>
     </>

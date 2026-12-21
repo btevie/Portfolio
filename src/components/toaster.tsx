@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { SuccessCheck } from "@/components/ui/fx";
 import { takePending, TOAST_EVENT, type Toast } from "@/lib/toast";
 
 type Shown = Toast & { id: number };
@@ -41,6 +42,7 @@ export function Toaster() {
               onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}
               onKeyDown={(e) => { if (e.key === "Escape") setT(null); }}
               className={cn("pointer-events-auto flex max-w-md items-center gap-2 rounded-3xl bg-foreground py-1.5 pr-1.5 pl-4 text-sm text-background shadow-lg", t.tone === "bad" && "ring-2 ring-bad")}>
+              {t.tone === "ok" && <SuccessCheck size={18} className="shrink-0 text-background" />}
               <span className="min-w-0">{t.message}</span>
               {t.href && <Link href={t.href} onClick={() => setT(null)} className={pill}>{t.hrefLabel ?? "View"}</Link>}
               {t.restore && <button type="button" onClick={() => { const run = t.restore; setT(null); run?.(); }} className={pill}><Undo2 className="size-3.5" aria-hidden />{t.actionLabel ?? "Undo"}</button>}

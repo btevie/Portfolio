@@ -1,4 +1,5 @@
 "use client";
+import { HiddenWords } from "@/components/hidden-words";
 import { BackupExtras } from "@/components/insights/backup-extras";
 import { MutedChecks } from "@/components/insights/muted-checks";
 import Link from "next/link";
@@ -20,6 +21,7 @@ import { SelectMenu } from "@/components/ui/select-menu";
 import { EncryptedBackup } from "@/components/encrypted-backup";
 import { LockSettings } from "@/components/lock-settings";
 import { ServerSecurity } from "@/components/server-security";
+import { BillsByEmail } from "@/components/bills-by-email";
 import { useUrlParam } from "@/lib/url-state";
 import { notify } from "@/lib/toast";
 import { setDensity, setRedact, useDensity, useRedact } from "@/lib/prefs";
@@ -257,6 +259,7 @@ export function SettingsView() {
 
                 <Group title="Screen sharing">
                   <div className="px-4"><Toggle id="redact-mode" label="Privacy mode" description="Blurs names, account and invoice numbers, emails and addresses it recognises. Check your screen before sharing: it can miss some." checked={redact} onChange={setRedact} /></div>
+                  <HiddenWords />
                 </Group>
 
                 <SovereigntyCard onErase={() => setConfirm("clear")} />
@@ -264,6 +267,10 @@ export function SettingsView() {
                 <RestoreSnapshots />
 
                 <Disclosure title="Export a filtered list"><FilteredExport /></Disclosure>
+
+                <Group title="Bills by email">
+                  <BillsByEmail />
+                </Group>
 
                 <Group title="Lock">
                   <LockSettings />

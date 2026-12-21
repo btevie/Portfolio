@@ -3,6 +3,7 @@ import { exceptionCsv, exceptionPack, exceptionRows, exceptionTotals, EXCEPTION_
 import { verifyManifest } from "./export-pack";
 import { buildShortPay } from "./short-pay";
 import { bill, stateWith } from "./pro/fixtures";
+import { cleanAp } from "./ap/validate";
 import type { RecoveryRecord } from "./types";
 
 const rec = (o: Partial<RecoveryRecord> = {}): RecoveryRecord => ({ id: "r1", vendorId: "v-t", vendorName: "Test Vendor BV", title: "T", amount: "100.00", currency: "EUR", status: "disputed", notes: "", createdAt: "2026-11-01", updatedAt: "2026-11-01", events: [], ...o });
@@ -68,6 +69,17 @@ describe("exception-queue export", () => {
     expect(await verifyManifest(a.csv, a.manifest)).toBe(true);
     expect(await verifyManifest(a.csv + " ", a.manifest)).toBe(false);
     expect(JSON.parse(a.manifest).totals).toEqual(a.totals);
+  });
+
+  it("short-pays kept on file are in the queue without being passed in, and survive a backup restore", () => {
+    if ("error" in sp) throw new Error(sp.error);
+    const kept = { ...base, ap: { shortPays: { [inv.id]: sp } } };
+    expect(exceptionRows(kept).map((r) => r.code)).toContain("SHORT_PAY_OFFSET");
+    expect(exceptionRows(kept, [sp]).filter((r) => r.code === "SHORT_PAY_OFFSET")).toHaveLength(1); // passing the same one again adds nothing
+    const back = cleanAp(JSON.parse(JSON.stringify(kept.ap)));
+    expect(back.ap?.shortPays?.[inv.id]).toEqual(sp);
+    expect(cleanAp({ shortPays: { [inv.id]: { ...sp, netPaid: "-5" } } }).dropped).toBe(1);
+    expect(cleanAp({ shortPays: { other: sp } }).dropped).toBe(1);
   });
 
   it("an empty queue is a header and zero rows", () => {

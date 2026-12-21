@@ -6,8 +6,6 @@ import { actions, useAppState } from "@/lib/data/store";
 import { GOOGLE_CLIENT_ID, googleIdToken, signInWithGoogle } from "@/lib/google-signin";
 import { startGetStarted } from "@/lib/get-started";
 import { CleanMinimalSignIn } from "@/components/ui/clean-minimal-sign-in";
-import { Avatar } from "@/components/avatar";
-import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
 import { Button, Modal } from "@/components/ui";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { authPost, passkeySignIn, useServerSession } from "@/lib/server-auth";
@@ -43,7 +41,6 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [picDialog, setPicDialog] = useState(false);
   const server = useServerSession();
   const [mfa, setMfa] = useState(false);
   const [code, setCode] = useState("");
@@ -241,13 +238,8 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
           </form>
         ) : <CleanMinimalSignIn
           mode={mode}
-          avatar={up ? (
-            <button type="button" onClick={() => setPicDialog(true)} aria-label="Add a profile picture" className="group relative cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <Avatar name={name} email={email} picture={user.picture} size={64} />
-              <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Change</span>
-            </button>
-          ) : undefined}
           title={up ? "Sign up now. It’s free!" : "Welcome back"}
+          subtitle={!up || !server ? undefined : server.enabled ? "Save your own bills and come back to them." : "Your password locks the bills on this device. We can’t reset it."}
           notice={notice}
           fields={[
             ...(up ? [{ id: "a-name", label: "Name", placeholder: "Alex Morgan", autoComplete: "name", value: name, icon: "user" as const, onChange: (v: string) => { setName(v); setError(""); } }] : []),
@@ -282,7 +274,6 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
           footer={<>{up ? "Already set up? " : "New here? "}<Link href={up ? "/log-in" : "/sign-up"} className="inline-flex min-h-11 items-center px-1 font-semibold text-primary hover:underline">{up ? "Log in" : "Sign up now"}</Link></>}
         />}
       </main>
-      <ProfilePictureDialog open={picDialog} onClose={() => setPicDialog(false)} name={name || undefined} />
       <Modal open={ask} onClose={() => setAsk(false)} title="Start with sample data?">
         <p className="text-sm text-muted-foreground">Sample data is a set of fictional vendors and invoices so you can look around first. You can load it or clear it any time from your profile menu.</p>
         <div className="mt-5 grid gap-2 sm:flex sm:justify-end">

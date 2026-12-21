@@ -218,10 +218,30 @@ export function dedupeCopies(invoices: Invoice[], flaggedIds: Set<string> = new 
   return [...grouped.values()].flat();
 }
 
+export interface OwedBill { bill: Invoice; ids: string[] }
+
+/**
+ * Unpaid bills as they are actually owed. A re-sent copy is the same bill: it is listed once, under its earliest copy, and is
+ * not owed at all once any copy is paid. A copy whose duplicate finding the person dismissed is a bill of its own.
+ * Credit notes, voided bills and scripted examples are never owed.
+ */
+export function owedBills(invoices: Invoice[], decisions: AppState["decisions"] = {}): OwedBill[] {
+  const real = invoices.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided);
+  const distinct = new Set(Object.entries(decisions).filter(([id, d]) => d === "dismissed" && id.includes("duplicate_invoice")).map(([id]) => id.split(":")[0]));
+  const byId = new Map(real.map((i) => [i.id, i]));
+  const groups = [...dedupeCopies(real.filter((i) => !distinct.has(i.id))), ...real.filter((i) => distinct.has(i.id)).map((i) => ({ invoice: i, ids: [i.id] }))];
+  return groups.flatMap(({ ids }) => {
+    const members = ids.map((id) => byId.get(id)!); // oldest first
+    if (members.some((m) => m.paymentStatus === "paid")) return [];
+    // A part payment recorded on any copy is a payment on the one bill.
+    const best = members.reduce((a, m) => (D(m.paidAmount ?? "0").gt(D(a.paidAmount ?? "0")) ? m : a), members[0]);
+    return [{ bill: best.paidAmount && best !== members[0] ? { ...members[0], paidAmount: best.paidAmount } : members[0], ids }];
+  });
+}
+
 /** Bills past their due date and still unpaid. A re-sent copy is the same bill, so it counts once; credits and scripted examples never count. */
 export function pastDueCount(state: AppState, asOf?: string): number {
-  const real = state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided);
-  return dedupeCopies(real).filter(({ invoice }) => paymentStatusAt(invoice, asOf) === "overdue").length;
+  return owedBills(state.invoices, state.decisions).filter(({ bill }) => paymentStatusAt(bill, asOf) === "overdue").length;
 }
 
 /** Once the person has a bill of their own, headline numbers are theirs alone: the sample bills stay in the list but never count towards them. */

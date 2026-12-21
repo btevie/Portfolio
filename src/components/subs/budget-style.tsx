@@ -97,7 +97,7 @@ export function Runway({ days, headline, status, caption, currency, total, start
     <section aria-label="Next charge and runway" className="rounded-3xl bg-card p-3 shadow-[var(--shadow-sm)]">
       <p className="text-xs text-muted-foreground">{caption}</p>
       <BigMoney value={headline} currency={currency} className="block font-heading text-2xl font-semibold tracking-tight" />
-      <p className="mt-2 flex items-center gap-2 text-sm"><span aria-hidden className="size-2 rounded-full bg-ok" />{status}</p>
+      <p className="mt-2 text-sm">{status}</p>
       <div className="mt-2 rounded-2xl border border-[var(--hairline)] bg-muted/50 p-2.5">
         <p className="flex items-baseline justify-between gap-3 text-sm font-medium"><span>Runway, next 30 days</span><span className="num text-muted-foreground">{money(total, currency)} due</span></p>
         <ol className="mt-1.5 flex h-7 items-end gap-[3px]" aria-label="Charges per day">

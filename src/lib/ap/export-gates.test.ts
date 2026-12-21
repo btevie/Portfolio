@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bill } from "../pro/fixtures";
-import { confirmGate, disputeGate, evaluateGates, gateFor, gatedPaymentExport, isNewVendor, MIN_REASON } from "./export-gates";
+import { confirmGate, evaluateGates, gateFor, gatedPaymentExport, isNewVendor, MIN_REASON } from "./export-gates";
 import type { ExportRow } from "../pay-run-guard";
 import type { ApState, Invoice } from "../types";
 
@@ -90,12 +90,12 @@ describe("pre-export control gates", () => {
     expect(gateFor({ ref: "z", invoice: bill({ id: "z", vendorId: "v-new" }), amount: "0.00" }, [], undefined)).toBeNull();
   });
 
-  it("gates a dispute pack on the unrecovered amount of the case", () => {
-    const inv = bill({ id: "b1" });
-    const rec = { id: "r1", invoiceId: "b1", amount: "30000.00", currency: "EUR" } as const;
-    const g = disputeGate(rec, "30000.00", [known, inv], undefined)!;
-    expect(g.ref).toBe("case:r1");
+  it("gates a dispute pack on the claimed amount, under its own key", () => {
+    const g = gateFor({ ref: "pack:f1", invoice: bill({ id: "b1" }), amount: "30000.00" }, [known], undefined)!;
+    expect(g.ref).toBe("pack:f1");
     expect(g.kinds).toEqual(["high_value"]);
-    expect(disputeGate({ ...rec, invoiceId: "missing" }, "30000.00", [known], undefined)).toBeNull();
+    const ap = confirmAll(undefined, [g]);
+    expect(gateFor({ ref: "pack:f1", invoice: bill({ id: "b1" }), amount: "30000.00" }, [known], ap)?.confirmed).toBe(true);
+    expect(gateFor({ ref: "pack:f2", invoice: bill({ id: "b1" }), amount: "30000.00" }, [known], ap)?.confirmed).toBe(false);
   });
 });

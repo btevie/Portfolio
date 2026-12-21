@@ -86,7 +86,7 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
           href="/invoices/new" onClick={onNavigate} data-detent title={collapsed ? "Check a bill" : undefined}
           className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-full px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border hover:bg-muted")}
         >
-          <Upload className="size-4 shrink-0" aria-hidden />
+          <CuteScan className="size-4 shrink-0" aria-hidden />
           {!collapsed && <span>Check a bill</span>}
           {collapsed && <span className="sr-only">Check a bill</span>}
         </Link>
@@ -114,7 +114,7 @@ function SampleBar({ canSwitch, canSignUp, hasOwnBills }: { canSwitch: boolean; 
   const [open, setOpen] = useState(false);
   const pill = "inline-flex min-h-10 cursor-pointer items-center rounded-full bg-card px-4 text-xs font-semibold text-foreground pointer-coarse:min-h-11";
   return (
-    <div className="mx-5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-line bg-muted py-0 pr-1 pl-2.5 text-[11px] sm:mt-0 sm:py-0.5 text-muted-foreground sm:mx-6 lg:mx-10 lg:mt-4" role="note" data-testid="demo-banner" data-no-print>
+    <div className="mx-5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg bg-muted py-0 pr-1 pl-2.5 text-[11px] sm:mt-0 sm:py-0.5 text-muted-foreground sm:mx-6 lg:mx-10 lg:mt-4" role="note" data-testid="demo-banner" data-no-print>
       <span><strong className="text-foreground">Sample bills.</strong> <span className="max-sm:sr-only">{hasOwnBills ? "Fictional examples are kept separate from your bills." : "All vendors and amounts are fictional."}</span></span>
       <button type="button" aria-expanded={open} aria-controls="sample-options" onClick={() => setOpen((o) => !o)} className="min-h-9 cursor-pointer px-2 text-[11px] font-semibold text-foreground underline underline-offset-2">{open ? "Close options" : "Options"}</button>
       <div id="sample-options" className={cn("w-full flex-wrap items-center gap-2 pb-1 sm:w-auto sm:pb-0", open && "flex", !open && "hidden")}>

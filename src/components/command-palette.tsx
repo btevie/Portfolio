@@ -10,6 +10,7 @@ import { getMoneyState } from "@/lib/money/store";
 import { subActions } from "@/lib/subs/store";
 import { notify } from "@/lib/toast";
 import { isTypingTarget } from "@/lib/keys";
+import { CuteScan } from "@/components/ui/cute-icons";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCheck, Download, Filter, Lock, FileSpreadsheet, FileText, ListChecks, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
@@ -52,7 +53,7 @@ export function CommandPalette() {
   const items = useMemo<Item[]>(() => {
     const go = (href: string) => () => router.push(href);
     const pages: Item[] = [
-      { id: "p-new", label: "Check a bill", hint: "Paste or upload", icon: Upload, run: go("/invoices/new") },
+      { id: "p-new", label: "Check a bill", hint: "Paste or upload", icon: CuteScan, run: go("/invoices/new") },
       { id: "p-dash", label: "Home", icon: LayoutDashboard, run: go("/dashboard") },
       { id: "p-inv", label: "Invoices", icon: FileText, run: go("/invoices") },
       { id: "p-ven", label: "Vendors", icon: Store, run: go("/vendors") },

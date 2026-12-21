@@ -52,6 +52,7 @@ import { effectiveClassification, findingTotals, invoiceExposure, isOpen, paymen
 import { actions, useAppState } from "@/lib/data/store";
 import { fmtDate, STATUS_LABEL } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { VendorMemoryNote } from "@/components/case-proofs";
 import { FindingRecords, MoneyTrail } from "@/components/money-trail";
 import { DisputeHistoryCue, VoidedRefundCue } from "@/components/dispute-history-cue";
 import { extractionInfo, findingBasis, findingGuide, isSimulated, joinList, uncertainFieldLabels } from "@/lib/evidence";
@@ -266,6 +267,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!inv.isCredit && !simulated && <DisputeHistoryCue inv={inv} />}
       {!inv.isCredit && !simulated && inv.voided && <VoidedRefundCue inv={inv} />}
       {!inv.isCredit && !simulated && <MoneyTrail inv={inv} />}
+      {!inv.isCredit && !simulated && <VendorMemoryNote vendorId={inv.vendorId} currency={inv.currency} />}
       {!inv.isCredit && inv.medical && <MedicalNotice />}
       {inv.isCredit ? (<>
       <div role="status" className="mb-4 rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm"><strong>Credit note.</strong> This records money owed to you. It is not a bill to pay and is not audited as an invoice.</div>
@@ -500,7 +502,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
   const fixed = !f.informational && (stage === 2 || decision === "resolved");
 
   return (
-    <Card interactive data-fixed={fixed || undefined} className={cn("overflow-hidden rounded-xl", fixed && "bg-ok-bg/40 ring-1 ring-ok-line", dismissed && !fixed && !f.informational && "opacity-70")}>
+    <Card data-fixed={fixed || undefined} className={cn("overflow-hidden rounded-xl", fixed && "bg-ok-bg/40 ring-1 ring-ok-line", dismissed && !fixed && !f.informational && "opacity-70")}>
       <div className="p-5 sm:p-6">
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
           {simulated && <Pill tone="bad">Simulated, not your bill</Pill>}{fixed ? <Pill tone="ok">{stage === 2 ? "Fixed: money back" : "Fixed"}</Pill> : <ClassBadge value={f.classification} size="sm" />}{!f.informational && <CatchTag f={f} />}{!f.informational && <CuePills trap={trapOf(f)} refs={refsOf(f)} />}

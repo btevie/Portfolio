@@ -5,7 +5,7 @@ import { closeSnapshot } from "../ledger/snapshot";
 import { saveChain } from "../state-ledger";
 import { useSyncExternalStore } from "react";
 import type {
-  BillResend, InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxCharged, FxPin, Invoice, Retention, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
+  BillResend, InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxCharged, FxPin, Invoice, Retention, MedicalBill, MedicalPlan, RecoveryRecord, ProofRef, RecoveryStatus, UserSettings, Vendor,
 } from "../types";
 import { newId } from "../ids";
 import { todayISO } from "../calendar-date";
@@ -31,6 +31,7 @@ import { notify } from "../toast";
 import { forgetPins } from "../prefs";
 import { timingFlag } from "../ap/pre-payment";
 import { confirmGate, type GateItem } from "../ap/export-gates";
+import type { ShortPay } from "../short-pay";
 import { applyEdit, carryEdits, validateEdit, validateFx, validateFxCharged, validatePartial } from "../bill-ops";
 import { recordEdits, simulate, type SandboxEdits } from "../sim/what-if";
 import { normalizeVendor } from "../audit/normalize";
@@ -707,6 +708,11 @@ export const actions = {
     if (before && patch.status && patch.status !== before.status) withUndo(`Case moved to ${patch.status.replace("_", " ")}`, run); else run();
     });
   },
+  setCaseProofs(id: string, proofs: ProofRef[]) {
+    return tracked("Case proof updated", () => {
+    update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? { ...r, proofs: proofs.slice(0, 50) } : r)) }));
+    });
+  },
   /** Record something that happened on a case (contact, reply, promise, applied credit, money received). Returns an error message, or null when saved. */
   recordRecoveryEvent(id: string, input: EventInput): string | null {
     return tracked("Case event recorded", () => {
@@ -932,8 +938,16 @@ export const actions = {
   confirmGate(gate: Pick<GateItem, "ref" | "sig" | "kinds" | "amountMinor" | "currency">, reason: string): string | null {
     const r = confirmGate(current().ap, gate, reason, today());
     if (!r.ok) return r.error;
-    tracked("Export gate confirmed", () => update((s) => withWork({ ...s, ap: { ...s.ap, gateOk: r.ap.gateOk } }, { kind: "override", ref: gate.ref.startsWith("case:") ? gate.ref : `inv:${gate.ref}`, summary: `Confirmed before export: ${gate.kinds.join(", ")}`, detail: { amountMinor: gate.amountMinor, currency: gate.currency, reason: r.ap.gateOk![gate.ref].reason.slice(0, 200) } })));
+    tracked("Export gate confirmed", () => update((s) => withWork({ ...s, ap: { ...s.ap, gateOk: r.ap.gateOk } }, { kind: "override", ref: gate.ref.includes(":") ? gate.ref : `inv:${gate.ref}`, summary: `Confirmed before export: ${gate.kinds.join(", ")}`, detail: { amountMinor: gate.amountMinor, currency: gate.currency, reason: r.ap.gateOk![gate.ref].reason.slice(0, 200) } })));
     return null;
+  },
+  /** Keeps a short-pay offset on file once its remittance advice is sent, so it shows in the exception queue until the credit note arrives. */
+  recordShortPay(plan: ShortPay) {
+    return tracked("Short-pay recorded", () => update((s) => s.invoices.some((i) => i.id === plan.invoiceId) ? withWork({ ...s, ap: { ...s.ap, shortPays: { ...s.ap?.shortPays, [plan.invoiceId]: plan } } }, { kind: "override", ref: `inv:${plan.invoiceId}`, summary: "Paid short by a disputed credit", detail: { creditMinor: plan.creditTotal, netPaidMinor: plan.netPaid, currency: plan.currency, refs: plan.credits.map((c) => c.ref).join(", ").slice(0, 200) } }) : s));
+  },
+  /** The vendor's credit note arrived (or the offset was withdrawn): it leaves the exception queue. */
+  clearShortPay(invoiceId: string) {
+    return tracked("Short-pay cleared", () => update((s) => { if (!s.ap?.shortPays?.[invoiceId]) return s; const { [invoiceId]: _x, ...rest } = s.ap.shortPays; void _x; return { ...s, ap: { ...s.ap, shortPays: Object.keys(rest).length ? rest : undefined } }; }));
   },
   /** Held bills the person chose to put on a payment list anyway, one line each, with what was holding them. */
   logHeldIncluded(items: { invoiceId: string; reasons: string[] }[]) {

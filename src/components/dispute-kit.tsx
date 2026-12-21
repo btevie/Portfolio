@@ -20,12 +20,16 @@ import { actions } from "@/lib/data/store";
 import { today } from "@/lib/data/selectors";
 import { draftNote } from "@/lib/dispute";
 import { followUpCalendar } from "@/lib/calendar";
+import { plainText } from "@/lib/plain-text";
 import { shareFile, shareText, useCanShare } from "@/lib/share";
 import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegReason } from "@/lib/opzegbrief";
 import { buildBundleManifest } from "@/security/manifest";
+import { attachedProofs } from "@/lib/case-proofs";
+import { gateFor, GATE_LABEL, MIN_REASON, type GateItem } from "@/lib/ap/export-gates";
 import { CiteChips } from "@/components/citations";
 import { applyPhrases, useWorkspace } from "@/lib/workspace";
-import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, draftCheckNote, disputeGate, kitSummaryText, REQUEST_LABEL, safeMailto, TONE_LABEL, type DisputeRequest, type DisputeTone } from "@/lib/dispute-kit";
+import { draftWarning } from "@/lib/grounding/draft-verifier";
+import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, draftChecker, disputeGate, kitSummaryText, REQUEST_LABEL, safeMailto, TONE_LABEL, type DisputeRequest, type DisputeTone } from "@/lib/dispute-kit";
 import { cn } from "@/lib/cn";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { Textarea } from "@/components/ui/textarea";
@@ -72,7 +76,11 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const text = applyFills(edits[key] ?? generated, fills);
   const dirty = edits[key] !== undefined && edits[key] !== generated;
   // Every amount, date and code in the note must be on the bill or in the checks. The person is told, and decides; nothing is changed for them.
-  const figureNote = useMemo(() => (finding && kit && !later && !opzeg ? draftCheckNote(inv, finding, kit, text, { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices }) : null), [finding, kit, later, opzeg, inv, text, state.contractRates, state.vendors, state.invoices]);
+  const check = useMemo(() => (finding && kit && !later && !opzeg ? draftChecker(inv, finding, kit, { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices }) : null), [finding, kit, later, opzeg, inv, state.contractRates, state.vendors, state.invoices]);
+  // Figures the person says are theirs (an own reference, a bank number) stop being flagged for this draft, so the warning stays rare enough to be believed.
+  const [ownFigures, setOwnFigures] = useState<ReadonlySet<string>>(new Set());
+  const figureCheck = useMemo(() => (check ? check(text, ownFigures) : null), [check, text, ownFigures]);
+  const figureNote = figureCheck && !figureCheck.ok ? draftWarning(figureCheck) : null;
 
   // The same note held to the ledger too: a claim your own records contradict (unpaid when it is paid, a credit that is not there) is stopped until you have looked at it.
   const gate = useMemo(() => (finding && kit && !later && !opzeg ? disputeGate(inv, finding, kit, text, state, { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices }) : null), [finding, kit, later, opzeg, inv, text, state]);
@@ -90,6 +98,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
   async function copyText(value: string, ok: "ok" | "evidence"): Promise<boolean> {
     try {
+      value = plainText(value);
       await copySensitive(value); // cleared again after 60 s
       setCopied(ok);
       return true;
@@ -115,18 +124,26 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   }
 
   const [packError, setPackError] = useState("");
+  const [packGate, setPackGate] = useState<GateItem | null>(null), [packReason, setPackReason] = useState(""); // a big claim or a new vendor needs a written reason before the pack is made
 
   /** The pack is built on the server, which checks the licence. Only what is printed on it is sent, and it is not kept. A medical bill is built here instead. */
   async function fetchPack(): Promise<string | null> {
     if (!finding || !kit) return null;
     setPackError("");
+    const gate = gateFor({ ref: `pack:${finding.id}`, invoice: inv, amount: finding.amountAtRisk }, state.invoices, state.ap);
+    if (gate && !gate.confirmed) { setPackGate(gate); return null; }
+    setPackGate(null);
+    const record = state.recovery.find((r) => r.findingId === finding.id);
+    const pinned = record ? attachedProofs(state, record).map((p) => ({ label: p.label, detail: p.detail })) : [];
+    const withProof = { ...kit, citations: [...kit.citations, ...pinned.map((p) => ({ ...p, kind: "history" as const }))] };
     const content = {
       invoice: { number: inv.number, vendorName: inv.vendorName, currency: inv.currency, total: inv.total },
       finding: { amountAtRisk: finding.amountAtRisk, confidence: finding.confidence },
-      kit, message: text,
+      kit: withProof, message: text,
+      ...(inv.integrity ? { source: { sha256: inv.integrity.payloadSha256, ingestedAt: inv.integrity.ingestedAt } } : {}),
     };
     const marked = Boolean(inv.medical || state.medicalBills?.[inv.id]);
-    if (isMedicalPack(marked, [content, inv.lineItems.map((l) => l.description)])) return disputePackHtml(inv, finding, kit, text, new Date(), { redact: hideNames, state });
+    if (isMedicalPack(marked, [content, inv.lineItems.map((l) => l.description)])) return disputePackHtml(inv, finding, withProof, text, new Date(), { redact: hideNames, state, source: content.source });
     try {
       const res = await fetch("/api/pro/dispute-pack", {
         method: "POST",
@@ -223,7 +240,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       {finding && !later && !opzeg && !(ws.opener || ws.closer || ws.signoff) && <p className="mb-2 text-xs text-muted-foreground">Want it to sound like you? <Link href="/settings?tab=account" className="font-medium text-primary hover:underline">Save your own opening and closing lines</Link>, kept on this device.</p>}
       <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">(edited)</span>}</label>
       <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={finding ? 13 : 16} className="text-sm leading-relaxed" />
-      {figureNote && <p role="alert" data-testid="figure-check" className="mt-2 text-sm text-bad">{figureNote}</p>}
+      {figureNote && figureCheck && <p role="alert" data-testid="figure-check" className="mt-2 text-sm text-bad">{figureNote} <button type="button" onClick={() => setOwnFigures((o) => new Set([...o, ...figureCheck.violations.map((v) => v.text)]))} className="cursor-pointer font-medium text-primary hover:underline">These are mine, stop warning</button></p>}
       {gate && gate.contradictions.length > 0 && <div role="alert" data-testid="ledger-gate" className="mt-2 rounded-lg border border-bad/30 bg-bad-bg px-3 py-2 text-sm text-bad"><p className="font-medium">Your records disagree with this note.</p><ul className="mt-1 list-disc pl-5">{gate.contradictions.map((c, i) => <li key={i}>{c.claim} {c.ledger}</li>)}</ul></div>}
       {gate && !gate.allowed && <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-primary" checked={ackText === text} onChange={(e) => setAckText(e.target.checked ? text : null)} /><span>I checked this note against my records and it is right.</span></label>}
       <BlankChips text={edits[key] ?? generated} fills={fills} onFill={(b, v) => setFills((f) => ({ ...f, [b]: v }))} />
@@ -259,6 +276,15 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm">{kit.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul>
           {kit.citations.length > 0 && <><h3 className="mt-4 text-sm font-semibold">Where to check it</h3><CiteChips className="mt-1.5" citations={kit.citations} /></>}
           <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"><strong className="text-foreground">What we can’t be sure about:</strong> {kit.uncertainty}</p>
+          {packGate && (
+            <div role="alert" className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm" data-testid="pack-gate">
+              <p className="font-medium">Before the pack is made: {packGate.kinds.map((k) => GATE_LABEL[k]).join(", ")}</p>
+              <label className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">Why is this fine?
+                <input className="min-h-9 min-w-0 flex-1 rounded-lg border bg-background px-2 text-sm text-foreground" value={packReason} onChange={(e) => setPackReason(e.target.value)} placeholder={`At least ${MIN_REASON} characters`} />
+              </label>
+              <button type="button" className="mt-1 min-h-9 px-1 text-xs font-medium text-primary hover:underline" onClick={() => { const e = actions.confirmGate(packGate, packReason); if (e) setPackError(e); else { setPackGate(null); setPackError(""); } }}>Confirm and record my reason, then make the pack again</button>
+            </div>
+          )}
           <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph>{canPack && <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} />Hide names and numbers in the pack</label>}{canPack ? <><Button size="sm" onClick={() => void printPack()}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button><Button size="sm" onClick={() => void savePack()}>Save pack with SHA-256 file</Button></> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div>{canPack && <p className="mt-2 text-xs text-muted-foreground" data-testid="pack-notice">The pack is put together on our server: the vendor, amounts, bill lines and your message are sent to make it, and are not kept. A bill marked medical is made on this device.</p>}{packError && <p role="alert" className="mt-2 text-sm text-muted-foreground">{packError}</p>}</div>
         </Disclosure>
       )}

@@ -63,6 +63,16 @@ export function cleanAp(x: unknown): { ap?: ApState; dropped: number; chainBroke
     for (const [k, v] of Object.entries(x.gateOk)) { if (safeKey(k) && isObj(v) && str(v.sig, 200) && str(v.reason, 300) && v.reason.trim() && day(v.on)) o[k] = { sig: v.sig, reason: v.reason, on: v.on }; else dropped++; }
     if (Object.keys(o).length) ap.gateOk = o;
   }
+  if (isObj(x.shortPays)) {
+    const o: NonNullable<ApState["shortPays"]> = {};
+    const mn = (v: unknown) => typeof v === "string" && /^\d{1,18}$/.test(v);
+    for (const [k, v] of Object.entries(x.shortPays)) {
+      const ok = safeKey(k) && isObj(v) && v.invoiceId === k && str(v.invoiceNumber, 120) && typeof v.currency === "string" && /^[A-Z]{3}$/.test(v.currency) && [v.invoiceTotal, v.creditTotal, v.netPaid, v.creditLeft].every(mn) && Array.isArray(v.credits) && v.credits.length <= 50
+        && v.credits.every((c) => isObj(c) && str(c.ref, 120) && str(c.amount, 30) && str(c.used, 30)) && str(v.equation, 1000) && str(v.remittance, 4000);
+      if (ok) o[k] = v as unknown as NonNullable<ApState["shortPays"]>[string]; else dropped++;
+    }
+    if (Object.keys(o).length) ap.shortPays = o;
+  }
   if (isObj(x.gateLimits)) {
     const o: NonNullable<ApState["gateLimits"]> = {};
     for (const [k, v] of Object.entries(x.gateLimits)) { if (/^[A-Z]{3}$/.test(k) && typeof v === "string" && /^\d{1,15}(\.\d{1,2})?$/.test(v)) o[k] = v; else dropped++; }

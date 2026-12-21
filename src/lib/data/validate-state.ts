@@ -80,6 +80,10 @@ const tariff = (t: unknown) => isObj(t) && str(t.match, 120) && isCurrency(t.cur
   && (t.promoPrice === undefined || amount(t.promoPrice)) && (t.promoEnds === undefined || (typeof t.promoEnds === "string" && parseISO(t.promoEnds) !== null))
   && Array.isArray(t.tiers) && t.tiers.length > 0 && t.tiers.length <= 20 && t.tiers.every((x) => isObj(x) && amount(x.price) && (x.upTo === undefined || amount(x.upTo)));
 
+const optDay = (v: unknown) => v === undefined || (typeof v === "string" && v.length === 10 && parseISO(v) !== null);
+const feeRule = (f: unknown) => isObj(f) && recordId(f.id) && str(f.match, 120) && f.match.trim().length > 0 && isCurrency(f.currency) && typeof f.allowed === "boolean"
+  && (f.maxAmount === undefined || amount(f.maxAmount)) && optDay(f.validFrom) && optDay(f.validTo);
+
 function vendor(x: unknown): x is Vendor {
   return isObj(x) && recordId(x.id) && str(x.name, 200) && x.name.trim().length > 0 && oneOf(x.category, CATEGORIES) && oneOf(x.billing, ["fixed", "variable"] as const)
     && optDec(x.expectedAmount) && (x.expectedCurrency === undefined || isCurrency(x.expectedCurrency))
@@ -89,6 +93,7 @@ function vendor(x: unknown): x is Vendor {
       && (x.contract.renewalDate === undefined || (typeof x.contract.renewalDate === "string" && parseISO(x.contract.renewalDate) !== null))
       && (x.contract.noticeDays === undefined || (typeof x.contract.noticeDays === "number" && Number.isInteger(x.contract.noticeDays) && x.contract.noticeDays >= 0 && x.contract.noticeDays <= 999))
       && (x.contract.tariffs === undefined || (Array.isArray(x.contract.tariffs) && x.contract.tariffs.length <= 20 && x.contract.tariffs.every(tariff)))
+      && (x.contract.feeRules === undefined || (Array.isArray(x.contract.feeRules) && x.contract.feeRules.length <= 100 && x.contract.feeRules.every(feeRule)))
       && (x.contract.usage === undefined || (Array.isArray(x.contract.usage) && x.contract.usage.length <= 500 && x.contract.usage.every((u) => isObj(u) && typeof u.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(u.month) && str(u.match, 120) && amount(u.quantity))))
       && (x.contract.cancelledOn === undefined || (typeof x.contract.cancelledOn === "string" && parseISO(x.contract.cancelledOn) !== null))
       && (x.contract.minimumSpend === undefined || amount(x.contract.minimumSpend))
@@ -98,7 +103,8 @@ function vendor(x: unknown): x is Vendor {
 
 function rate(x: unknown): x is ContractRate {
   return isObj(x) && recordId(x.id) && recordId(x.vendorId) && str(x.match, 200) && x.match.trim().length > 0 && dec(x.unitPrice) && str(x.unit, 50) && isCurrency(x.currency)
-    && [x.validFrom, x.validTo].every((d) => d === undefined || (str(d, 10) && parseISO(d) !== null));
+    && [x.validFrom, x.validTo].every((d) => d === undefined || (str(d, 10) && parseISO(d) !== null))
+    && (x.promo === undefined || typeof x.promo === "boolean");
 }
 
 function recovery(x: unknown): x is RecoveryRecord {
@@ -177,6 +183,10 @@ export function cleanRecoveryExtras(r: RecoveryRecord): RecoveryRecord {
       : undefined;
     if (out.events === undefined) delete out.events;
   }
+  if ("proofs" in o) {
+    if (Array.isArray(o.proofs)) out.proofs = o.proofs.filter((p): p is Obj => isObj(p) && oneOf(p.kind, ["bill", "credit", "rate", "fee"]) && recordId(p.id)).slice(0, 50);
+    else delete out.proofs;
+  }
   if ("source" in o && !oneOf(o.source, ["demo", "user"] as const)) delete out.source;
   return out as unknown as RecoveryRecord;
 }
@@ -201,6 +211,8 @@ function creditRecord(x: unknown): x is CreditRecord {
   if (!Array.isArray(x.events) || x.events.length > MAX_CREDIT_EVENTS || !x.events.every(creditEvent)) return false;
   return new Set(x.events.map((e: CreditEvent) => e.id)).size === x.events.length;
 }
+
+export const cleanTerms = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.flatMap((t) => (typeof t === "string" && t.trim().length >= 3 ? [t.trim().slice(0, 100)] : [])))].slice(0, 100) : []);
 
 function settings(x: unknown): x is UserSettings {
   if (!isObj(x) || !isCurrency(x.currency) || !(oneOf(x.sensitivity, SENS) || x.sensitivity === "custom")
@@ -324,7 +336,7 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
   // Settings saved by older versions lack the newer fields; fill them from defaults before validating.
   if (isObj(x.settings)) { const { notifications: _old, ...rest } = x.settings; void _old; x.settings = { ...seed.settings, ...rest, reminders: { ...seed.settings.reminders, ...(isObj(rest.reminders) ? rest.reminders : {}) } }; }
   const s = settings(x.settings)
-    ? { ...x.settings, privacy: { keepUploadedFiles: false as const, analytics: x.settings.privacy.analytics } } : seed.settings;
+    ? { ...x.settings, privacy: { keepUploadedFiles: false as const, analytics: x.settings.privacy.analytics }, ...(x.settings.redactTerms === undefined ? {} : { redactTerms: cleanTerms(x.settings.redactTerms) }) } : seed.settings;
   if (!settings(x.settings)) dropped++;
 
   // Snoozes are optional. A key for a deleted bill or case is simply forgotten.

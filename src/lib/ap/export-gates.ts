@@ -8,7 +8,7 @@ import { fromMinor, toMinor } from "../engine/minor";
 import { buildPaymentExport, type ExportRow } from "../pay-run-guard";
 import { safeCsvRow } from "../csv-safe";
 import { sha256Sync } from "../tamper-log";
-import type { ApState, Invoice, ISODate, RecoveryRecord } from "../types";
+import type { ApState, Invoice, ISODate } from "../types";
 
 export type GateKind = "high_value" | "new_vendor" | "rule_override";
 export const GATE_LABEL: Record<GateKind, string> = { high_value: "High value", new_vendor: "New vendor", rule_override: "Held bill included anyway" };
@@ -90,10 +90,4 @@ export function gatedPaymentExport(rows: ExportRow[], overrides: ReadonlySet<str
   if (pending.length) return { ok: false, pending };
   const out = buildPaymentExport(rows, overrides);
   return { ok: true, csv: out.csv, included: out.included, overridden: out.overridden, blocked: out.blocked, gates, gateLog: gateLogCsv(gates) };
-}
-
-/** The gate for a dispute pack: the unrecovered amount of the case, against the invoice it is about. Null when the case has no bill to judge by. */
-export function disputeGate(rec: Pick<RecoveryRecord, "id" | "invoiceId" | "amount" | "currency">, outstanding: string, invoices: readonly Invoice[], ap: ApState | undefined): GateItem | null {
-  const inv = invoices.find((i) => i.id === rec.invoiceId);
-  return inv ? gateFor({ ref: `case:${rec.id}`, invoice: { ...inv, currency: rec.currency }, amount: outstanding }, invoices, ap) : null;
 }

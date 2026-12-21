@@ -3,6 +3,7 @@ import Link from "next/link";
 import { FileText, Star, Store } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
+import { PopStar } from "@/components/ui/fx";
 import { useAppState } from "@/lib/data/store";
 import { addRecent, quickRefs, togglePin, usePins, type Ref } from "@/lib/prefs";
 
@@ -11,7 +12,7 @@ export function StarButton({ type, id, name }: Ref & { name: string }) {
   return (
     <button type="button" aria-pressed={on} aria-label={`Pin ${name}`} title={on ? "Unpin" : "Pin for quick access"} onClick={() => togglePin({ type, id })}
       className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full border border-border bg-card outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11">
-      <Star className={cn("size-4", on && "fill-[var(--chart-3)] text-[var(--chart-3)]")} aria-hidden />
+      <PopStar on={on} />
     </button>
   );
 }

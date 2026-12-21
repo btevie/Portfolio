@@ -1,6 +1,7 @@
 import { quantOf } from "../quant-config";
 import type { AuditFinding } from "../../types";
 import { ratesOn } from "../../ledger/rates";
+import { windowLabel } from "../clauses";
 import { scaled } from "../currency-scale";
 import { D, formatMoney, str2 } from "../money";
 import { allowanceAmount } from "../quant-config";
@@ -30,10 +31,10 @@ export const contractRateRule: Rule = (inv, ctx) => {
     out.push(makeFinding(inv, {
       ruleId: "contract_rate", key: `rate-${rate.id}-${line.id}`,
       classification: "LIKELY_ERROR", severity: overall.gte(scaled(100, inv.currency)) ? "high" : "medium",
-      title: `Billed above your agreed rate: "${line.description}"`,
+      title: `Billed above your ${rate.promo ? "promo" : "agreed"} rate: "${line.description}"`,
       explanation: `You recorded an agreed rate of ${m(rate.unitPrice)} per ${rate.unit}. This line bills ${m(line.unitPrice)} per ${rate.unit} for ${line.quantity} ${rate.unit}(s).`,
       expected: basis.kind === "scaled" ? `${m(refPrice)} / ${basis.to}` : `${m(rate.unitPrice)} / ${rate.unit}`, actual: `${m(line.unitPrice)} / ${rate.unit}`, difference: formatMoney(over, inv.currency, { signed: true }) + ` / ${rate.unit}`,
-      evidence: [`Agreed rate (entered by you): ${rate.unitPrice} per ${rate.unit}${rate.note ? ` (${rate.note})` : ""}`, ...(basis.kind === "scaled" ? [`Restated on this line's basis (${basis.to}): ${refPrice}`] : []), `Invoice line: ${line.quantity} × ${line.unitPrice} = ${line.total}`, `Over-charge across the line: ${str2(overall)}`],
+      evidence: [`Agreed rate (entered by you): ${rate.unitPrice} per ${rate.unit}${rate.note ? ` (${rate.note})` : ""}`, ...(basis.kind === "scaled" ? [`Restated on this line's basis (${basis.to}): ${refPrice}`] : []), ...(rate.validFrom || rate.validTo ? [`Rate in force ${windowLabel(rate)}; this bill is dated ${inv.date}`] : []), `Invoice line: ${line.quantity} × ${line.unitPrice} = ${line.total}`, `Over-charge across the line: ${str2(overall)}`],
       confidence: "high",
       confidenceReason: "A rate you supplied is directly compared with the rate on the invoice.",
       uncertainty: "This depends on the agreed rate you entered being current and applicable to this work. A newer agreement or a different service tier may apply.",

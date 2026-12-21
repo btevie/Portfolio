@@ -1,5 +1,6 @@
 /** Checks that need several bills at once: contract caps and agreed rates over time, ending promos, slow creep, overlaps and repeats. */
 import { ratesOn } from "./ledger/rates";
+import { inForce } from "./audit/clauses";
 import { isDuplicateCopy } from "./audit/history";
 import { D, Decimal, formatMoney, str2 } from "./audit/money";
 import { daysBetween, normalizeDescription, normalizeInvoiceNumber, normalizeVendor, parseISO } from "./audit/normalize";
@@ -146,7 +147,7 @@ export function longitudinalSignals(state: Pick<AppState, "invoices" | "vendors"
 
     for (const r of state.contractRates.filter((r) => r.vendorId === vendorId && r.currency === currency)) {
       let extra = D(0); const ids = new Set<string>();
-      for (const i of bills) for (const l of i.lineItems.filter((x) => has(x, r.match))) {
+      for (const i of bills.filter((b) => inForce(r, b.date))) for (const l of i.lineItems.filter((x) => has(x, r.match))) {
         // Only the rate in force on that bill's date, so an old and a new agreement are never both counted.
         if (ratesOn(state.contractRates.filter((c) => c.vendorId === vendorId && c.currency === currency && has(l, c.match)), i.date)[0]?.id !== r.id) continue;
         const d = D(l.unitPrice).minus(D(r.unitPrice)).times(D(l.quantity));

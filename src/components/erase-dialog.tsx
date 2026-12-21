@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Download, ShieldCheck } from "lucide-react";
 import { Button, Modal, fieldClass } from "@/components/ui";
+import { DisabledWhyButton } from "@/components/ui/action-buttons";
 import { useBackupStamp } from "@/lib/backup";
 import { actions } from "@/lib/data/store";
 import { eraseExtras } from "@/lib/data/erase-extras";
@@ -60,7 +61,7 @@ export function EraseDialog({ onClose, onBackup, hasOwnData, onDone, action = "E
         <input id="erase-word" autoComplete="off" autoCapitalize="characters" spellCheck={false} className={`${fieldClass} mt-1.5`} value={typed} onChange={(e) => setTyped(e.target.value)} />
       </label>
       <p className="mt-2 text-xs text-muted-foreground" role="status" data-testid="erase-hint">{gate.hint}</p>
-      <div className="mt-5 flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button variant="danger" disabled={!gate.canErase} onClick={() => void erase()}>{action}</Button></div>
+      <div className="mt-5 flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><DisabledWhyButton variant="danger" blocked={!gate.canErase} reason={hasOwnData && !backedUp && !withoutBackup ? "Download a backup first, or tick the box to erase without one." : `Type ${ERASE_WORD} in the box to unlock this.`} onClick={() => void erase()}>{action}</DisabledWhyButton></div>
     </Modal>
   );
 }

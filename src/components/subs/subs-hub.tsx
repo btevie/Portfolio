@@ -29,7 +29,7 @@ import { isCurrency } from "@/lib/currencies";
 import { allSubs, percentSplit, CADENCE_LABEL, actionStrip, cutoffsInMonth, DEFAULT_NOTICE, hikeDelta, isHike, RAILS, renewalsInMonth, subsCsv, summarize, upcomingRenewals, type Cadence, type Mark, type Rail, type Sub } from "@/lib/subs/engine";
 import type { PlayContext } from "@/lib/parity/playbooks";
 import { catLabel, MonthGrid, Mono } from "./visuals";
-import { EnvelopeTile, MonthPill, RingHero, Runway, TONES } from "./budget-style";
+import { EnvelopeTile, MonthPill, RingHero, TONES } from "./budget-style";
 import { motion } from "framer-motion";
 import { subActions, useSubStore } from "@/lib/subs/store";
 import { cn } from "@/lib/cn";
@@ -249,7 +249,7 @@ export function SubsHub() {
   const shown = useMemo(() => subs.filter((s) => s.currency === currency), [subs, currency]);
   const test: Record<Filter, (x: Sub) => boolean> = {
     all: () => true, hikes: isHike, lowvalue: isLowValue, soon: (x) => x.mark !== "cancelled" && x.daysUntil >= 0 && x.daysUntil <= 14,
-    cancel: (x) => x.mark === "cancel", zombie: (x) => x.mark === "cancelled",
+    cancel: (x) => x.mark === "cancel", zombie: (x) => !!x.zombie,
   };
   // Counts follow the category pick, so a filter chip's number is always the number of rows it would show.
   const scoped = useMemo(() => (catPick ? shown.filter((x) => x.category === catPick) : shown), [shown, catPick]);
@@ -273,20 +273,12 @@ export function SubsHub() {
   const remainingNow = monthItems.filter((r) => !viewingNow || r.date >= day).reduce((a, r) => a + r.sub.amount, 0);
   const allRenewed = viewingNow && monthTotal > 0 && remainingNow === 0; // show what was paid rather than a headline of zero
   const ring = { remaining: allRenewed ? monthTotal : remainingNow, fraction: monthTotal > 0 ? remainingNow / monthTotal : 0, label: allRenewed ? "All renewed" : viewingNow ? "Still to renew" : "Renewing", sub: monthItems.length ? `${allRenewed ? "" : `of ${fmt(monthTotal)} `}in ${new Set(monthItems.map((r) => r.sub.key)).size} plan${new Set(monthItems.map((r) => r.sub.key)).size === 1 ? "" : "s"}` : "Nothing renews this month" };
-  const runway = useMemo(() => {
-    const base = Date.parse(`${day}T00:00:00Z`);
-    const iso = (i: number) => new Date(base + i * 86400000).toISOString().slice(0, 10);
-    const by = new Map<string, number>();
-    for (const r of upcomingRenewals(shown, day, 29)) by.set(r.date, (by.get(r.date) ?? 0) + r.sub.amount);
-    const days = Array.from({ length: 30 }, (_, i) => ({ date: iso(i), amount: by.get(iso(i)) ?? 0, today: i === 0 }));
-    return { days, total: days.reduce((a, d) => a + d.amount, 0), start: fmtDate(days[0].date), end: fmtDate(days[29].date) };
-  }, [shown, day]);
   const envTotal = sum.byCategory.reduce((a, r) => a + r.monthly, 0);
   const envPct = percentSplit(sum.byCategory.map((r) => r.monthly));
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}>
-      <PageHeader title="Subscriptions and price watch" description="What you pay every month, when each plan renews, and what to cancel."
+      <PageHeader title="Subscriptions" description="What you pay each month, and when each plan charges you next."
         actions={subs.length ? <Button onClick={() => downloadBlob(subsCsv(subs), "overbill-subscriptions.csv")}><Download aria-hidden className="size-4" />Export CSV</Button> : undefined} />
       {currencies.length > 1 && <label className="mb-3 flex items-center gap-2 text-sm font-medium">Currency<select className={`${fieldClass} !w-auto`} value={currency} onChange={(e) => setPick(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select></label>}
       {(sum.zombies.length + sum.trials.length + sum.hikes.length + dealAlerts.length + chargeAlerts.length) > 0 ? (
@@ -316,23 +308,19 @@ export function SubsHub() {
         </div>
         <p className="num mt-2 text-center text-sm text-muted-foreground"><strong className="text-foreground">{fmt(sum.monthly)}</strong> a month · <strong className="text-foreground">{fmt(sum.yearly)}</strong> a year</p>
       </section>
-      <div className="mb-2 grid grid-cols-2 gap-2">
-        <div className="col-span-2"><Runway days={runway.days} headline={sum.next?.amount ?? 0} currency={currency} total={runway.total} caption="Next charge" startLabel={runway.start} endLabel={runway.end}
-          status={sum.next ? <span><strong>{sum.next.name}</strong> {when(sum.next.daysUntil)} ({fmtDate(sum.next.nextDate)}){sum.dueSoon.length > 1 ? `, ${sum.dueSoon.length} in the next 14 days` : ""}</span> : "Nothing due in the next 30 days"} /></div>
-      </div>
+      {sum.next && <p className="mb-3 rounded-2xl bg-card px-4 py-3 text-sm shadow-[var(--shadow-sm)]"><span className="text-muted-foreground">Next charge: </span><strong>{sum.next.name}</strong>, <span className="num">{money(sum.next.amount, currency)}</span> {when(sum.next.daysUntil)} ({fmtDate(sum.next.nextDate)})</p>}
       </>}
       <div className="mb-4"><PillTabs id="subs" label="Subscription views" value={tab} onChange={setTab} items={[{ value: "all", label: "Subscriptions", count: shown.length, icon: Repeat }, { value: "calendar", label: "Calendar", icon: CalendarDays }, { value: "price", label: "Price watch", icon: PriceHike }, { value: "deals", label: "Deals", count: dealAlerts.length || undefined, icon: Handshake }]} /></div>
       <SlideView value={tab} order={TAB_ORDER}>
       {tab === "all" && (shown.length === 0
         ? <EmptyState icon={CalendarClock} title="No subscriptions yet" action={<Button variant="primary" onClick={() => setTab("add")}><Plus aria-hidden className="size-4" />Add one</Button>}>Bills you save here are scanned for repeating charges. You can also add streaming, gym or app plans by hand.</EmptyState>
         : <>
-          {sum.byCategory.length > 0 && <section aria-label="Spending by type" className="mb-3">
-            <h2 className="mb-2 flex items-baseline justify-between gap-3 text-base font-semibold">Spending by type<span className="num text-sm font-normal text-muted-foreground">{sum.byCategory.length} kind{sum.byCategory.length === 1 ? "" : "s"}</span></h2>
+          {sum.byCategory.length > 0 && <Fold title="Spending by type" hint={<span className="num text-muted-foreground">{sum.byCategory.length} kind{sum.byCategory.length === 1 ? "" : "s"}</span>}><section aria-label="Spending by type" className="p-3">
             <div className="grid grid-cols-3 gap-2 sm:gap-3">{sum.byCategory.slice(0, 6).map((r, i) => <EnvelopeTile key={r.category} category={r.category} monthly={r.monthly} total={envTotal} pct={envPct[i]} tone={TONES[i % TONES.length]} currency={currency} active={catPick === r.category} onPick={() => { setCatPick(catPick === r.category ? null : r.category); setPage(0); }} />)}</div>
-          </section>}
-          <h2 className="mb-2 flex items-baseline justify-between gap-3 text-sm font-semibold">Your subscriptions<span className="num text-sm font-normal text-muted-foreground">{listed.length} of {shown.length}</span></h2>
+          </section></Fold>}
+          <h2 className="mb-2 flex items-baseline justify-between gap-3 text-base font-semibold">Your subscriptions<span className="num text-sm font-normal text-muted-foreground">{listed.length} of {shown.length}</span></h2>
           <div role="group" aria-label="Filter subscriptions" className="mb-3 flex flex-wrap gap-2">
-            {([["all", "All", scoped.length], ["hikes", "Price rises", scoped.filter(test.hikes).length], ["soon", "Due soon", scoped.filter(test.soon).length], ["lowvalue", "Rarely used", scoped.filter(test.lowvalue).length], ["cancel", "Want to cancel", scoped.filter(test.cancel).length], ["zombie", "Charged after cancelling", scoped.filter(test.zombie).length]] as [Filter, string, number][]).filter(([k, , n]) => n > 0 || k === "all" || k === filter).map(([k, label, n]) => (
+            {([["all", "All", scoped.length], ["hikes", "Price went up", scoped.filter(test.hikes).length], ["soon", "Charging soon", scoped.filter(test.soon).length], ["cancel", "I want to cancel", scoped.filter(test.cancel).length], ["zombie", "Charged after I cancelled", scoped.filter(test.zombie).length]] as [Filter, string, number][]).filter(([k, , n]) => n > 0 || k === "all" || k === filter).map(([k, label, n]) => (
               <button key={k} type="button" data-haptic="light" aria-pressed={filter === k} onClick={() => { setFilter(k); setPage(0); }} className={cn("inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-medium pointer-coarse:min-h-11", filter === k ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground hover:bg-muted")}>{filter === k && <Check className="size-3.5" aria-hidden />}{label}<span className="num text-xs opacity-70">{n}</span></button>
             ))}
             {catPick && <button type="button" onClick={() => { setCatPick(null); setPage(0); }} className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-primary px-3 text-sm font-medium text-primary pointer-coarse:min-h-11" aria-label={`Clear ${catLabel(catPick)} filter`}>{catLabel(catPick)} ×</button>}

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { netOpen } from "@/lib/ledger/net-open";
-import { useAppState } from "@/lib/data/store";
+import { actions, useAppState } from "@/lib/data/store";
 import { caseFigures } from "@/lib/recovery";
 import { buildShortPay } from "@/lib/short-pay";
 import { notify } from "@/lib/toast";
@@ -42,13 +42,14 @@ export function ShortPayCard({ inv }: { inv: Invoice }) {
         <Field label="Credit reference" htmlFor="sp-ref" hint="Your dispute or credit note number"><input id="sp-ref" className={fieldClass} value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
         <Field label={`Amount (${inv.currency})`} htmlFor="sp-amt"><input id="sp-amt" inputMode="decimal" className={fieldClass} value={amt} onChange={(e) => setAmt(e.target.value)} /></Field>
       </div>
+      {state.ap?.shortPays?.[inv.id] && <p className="text-xs text-muted-foreground" data-testid="short-pay-on-file">On your exception list until the credit note arrives. <button type="button" className="font-medium text-primary hover:underline" onClick={() => actions.clearShortPay(inv.id)}>Credit note received: remove it</button></p>}
       {manualBad && <p role="alert" className="text-sm text-bad">Give both a reference and an amount such as 25.00, or clear both fields.</p>}
       {plan && ("error" in plan ? <p role="alert" className="text-sm text-bad">{plan.error}</p> : (
         <div className="space-y-2">
           <p className="num text-sm font-medium" data-testid="short-pay-equation">{plan.equation}</p>
           {after && <p className="num text-xs text-muted-foreground" data-testid="short-pay-open">Open balance on this bill after the deduction: {m(after.open)}. {after.notes.join(" ")}</p>}
           <pre className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">{plan.remittance}</pre>
-          <Button size="sm" variant="primary" onClick={() => void navigator.clipboard.writeText(plan.remittance).then(() => notify({ message: "Remittance advice copied.", tone: "ok" }))}>Copy remittance advice</Button>
+          <Button size="sm" variant="primary" onClick={() => { actions.recordShortPay(plan); void navigator.clipboard.writeText(plan.remittance).then(() => notify({ message: "Remittance advice copied. The offset is on your exception list until the credit note arrives.", tone: "ok" })); }}>Copy remittance advice</Button>
         </div>
       ))}
     </Card>

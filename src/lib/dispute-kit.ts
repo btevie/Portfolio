@@ -5,7 +5,7 @@ import { citationLines, citationsFor, type Citation, type CiteContext } from "./
 import { exhibitHtml, writer } from "./exhibit";
 import { compareRow, comparisonTable } from "./dispute-table";
 import { gateDispute, ledgerFacts, type DisputeGate } from "./grounding/ledger-gate";
-import { draftWarning, verifyCitations, verifyDraft, type DraftCheck, type VerifiedRecord } from "./grounding/draft-verifier";
+import { draftWarning, prepareVerifier, verifyCitations, verifyDraft, type DraftCheck, type VerifiedRecord } from "./grounding/draft-verifier";
 import type { AppState, AuditFinding, FindingDecision, Invoice, InvoiceLineItem } from "./types";
 
 /**
@@ -215,9 +215,12 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
   };
 }
 
+/** A checker for one draft's verified record. Build it once per kit, then call it on every edit. */
+export const draftChecker = (invoice: Invoice, f: AuditFinding, kit: DisputeKit, cite?: CiteContext) => prepareVerifier(verifiedRecordFor(invoice, f, kit, cite));
+
 /** One sentence for the person when the text holds a figure that is not in the record, or null when every figure checks out. */
 export const draftCheckNote = (invoice: Invoice, f: AuditFinding, kit: DisputeKit, text: string, cite?: CiteContext): string | null =>
-  draftWarning(verifyDraft(text, verifiedRecordFor(invoice, f, kit, cite)));
+  draftWarning(draftChecker(invoice, f, kit, cite)(text));
 
 /** Everything behind the message as plain text, to paste into an email thread or keep with your records. */
 export function kitSummaryText(invoice: Invoice, f: AuditFinding, kit: DisputeKit): string {
@@ -243,7 +246,19 @@ export function safeMailto(subject: string, body: string, maxBody = 1800, to = "
   return `mailto:${addr}?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b.length > maxBody ? `${b.slice(0, maxBody)}\n…` : b)}`;
 }
 
-export interface PackOptions { /** Mask names, numbers and addresses. Needs `state`. */ redact?: boolean; state?: AppState; /** Words to mask, when there is no `state` (on the server). */ terms?: string[] }
+/** Where the bill's figures came from: the SHA-256 of what was read (the invoice's own integrity seal) and when it was read in. */
+export interface PackSource { sha256: string; ingestedAt: string }
+export interface PackOptions { /** Mask names, numbers and addresses. Needs `state`. */ redact?: boolean; /** Printed on the cover so the pack can be traced back to the bill as it was read. */ source?: PackSource; state?: AppState; /** Words to mask, when there is no `state` (on the server). */ terms?: string[] }
+
+const HEX64 = /^[0-9a-f]{64}$/i;
+/** The cover's plain-English summary and, when the bill carries them, its SHA-256 and ingestion time. Exact cents, no conversion between currencies. */
+function packLead(invoice: Pick<Invoice, "currency" | "total" | "vendorName">, finding: Pick<AuditFinding, "amountAtRisk" | "confidence">, e: (s: string) => string, src?: PackSource): string {
+  const at = D(finding.amountAtRisk).toFixed(2), total = D(invoice.total).toFixed(2);
+  const sum = D(finding.amountAtRisk).isZero() ? `<p class="sum">This check found something to ask about on a ${invoice.currency} ${total} bill, but no amount is at stake.</p>` : `<p class="sum">${e(`Overbill's check suggests ${invoice.currency} ${at} of this ${invoice.currency} ${total} bill may have been charged in error (${finding.confidence} confidence). It is a question for the sender, not a confirmed error.`)}</p>`;
+  const when = src && !Number.isNaN(Date.parse(src.ingestedAt)) ? new Date(src.ingestedAt).toISOString().replace("T", " ").slice(0, 19) + " UTC" : null;
+  const prov = src && HEX64.test(src.sha256) && when ? `<p class="prov">Bill data read in on ${when}. SHA-256 of the bill as read: <code>${src.sha256.toLowerCase()}</code></p>` : "";
+  return sum + prov;
+}
 
 /**
  * A printable one-finding dispute pack: the message (as edited), then the invoice, line, calculation, sources and evidence as lettered exhibits.
@@ -255,6 +270,7 @@ export function disputePackHtml(invoice: Pick<Invoice, "number" | "vendorName" |
   const facts = (pairs: [string, string][]) => `<table><tbody>${pairs.map(([k, v]) => `<tr><th>${e(k)}</th><td>${e(v)}</td></tr>`).join("")}</tbody></table>`;
   const lines = kit.lines.length ? table(["Line", "Qty", "Unit price", "Total"], kit.lines.map((l) => [`${l.description}${l.kind === "fee" ? " (fee)" : ""}`, l.quantity, l.unitPrice, l.total]), { numeric: [1, 2, 3] }) : "<p>This finding concerns the whole invoice rather than a single line.</p>";
   return exhibitHtml({
+    lead: packLead(invoice, finding, e, opts.source),
     title: `Dispute pack: invoice ${invoice.number}`, subtitle: `${invoice.vendorName} · request: ${REQUEST_LABEL[kit.request]}`, now, w, redacted: w.redacted,
     totals: [{ label: "Invoice total", currency: invoice.currency, amount: invoice.total }, { label: "Amount in dispute", currency: invoice.currency, amount: finding.amountAtRisk }],
     csp: "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'",
@@ -271,5 +287,5 @@ export function disputePackHtml(invoice: Pick<Invoice, "number" | "vendorName" |
 }
 
 /** The draft held to the bill, the checks AND the ledger (what was paid, credited and is still open). Not allowed means a claim in it can be disproved from the person's own records. */
-export const disputeGate = (invoice: Invoice, f: AuditFinding, kit: DisputeKit, text: string, state: Pick<AppState, "invoices" | "credits" | "recovery">, cite?: CiteContext): DisputeGate =>
-  gateDispute(text, verifiedRecordFor(invoice, f, kit, cite), ledgerFacts(state, invoice));
+export const disputeGate = (invoice: Invoice, f: AuditFinding, kit: DisputeKit, text: string, state: Pick<AppState, "invoices" | "credits" | "recovery"> & { ap?: Pick<NonNullable<AppState["ap"]>, "shortPays"> }, cite?: CiteContext): DisputeGate =>
+  gateDispute(text, verifiedRecordFor(invoice, f, kit, cite), ledgerFacts(state, invoice, Object.values(state.ap?.shortPays ?? {})));

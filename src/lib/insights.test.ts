@@ -5,7 +5,7 @@ import { cashFlow, duplicateVendorPairs, vendorScorecard } from "./insights";
 import type { AuditFinding, Invoice, Vendor } from "./types";
 
 const inv = (o: Partial<Invoice>): Invoice => ({
-  id: "i", vendorId: "v", vendorName: "Acme", number: "1", date: "2026-11-01", dueDate: "2026-11-30", currency: "EUR", lineItems: [],
+  id: "i", vendorId: "v", vendorName: "Acme", number: o.id ?? "1", date: "2026-11-01", dueDate: "2026-11-30", currency: "EUR", lineItems: [],
   subtotal: "100.00", discounts: "0.00", fees: "0.00", taxAmount: "0.00", total: "100.00", paymentStatus: "unpaid", source: "upload", createdAt: 1, ...o,
 });
 const vendor = (id: string, name: string): Vendor => ({ id, name, category: "Other", billing: "fixed", monitoring: { enabled: true, notify: true } });

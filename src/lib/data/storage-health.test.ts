@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { assess, ensurePersistence, isQuotaError, noteWriteFailure, refreshStorageHealth, resetStorageHealthForTests, storageHealth } from "./storage-health";
+import { assess, BLOCKED_MESSAGE, probeStorage, ensurePersistence, isQuotaError, noteWriteFailure, refreshStorageHealth, resetStorageHealthForTests, storageHealth } from "./storage-health";
 import { mirrorFailed, reportMirror } from "./save-status";
 
 beforeEach(() => { resetStorageHealthForTests(); reportMirror(true); });
@@ -95,4 +95,13 @@ describe("the second copy never fails silently", () => {
     vi.useRealTimers(); vi.unstubAllGlobals();
   });
   it("starts clear", () => { expect(mirrorFailed()).toBe(false); });
+});
+
+describe("storage probe", () => {
+  it("is ok when a write and remove work", () => { const m = new Map<string, string>(); expect(probeStorage({ setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) })).toBe("ok"); expect(m.size).toBe(0); });
+  it("is blocked when every write throws, full when it is a quota error", () => {
+    expect(probeStorage({ setItem: () => { throw new DOMException("denied", "SecurityError"); }, removeItem: () => {} })).toBe("blocked");
+    expect(probeStorage({ setItem: () => { throw Object.assign(new Error("x"), { name: "QuotaExceededError" }); }, removeItem: () => {} })).toBe("full");
+    expect(BLOCKED_MESSAGE).toMatch(/private or restricted/);
+  });
 });

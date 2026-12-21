@@ -2,12 +2,12 @@ import { D, str2 } from "../audit/money";
 import { parseISO } from "../audit/normalize";
 import { balanceDue } from "../bill-ops";
 import { isSimulated } from "../evidence";
-import { isOpen, type Audits } from "../data/selectors";
+import { isOpen, owedBills, type Audits } from "../data/selectors";
 import { STATUS_LABEL } from "../format";
 import type { AppState, AuditFinding, Invoice, ISODate } from "../types";
 import { priorPeriodAdjustments, isVoided } from "../ledger/adjustments";
 import { expectedBills, intervalWords } from "../expected-bills";
-import { driftScan, isDriftHeld } from "./payee-drift";
+import { isRemittanceHeld, remittanceScan } from "./remittance-alerts";
 
 export type CloseItemId = "unreviewed" | "disputes" | "credits" | "uncoded" | "payee" | "overdue" | "adjustments" | "expected";
 export interface CloseRow { id: string; label: string; detail: string; href: string }
@@ -42,9 +42,9 @@ export function closeChecklist(state: AppState, audits: Audits, period: string, 
   const credits = state.invoices.filter((i) => i.isCredit && i.date <= end && !isSimulated(i) && !linkedLive(i.id));
   const adjustments = priorPeriodAdjustments(state, period).items.filter((a) => a.on.startsWith(period)); // carried into the month the correction was made
   const uncoded = inPeriod.filter((i) => !state.ap?.coding?.[i.id]);
-  const drift = driftScan(bills, state.vendors, state.ap, (i) => i.date.startsWith(period)); // earlier months still count as paid history
-  const payee = inPeriod.filter((i) => isDriftHeld(drift[i.id]));
-  const overdue = bills.filter((i) => i.paymentStatus !== "paid" && parseISO(i.dueDate) !== null && i.dueDate <= end && i.date <= end && i.dueDate < today);
+  const drift = remittanceScan(bills, state.vendors, state.ap, (i) => i.date.startsWith(period)); // earlier months still count as paid history
+  const payee = inPeriod.filter((i) => isRemittanceHeld(drift[i.id]));
+  const overdue = owedBills(bills, state.decisions).map((o) => o.bill).filter((i) => parseISO(i.dueDate) !== null && i.dueDate <= end && i.date <= end && i.dueDate < today);
 
   const expected = expectedBills(bills.filter((i) => i.date <= end), today < end ? today : end, { closeDate: end });
   const mk = (id: CloseItemId, title: string, hint: string, rows: CloseRow[]): CloseItem => ({ id, title, hint, count: rows.length, rows, done: rows.length === 0 });

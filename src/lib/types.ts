@@ -172,6 +172,8 @@ export interface ApState {
   gateOk?: Record<string, { sig: string; reason: string; on: ISODate }>;
   /** The amount from which a bill needs an explicit confirmation before it goes into a payment list, per currency (decimal string, whole currency units). */
   gateLimits?: Record<string, string>;
+  /** Short-pay offsets the person sent a remittance for, by invoice id, until the vendor's credit note arrives. Minor units as decimal strings (see short-pay.ts). */
+  shortPays?: Record<string, import("./short-pay").ShortPay>;
   coding?: Record<string, CodingEntry>;
   /** Free-form labels per bill (at most 8 each), kept beside the single category. */
   tags?: Record<string, string[]>;
@@ -242,6 +244,7 @@ export interface Tariff {
 export interface UsageRecord { month: string; match: string; quantity: string }
 
 export interface VendorContract {
+  feeRules?: FeeRule[];
   tariffs?: Tariff[];
   usage?: UsageRecord[];
   /** When the agreement renews (YYYY-MM-DD). */
@@ -283,7 +286,15 @@ export interface ContractRate {
   /** The rate applies to bills dated on or after / on or before these days. Absent = no limit. */
   validFrom?: ISODate;
   validTo?: ISODate;
+  /** A temporary price: it wins over a standard rate while in force. */
+  promo?: boolean;
 }
+
+/** What your agreement says about one kind of fee, matched on the line description. */
+export interface FeeRule { id: string; match: string; currency: Currency; allowed: boolean; /** Most the fee line may be, before tax. */ maxAmount?: string; validFrom?: ISODate; validTo?: ISODate }
+
+/** A pointer to the record behind a claim. */
+export interface ProofRef { kind: "bill" | "credit" | "rate" | "fee"; id: string }
 
 export type Classification = "CLEAR" | "REVIEW_NEEDED" | "LIKELY_ERROR";
 export type Severity = "low" | "medium" | "high";
@@ -391,6 +402,8 @@ export interface RecoveryRecord {
   followUpDate?: ISODate;
   deadline?: RecoveryDeadline;
   events?: RecoveryEvent[];
+  /** Records the person attached to back this case. */
+  proofs?: ProofRef[];
 }
 
 /**
@@ -570,6 +583,8 @@ export interface UserSettings {
   /** Quant & Audit Controls: tolerances, windows, detector switches and per-vendor overrides. Absent = Balanced. */
   quant?: QuantSettings;
   disabledRules: RuleId[];
+  /** Extra words to mask in redacted exports and Privacy mode. */
+  redactTerms?: string[];
   exceptions: VendorException[];
   defaults: { dateFormat: DateFormat; timezone: string; paymentTermsDays: number };
   reminders: ReminderSettings;

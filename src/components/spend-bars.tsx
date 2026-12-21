@@ -5,7 +5,7 @@
  * month is a real button: tap it on a phone, tab to it on a keyboard.
  */
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useStill } from "@/lib/use-still";
 
@@ -22,6 +22,9 @@ export function SpendBars({ months: all, format, currency }: { months: Month[]; 
   const [metric, setMetric] = useState<Metric>("total");
   const [picked, setPicked] = useState<string | null>(null);
   const reduce = useStill();
+  // The first growth waits for the headline figure to land; later changes (a tap on a tab) answer at once.
+  const [entering, setEntering] = useState(true);
+  useEffect(() => { const t = setTimeout(() => setEntering(false), 2800); return () => clearTimeout(t); }, []);
   const months = known.slice(-range);
   const sel = months.find((m) => m.label === picked) ?? months[months.length - 1];
   if (!sel) return null;
@@ -51,7 +54,7 @@ export function SpendBars({ months: all, format, currency }: { months: Month[]; 
               aria-label={`${m.label}: ${format(m.total)} invoiced, ${format(m.flagged)} on flagged bills`}
               className="group flex min-w-11 flex-1 cursor-pointer flex-col items-center gap-2 rounded-lg">
               <span className="flex w-full flex-1 items-end justify-center">
-                <motion.span aria-hidden initial={reduce ? false : { height: 0 }} animate={{ height }} transition={reduce ? { duration: 0 } : SPRING}
+                <motion.span aria-hidden initial={reduce ? false : { height: 0 }} animate={{ height }} transition={reduce ? { duration: 0 } : { ...SPRING, delay: entering ? 1.8 : 0 }}
                   className={cn("flex w-full max-w-7 flex-col overflow-hidden rounded-t-lg transition-opacity", on ? "bar-gradient" : metric === "flagged" ? "flag-fill" : "bg-primary", !on && "opacity-40 group-hover:opacity-70")}>
                   {!on && metric === "total" && flaggedShare > 0 && <span className="flag-fill block w-full" style={{ height: `${flaggedShare}%` }} />}
                 </motion.span>

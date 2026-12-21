@@ -31,6 +31,7 @@ const Body = z.strictObject({
     lines: list(z.object({ description: s(), quantity: s(), unitPrice: s(), total: s(), kind: z.enum(["item", "fee"]) })),
     citations: list(z.object({ label: s(), detail: s(10_000) })),
   }),
+  source: z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/i), ingestedAt: s(40) }).optional(),
   message: s(20_000),
   redact: z.boolean(),
   terms: list(s(500)),
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
   if (raw === null) return reply(413, { error: "That pack is too large." });
   let parsed: z.infer<typeof Body>;
   try { parsed = Body.parse(JSON.parse(raw)); } catch { return reply(400, { error: "Invalid request." }); }
-  const { key, invoice, finding, kit, message, redact, terms } = parsed;
+  const { key, invoice, finding, kit, message, redact, terms, source } = parsed;
   // The page never sends a medical bill. Refused here too, so no other caller can.
   if (isMedicalPack(false, [invoice, kit, message])) return reply(422, { error: "Medical bills are not accepted by the server." });
   if (paywallOn()) {
@@ -72,7 +73,7 @@ export async function POST(req: NextRequest) {
     if (!lic.ok || !planAllows(lic.license.plan, "dispute-pack")) return reply(402, { error: "The dispute pack is part of Pro. Add a valid licence key in Settings." });
   }
   try {
-    const html = disputePackHtml(invoice, finding as Parameters<typeof disputePackHtml>[1], kit as unknown as DisputeKit, message, new Date(), { redact, terms });
+    const html = disputePackHtml(invoice, finding as Parameters<typeof disputePackHtml>[1], kit as unknown as DisputeKit, message, new Date(), { redact, terms, source });
     return reply(200, { html });
   } catch { return reply(400, { error: "The pack could not be made from that invoice." }); }
 }

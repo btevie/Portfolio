@@ -6,10 +6,10 @@ import Image from "next/image";
 export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobile" }) {
   const reduce = useReducedMotion();
   return (
-    <div className={variant === "desktop" ? "absolute top-[calc(51%-0.526*min(53vw,85vh,768px))] right-[calc(36vw-0.5425*min(53vw,85vh,768px))] z-10 hidden w-[min(53vw,85vh,768px)] lg:block" : "absolute right-[-58px] -bottom-6 w-[410px] sm:right-0 sm:w-[470px] lg:hidden"}>
+    <div className={variant === "desktop" ? "absolute top-[calc(51%-0.526*min(53vw,85vh,768px))] right-[calc(36vw-0.5425*min(53vw,85vh,768px))] z-10 hidden w-[min(53vw,85vh,768px)] lg:block" : "absolute right-[-58px] -bottom-6 z-[1] w-[410px] sm:right-0 sm:w-[470px] lg:hidden"}>
       {/* Held straight and still: a tilted or moving layer is resampled by the browser, which blurs the small text on the screen */}
-      <motion.div initial={reduce ? false : { opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 90, damping: 16, delay: 0.25 }}>
-        <div className="relative aspect-[3/4] w-full">
+      <motion.div className={variant === "desktop" ? "px-stage" : undefined} initial={reduce ? false : { opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 90, damping: 16, delay: 0.25 }}>
+        <div className={variant === "desktop" ? "px-card relative aspect-[3/4] w-full" : "relative aspect-[3/4] w-full"}>
           {/* A crisp phone, drawn in code, sits behind the photographed hand so the fingers wrap in front of it */}
           <div className="absolute" style={{ left: "28%", top: "14.2%", width: "35.5%", height: "50.5%" }}>
             {/* side buttons */}
@@ -39,6 +39,12 @@ export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobi
             </div>
           </div>
           <Image src="/screens/hand.png" alt="A hand holding a phone" width={1536} height={2048} quality={95} priority sizes="(min-width:1024px) min(53vw, 85vh, 768px), 500px" className="pointer-events-none absolute inset-0 h-full w-full" />
+          {variant === "desktop" && (
+            <div aria-hidden className="px-chip absolute flex items-center gap-3 rounded-2xl bg-card py-3 pr-5 pl-3 shadow-[0_18px_40px_-14px_rgba(10,16,60,0.55)]" style={{ left: "12%", top: "43%" }}>
+              <span className="grid size-9 place-items-center rounded-full bg-warn-bg text-base font-semibold text-warn">!</span>
+              <span><span className="block text-sm leading-tight font-semibold text-foreground">Charged twice</span><span className="mt-0.5 block text-xs leading-tight text-muted-foreground">€338.80 · Orbit Workspace</span></span>
+            </div>
+          )}
         </div>
       </motion.div>
     </div>

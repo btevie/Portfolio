@@ -1,4 +1,5 @@
 "use client";
+import { autoConfirmTotal } from "@/lib/extraction/auto-confirm";
 import { keepForSession } from "@/lib/insights/session-files";
 import type { RuleProposal } from "@/lib/extraction/ai/enrich";
 import { SourceCheck } from "@/components/source-check";
@@ -46,6 +47,7 @@ import { effectiveClassification } from "@/lib/data/selectors";
 import { isSimulated } from "@/lib/evidence";
 import { isValidDecimal } from "@/lib/audit/money";
 import { amountOrRaw, localISODate } from "@/lib/parse-guards";
+import { ShimmerText } from "@/components/ui/fx";
 import { otherReading, readTypedDate, spelledDate, type TypedDate } from "@/lib/date-reading";
 import { CURRENCIES, currencyName, isCurrency } from "@/lib/currencies";
 import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
@@ -374,6 +376,8 @@ export function UploadFlow() {
         if (extracted.medical) extracted = { ...extracted, lowConfidence: [...new Set([...extracted.lowConfidence, "vendorName", "date", "total"])] as ExtractedInvoice["lowConfidence"] };
         // A scanned name that is close to, but not exactly, a vendor you already have (or a common utility) is probably a misread: ask instead of saving it.
         if (suggestVendor(extracted.vendorName, [...getSnapshotState().vendors.flatMap((x) => [x.name, ...(x.aliases ?? [])]), ...KNOWN_UTILITIES]) && !extracted.lowConfidence.includes("vendorName")) extracted = { ...extracted, lowConfidence: [...extracted.lowConfidence, "vendorName"] };
+        // Nothing left to check by eye: the total is in the text and the lines add up to it to the cent.
+        if (!job.confirmTotal && !job.readNotes?.length) extracted = autoConfirmTotal(extracted, extracted.rawText ?? job.text ?? fileText);
         if (extracted.lowConfidence.length) { upd(job.id, { state: "review", step: 2, progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
       }
       if (!alive()) return;
@@ -439,8 +443,8 @@ export function UploadFlow() {
   useEffect(() => { intake.current = handleDrop; });
   useEffect(() => {
     const first = takePending();
-    if (first) intake.current(first);
-    return subscribe((d) => intake.current(d));
+    if (first) { intake.current(first); first.taken?.(); }
+    return subscribe((d) => { intake.current(d); d.taken?.(); });
   }, []);
   // The first row that needs the person (a figure to confirm, a repeat to decide) is brought into view once, so nobody scrolls to find it.
   const attention = jobs.find((j) => ["review", "duplicate", "mapping"].includes(j.state))?.id;
@@ -488,7 +492,7 @@ export function UploadFlow() {
                 onFiles={(l) => void addFiles(l)} accept={INTAKE_ACCEPT} inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
                 hint={`Drop anything: PDF, photo or scan, spreadsheet, bank file, Word, email or ZIP, mixed together · up to ${MAX_FILES} files`}
               />
-              <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Your bill stays on this device. We check totals, line items, tax and price changes; you review any flagged charges before acting.</p>
+              <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Your file is read in this browser. We check totals, line items, tax and price changes; you review any flagged charges before acting.</p>
               <details className="rounded-lg bg-muted/60 px-3 py-2 text-sm" data-testid="email-tip">
                 <summary className="min-h-9 cursor-pointer font-medium">Tip: check a whole year of bills in seconds</summary>
                 <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
@@ -650,7 +654,7 @@ function ScanProgress({ job }: { job: Job }) {
           return (
             <li key={label} aria-current={now ? "step" : undefined} className={cn("flex items-center gap-2.5 text-sm transition-colors", now ? "text-foreground" : done ? "text-muted-foreground" : "text-muted-foreground/70")}>
               <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold transition-colors", done ? "bg-primary text-primary-foreground" : now ? "bg-primary/15 text-primary ring-1 ring-primary/40" : "bg-muted text-muted-foreground")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span>
-              <span><span className={cn(now && "font-medium")}>{label}</span>{detail ? <span className="text-muted-foreground"> · {detail}</span> : null}{now ? "…" : ""}</span>
+              <span><span className={cn(now && "font-medium")}>{now && job.state === "running" ? <ShimmerText>{label}</ShimmerText> : label}</span>{detail ? <span className="text-muted-foreground"> · {detail}</span> : null}{now ? "…" : ""}</span>
             </li>
           );
         })}

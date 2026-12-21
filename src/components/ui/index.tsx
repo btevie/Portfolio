@@ -63,7 +63,7 @@ export function CountUp({ value, format = (n) => String(Math.round(n)), classNam
     if (reduce) { spring.jump(value); if (ref.current) ref.current.textContent = format(value); } else spring.set(value);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, reduce]);
-  return <span ref={ref} className={cn("tabular-nums", className)}>{format(value)}</span>;
+  return <span ref={ref} className={cn("inline-block tabular-nums", !reduce && "num-pop", className)}>{format(value)}</span>;
 }
 
 /** Dashboard-style KPI cell: eyebrow, count-up value, optional hint. */

@@ -27,6 +27,9 @@ export function configProblems(env: Env = process.env): string[] {
   if (env.OVERBILL_MAIL_WEBHOOK && !safeUrl(env.OVERBILL_MAIL_WEBHOOK, production)) out.push("OVERBILL_MAIL_WEBHOOK must be an https address.");
   if (!!env.OVERBILL_TURNSTILE_SECRET !== !!env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) out.push("Set both OVERBILL_TURNSTILE_SECRET and NEXT_PUBLIC_TURNSTILE_SITE_KEY, or neither.");
   if (env.OVERBILL_SETUP_CODE && env.OVERBILL_SETUP_CODE.length < 16) out.push("OVERBILL_SETUP_CODE must be at least 16 characters, for example from `openssl rand -base64 18`.");
+  if (env.OVERBILL_INBOX_DOMAIN && (!env.OVERBILL_INBOUND_SECRET || env.OVERBILL_INBOUND_SECRET.length < 16)) out.push("OVERBILL_INBOX_DOMAIN needs OVERBILL_INBOUND_SECRET (16+ characters), which the mail service sends with every delivery.");
+  if (env.GOOGLE_CLIENT_SECRET && !env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) out.push("GOOGLE_CLIENT_SECRET needs NEXT_PUBLIC_GOOGLE_CLIENT_ID.");
+  if (env.GOOGLE_CLIENT_SECRET && !safeUrl(env.OVERBILL_PUBLIC_URL, production)) out.push("Connecting Gmail needs OVERBILL_PUBLIC_URL, the https address Google sends people back to.");
   if (env.OVERBILL_ALLOW_SIGNUP === "1") {
     if (!env.OVERBILL_MAIL_WEBHOOK) out.push("OVERBILL_ALLOW_SIGNUP=1 needs OVERBILL_MAIL_WEBHOOK, so new addresses can be confirmed by email.");
     if (!safeUrl(env.OVERBILL_PUBLIC_URL, production)) out.push("OVERBILL_ALLOW_SIGNUP=1 needs OVERBILL_PUBLIC_URL, the https address people use to reach this server.");

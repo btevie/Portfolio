@@ -48,8 +48,9 @@ export interface ExceptionTotal { type: ExceptionType; currency: string; count: 
 
 const minorOf = (d: { toFixed: (n: number) => string }, currency: string): bigint => toMinor(d.toFixed(8), currency);
 
-/** The rows, in a fixed order: disputes, short-pays, credits, each by vendor then reference. Closed or dismissed cases are not exceptions. */
-export function exceptionRows(state: AppState, shortPays: readonly ShortPay[] = []): ExceptionRow[] {
+/** The rows, in a fixed order (short-pays are the ones kept on file, plus any passed in): disputes, short-pays, credits, each by vendor then reference. Closed or dismissed cases are not exceptions. */
+export function exceptionRows(state: AppState, extraShortPays: readonly ShortPay[] = []): ExceptionRow[] {
+  const shortPays = [...Object.values(state.ap?.shortPays ?? {}).filter((s) => !extraShortPays.some((e) => e.invoiceId === s.invoiceId)), ...extraShortPays];
   const invNo = new Map(state.invoices.map((i) => [i.id, i.number]));
   const rows: ExceptionRow[] = [];
   for (const r of state.recovery) {
