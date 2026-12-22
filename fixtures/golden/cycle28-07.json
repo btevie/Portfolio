@@ -1,0 +1,30 @@
+{
+  "id": "cycle28-07",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "GBP",
+  "locale": "en-GB",
+  "input": {
+    "kind": "text",
+    "text": "Vendor: Pennine Mobile Demo\nInvoice number: cycle28-7\nInvoice date: 2026-06-22\nDue date: 2026-07-06\nCurrency: GBP\nLine rental | 1 | 156.83 | 156.83\nData plan | 1 | 20.72 | 20.72\nTax rate: 20%\nTax: 35.51\nTotal: 213.06"
+  },
+  "expectedSignedLineCents": [
+    15683,
+    2072
+  ],
+  "expectedTaxCents": 3551,
+  "expectedTotalDueCents": 21306,
+  "expectedVendor": "Pennine Mobile Demo",
+  "expectedDate": "2026-06-22",
+  "expectedCurrency": "GBP",
+  "tags": [
+    "28-day-cycle",
+    "control"
+  ],
+  "clean": true,
+  "series": {
+    "id": "cycle28",
+    "index": 6
+  },
+  "status": "verified"
+}

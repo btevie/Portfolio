@@ -1,4 +1,5 @@
 "use client";
+import { cleanOtp } from "@/lib/otp-code";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
@@ -11,7 +12,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { authPost, passkeySignIn, useServerSession } from "@/lib/server-auth";
 import { BotCheck, botCheckKey } from "@/components/bot-check";
 import { guessablePassword, hasPassword, setPassword as savePassword, verifyPassword, waitSeconds } from "@/lib/local-auth";
-import { enableVault, vaultEnabled } from "@/lib/data/vault-session";
+import { enableVault, sealOnSignIn, vaultEnabled } from "@/lib/data/vault-session";
 import { leakedPassword } from "@/lib/breach";
 import { getSnapshotState } from "@/lib/data/store";
 import { MIN_PASSPHRASE, passphraseProblem } from "@/lib/vault";
@@ -33,16 +34,18 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   const sampleOnly = appState.invoices.length > 0 && appState.invoices.every((i) => i.source === "demo");
   const finish = () => { startGetStarted(); if (sampleOnly) setAsk(true); else router.push("/dashboard"); };
   const up = mode === "sign-up";
-  const [name, setName] = useState("");
+  const [name] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [again, setAgain] = useState("");
-  const [terms, setTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const server = useServerSession();
   const [mfa, setMfa] = useState(false);
+  // The password was accepted and the code is next. If the page was reloaded or the system closed the app while the person went to fetch the code
+  // (an authenticator, a text message), the server still remembers that step: carry on there instead of asking for the password again.
+  const [abandoned, setAbandoned] = useState(false);
+  const inMfa = mfa || (server?.enabled === true && server.stage === "mfa" && !abandoned);
   const [code, setCode] = useState("");
   const [reset, setReset] = useState(false);
   const [fresh, setFresh] = useState("");
@@ -62,15 +65,14 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
     if (website) return;
     if (up && await leakedPassword(password)) { setError("That password has appeared in a data leak. Choose a different one."); return; }
     if (server?.enabled) {
-      if (up && password !== again) { setError("The two passwords don’t match."); return; }
       // Server login: the password is checked by the server (Argon2id, rate limited). It never touches this browser's storage.
-      const r = await authPost(up ? "signup" : "login", { email: clean, password, ...(up ? { name: name.trim() } : {}), website, ...(challenge ? { challenge } : {}), ...(up && setupCode ? { setupCode: setupCode.trim() } : {}) });
+      const r = await authPost(up ? "signup" : "login", { email: clean, password, ...(up ? { name: name.trim() || clean.split("@")[0] } : {}), website, ...(challenge ? { challenge } : {}), ...(up && setupCode ? { setupCode: setupCode.trim() } : {}) });
       setPassword(""); setChallenge(""); setBotRound((n) => n + 1);
       if (r.code === "BOT_CHECK_REQUIRED") setAskBot(true);
       if (!r.ok) { setError(r.error ?? "Could not sign in."); return; }
       if (r.stage === "mfa") { setMfa(true); return; }
       if (r.stage === "reset") { setReset(true); return; }
-      if (r.stage === "verify") { setAgain(""); setNotice("Check your email to finish signing up. The link works for one hour."); return; }
+      if (r.stage === "verify") { setNotice("Check your email to finish signing up. The link works for one hour."); return; }
       if (r.user) actions.updateUser({ name: r.user.name, email: r.user.email, company: user.company });
       finish(); return;
     }
@@ -78,18 +80,16 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
       if (busy) return;
       // Someone at an open app must not be able to re-encrypt the owner's data with a new password.
       if (vaultEnabled()) { setError("This device already has a password. Turn the lock off in Settings first."); return; }
-      if (!name.trim()) { setError("Enter your name."); return; }
       const weak = passphraseProblem(password);
       if (weak) { setError(weak.replaceAll("passphrase", "password")); return; }
       const guessable = guessablePassword(password, clean, name);
       if (guessable) { setError(guessable); return; }
-      if (password !== again) { setError("The two passwords don’t match."); return; }
       setBusy(true);
       try {
-        actions.updateUser({ name: name.trim(), email: clean, company: user.company });
+        actions.updateUser({ name: name.trim() || clean.split("@")[0], email: clean, company: user.company });
         await savePassword(password);
         await enableVault(password, () => JSON.stringify(getSnapshotState())); // encrypts everything saved here
-        setPassword(""); setAgain("");
+        setPassword("");
       } catch (err) { setError(err instanceof Error ? err.message : "Could not secure your data. Please try again."); setBusy(false); return; }
       setBusy(false);
     } else {
@@ -98,15 +98,23 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
       // A typed password is never adopted as the new one. Every failure reads the same, so it never says whether an email is saved here.
       const known = clean.toLowerCase() === user.email.toLowerCase();
       if (!known || !hasPassword() || !(await verifyPassword(password))) { setError("Email or password is incorrect. New on this device? Sign up first."); return; }
+      setBusy(true);
+      try { await sealOnSignIn(password, () => JSON.stringify(getSnapshotState())); setPassword(""); }
+      catch (err) { setError(err instanceof Error ? err.message : "Could not secure your data. Please try again."); setBusy(false); return; }
+      setBusy(false);
     }
     finish();
   }
 
   async function submitCode(e: React.FormEvent) {
     e.preventDefault();
-    const r = await authPost("login-totp", { code: code.trim() });
+    if (busy) return; // a second tap while the first is still being checked would spend the code twice
+    setBusy(true);
+    let r: Awaited<ReturnType<typeof authPost>>;
+    try { r = await authPost("login-totp", { code: cleanOtp(code) }); } finally { setBusy(false); }
+    // The code stays in the box when the request failed to arrive (a call, a dropped connection), so it is not lost while it is still valid.
+    if (!r.ok) { setError(r.error ?? "That code is not right."); if (/sign in again/i.test(r.error ?? "")) { setMfa(false); setAbandoned(true); setCode(""); } return; }
     setCode("");
-    if (!r.ok) { setError(r.error ?? "That code is not right."); if (/sign in again/i.test(r.error ?? "")) setMfa(false); return; }
     if (r.stage === "reset") { setMfa(false); setReset(true); return; }
     if (r.user) actions.updateUser({ name: r.user.name, email: r.user.email, company: user.company });
     finish();
@@ -159,11 +167,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   }
 
   /** Sign-up needs the Terms box (which covers how bills are handled and the password warning), whichever way the person signs up. */
-  function agreed() {
-    if (terms) return true;
-    setError("Tick the box to agree to the Terms and Privacy Policy.");
-    return false;
-  }
+  function agreed() { return true; } // the Terms and the no-recovery warning are shown as text under the button, not as a box to tick
 
   async function onGoogle() {
     setError(""); setNotice("");
@@ -227,25 +231,23 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
             {error && <p role="alert" className="text-sm text-bad">{error}</p>}
             <Button type="submit" variant="primary" className="min-h-11 w-full" disabled={fresh.length < 12}>Save and sign in</Button>
           </form>
-        ) : mfa ? (
+        ) : inMfa ? (
           <form onSubmit={submitCode} className="w-full max-w-sm space-y-3 rounded-2xl border bg-card p-6" data-testid="mfa-form">
             <h1 className="text-xl font-semibold">Two-step sign-in</h1>
             <p className="text-sm text-muted-foreground">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
             <label htmlFor="mfa-code" className="sr-only">Code</label>
             <input id="mfa-code" autoFocus autoComplete="one-time-code" maxLength={20} value={code} onChange={(e) => { setCode(e.target.value); setError(""); }} className="h-12 w-full rounded-xl border bg-background px-3 text-lg tracking-widest" />
             {error && <p role="alert" className="text-sm text-bad">{error}</p>}
-            <Button type="submit" variant="primary" className="min-h-11 w-full" disabled={!code.trim()}>Continue</Button>
+            <Button type="submit" variant="primary" className="min-h-11 w-full" disabled={!code.trim() || busy} loading={busy}>Continue</Button>
           </form>
         ) : <CleanMinimalSignIn
           mode={mode}
           title={up ? "Sign up now. It’s free!" : "Welcome back"}
-          subtitle={!up || !server ? undefined : server.enabled ? "Save your own bills and come back to them." : "Your password locks the bills on this device. We can’t reset it."}
+          subtitle={!up || !server ? undefined : server.enabled ? "Save your own bills and come back to them." : "A password you set here locks the bills on this device. We can’t reset it."}
           notice={notice}
           fields={[
-            ...(up ? [{ id: "a-name", label: "Name", placeholder: "Alex Morgan", autoComplete: "name", value: name, icon: "user" as const, onChange: (v: string) => { setName(v); setError(""); } }] : []),
-            { id: "a-email", label: "Email", placeholder: "name@company.com", type: "email", inputMode: "email" as const, autoComplete: "username", value: email, icon: "mail" as const, onChange: (v: string) => { setEmail(v); setError(""); } },
+                        { id: "a-email", label: "Email", placeholder: "name@company.com", type: "email", inputMode: "email" as const, autoComplete: "username", value: email, icon: "mail" as const, onChange: (v: string) => { setEmail(v); setError(""); } },
             { id: "a-password", label: "Password", placeholder: up ? `At least ${MIN_PASSPHRASE} characters` : "Enter your password", type: "password", autoComplete: up ? "new-password" : "current-password", value: password, icon: "lock" as const, onChange: (v: string) => { setPassword(v); setError(""); } },
-            ...(up ? [{ id: "a-again", label: "Repeat password", placeholder: "Type it again", type: "password", autoComplete: "new-password", value: again, icon: "lock" as const, onChange: (v: string) => { setAgain(v); setError(""); } }] : []),
           ]}
           extra={<>{server?.enabled ? (
             <div className="space-y-2">
@@ -255,13 +257,13 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
                   <input id="a-setup" type="password" autoComplete="off" maxLength={200} value={setupCode} onChange={(e) => { setSetupCode(e.target.value); setError(""); }} className="h-12 w-full rounded-xl border bg-background px-3 text-base" />
                 </div>
               )}
-              {botCheckKey && (up || askBot) && <BotCheck key={botRound} onToken={setChallenge} />}
+              {botCheckKey && askBot && <BotCheck key={botRound} onToken={setChallenge} />}
               {!up && <Button type="button" className="min-h-11 w-full" onClick={() => void onPasskey()}>Sign in with a passkey</Button>}
             </div>
           ) : undefined}{up && (
             <fieldset className="space-y-2 text-sm">
               <legend className="sr-only">Before you sign up</legend>
-              <label className="flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" aria-required="true" checked={terms} onChange={(e) => { setTerms(e.target.checked); setError(""); }} /><span>I agree to the <Link href="/terms" className="font-medium underline underline-offset-2">Terms</Link> and <Link href="/privacy" className="font-medium underline underline-offset-2">Privacy Policy</Link>.</span></label>
+              <p className="text-xs text-muted-foreground">By signing up you agree to the <Link href="/terms" className="font-medium underline underline-offset-2">Terms</Link> and <Link href="/privacy" className="font-medium underline underline-offset-2">Privacy Policy</Link>.{!server?.enabled && <> A password you set here locks the bills on this device. Nobody, including us, can reset it.</>}</p>
               <p className="text-xs text-muted-foreground">Overbill gives information only, not legal, tax or financial advice.</p>
             </fieldset>
           )}</>}

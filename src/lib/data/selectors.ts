@@ -1,12 +1,13 @@
 import { billPaymentDays, inTransit } from "../timing";
 import { watchlist } from "../watchlist";
 import { caseAging, caseFigures, localDay, nextAction as caseNextAction } from "../recovery";
-import { deadlineState, deadlineWhen, emptyMedical, missingShort, needsChecks } from "../medical-tracking";
+import { deadlineState, deadlineWhen, emptyMedical, missingShort, needsChecks, withDetected } from "../medical-tracking";
 import { fmtDate } from "../format";
 import { baselinePolicy, creditedByInvoice, creditedForCopies } from "../credits";
 import { isSimulated } from "../evidence";
 import { isSnoozed } from "../polish";
 import { configFromSettings, RULES } from "../audit/engine";
+import { vendorTrust, WATCH_SCALE } from "../econ/trust";
 import { auditCached, fastAudit } from "../audit/fast-path";
 import { D, Decimal, pct, sum } from "../audit/money";
 import { todayISO } from "../calendar-date";
@@ -87,14 +88,16 @@ export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf
   const vendorById = new Map(state.vendors.map((v) => [v.id, v]));
   // "Expected, remember this": a vendor-level exception switches that one check off for that vendor until it expires or is removed.
   const excepted = state.settings.exceptions.filter((e) => !e.expiresOn || e.expiresOn >= asOf);
-  const bills = state.invoices.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided); // credit notes are tracked, not audited, and are not price history; simulated invoices are invented, so they are never evidence about real ones
+  const bills = auditedBills(state.invoices); // credit notes are tracked, not audited, and are not price history; simulated invoices are invented, so they are never evidence about real ones
   for (const inv of state.invoices) {
     if (only !== undefined && inv.id !== only) continue;
     const config = configFor(inv.vendorId, vendorById.get(inv.vendorId)?.category);
-    const ctx = {
+    let ctx = {
       today: asOf, invoices: bills, baseline, contractRates: state.contractRates,
       vendor: vendorById.get(inv.vendorId), medical: state.medicalBills?.[inv.id], config: inv.isCredit ? { ...config, disabledRules: RULES.map((r) => r.id) } : excepted.length ? { ...config, disabledRules: [...new Set([...config.disabledRules, ...excepted.filter((e) => e.vendorId === inv.vendorId).map((e) => e.ruleId)])] } : config,
     };
+    // A vendor with a record of hard errors gets tighter price thresholds.
+    if (!inv.isCredit && vendorTrust(inv.vendorName, ctx, inv).watch) ctx = { ...ctx, config: { ...ctx.config, sensitivityScale: ctx.config.sensitivityScale * WATCH_SCALE } };
     out[inv.id] = stage === "fast" ? fastResult(inv, ctx) : auditCached(inv, ctx);
   }
   return out;
@@ -102,6 +105,14 @@ export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf
 
 /** The audit of one invoice as of a given day, from the same inputs as the full audit. Used to replay audit receipts. */
 export const auditOne = (state: AppState, invoiceId: string, asOf: string): AuditResult | null => auditAllUncached(state, baselinePolicy(state), asOf, invoiceId)[invoiceId] ?? null;
+
+/** The bills the checks see. One array per invoice list, so per-history memos survive from one audit to the next. */
+const billsCache = new WeakMap<Invoice[], Invoice[]>();
+function auditedBills(all: Invoice[]): Invoice[] {
+  let b = billsCache.get(all);
+  if (!b) billsCache.set(all, (b = all.filter((i) => !i.isCredit && !isSimulated(i) && !i.voided)));
+  return b;
+}
 
 const RESOLVED = new Set(["recovered", "credit_issued", "dismissed"]);
 
@@ -233,6 +244,7 @@ export function owedBills(invoices: Invoice[], decisions: AppState["decisions"] 
   return groups.flatMap(({ ids }) => {
     const members = ids.map((id) => byId.get(id)!); // oldest first
     if (members.some((m) => m.paymentStatus === "paid")) return [];
+    if (D(members[0].total).isNegative()) return []; // a credit balance is money owed to you, not a payable
     // A part payment recorded on any copy is a payment on the one bill.
     const best = members.reduce((a, m) => (D(m.paidAmount ?? "0").gt(D(a.paidAmount ?? "0")) ? m : a), members[0]);
     return [{ bill: best.paidAmount && best !== members[0] ? { ...members[0], paidAmount: best.paidAmount } : members[0], ids }];
@@ -425,8 +437,9 @@ export function actionQueue(state: AppState, audits: Audits): QueueItem[] {
       Number(paymentStatusAt(a.invoice) === "paid") - Number(paymentStatusAt(b.invoice) === "paid")
       || Number(Boolean(b.invoice.medical)) - Number(Boolean(a.invoice.medical)) // medical bills first: a mistake there costs the most
       || sev[a.finding.severity] - sev[b.finding.severity]
-      || a.invoice.dueDate.localeCompare(b.invoice.dueDate)
-      || D(b.finding.amountAtRisk).comparedTo(D(a.finding.amountAtRisk)));
+      // Within the same severity, the most money first; the nearer due date only breaks a tie.
+      || D(b.finding.amountAtRisk).comparedTo(D(a.finding.amountAtRisk))
+      || a.invoice.dueDate.localeCompare(b.invoice.dueDate));
 }
 
 export type Urgency = "overdue" | "soon" | "later" | "paid";
@@ -490,7 +503,7 @@ export function nextActions(state: AppState, audits: Audits, now = Date.now()): 
   // Medical bills: one entry for a bill still waiting on the person's checks (unless a finding already put it in the list), and dates they entered.
   for (const inv of state.invoices) {
     if (!inv.medical || inv.isCredit || isSimulated(inv) || inv.voided) continue;
-    const med = state.medicalBills?.[inv.id] ?? emptyMedical();
+    const med = withDetected(inv, state.medicalBills?.[inv.id] ?? emptyMedical());
     const dueMs = parseISO(inv.dueDate);
     const days = dueMs === null ? null : Math.round((dueMs - todayMs) / DAY);
     if (inv.paymentStatus !== "paid" && needsChecks(med) && !out.some((a) => a.id === `inv:${inv.id}`)) {
@@ -567,7 +580,7 @@ export function invoiceExposure(open: AuditFinding[], invoiceTotal: string): Dec
   const arithmetic = open.filter((f) => f.ruleId === "arithmetic").reduce((m, f) => (D(f.amountAtRisk).gt(m) ? D(f.amountAtRisk) : m), D(0));
   const rest = sum(open.filter((f) => f.ruleId !== "arithmetic").map((f) => D(f.amountAtRisk)));
   const exposure = arithmetic.plus(rest);
-  return total.gt(0) && exposure.gt(total) ? total : exposure;
+  return total.isNegative() ? D(0) : total.gt(0) && exposure.gt(total) ? total : exposure;
 }
 
 export interface FindingTotals { open: Decimal; resolved: Decimal; dismissed: Decimal; openCount: number; resolvedCount: number; dismissedCount: number }

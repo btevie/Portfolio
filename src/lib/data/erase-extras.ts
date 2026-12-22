@@ -1,8 +1,9 @@
 "use client";
-import { mirrorClear } from "./idb-mirror";
+import { kvDelete, mirrorClear } from "./idb-mirror";
+import { clearSeenFlag } from "../eviction";
 
 /** What Overbill keeps outside the main saved state. "Erase everything" has to reach these too, or it is not everything. */
-const EXTRA_KEYS = ["overbill:recon", "overbill:vault-side:overbill:recon", "overbill-ws"];
+const EXTRA_KEYS = ["overbill:draft", "overbill:recon", "overbill:vault-side:overbill:recon", "overbill:quant-cache", "overbill:vault-side:overbill:quant-cache", "overbill-ws"];
 const isExtra = (k: string) => EXTRA_KEYS.some((n) => k === n || k.startsWith(`${n}:`) || k.startsWith(`${n}-`));
 
 export function deleteMedicalVault(): Promise<boolean> {
@@ -19,6 +20,8 @@ export function deleteMedicalVault(): Promise<boolean> {
 export async function eraseExtras(): Promise<boolean> {
   let ok = true;
   try { for (const k of Object.keys(window.localStorage)) if (isExtra(k)) window.localStorage.removeItem(k); } catch { ok = false; }
-  const rest = await Promise.all([mirrorClear(), deleteMedicalVault()]);
+  clearSeenFlag(); // erasing on purpose must not read as "the browser cleared it" later
+  const intake = typeof indexedDB === "undefined" ? Promise.resolve(true) : kvDelete("intake-files").then(() => true, () => false);
+  const rest = await Promise.all([intake, mirrorClear(), deleteMedicalVault()]);
   return ok && rest.every(Boolean);
 }

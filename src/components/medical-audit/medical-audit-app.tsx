@@ -1,4 +1,5 @@
 "use client";
+import { todayISO } from "@/lib/calendar-date";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EyeOff, Eye, Lock, ShieldCheck, WifiOff } from "lucide-react";
 import { Button, Card, Field, fieldClass, PageHeader, Pill } from "@/components/ui";
@@ -11,7 +12,7 @@ import { fmt, minorOf } from "@/lib/medical-audit/money";
 
 let vault: MedicalVault | null = null;
 const getVault = () => (vault ??= new MedicalVault(idbStore()));
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayISO();
 
 /** Private medical bill audit: a sealed workspace of its own, kept apart from the rest of Overbill. */
 export function MedicalAuditApp() {

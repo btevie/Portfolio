@@ -1,4 +1,5 @@
 "use client";
+import { VendorCards } from "@/components/home-board";
 import { CategoryRules, RulesBadge } from "@/components/quant/quant-controls";
 import { WatchLink } from "@/components/parity/watch-link";
 import { vendorCategory } from "@/lib/vendor-category";
@@ -69,7 +70,8 @@ export function VendorList() {
       {rows.length > 0 && (q.trim() || category !== "all" || status !== "all") && (
         <button type="button" onClick={() => { setSearch("vendors", ""); set("category", "all"); set("status", "all"); }} className="-mt-2 mb-3 block min-h-11 cursor-pointer text-sm font-semibold text-primary hover:underline">Reset filters</button>
       )}
-      <div className="mb-4"><WatchLink /></div>
+      <VendorCards stats={stats} currency={state.settings.currency} />
+      <div className="my-4"><WatchLink /></div>
       <DuplicateVendors />
       <CategoryRules />
       <div>

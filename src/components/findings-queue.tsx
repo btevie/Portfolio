@@ -19,6 +19,7 @@ import { CuePills } from "@/components/hidden-findings";
 import { isHidden, refsOf, scanTiers, trapOf, type ScanTier } from "@/lib/hidden-findings";
 import { FlaggedReviewButton } from "@/components/flagged-review";
 import { cn } from "@/lib/cn";
+import { BestUseOfTime } from "@/components/smart-hints";
 
 const VIEWS = [{ value: "decide" as const, label: "Decide now" }, { value: "held" as const, label: "On hold" }, { value: "all" as const, label: "All" }];
 const WORDS: Record<Exclude<BulkKind, "export">, { label: string; ask: string; done: string }> = {
@@ -108,6 +109,7 @@ export function FindingsQueue() {
   return (
     <div>
       <PageHeader title="Findings" description="Every open finding on every bill, biggest and most certain first. Each currency has its own list, and amounts are never added across currencies." />
+      <BestUseOfTime currency={state.settings.currency} />
       <PillTabs id="queue-view" label="Show" value={view} onChange={(v) => { setView(v); sel.clear(); }} items={VIEWS} />
       <FlaggedReviewButton />
       {total > 0 && <BulkBar selected={sel.ids.size} total={total} onAll={sel.all} onClear={sel.clear} actions={bulk} />}

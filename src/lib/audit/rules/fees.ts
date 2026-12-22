@@ -1,7 +1,9 @@
 import type { AuditFinding } from "../../types";
 import { feeRuleFor, windowLabel } from "../clauses";
 import { detectBillingTraps } from "../billing-traps";
-import { priorInvoices } from "../history";
+import { earlierSameVendor, priorInvoices } from "../history";
+import { isVerified } from "../verified";
+import { isSummaryOnly } from "../input-detail";
 import { D, formatMoney } from "../money";
 import { normalizeDescription } from "../normalize";
 import type { Rule } from "../types";
@@ -10,8 +12,10 @@ import { makeFinding, taxFactor, withTax } from "./util";
 const FEE_WORDS = /\b(fee|surcharge|admin|administration|handling|penalty|late charge|service charge)\b/;
 
 export const unexpectedFeeRule: Rule = (inv, ctx) => {
-  const prior = priorInvoices(inv, ctx);
-  const known = new Set(prior.flatMap((p) => p.lineItems.map((l) => normalizeDescription(l.description))));
+  const prior = priorInvoices(inv, ctx).filter((p) => !isSummaryOnly(p)); // a total-only bill says nothing about which fees were on it
+  // A fee printed on a held bill was still printed: its wording counts as seen, so it is not called new.
+  const held = earlierSameVendor(inv, ctx, true).filter((p) => !isVerified(p));
+  const known = new Set([...prior, ...held].flatMap((p) => p.lineItems.map((l) => normalizeDescription(l.description))));
   const out: AuditFinding[] = [];
   const feeShareBase = D(inv.subtotal).plus(D(inv.fees));
   const m = (v: string) => formatMoney(v, inv.currency);

@@ -22,6 +22,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { loadTemplates, normalizeWithTemplate } from "@/lib/pro/csv-templates";
 import { takeStatement } from "@/lib/ingest/statement-handoff";
 import { expandBundle } from "@/lib/ingest/expand";
+import { looksLikeMt940 } from "@/lib/ingest/bank-formats";
+import { looksLikeOfx, looksLikeQif } from "@/lib/ingest/statements";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -105,19 +107,22 @@ export function PaymentsCheck() {
     const mine = ++upload.current;
     setReading(false); setError(""); setNote(""); setFile(null); setConvention(undefined); setTracked(new Set()); setRemoved(new Set()); setRelinked(new Map());
     if (!f) return;
-    // Bank files (ofx, qbo, qif) and spreadsheets are read on this device into the same rows.
-    if (!/\.(csv|txt|tsv|ofx|qbo|qif|xlsx|xlsm|xls|ods)$/i.test(f.name)) return setError("Please choose a bank or card export: CSV, Excel, OFX, QBO or QIF.");
+    // Bank files (ofx, qbo, qif, camt xml, mt940) and spreadsheets are read on this device into the same rows.
+    if (!/\.(csv|txt|tsv|ofx|qbo|qif|xml|sta|mt940|940|xlsx|xlsm|xls|ods)$/i.test(f.name)) return setError("Please choose a bank or card export: CSV, Excel, OFX, QBO, QIF, camt XML or MT940.");
     if (f.size > MAX_BYTES) return setError("That file is larger than 5 MB. Export a shorter date range.");
     setReading(true);
     try {
       let text = await f.text(), sheetNote = "";
-      if (!/\.(csv|txt)$/i.test(f.name)) { // other formats are opened on this device first
+      const bankText = /\.txt$/i.test(f.name) && (looksLikeMt940(text) || looksLikeOfx(text) || looksLikeQif(text)); // a bank file saved as .txt
+      if (bankText || !/\.(csv|txt)$/i.test(f.name)) { // other formats are opened on this device first
         const x = await expandBundle([f], { parse: async () => { throw new Error("n/a"); } });
-        const st = x.statements[0] ?? (x.files[0] ? { csv: await x.files[0].text() } : null);
+        const isXml = /\.xml$/i.test(f.name); // an XML that is not a bank statement (an e-invoice) is not rows of payments
+        const st = x.statements[0] ?? (!isXml && x.files[0] ? { csv: await x.files[0].text() } : null);
         if (!st) { if (mine === upload.current) setError(x.rejected[0]?.reason ?? "No rows of transactions were found in that file."); return; }
         text = st.csv;
         const sheets = x.statements.length || x.files.length;
-        if (sheets > 1) sheetNote = ` This file has ${sheets} sheets of transactions; only the first was read. Export the others separately and check them one by one.`;
+        sheetNote = x.notes.map((n) => ` ${n}`).join("");
+        if (sheets > 1) sheetNote += ` This file has ${sheets} sheets of transactions; only the first was read. Export the others separately and check them one by one.`;
       }
       const saved = normalizeWithTemplate(text, loadTemplates()); // a layout saved on the Books page reads this file exactly
       if (saved) text = saved.csv;
@@ -153,7 +158,7 @@ export function PaymentsCheck() {
         <p className="mt-1 text-sm text-muted-foreground">Drop a bank or card statement (CSV). Overbill compares it with your invoices to suggest payments that may have been made more than once. The file is read on this device and never uploaded or saved.</p>
       </header>
 
-      <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv,.ofx,.qbo,.qif,.xlsx,.xlsm,.xls,.ods" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional, or press Ctrl/Cmd+V to paste rows, up to 5 MB" />
+      <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv,.ofx,.qbo,.qif,.xml,.sta,.mt940,.940,.xlsx,.xlsm,.xls,.ods" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional, or press Ctrl/Cmd+V to paste rows, up to 5 MB" />
       <details className="mt-3 rounded-xl bg-card p-4 ring-1 ring-border">
         <summary className="min-h-11 cursor-pointer text-sm font-medium">Or paste rows from your bank’s website or a spreadsheet</summary>
         <label htmlFor="stmt-paste" className="sr-only">Statement rows</label>

@@ -34,7 +34,10 @@ export async function readPdf(data: ArrayBuffer, maxPages = MAX_PDF_PAGES): Prom
       report((p - 1) / doc.numPages, `Reading page ${p} of ${doc.numPages}`);
       const page = await doc.getPage(p);
       const content = await page.getTextContent();
-      const items = content.items.flatMap((i) => ("str" in i ? [{ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width }] : []));
+      // A page stored turned (/Rotate) has its rows running along x. Group in the coordinates the page is shown in.
+      const shown = page.rotate % 360 ? page.getViewport({ scale: 1 }) : null;
+      const at = (x: number, y: number) => { if (!shown) return { x, y }; const [vx, vy] = shown.convertToViewportPoint(x, y); return { x: vx, y: -vy }; };
+      const items = content.items.flatMap((i) => ("str" in i ? [{ str: i.str, ...at(i.transform[4], i.transform[5]), w: i.width }] : []));
       const view = page.view, pageW = view[2] - view[0], pageH = view[3] - view[1];
       for (const i of content.items) if ("str" in i) layer.push({ str: i.str, x: i.transform[4] - view[0], y: i.transform[5] - view[1], w: i.width, h: Math.abs(i.transform[3]) || i.height, page: p, pageW, pageH });
       try {

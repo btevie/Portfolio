@@ -3,6 +3,9 @@ import { daysBetween, parseISO } from "./audit/normalize";
 import type { FxPin, Invoice } from "./types";
 
 export interface FxView {
+  /** The bill's own currency and amount: a converted figure never replaces them. */
+  from?: string;
+  amount?: string;
   to: string;
   /** The amount at the rate on the bill's date. Never moves once pinned. */
   atBill: string;
@@ -15,11 +18,11 @@ export interface FxView {
 }
 
 /** One amount in both valuations, each rounded once from the exact product. */
-export function fxView(amount: string, pin: FxPin, billDate?: string): FxView {
+export function fxView(amount: string, pin: FxPin, billDate?: string, from?: string): FxView {
   const atBill = round2(D(amount).times(D(pin.rate)));
   const now = pin.nowRate ? round2(D(amount).times(D(pin.nowRate))) : null;
   const a = parseISO(pin.date), b = billDate ? parseISO(billDate) : null;
-  return { to: pin.to, atBill: atBill.toFixed(2), now: now ? now.toFixed(2) : null, change: now ? now.minus(atBill).toFixed(2) : null, refStale: a !== null && b !== null && Math.abs(daysBetween(a, b)) > 7 };
+  return { ...(from ? { from, amount } : {}), to: pin.to, atBill: atBill.toFixed(2), now: now ? now.toFixed(2) : null, change: now ? now.minus(atBill).toFixed(2) : null, refStale: a !== null && b !== null && Math.abs(daysBetween(a, b)) > 7 };
 }
 
 export interface FxTotals { currency: string; atBill: string; now: string | null; change: string | null; bills: number; unconverted: number }

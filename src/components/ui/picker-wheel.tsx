@@ -16,6 +16,9 @@ export function PickerWheel<T extends string | number>({ options, value, onChang
   const id = useId()
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null)
   const index = Math.max(0, options.indexOf(value))
+  // The timer reads the latest props, and a change of options or value drops any pending pick made from older ones.
+  const latest = useRef({ options, value, onChange })
+  useEffect(() => { latest.current = { options, value, onChange }; if (settle.current) { clearTimeout(settle.current); settle.current = null } }, [options, value, onChange])
 
   useEffect(() => {
     const el = ref.current
@@ -28,8 +31,9 @@ export function PickerWheel<T extends string | number>({ options, value, onChang
     settle.current = setTimeout(() => {
       const el = ref.current
       if (!el) return
-      const i = Math.min(options.length - 1, Math.max(0, Math.round(el.scrollTop / ROW)))
-      if (options[i] !== value) onChange(options[i])
+      const { options: o, value: v, onChange: change } = latest.current
+      const i = Math.min(o.length - 1, Math.max(0, Math.round(el.scrollTop / ROW)))
+      if (o[i] !== v) change(o[i])
     }, 90)
   }
   const step = (d: number) => onChange(options[Math.min(options.length - 1, Math.max(0, index + d))])

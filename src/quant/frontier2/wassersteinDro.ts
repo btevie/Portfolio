@@ -2,6 +2,7 @@
  * Worst-case expected loss over a 1-Wasserstein ball around an empirical sample (Mohajerin Esfahani & Kuhn), for a
  * piecewise-linear loss on a bounded interval. Both the dual infimum and the worst distribution are computed exactly.
  */
+import { neumaierSum } from "@/quant/level19/stable";
 export interface Loss { value: (x: number) => number; kinks: number[]; lo: number; hi: number }
 export interface Move { from: number; to: number; mass: number }
 export interface Dro { empirical: number; worst: number; primal: number; lambda: number; used: number; scenario: Move[] }
@@ -15,9 +16,9 @@ export function worstCase(observed: number[], loss: Loss, epsilon: number): Dro 
   // Between kinks the inner objective is linear, so its supremum sits on one of these points.
   const points = (x: number) => [x, loss.lo, loss.hi, ...loss.kinks.filter((k) => k > loss.lo && k < loss.hi)];
   const gain = (x: number, v: number) => loss.value(v) - loss.value(x);
-  const empirical = sample.reduce((s, x) => s + loss.value(x), 0) / N;
+  const empirical = neumaierSum(sample.map((x) => loss.value(x))) / N;
 
-  const dual = (l: number) => l * epsilon + sample.reduce((s, x) => s + Math.max(...points(x).map((v) => loss.value(v) - l * Math.abs(v - x))), 0) / N;
+  const dual = (l: number) => l * epsilon + neumaierSum(sample.map((x) => Math.max(...points(x).map((v) => loss.value(v) - l * Math.abs(v - x))))) / N;
   // Convex and piecewise linear in lambda: the minimum is at 0 or at a slope where the best point changes.
   const slopes = sample.flatMap((x) => points(x).flatMap((v) => points(x).map((u) => (gain(x, v) - gain(x, u)) / (Math.abs(v - x) - Math.abs(u - x)))));
   let lambda = 0, worst = dual(0);

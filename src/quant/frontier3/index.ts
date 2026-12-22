@@ -1,4 +1,5 @@
 /** Turns saved bills into the inputs of the level-3 modules. Read-only: nothing here creates or changes a finding. */
+import { neumaierSum } from "@/quant/level19/stable";
 import { normalizeDescription } from "@/lib/audit/normalize";
 import { invoiceExposure } from "@/lib/data/selectors";
 import { centsToString, median, toCents } from "@/lib/quant/extreme/core";
@@ -15,7 +16,7 @@ import { fitPair, fitVine } from "./tailCopula";
 const MAX_ROWS = 60, MAX_COLS = 30, MAX_NODES = 120, MAX_EVENTS = 500, WINDOW = 3, DAY = 86_400_000;
 export const usable = (all: Invoice[], currency: string) => all.filter((i) => !i.isCredit && !isSimulated(i) && i.currency === currency);
 const oldest = (a: Invoice, b: Invoice) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt;
-const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
+const sum = (v: number[]) => neumaierSum(v);
 const kindCents = (i: Invoice, kind: "item" | "fee") => sum(i.lineItems.filter((l) => l.kind === kind).map((l) => toCents(l.total)));
 
 /** One row per bill from this vendor (period), one column per line description; entries are cents. Other vendors are left out: their unshared lines would make every ordinary charge look sparse. */

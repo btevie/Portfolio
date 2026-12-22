@@ -4,7 +4,8 @@ import { ShieldAlert } from "lucide-react";
 import { getSnapshotState } from "@/lib/data/store";
 import { installEgressFirewall } from "@/lib/security-firewall";
 import { installHoneytoken } from "@/lib/honeytoken";
-import { loadChain, saveChain, verifyStateChain } from "@/lib/state-ledger";
+import { loadChain, saveChain, takeChainPending, verifyStateChain } from "@/lib/state-ledger";
+import { logEvent } from "@/lib/diagnostics";
 import { lockNow } from "@/components/lock-gate";
 import { vaultEnabled } from "@/lib/data/vault-session";
 
@@ -18,7 +19,9 @@ export function SecurityBootstrap() {
   useEffect(() => {
     installHoneytoken(() => { if (vaultEnabled()) void lockNow(); setAlert("Something read a hidden decoy entry in this browser's storage" + (vaultEnabled() ? ", so Overbill locked itself" : "") + ". Browser extensions and developer tools can cause this; if you did not expect it, check your extensions."); });
     const verdict = verifyStateChain(getSnapshotState(), loadChain());
-    if (!verdict.ok) queueMicrotask(() => setAlert("Your saved data changed outside Overbill (a record was " + (verdict.reason === "changed" ? "edited" : verdict.reason) + "). If you did not do this, check your browser extensions and restore from a backup before paying anything."));
+    const cutOff = takeChainPending(); // the last save did not finish (battery, crash, the system closing the app): not tampering
+    if (!verdict.ok && cutOff) { saveChain(getSnapshotState()); logEvent("save", "The last save was cut off before it finished; the data was re-checked and kept"); }
+    else if (!verdict.ok) queueMicrotask(() => setAlert("Your saved data changed outside Overbill (a record was " + (verdict.reason === "changed" ? "edited" : verdict.reason) + "). If you did not do this, check your browser extensions and restore from a backup before paying anything."));
     const onEvent = (e: Event) => { const d = (e as CustomEvent<{ kind?: string; target?: string }>).detail; if (d?.kind === "egress_blocked") setAlert(`A script tried to send data to ${d.target}. Overbill blocked it. If you did not expect this, a browser extension or a compromised page may be at work.`); };
     window.addEventListener("overbill:security-event", onEvent);
     return () => window.removeEventListener("overbill:security-event", onEvent);

@@ -1,6 +1,9 @@
 # Overbill — Design direction
 
-## Current: "Marigold" (mobile-first)
+## Current: "Green board" (2026-12-22, replaces Marigold's look)
+Copied in layout from the user's reference (a light mobile wallet dashboard). White rounded cards on light grey, Archivo type, bright green pill buttons (`--btn-blue` now holds the green), deep teal `--primary`, blue change chips, dark floating tab bar. Home is kept short and centred: total with owl and two actions, in dispute / money back, monthly spent, what to do next (with Bills to pay). Vendor cards live on Vendors, the half ring on Outlook, reminders on To do. Every screen shares the phone header (menu, owl, greeting). Where the Marigold notes below disagree (hero surface, fonts, colours, Home order), this wins.
+
+## Previous: "Marigold" (mobile-first)
 Supersedes Ledger and the earlier teal, Swiss and pine/ember directions.
 
 - **Light by default.** Dark only when the person picks it.

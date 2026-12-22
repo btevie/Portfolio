@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Heart, Plus, Star, type LucideIcon } from "lucide-react";
+import { ArrowRight, Heart, Star, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { triggerHaptic } from "@/lib/haptics";
@@ -98,7 +98,7 @@ export function LikeButton({ pressed, onPressedChange, label, count, icon: Icon 
   const still = useStill();
   const [burst, setBurst] = useState(0);
   return (
-    <button type="button" aria-pressed={pressed} aria-label={label} data-pressed={pressed || undefined}
+    <button type="button" aria-pressed={pressed} aria-label={count !== undefined ? `${label}, ${count}` : label} data-pressed={pressed || undefined}
       onClick={() => { if (!pressed) { triggerHaptic("light"); setBurst((n) => n + 1); } onPressedChange(!pressed); }}
       className={cn("like-btn relative inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11", className)}>
       <span className="relative grid size-5 place-items-center">
@@ -129,11 +129,12 @@ export function GooeyPlus({ actions, label = "Add", className, direction = "up",
   const still = useStill();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const id = useId().replace(/:/g, "");
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); toggle.current?.focus(); } };
     document.addEventListener("pointerdown", away); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
@@ -149,6 +150,10 @@ export function GooeyPlus({ actions, label = "Add", className, direction = "up",
           <span key={a.href} className="gooey-blob absolute inset-0 rounded-full bg-primary" style={{ transform: open ? `translateY(${(direction === "up" ? -1 : 1) * (i + 1) * step}px)` : "none", transition: still ? "none" : `transform 0.45s cubic-bezier(.34,1.4,.64,1) ${open ? i * 40 : 0}ms` }} />
         ))}
       </div>
+      <button ref={toggle} type="button" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}
+        className="absolute inset-0 z-10 grid cursor-pointer place-items-center rounded-full text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+        <MorphIcon to={open ? "close" : "plus"} className="size-6" />
+      </button>
       {actions.map((a, i) => (
         <Link key={a.href} href={a.href} tabIndex={open ? 0 : -1} aria-hidden={!open} onClick={() => setOpen(false)}
           className={cn("absolute inset-0 grid place-items-center rounded-full text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring", !open && "pointer-events-none opacity-0")}
@@ -157,10 +162,6 @@ export function GooeyPlus({ actions, label = "Add", className, direction = "up",
           <span aria-hidden className="absolute right-full mr-3 rounded-full bg-foreground px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-background">{a.label}</span>
         </Link>
       ))}
-      <button type="button" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}
-        className="absolute inset-0 grid cursor-pointer place-items-center rounded-full text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-        <Plus aria-hidden className="size-6 transition-transform duration-300" style={{ transform: open ? "rotate(135deg)" : "none", transitionDuration: still ? "0s" : undefined }} />
-      </button>
     </div>
   );
 }
@@ -170,7 +171,8 @@ export function TextReveal({ text, className }: { text: string; className?: stri
   const still = useStill();
   if (still) return <span className={className}>{text}</span>;
   return (
-    <span className={className} aria-label={text}>
+    <span className={className}>
+      <span className="sr-only">{text}</span>
       {text.split(" ").map((w, i) => (
         <span key={i} aria-hidden className="inline-block overflow-hidden align-bottom">
           <motion.span className="inline-block" initial={{ y: "100%", opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.4, delay: i * 0.045, ease: [0.23, 1, 0.32, 1] }}>{w}&nbsp;</motion.span>
@@ -206,5 +208,42 @@ export function PopStar({ on, className }: { on: boolean; className?: string }) 
       <Star aria-hidden key={on && !still ? `on${n}` : "off"} data-on={on && !still ? "" : undefined} className={cn("like-icon size-4", on && "fill-[var(--chart-3)] text-[var(--chart-3)]", className)} />
       {!still && n > 0 && on && <span key={n} aria-hidden className="like-sparks pointer-events-none absolute inset-0 [--color-bad:var(--chart-3)]">{Array.from({ length: 6 }, (_, i) => <i key={i} style={{ ["--a" as string]: `${i * 60}deg` }} />)}</span>}
     </span>
+  );
+}
+
+/** Pulls toward the pointer a little, then springs home. Mouse only; the button itself is unchanged and fully usable without it. */
+export function Magnetic({ children, className, strength = 0.18 }: { children: ReactNode; className?: string; strength?: number }) {
+  const still = useStill();
+  const ref = useRef<HTMLDivElement>(null);
+  const move = (e: React.PointerEvent) => {
+    const el = ref.current;
+    if (!el || still || e.pointerType !== "mouse") return;
+    const r = el.getBoundingClientRect();
+    const dx = (e.clientX - (r.left + r.width / 2)) * strength, dy = (e.clientY - (r.top + r.height / 2)) * strength;
+    el.style.translate = `${Math.max(-10, Math.min(10, dx))}px ${Math.max(-8, Math.min(8, dy))}px`;
+  };
+  return <div ref={ref} onPointerMove={move} onPointerLeave={() => { if (ref.current) ref.current.style.translate = ""; }} className={cn("magnetic", className)}>{children}</div>;
+}
+
+/** Pointer handler for the spotlight glow on cards: sets --mx and --my on the element. Pair with the .spotlight class. */
+export function trackSpotlight(e: React.PointerEvent<HTMLElement>) {
+  if (e.pointerType !== "mouse") return;
+  const el = e.currentTarget, r = el.getBoundingClientRect();
+  el.style.setProperty("--mx", `${e.clientX - r.left}px`);
+  el.style.setProperty("--my", `${e.clientY - r.top}px`);
+}
+
+/** One icon whose bars turn into another: plus, close, menu or check. Stays an svg, so size and colour come from the parent. */
+export function MorphIcon({ to, className }: { to: "plus" | "close" | "menu" | "check"; className?: string }) {
+  const bars = {
+    plus: [{ r: 0, y: 0, x: 0, w: 14 }, { r: 90, y: 0, x: 0, w: 14 }, { r: 0, y: 0, x: 0, w: 0 }],
+    close: [{ r: 45, y: 0, x: 0, w: 14 }, { r: -45, y: 0, x: 0, w: 14 }, { r: 0, y: 0, x: 0, w: 0 }],
+    menu: [{ r: 0, y: -5, x: 0, w: 14 }, { r: 0, y: 0, x: 0, w: 14 }, { r: 0, y: 5, x: 0, w: 14 }],
+    check: [{ r: 45, y: 2, x: 4, w: 14 }, { r: -45, y: 1, x: -3, w: 6 }, { r: 0, y: 0, x: 0, w: 0 }],
+  }[to];
+  return (
+    <svg aria-hidden viewBox="-12 -12 24 24" className={cn("morph-icon", className)}>
+      {bars.map((b, i) => <line key={i} x1={-b.w / 2} x2={b.w / 2} y1={0} y2={0} stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" style={{ transform: `translate(${b.x}px, ${b.y}px) rotate(${b.r}deg)`, transition: "transform 0.35s cubic-bezier(.34,1.5,.5,1), opacity 0.2s", opacity: b.w ? 1 : 0, transformOrigin: "center" }} />)}
+    </svg>
   );
 }

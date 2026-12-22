@@ -1,5 +1,6 @@
 import type { AuditFinding, Invoice, InvoiceLineItem } from "../../types";
 import { earlierSameVendor, isDuplicateCopy, isEarlier, netOf } from "../history";
+import { isVerified } from "../verified";
 import { D, Decimal, formatMoney, str2, sum } from "../money";
 import { daysBetween, normalizeDescription, normalizeInvoiceNumber, normalizeVendor, parseISO } from "../normalize";
 import { taxFactor, withTax } from "../rules/util";
@@ -24,6 +25,7 @@ function sameDayBills(inv: Invoice, ctx: AuditContext): Invoice[] {
   if (!m) {
     m = new Map();
     for (const o of ctx.invoices) {
+      if (!isVerified(o)) continue;
       if (!bill(o)) continue;
       const k = `${normalizeVendor(o.vendorName)}|${o.currency}|${o.date}`;
       const g = m.get(k); if (g) g.push(o); else m.set(k, [o]);

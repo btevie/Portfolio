@@ -6,8 +6,10 @@ import { triggerHaptic } from "@/lib/haptics";
 import { actions, flushSave, getSnapshotState, setRepository } from "@/lib/data/store";
 import { localRepository } from "@/lib/data/repository";
 import { eraseExtras } from "@/lib/data/erase-extras";
-import { announceUnlocked, eraseVault, flushSeal, hiddenLockSeconds, idleMinutes, lastSealFailed, isLocked, lockVault, subscribeLock, takeFailedTries, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
+import { announceUnlocked, eraseVault, flushSeal, hiddenLockSeconds, idleMinutes, lastSealFailed, isLocked, PasskeyNotConfirmed, lockVault, subscribeLock, takeFailedTries, UnlockSuperseded, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
 import { notify } from "@/lib/toast";
+import { onResume } from "@/lib/app-lifecycle";
+import { passkeySupported } from "@/lib/data/passkey";
 import { Button, fieldClass, Modal } from "@/components/ui";
 
 /** Seals what is pending, forgets the key, and drops the data from memory. The app shows the unlock screen. */
@@ -60,26 +62,44 @@ function UnlockScreen() {
   const erased = useRef(0); // bumped on erase so an unlock that is still decrypting cannot bring the data back
   const passkey = vaultKdf() === "passkey"; // a hardware-backed lock asks for the passkey, not a passphrase
 
+  // The system sheet can be taken away (call, lock screen, app switch) and never answer. On return, let the person try again instead of showing "Unlocking…" forever.
+  useEffect(() => onResume((away) => { if (away > 2000) setTimeout(() => setBusy(false), 4000); }), []);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
+
+  const attempt = useRef(0); // only the newest attempt may restore: an older one can answer late
 
   async function unlock(e: React.FormEvent) {
     e.preventDefault();
     if (busy || wait > 0) return;
     setBusy(true); setError("");
     const gen = erased.current;
+    const mine = ++attempt.current;
     try {
       const json = passkey ? await unlockVaultWithPasskey() : await unlockVault(pass);
       if (gen !== erased.current) { lockVault(); setBusy(false); return; }
+      if (mine !== attempt.current) return;
       if (!actions.restore(json)) { lockVault(); throw new Error("The unlocked data could not be read."); }
       setPass("");
       triggerHaptic("heavy"); announceUnlocked();
       const tries = takeFailedTries();
+      // Once, on a device that can do it: Face ID or Touch ID opens the lock faster than typing a password.
+      try {
+        if (!passkey && passkeySupported() && !window.localStorage.getItem("overbill:passkey-nudged")) {
+          window.localStorage.setItem("overbill:passkey-nudged", "1");
+          setTimeout(() => notify({ message: "Unlock faster next time with Face ID or Touch ID.", href: "/settings", hrefLabel: "Set up in Settings" }), 1500);
+        }
+      } catch { /* storage unavailable: skip the tip */ }
       if (tries > 0) notify({ message: `${tries} wrong password attempt${tries === 1 ? " was" : "s were"} made before this unlock.`, tone: "bad" });
       if (["/log-in", "/sign-up"].includes(window.location.pathname)) router.replace("/dashboard"); // client-side: a full load would drop the key
     } catch (err) {
-      const n = fails + 1;
-      setFails(n); setWait(Math.min(2 ** n, 30)); // each wrong try waits longer
-      setError(err instanceof Error ? err.message : "Could not unlock.");
+      if (mine !== attempt.current) return;
+      if (err instanceof UnlockSuperseded) { setBusy(false); return; } // locked again while this was opening: not a wrong password
+      if (err instanceof PasskeyNotConfirmed) setError(err.message); // a Face ID miss or cancel is not a wrong guess: no wait, no count
+      else {
+        const n = fails + 1;
+        setFails(n); setWait(Math.min(2 ** n, 30)); // each wrong try waits longer
+        setError(err instanceof Error ? err.message : "Could not unlock.");
+      }
     }
     setBusy(false);
   }

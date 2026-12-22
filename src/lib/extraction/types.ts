@@ -37,6 +37,10 @@ export interface ExtractedInvoice {
   notes?: string[];
   /** Set when the user confirms a review step: the fields that had been low-confidence. Kept so the audit can say so. */
   confirmedFields?: FieldKey[];
+  /** Mean word confidence (0-100) of the photo read. */
+  ocrConfidence?: number;
+  /** The person ticked that the bill really prints figures that do not add up. */
+  figuresConfirmed?: boolean;
   /** The text the figures were read from, shown beside the review form. Never saved with the invoice. */
   rawText?: string;
   /** How this was produced, shown to the user. */
@@ -68,3 +72,6 @@ export const MAX_DESC_CHARS = 200;
  */
 export const MOCK_EXTRACTION_ENABLED = process.env.NEXT_PUBLIC_OVERBILL_MOCK_EXTRACTION !== "off";
 export const ACCEPTED_EXT = Object.freeze(["pdf", "png", "jpg", "jpeg", "webp", "csv", "eml", "xml"] as const);
+
+/** The fields the person actually vouched for: one left blank was not confirmed, even if it was asked about. */
+export const confirmedOf = (asked: FieldKey[], values: Partial<Record<FieldKey, string>>): FieldKey[] => asked.filter((k) => Boolean(values[k]?.trim()));

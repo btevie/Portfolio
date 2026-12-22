@@ -7,6 +7,7 @@ import { PrivacyToggle } from "@/components/privacy-mode";
 import { UserMenu } from "@/components/user-menu";
 import { BackupNudge } from "@/components/backup-nudge";
 import { NotificationBell } from "@/components/notification-bell";
+import { FullscreenToggle } from "@/components/ui/fullscreen-toggle";
 
 const noop = () => () => {};
 
@@ -31,6 +32,7 @@ export function TopBar() {
       </form>
       <BackupNudge className="min-w-0 shrink-0" />
       <div className="flex shrink-0 items-center gap-2">
+        <FullscreenToggle />
         <PrivacyToggle />
         <NotificationBell />
         <UserMenu size={44} />

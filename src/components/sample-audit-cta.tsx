@@ -1,7 +1,7 @@
+import { Owl } from "@/components/ui/owl";
 import Link from "next/link";
 import { ArrowRight, Upload } from "lucide-react";
 import { LearnMore, TextReveal } from "@/components/ui/fx";
-import { Owl } from "@/components/ui/owl";
 
 import { SAMPLE_AUDIT_HREF } from "@/lib/sample-href";
 export { SAMPLE_AUDIT_HREF };

@@ -4,6 +4,7 @@ import { D, formatMoney, str2 } from "./money";
 import type { AuditContext } from "./types";
 import { makeFinding } from "./rules/util";
 
+import { findPaymentReferences } from "../payment-refs";
 import { findIbans, isKnownIbanCountry, isValidIban, normalizeIban } from "../iban-guard";
 
 export { normalizeIban };
@@ -15,7 +16,27 @@ export function extractIbans(inv: Invoice): string[] {
   return findIbans([inv.number, ...inv.lineItems.map((l) => l.description)].join(" \n ")).filter(isKnownIbanCountry);
 }
 
+/** A payment reference or bill-slip number whose check digits do not hold: paid as printed, it may not be matched to the bill, or may go astray. */
+export function paymentReferenceFindings(inv: Invoice): AuditFinding[] {
+  const text = [inv.payDetails?.reference ?? "", inv.number, ...inv.lineItems.map((l) => l.description)].join(" \n ");
+  return findPaymentReferences(text).filter((h) => !h.valid).map((h) => makeFinding(inv, {
+    ruleId: "unexpected_fee", key: `ref-${h.scheme}-${h.raw.replace(/\W/g, "")}`,
+    classification: "REVIEW_NEEDED", severity: "medium",
+    title: `${h.label} fails its check digits (${h.raw})`,
+    explanation: `The ${h.label.toLowerCase()} "${h.raw}" on this bill does not pass its own check. ${h.why} That usually means a typing or copying mistake, and a payment sent with it may not be matched to this bill.`,
+    expected: "A reference whose check digits hold", actual: h.raw, difference: "Failed check digits",
+    evidence: [`Found: ${h.raw}`, h.why],
+    confidence: "medium", confidenceReason: "Deterministic check-digit test of the reference scheme.",
+    uncertainty: "The text may have been misread (O for 0, 1 for I), or the vendor may use its own numbering that only looks like this scheme.",
+    recommendedAction: "Compare the reference with the original bill, or ask the vendor, before you pay.",
+  }));
+}
+
 export function paymentGuardFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
+  return [...ibanGuardFindings(inv, ctx), ...paymentReferenceFindings(inv)];
+}
+
+function ibanGuardFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
   const out: AuditFinding[] = [];
   const currentIbans = extractIbans(inv);
   if (currentIbans.length === 0) return out;

@@ -1,10 +1,10 @@
 "use client";
+import { Owl } from "@/components/ui/owl";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useVendorStats } from "@/lib/data/hooks";
 import { continuationSteps, type ContinuationContext, type Step } from "@/lib/continuation";
-import { Owl } from "@/components/ui/owl";
 
 const ROW = "group flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left outline-none transition-colors active:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:hover:bg-muted/60";
 

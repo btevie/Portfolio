@@ -1,0 +1,25 @@
+{
+  "id": "locale-nl-thousands",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "EUR",
+  "locale": "nl-NL",
+  "input": {
+    "kind": "text",
+    "text": "Studio Demo B.V.\nFactuur 2026-0311\nFactuurdatum: 04-05-2026\nWebsite ontwerp 1.250,50\nHosting 49,90\nSubtotaal 1.300,40\nBTW 21% 273,08\nTotaal 1.573,48"
+  },
+  "expectedSignedLineCents": [
+    125050,
+    4990
+  ],
+  "expectedTaxCents": 27308,
+  "expectedTotalDueCents": 157348,
+  "expectedVendor": "Studio Demo B.V.",
+  "expectedDate": "2026-05-04",
+  "expectedCurrency": null,
+  "tags": [
+    "control"
+  ],
+  "clean": true,
+  "status": "verified"
+}

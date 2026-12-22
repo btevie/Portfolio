@@ -74,10 +74,16 @@ export interface Invoice {
   /** A medical bill: shown prominently, always confirmed, never counted as clear to pay automatically. */
   medical?: boolean;
   uncertainFields?: string[];
+  /** Fields the reader was unsure of that nobody has checked. While any are left, no overcharge is claimed. */
+  unconfirmedFields?: string[];
   /** What a forgiving read of messy text assumed (for example "30-day terms assumed"), kept so findings can say so. */
   readNotes?: string[];
   /** The person typed the invoice-level tax rate because the bill did not state one. */
   taxRateByUser?: boolean;
+  /** The person said the bill really prints these figures (or that a hard-to-read photo was compared). Holds only while the figures are unchanged. */
+  figuresConfirmed?: string;
+  /** Mean word confidence (0-100) of the photo read this bill came from. */
+  ocrConfidence?: number;
   /** A credit note: the vendor owes you this amount. Amounts are stored positive; it is tracked, not audited, and never counted as spend or money at stake. */
   isCredit?: boolean;
   /** Part of the total the person says they already paid while the rest is held or disputed. Only meaningful while unpaid. */
@@ -111,6 +117,11 @@ export interface Invoice {
   voided?: { on: ISODate; reason?: string; supersededBy?: string };
   /** Quotes, purchase orders, timesheets and rate cards the person attached to check this bill's units and prices against. */
   approved?: ApprovedDoc[];
+  /**
+   * A promotion or discount the person recorded on this bill: the last day of the discounted price and, if announced, the unit price afterwards.
+   * `match` limits it to lines containing those words; without it, it covers the whole bill. Outside the integrity seal.
+   */
+  promo?: { ends: ISODate; match?: string; standardPrice?: string };
   /** An agreed holdback on this bill, tracked apart from any disputed difference. */
   retention?: Retention;
   /** Monotonic ordering used to break date ties (original before re-send). */
@@ -128,10 +139,12 @@ export interface Invoice {
 /** `revisedTotal` is set when the copy carried a different total (a corrected version): the saved total is not changed. */
 export interface BillResend { on: ISODate; file?: string; sha256?: string; revisedTotal?: string }
 
-export type PayMethod = "bank_transfer" | "direct_debit" | "card" | "cheque" | "other";
+export type PayMethod = "bank_transfer" | "direct_debit" | "card" | "cheque" | "mobile_wallet" | "other";
 /** Payment instructions on one bill. Every field is optional: only what is present is compared. */
 export interface PayDetails {
   iban?: string; accountSuffix?: string; method?: PayMethod; payee?: string;
+  /** The payment reference or bill-slip number printed on this bill (RF, OGM, QR reference, KID, boleto and so on), as written. Checked for its check digits. */
+  reference?: string;
   /** Bank identifier code (8 or 11 characters), upper case. */
   swift?: string;
   /** A non-IBAN account: digits only, with a sort code, routing number or BSB in front when the bill gives one ("123456|12345678"). */
@@ -228,7 +241,14 @@ export interface Vendor {
   contract?: VendorContract;
   /** Other names this vendor appears under (a card statement descriptor, a trading name). A bill under one of them is filed under this vendor. */
   aliases?: string[];
+  /** When you last used what this vendor provides. You enter it; nothing tracks your usage. */
+  lastUsedOn?: ISODate;
+  /** Other providers' price lists you entered, to compare against your own usage. */
+  ratePlans?: RatePlan[];
 }
+
+/** One provider's price list. `tiers` uses the "100:0.20, :0.15" form; prices exclude tax. */
+export interface RatePlan { name: string; tiers: string; included?: string; standingPerMonth?: string; cashback?: string }
 
 /** A usage price rule the user typed from their contract. Tiers are marginal; the last one has no `upTo`. */
 export interface Tariff {
@@ -379,6 +399,10 @@ export interface RecoveryDeadline { date: ISODate; label: string; source: string
  */
 export interface RecoveryRecord {
   id: string;
+  /** The letter tone the person last copied or downloaded for this case. */
+  letterTone?: import("./dispute-tone").Tone;
+  /** The dispute note as last sent from Overbill, kept so wording that got money back can be reused. */
+  sentMessage?: string;
   vendorId: string;
   vendorName: string;
   invoiceId?: string;
@@ -404,6 +428,8 @@ export interface RecoveryRecord {
   events?: RecoveryEvent[];
   /** Records the person attached to back this case. */
   proofs?: ProofRef[];
+  /** What the vendor's declared price rules allow for this bill, fixed when the case was opened. */
+  tariffProof?: import("@/quant/frontier5/tariffProof").TariffProof;
 }
 
 /**
@@ -500,6 +526,10 @@ export interface MedicalBill {
   statementCheckedOn?: ISODate;
   /** Date the user marked "I received an itemised bill". */
   itemisedReceivedOn?: ISODate;
+  /** The user unticked "itemised": do not tick it again from the bill's own lines. */
+  itemisedNotReceived?: boolean;
+  /** Set on read only, when the tick comes from the bill's own lines. Never saved. */
+  itemisedDetected?: boolean;
   /** What the insurer's statement says the patient is responsible for (decimal, the invoice's currency). */
   patientResponsibility?: string;
   /** Date of that statement, so a stale figure can be told from a fresh one. */

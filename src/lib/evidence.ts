@@ -55,7 +55,12 @@ export const isSimulated = (inv: Pick<Invoice, "extraction">) => inv.extraction 
 const FIELD_LABEL: Record<string, string> = {
   vendorName: "vendor name", number: "invoice number", date: "invoice date", dueDate: "due date", currency: "currency", total: "total",
 };
-export const uncertainFieldLabels = (inv: Pick<Invoice, "uncertainFields">) => (inv.uncertainFields ?? []).map((k) => FIELD_LABEL[k] ?? k);
+/** A field that is still blank on the saved bill was not confirmed by anyone, so it is never listed as confirmed. */
+export const uncertainFieldLabels = (inv: Pick<Invoice, "uncertainFields"> & Partial<Pick<Invoice, "vendorName" | "number" | "date" | "dueDate" | "currency" | "total">>) =>
+  (inv.uncertainFields ?? []).filter((k) => (inv as unknown as Record<string, unknown>)[k]?.toString().trim() !== "").map((k) => FIELD_LABEL[k] ?? k);
+
+/** Drops blank entries, so no list renders an empty bullet or row. */
+export const filled = (items: string[]) => items.filter((s) => s.trim() !== "");
 
 /** "a", "a and b", "a, b and c". */
 export const joinList = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
@@ -182,7 +187,7 @@ export function findingGuide(f: AuditFinding, inv: Invoice): FindingGuide {
   const verify = info.kind === "simulated"
     ? ["Do not use this result. Upload a CSV, paste the invoice text, or use a PDF that has selectable text to run a real check."]
     : [...(info.kind === "pdf" || info.kind === "ocr" || info.kind === "text" ? ["Confirm that the figures in “Invoice says” match what is printed on your bill."] : []), ...k.verify];
-  return { checked: k.checked, ruleName: meta?.name ?? f.ruleId, compared, verify: inv.medical && info.kind !== "simulated" ? [MEDICAL_VERIFY_FIRST, ...verify] : verify, readingNotes };
+  return { checked: k.checked, ruleName: meta?.name ?? f.ruleId, compared, verify: filled(inv.medical && info.kind !== "simulated" ? [MEDICAL_VERIFY_FIRST, ...verify] : verify), readingNotes: filled([...new Set(readingNotes)]) };
 }
 
 export type FindingBasis = "exact" | "contract" | "estimate";

@@ -98,11 +98,14 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
   const again = page.getByRole("link", { name: /See what we found|Open invoice/ });
   await expect(again).toBeVisible({ timeout: 15_000 });
   await again.click();
-  await expect(page.getByText("Exact duplicate of an invoice you already have").first()).toBeVisible();
+  await expect(page.getByText("The same file is saved twice").first()).toBeVisible();
 
   await pasteAndCheck(page, bill({ vendor: "Stackly Software", number: "STK-1", lines: ["Team plan – seats | 12 | 9.50 | 114.00"], subtotal: "114.00", tax: "23.94", total: "150.04" }));
-  await expect(page.getByText("Total differs from subtotal − discounts + tax + fees").first()).toBeVisible();
-  await expect(page.getByText("Likely error").first()).toBeVisible();
+  // The total does not add up, so no verdict is given: the banner names the unverified field and the exact gap.
+  const banner = page.getByTestId("reconciliation-banner");
+  await expect(banner).toContainText("Needs quick review: off by");
+  await expect(banner.getByTestId("unverified-fields").locator('[data-field="total"]')).toBeVisible();
+  await expect(page.getByText("Likely error")).toHaveCount(0);
 
   await pasteAndCheck(page, bill({ vendor: "Brightline Telecom", number: "BT-88200", lines: ["Business fibre 500/500 | 1 | 58.80 | 58.80", "Static IP address | 1 | 5.00 | 5.00 | fee", "Network administration fee | 1 | 7.50 | 7.50 | fee"], subtotal: "58.80", tax: "13.89", total: "85.19" }));
   await expect(page.getByText(/\(\+20\.0%\) with Brightline Telecom/).first()).toBeVisible();
@@ -152,7 +155,6 @@ test("9. finding detail opens and shows evidence, confidence and uncertainty", a
   await expect(page.getByText("Why we flagged this", { exact: true })).toBeVisible();
   await expect(page.getByText(/Agreed rate \(entered by you\)/).first()).toBeVisible();
   await expect(page.getByText(/What we can.t be sure about/)).toBeVisible();
-  await expect(page.getByText("What to do next", { exact: true })).toBeVisible();
   // user, not the engine, promotes an anomaly to a confirmed error
   await page.getByRole("button", { name: "Yes, this is wrong" }).first().click();
   await expect(page.getByText("Confirmed error", { exact: true })).toBeVisible();
@@ -173,7 +175,8 @@ test("10. dispute note can be edited and copied; nothing is sent", async ({ page
   await expect(dialog.getByText("(edited)")).toBeVisible();
   await dialog.getByRole("button", { name: "Copy message" }).click();
   await expect(dialog.getByText("Copied to clipboard.")).toBeVisible();
-  expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(edited);
+  // Copying turns typographic dashes into plain ones, so the text pastes into any form.
+  expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(edited.replace("—", "-"));
 });
 
 test("11. recovery status can be updated and stats follow", async ({ page }) => {
@@ -302,7 +305,7 @@ test("14. demo data can be cleared and reset", async ({ page }) => {
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByText("All data deleted.")).toBeVisible();
   await page.goto("/dashboard");
-  await expect(page.getByText("Your invoice history starts here")).toBeVisible();
+  await expect(page.getByTestId("first-run")).toBeVisible();
 
   await page.goto("/settings");
   await page.getByRole("button", { name: "Privacy & data" }).click();
@@ -417,7 +420,7 @@ test("bidi/invisible characters pasted into an invoice are stripped", async ({ p
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.getByLabel("Paste invoice text").fill("Vendor: Acme‮gnirts Ltd\nInvoice #: S-1\nInvoice date: 2026-11-20\nDue date: 2026-12-20\nCurrency: EUR\nItem | 1 | 10.00 | 10.00\nTotal: 10.00");
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
-  await page.getByRole("link", { name: /See what we found|Open invoice/ }).click({ timeout: 15_000 });
+  await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 15_000 }); // a single clean bill opens by itself
   const title = page.getByRole("heading", { level: 1 });
   await expect(title).toContainText("Acmegnirts Ltd"); // the reversing control is gone, so the name reads in order
   await expect(title).toContainText("S-1");
@@ -493,8 +496,6 @@ const PASSWORD = "correct horse battery";
 async function securePassword(page: Page) {
   await page.route("**/api/breach*", (r) => r.fulfill({ body: "" })); // tests never depend on the outside list
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByLabel("Repeat password").fill(PASSWORD);
-  await page.getByRole("checkbox", { name: /I agree to the Terms/ }).check();
 }
 /** After signing up the data is encrypted, so a full page load asks for the password again. */
 async function unlock(page: Page) {
@@ -510,7 +511,6 @@ test("home page offers log in and sign up, and sign up saves a local profile", a
   await expect(page.getByRole("link", { name: "Log in" }).first()).toBeVisible();
   await page.getByRole("link", { name: "Sign up" }).first().click();
   await expect(page).toHaveURL(/\/sign-up/);
-  await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
   await securePassword(page);
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
@@ -521,7 +521,7 @@ test("home page offers log in and sign up, and sign up saves a local profile", a
   await page.goto("/settings");
   await expect(page.getByTestId("unlock-screen")).toBeVisible();
   await unlock(page);
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Sam Tester");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("sam");
 });
 
 test("log in checks the email and never adopts a typed password", async ({ page }) => {
@@ -598,11 +598,11 @@ test("sample data link loads the dashboard", async ({ page }) => {
   await expect(page).toHaveURL(/\/dashboard/);
 });
 
-test("the sample-data banner invites the visitor to sign up, until they have a profile", async ({ page }) => {
+test("the sample-data banner asks for sign-up only once the visitor has a result of their own, and sign-up still works", async ({ page }) => {
   await page.goto("/dashboard");
-  await page.getByRole("link", { name: "Sign up to save your own" }).click();
+  await expect(page.getByRole("link", { name: "Sign up to save your own" })).toHaveCount(0); // not before they have seen a result
+  await page.goto("/sign-up");
   await expect(page).toHaveURL(/\/sign-up/, { timeout: 20_000 });
-  await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
   await securePassword(page);
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
@@ -692,7 +692,6 @@ test("a signed-in person can load sample data from Settings, with a warning if t
   await page.setViewportSize({ width: 1280, height: 800 });
   // sign up and start empty
   await page.goto("/sign-up");
-  await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
   await securePassword(page);
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
@@ -710,7 +709,6 @@ test("a signed-in person can load sample data from Settings, with a warning if t
 
 test("signing up asks about sample data instead of showing it; starting empty keeps the profile", async ({ page }) => {
   await page.goto("/sign-up");
-  await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
   await securePassword(page);
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
@@ -721,7 +719,7 @@ test("signing up asks about sample data instead of showing it; starting empty ke
   await expect(page.getByRole("link", { name: "Try sample data" })).toBeVisible();
   await page.goto("/settings");
   await unlock(page);
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Sam Tester");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("sam");
 });
 
 test("sample data can be removed from the banner, and loaded again from Settings", async ({ page }) => {
@@ -875,7 +873,7 @@ test("a messy pasted bill is read, confirmed and checked instead of rejected", a
   await expect.poll(() => page.getByRole("textbox", { name: /Line \d+ description/ }).evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value).join(" "))).toContain("backup addon");
   await page.getByRole("checkbox", { name: /I checked/ }).check();
   await page.getByRole("button", { name: "Check this bill" }).click();
-  await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
+  await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 15_000 }); // the first clean bill opens by itself
 });
 
 test("a medical bill is highlighted, always confirmed, and held out of the clear-to-pay list", async ({ page }) => {
@@ -885,6 +883,11 @@ test("a medical bill is highlighted, always confirmed, and held out of the clear
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByText("This looks like a medical bill")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("checkbox", { name: /I checked/ }).check();
+  // Nothing is filled in for a medical bill: the currency and due date it does not state come from the person.
+  await expect(page.getByTestId("medical-missing")).toContainText("currency, due date");
+  await expect(page.getByRole("button", { name: "Check this bill" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: /please confirm/ }).click();
+  await page.locator("#rv-due").fill("2026-12-03");
   await page.getByRole("button", { name: "Check this bill" }).click();
   await page.getByRole("link", { name: /See what we found|Open invoice/ }).click();
   await expect(page.getByText("Medical bill: take extra care")).toBeVisible();
@@ -926,7 +929,7 @@ test("after the fields are confirmed, a bill with nothing wrong is not left on R
   await expect(page.getByText("What Overbill read")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("checkbox", { name: /I checked/ }).check();
   await page.getByRole("button", { name: "Check this bill" }).click();
-  await page.getByRole("link", { name: /See what we found|Open invoice/ }).click({ timeout: 15_000 });
+  await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 15_000 }); // a single clean bill opens by itself
   await expect(page.getByRole("heading", { name: /Corner Bakery/, level: 1 })).toBeVisible();
   await expect(page.getByText("Review needed")).toHaveCount(0);
   await expect(page.getByText("No findings")).toBeVisible();

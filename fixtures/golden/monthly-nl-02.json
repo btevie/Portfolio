@@ -1,0 +1,30 @@
+{
+  "id": "monthly-nl-02",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "EUR",
+  "locale": "nl-NL",
+  "input": {
+    "kind": "text",
+    "text": "Waterkant Energie Demo B.V.\nFactuurnummer: monthly-nl-2\nFactuurdatum: 04-02-2026\nVervaldatum: 18-02-2026\nAbonnement 125,45\nServicebijdrage 177,04\nSubtotaal 302,49\nBTW 21% 63,52\nTotaal 366,01"
+  },
+  "expectedSignedLineCents": [
+    12545,
+    17704
+  ],
+  "expectedTaxCents": 6352,
+  "expectedTotalDueCents": 36601,
+  "expectedVendor": "Waterkant Energie Demo B.V.",
+  "expectedDate": "2026-02-04",
+  "expectedCurrency": "EUR",
+  "tags": [
+    "monthly-series",
+    "control"
+  ],
+  "clean": true,
+  "series": {
+    "id": "monthly-nl",
+    "index": 1
+  },
+  "status": "verified"
+}

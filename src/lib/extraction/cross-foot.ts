@@ -1,3 +1,4 @@
+import { splitSign } from "../engine/signed";
 import type { Decimal } from "decimal.js";
 import { D, str2 } from "../audit/money";
 import { parseLocaleAmount, type NumberLocale } from "./locale";
@@ -34,9 +35,9 @@ const CENT = D("0.005");
 const uniq = <T extends { field: string; value: string; line?: number | null }>(hits: T[]): T[] => { const seen = new Set<string>(); return hits.filter((h) => { const k = `${h.line ?? ""}.${h.field}.${D(h.value).toFixed()}`; return seen.has(k) ? false : (seen.add(k), true); }); };
 /** Parses an amount; a leading minus (or the typographic one) or accounting brackets give a negative, so discount lines are read, not flagged. */
 const num = (v: string | undefined, locale?: NumberLocale): Decimal | null => {
-  const raw = (v ?? "").trim(), neg = /^[-\u2212]/.test(raw) || /^\(.*\)$/.test(raw);
-  const s = parseLocaleAmount(raw.replace(/^[-\u2212(]\s*|\)$/g, ""), locale, "decimal");
-  return s === null ? null : neg ? D(s).neg() : D(s);
+  const sp = splitSign(v ?? "");
+  const s = sp ? parseLocaleAmount(sp.core, locale, "decimal") : null;
+  return s === null ? null : sp!.negative ? D(s).neg() : D(s);
 };
 const hasFigures = (l: CrossFootLine) => [l.quantity, l.unitPrice, l.total].some((v) => num(v) !== null);
 

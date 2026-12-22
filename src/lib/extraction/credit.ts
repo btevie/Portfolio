@@ -1,3 +1,4 @@
+import { normalizeSignMarkers } from "../engine/signed";
 /**
  * Credit notes. The vendor owes the customer money, so every amount on the document is naturally positive (or shown
  * negative). Overbill keeps them positive and flags the invoice `isCredit`: it is tracked, never audited as a bill.
@@ -45,9 +46,10 @@ function csvTypeColumn(text: string): { present: boolean; credit: boolean } {
   return { present, credit: present && isCreditCsv(text) };
 }
 
-export function isCreditDocument(text: string): boolean {
-  const column = csvTypeColumn(text);
+export function isCreditDocument(raw: string): boolean {
+  const column = csvTypeColumn(raw);
   if (column.present) return column.credit;
+  const text = raw.split("\n").map(normalizeSignMarkers).join("\n"); // "Total 12.50 CR" is a negative total
   // Without a type column, a quoted cell ("Service\nCredit note\nhandling") is still data, not a heading.
   // Only a real field quote counts (right after a delimiter or line start, right before one), so inch marks in ordinary text ('12" Displays') never hide a heading.
   const outsideQuotes = text.includes('"') ? text.replace(/(^|[,;\t\r\n])"(?:[^"]|"")*"(?=[,;\t\r\n]|$)/g, '$1""') : text;
@@ -64,7 +66,7 @@ export function keepCreditSignal(original: string, reshaped: string): string {
 
 /** "-12.50", "(12.50)" and "−12.50" all become "12.50". */
 export function absoluteAmounts(text: string): string {
-  return text
+  return text.split("\n").map(normalizeSignMarkers).join("\n")
     .replace(/[−–](?=\s*(?:\p{Sc}\s*)?\d)\s*/gu, "-")
     // A minus just inside the opening quote of a quoted CSV cell: "-12.50"
     .replace(/(^|[\s|;,\t])"\s*-(?=\s*(?:\p{Sc}\s*)?\d)\s*/gmu, '$1"')

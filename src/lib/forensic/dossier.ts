@@ -7,6 +7,7 @@ import { canonicalize } from "../canonical-json";
 import { hash53 } from "../audit/fast-path";
 import { toMinor } from "../engine/minor";
 import { exhibitHtml, writer } from "../exhibit";
+import { matcher, privateTerms, scrubData } from "../redact";
 import type { AppState, AuditFinding, Invoice, RecoveryRecord, RecoveryStatus } from "../types";
 import type { Breach } from "./contract-audit";
 import type { CrossHit, Entity } from "./cross-entity";
@@ -112,7 +113,11 @@ export function buildDossier(inp: DossierInput): Dossier {
 }
 
 /** Machine-readable copy: canonical JSON, so the same dossier always produces the same bytes. */
-export const dossierJson = (d: Dossier): string => canonicalize(d);
+export const dossierJson = (d: Dossier, hide?: AppState): string => {
+  if (!hide) return canonicalize(d);
+  const { fingerprint: _full, ...rest } = d; // the fingerprint is of the unmasked text, so it would not match this copy
+  return canonicalize(scrubData({ ...rest, redacted: true }, matcher(privateTerms(hide))));
+};
 
 export function dossierHtml(d: Dossier, state: AppState, opts: { redact?: boolean; now?: Date } = {}): string {
   const w = writer(state, opts.redact === true), { e } = w;

@@ -38,7 +38,7 @@ export function proxy(request: NextRequest) {
   // Server login (opt-in): a page that is not public needs a session cookie. This is only a quick turn-away; the server checks the session itself.
   if (process.env.OVERBILL_SERVER_AUTH === "1") {
     const p = request.nextUrl.pathname;
-    const open = OPEN_PATHS.has(p) || p.startsWith("/api/auth/") || p === "/api/inbox/inbound" || p === "/api/gmail/callback" || p === "/api/breach" || p === "/manifest.webmanifest"
+    const open = OPEN_PATHS.has(p) || p.startsWith("/api/auth/") || p === "/api/inbox/inbound" || p === "/api/gmail/callback" || p === "/api/breach" || p === "/api/health" || p === "/manifest.webmanifest"
       // Files from public/ (scripts, images): the sign-in pages need them before anyone has a session.
       || /^\/[\w.-]+\.(js|mjs|png|jpg|svg|ico)$/.test(p) || /^\/(brand|scene|screens)\//.test(p);
     const cookie = request.cookies.get(process.env.NODE_ENV === "production" ? "__Host-session" : "ob_session");

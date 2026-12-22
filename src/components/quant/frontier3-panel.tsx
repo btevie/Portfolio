@@ -11,6 +11,7 @@ import { GAME } from "@/quant/frontier3/stackelbergDispute";
 import { Disclosure, fieldClass } from "@/components/ui";
 import { Block } from "./frontier-panel";
 import { consumeFrontier3, OPEN_FRONTIER3 } from "./frontier3-open";
+import { sound } from "@/quant/level19/stable";
 
 const pct = (v: number, d = 0) => `${(v * 100).toFixed(d)}%`;
 
@@ -22,11 +23,11 @@ const typed = (v: string) => { const n = Number(v.trim().replace(",", ".")); ret
 
 function Diagnostics({ inv, open, mine, setMine }: { inv: Invoice; open: AuditFinding[]; mine: Typed; setMine: (t: Typed) => void }) {
   const state = useAppState();
-  const r = useMemo(() => ({ s: sparseSupport(inv, state.invoices), h: feeCascade(inv, state), t: jointTail(inv, state.invoices), p: hiddenRate(inv, state.invoices), g: vendorGraph(inv, state.invoices) }), [inv, state]);
+  const r = useMemo(() => ({ s: sound(sparseSupport(inv, state.invoices)), h: feeCascade(inv, state), t: sound(jointTail(inv, state.invoices)), p: sound(hiddenRate(inv, state.invoices)), g: sound(vendorGraph(inv, state.invoices)) }), [inv, state]);
   const { s, h, t, p, g } = r;
   const cents = (v: string) => { const n = typed(v); return n === undefined ? undefined : toCents(n.toFixed(2)); };
   const assumed = { vendorCostCents: cents(mine.vendor), userCostCents: cents(mine.you), winIfFullEvidence: typed(mine.win) === undefined ? undefined : Math.min(100, typed(mine.win)!) / 100 };
-  const game = disputeGame(inv, state.invoices, open, s?.cents ?? 0, Object.fromEntries(Object.entries(assumed).filter(([, v]) => v !== undefined)));
+  const game = sound(disputeGame(inv, state.invoices, open, s?.cents ?? 0, Object.fromEntries(Object.entries(assumed).filter(([, v]) => v !== undefined))));
   const field = (key: keyof Typed, label: string, usual: string) => (
     <label className="block">{label}<input inputMode="decimal" placeholder={usual} className={`${fieldClass} mt-1`} value={mine[key]}
       onChange={(e) => { const next = { ...mine, [key]: e.target.value }; setMine(next); try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* kept for this visit */ } }} /></label>

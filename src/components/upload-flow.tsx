@@ -1,11 +1,11 @@
 "use client";
+import { gapText, OCR_MIN_CONFIDENCE, residualOf } from "@/lib/audit/reconcile-gate";
 import { autoConfirmTotal } from "@/lib/extraction/auto-confirm";
 import { keepForSession } from "@/lib/insights/session-files";
 import type { RuleProposal } from "@/lib/extraction/ai/enrich";
 import { SourceCheck } from "@/components/source-check";
 import { sourceSnippet } from "@/lib/extraction/source-marks";
 import { fieldProvenance, TIER_LABEL } from "@/lib/extraction/provenance";
-import { Owl } from "@/components/ui/owl";
 import { notify } from "@/lib/toast";
 import { pushBack } from "@/lib/push-back";
 import { blendedPct, encouragement } from "@/lib/progress";
@@ -22,6 +22,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { PastePreview } from "@/components/paste-preview";
 import { taxBasisCheck } from "@/lib/extraction/multi-invoice";
 import { useSessionDraft } from "@/lib/use-session-draft";
+import { onResume, trackWork } from "@/lib/app-lifecycle";
+import { vaultEnabled } from "@/lib/data/vault-session";
+import { kvDelete, kvGet, kvSet } from "@/lib/data/idb-mirror";
 import { splitBills } from "@/lib/extraction/split";
 import { shrinkIfHuge } from "@/lib/extraction/shrink-image";
 import { PhoneLink } from "@/components/phone-link";
@@ -47,6 +50,7 @@ import { effectiveClassification } from "@/lib/data/selectors";
 import { isSimulated } from "@/lib/evidence";
 import { isValidDecimal } from "@/lib/audit/money";
 import { amountOrRaw, localISODate } from "@/lib/parse-guards";
+import { Owl } from "@/components/ui/owl";
 import { ShimmerText } from "@/components/ui/fx";
 import { otherReading, readTypedDate, spelledDate, type TypedDate } from "@/lib/date-reading";
 import { CURRENCIES, currencyName, isCurrency } from "@/lib/currencies";
@@ -55,8 +59,8 @@ import { buildInvoice } from "@/lib/extraction/build";
 import { extractInvoice, splitPdfInvoices } from "@/lib/extraction";
 import { CSV_TEMPLATE, MESSY_EXAMPLES, SAMPLE_TEXT } from "@/lib/extraction/parsers";
 import { analyzeCsvOffThread } from "@/lib/compute-offthread";
-import { CSV_FIELDS, mappedText, missingRequired, neededKeys, rememberMapping, splitInvoices, type CsvAnalysis, type CsvMap } from "@/lib/extraction/csv-map";
-import { MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey, MAX_DESC_CHARS } from "@/lib/extraction/types";
+import { CSV_FIELDS, datedText, readDateOrder, rememberDateOrder, mappedText, missingRequired, neededKeys, rememberMapping, splitInvoices, type CsvAnalysis, type CsvMap, type DateOrder } from "@/lib/extraction/csv-map";
+import { confirmedOf, MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey, MAX_DESC_CHARS } from "@/lib/extraction/types";
 import { sniffFile, validateFile } from "@/lib/extraction/validate";
 import { RULES } from "@/lib/audit/engine";
 import { newId } from "@/lib/ids";
@@ -67,6 +71,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { KNOWN_UTILITIES, suggestVendor } from "@/lib/extraction/vendor-suggest";
 import { checkLine } from "@/lib/extraction/line-repair";
+import { sha256Hex } from "@/lib/state-ledger";
 import { crossFoot, fieldKey, nextUncertain, TAG_LABEL, type FieldTag, type Repair } from "@/lib/extraction/cross-foot";
 import { useStill } from "@/lib/use-still";
 import { bytesFingerprint, findImportDupe, textFingerprint, type DupeChoice, type ImportDupe } from "@/lib/import-dupes";
@@ -174,8 +179,10 @@ export function UploadFlow() {
   const jobsNow = useRef<Job[]>([]);
   useEffect(() => { jobsNow.current = jobs; }, [jobs]);
   const autoRun = useRef(false); // set when files should be read the moment they are in, without pressing the button
-  const begin = () => { active.current += 1; setBusy(true); };
-  const end = () => { active.current = Math.max(0, active.current - 1); if (active.current === 0) setBusy(false); };
+  const releases = useRef<(() => void)[]>([]); // tells the app a read is in flight, so it never reloads the page under it
+  const begin = () => { active.current += 1; releases.current.push(trackWork()); setBusy(true); };
+  const end = () => { active.current = Math.max(0, active.current - 1); releases.current.pop()?.(); if (active.current === 0) setBusy(false); };
+  useEffect(() => () => { releases.current.splice(0).forEach((r) => r()); }, []);
   const patch = useCallback((id: string, p: Partial<Job>) => setJobs((js) => js.map((j) => (j.id === id ? { ...j, ...p } : j))), []);
 
   /** A reply email: written to a case straight away when sender and invoice number agree, otherwise offered as a button. */
@@ -215,12 +222,12 @@ export function UploadFlow() {
     setJobs((js) => js.filter((j) => j.intake !== batch));
   }
 
-  async function addFiles(list: FileList | File[], opts: { auto?: boolean; medical?: boolean } = {}) {
+  async function addFiles(list: FileList | File[], opts: { auto?: boolean; medical?: boolean; total?: number } = {}) {
     const dropped = Array.from(list);
     if (!dropped.length) return;
     const medical = Boolean(opts.medical); // belongs to this drop's jobs: a later drop must not change it
     // More files while a batch is running, or after one finished: carry straight on, no second button to press.
-    const auto = opts.auto || busy || jobs.some((j) => j.state === "done") || (dropped.length === 1 && jobs.length === 0); // one bill needs no second button; several wait, so the list can be pruned first
+    const auto = opts.auto || busy || jobs.some((j) => j.state === "done") || ((opts.total ?? dropped.length) === 1 && jobs.length === 0); // one bill needs no second button; several wait, so the list can be pruned first
     const batch = newId();
     const ac = new AbortController();
     intakes.current.set(batch, ac);
@@ -229,6 +236,7 @@ export function UploadFlow() {
     setJobs((js) => [...js, ...marks]);
     let kept: string[] = []; // what opening the drop already did, such as a reply filed on a case
     let held = 0;
+    const opened = trackWork(); // unpacking and preparing count as work in flight too
     const stopped = () => { setJobs((js) => js.filter((j) => j.intake !== batch)); setNotice(kept.length ? `Stopped. No bills from that drop were added. Already done: ${kept.join(" ")}` : "Stopped. Nothing from that drop was added."); };
     try {
       const { files: incoming, notes, texts, rejected, cancelled } = await unpack(dropped, ac.signal);
@@ -256,7 +264,7 @@ export function UploadFlow() {
     } catch (e) {
       setJobs((js) => js.filter((j) => j.intake !== batch));
       setNotice(`That drop could not be opened${e instanceof Error && e.message ? ` (${e.message.slice(0, 120)})` : ""}. ${kept.length ? `No bills were added. Already done: ${kept.join(" ")}` : "Nothing was added."} Try the files one at a time.`);
-    } finally { reserved.current -= held; intakes.current.delete(batch); }
+    } finally { opened(); reserved.current -= held; intakes.current.delete(batch); }
   }
 
   /** Taking a row off the list can be undone from the toast: nothing is lost by a slip of the thumb. */
@@ -295,8 +303,9 @@ export function UploadFlow() {
     let stop = () => {};
     const stopped = new Promise<void>((res) => { stop = res; });
     stops.current.set(job.id, stop);
+    const tracked = trackWork();
     try { await Promise.race([run(job, token, override, csvText, choice), stopped]); }
-    finally { if (stops.current.get(job.id) === stop) stops.current.delete(job.id); }
+    finally { tracked(); if (stops.current.get(job.id) === stop) stops.current.delete(job.id); }
   }
 
   /** Stops one file at once. The reader may still be busy for a moment, but nothing it finds is shown or saved, and Try again starts it fresh. */
@@ -307,12 +316,61 @@ export function UploadFlow() {
   }
   function cancelAll() { queue.current += 1; for (const j of jobs) { if (j.intake) stopIntake(j.intake); else if (j.state === "running") cancel(j); } }
 
+  // The app was put away mid-read (another app, a call, the lock screen). The system may have stopped the reader for good, and a promise it
+  // was waiting on never answers. A read that has not moved a few seconds after coming back is started again from the file still held here.
+  const resumeRef = useRef<(away: number) => void>(() => {});
+  useEffect(() => { resumeRef.current = (away) => {
+    if (away < 3000) return;
+    const seen = new Map(jobsNow.current.filter((j) => j.state === "running" && !j.intake).map((j) => [j.id, j.progress]));
+    if (!seen.size) return;
+    setTimeout(() => {
+      for (const j of jobsNow.current) {
+        if (j.state !== "running" || j.intake || seen.get(j.id) !== j.progress) continue;
+        if (j.file ?? (j.blob instanceof File ? j.blob : undefined) ?? j.csvText ?? j.text) { cancel(j); retry({ ...j, state: "ready" }); } else patch(j.id, { state: "failed", error: "Reading was interrupted when the app was put away. Add the file again." });
+      }
+    }, 8000);
+  }; });
+  useEffect(() => onResume((away) => resumeRef.current(away)), []);
+
+  // Files waiting or being read are copied into this browser's database, so if the system closes the app (a call, a long stay in the background)
+  // they are picked up again on the next start. Not with the lock on: nothing readable is left on disk then. Gone once they are done, and on erase.
+  const kept = useRef("");
+  useEffect(() => {
+    const open = jobs.filter((j) => (j.state === "running" || j.state === "ready") && j.file).slice(0, 20);
+    const sig = vaultEnabled() ? "" : open.map((j) => j.id).join(",");
+    if (sig === kept.current) return;
+    kept.current = sig;
+    if (!sig) void kvDelete("intake-files").catch(() => {});
+    else void kvSet("intake-files", open.map((j) => ({ name: j.name, type: j.file!.type, blob: j.file!, medical: Boolean(j.medical) }))).catch(() => { kept.current = ""; /* no room or no database: tried again on the next change */ });
+  }, [jobs]);
+  const picked = useRef(false);
+  useEffect(() => {
+    if (picked.current) return;
+    picked.current = true;
+    void (async () => {
+      const found = await kvGet<{ name: string; type: string; blob: Blob; medical?: boolean }[]>("intake-files");
+      if (!Array.isArray(found) || !found.length || vaultEnabled()) return;
+      const restored = found.filter((f) => f && typeof f.name === "string" && f.blob instanceof Blob).map((f) => ({ medical: f.medical === true, file: new File([f.blob], f.name.slice(0, 200), { type: typeof f.type === "string" ? f.type : "" }) }));
+      const files = restored.map((r) => r.file);
+      await kvDelete("intake-files").catch(() => {});
+      if (!files.length) return;
+      setNotice(`Overbill was closed before ${files.length === 1 ? "this file was" : "these files were"} checked. ${files.length === 1 ? "It is" : "They are"} back in the list: ${files.slice(0, 5).map((f) => f.name).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}.`);
+      // Medical bills keep that mark, so they still have to be confirmed by hand.
+      for (const medical of [false, true]) { const group = restored.filter((r) => r.medical === medical).map((r) => r.file); if (group.length) void addFiles(group, { medical, total: restored.length }); }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /** Extract → (optional human review) → store. The File reference is dropped as soon as processing finishes or needs review. */
   async function run(job: Job, token: symbol, override?: ExtractedInvoice, csvText?: string, choice?: DupeChoice) {
     // Once the person cancels, whatever this run was still doing is thrown away: nothing is shown or saved from it.
     const alive = () => runs.current.get(job.id) === token;
     const upd = (id: string, p: Partial<Job>) => { if (alive()) patch(id, p); };
     upd(job.id, { state: "running", error: undefined, progress: 4, stage: STAGES[0].label, step: override ? 2 : 0 });
+    // The checks run on this device and can finish in a blink. Each stage stays on screen long enough to be seen, so the work is visible and the result is easier to trust. Nothing here pretends: every stage is really run.
+    // eslint-disable-next-line react-hooks/purity -- runs from an event handler, not during render
+    const t0 = Date.now();
+    const hold = (since: number, ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0, ms - (Date.now() - since))));
     try {
       // The fingerprint is taken once, before the file is let go, so a repeat of this exact file can be recognised later.
       let sha: string | null = job.sha ?? null;
@@ -342,7 +400,9 @@ export function UploadFlow() {
         if (fileText !== undefined && csvText === undefined && job.csvText === undefined) {
           // Column names that are not Overbill's own need the user's confirmation before anything is read from them.
           const a = await analyzeCsvOffThread(fileText);
-          if (a.status === "confirm") { upd(job.id, { state: "mapping", progress: 0, stage: "", csv: a, file: undefined }); return; }
+          const answered = a.dates && readDateOrder(a.dates.layout);
+          if (a.dates && answered) a.text = datedText(a, a.map, a.dates.columns, answered);
+          else if (a.status === "confirm") { upd(job.id, { state: "mapping", progress: 0, stage: "", csv: a, file: undefined }); return; }
           fileText = a.text;
           mapped = a.basis !== "exact";
         }
@@ -367,9 +427,9 @@ export function UploadFlow() {
           // Photos and scans report how far the text reader has got, so the bar moves instead of sitting still.
           const onOcr = (e: Event) => { const d = (e as CustomEvent<{ fraction: number; stage: string }>).detail; upd(job.id, { progress: Math.round(12 + d.fraction * 33), stage: d.stage }); };
           window.addEventListener("overbill:ocr-progress", onOcr);
-          try { extracted = await extractInvoice(job.text !== undefined ? { kind: "text", text: job.text } : { kind: "file", name: job.name, type: job.type ?? "", size: job.size ?? 0, text: fileText ?? xmlText, data: fileData }, { defaultCurrency: state.settings.currency }); } finally { window.removeEventListener("overbill:ocr-progress", onOcr); }
+          try { extracted = await extractInvoice(job.text !== undefined ? { kind: "text", text: job.text } : { kind: "file", name: job.name, type: job.type ?? "", size: job.size ?? 0, text: fileText ?? xmlText, data: fileData }, { defaultCurrency: state.settings.currency, medical: job.medical }); } finally { window.removeEventListener("overbill:ocr-progress", onOcr); }
         }
-        if (job.readNotes?.length || job.confirmTotal) extracted = { ...extracted, notes: [...(job.readNotes ?? []), ...(extracted.notes ?? [])], ...(job.confirmTotal ? { lowConfidence: [...new Set([...extracted.lowConfidence, "total" as const])] } : {}) };
+        if (job.readNotes?.length || job.confirmTotal) extracted = { ...extracted, notes: [...new Set([...(job.readNotes ?? []), ...(extracted.notes ?? [])])], ...(job.confirmTotal ? { lowConfidence: [...new Set([...extracted.lowConfidence, "total" as const])] } : {}) };
         extracted = applyVendorMemory(extracted, getSnapshotState());
         if (job.medical && !extracted.medical) extracted = { ...extracted, medical: true }; // dropped as a medical bill or insurer statement
         // A medical bill is always confirmed by the person first: a misread figure here costs the most.
@@ -381,16 +441,22 @@ export function UploadFlow() {
         if (extracted.lowConfidence.length) { upd(job.id, { state: "review", step: 2, progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
       }
       if (!alive()) return;
+      await hold(t0, 900);
+      if (!alive()) return;
+      // eslint-disable-next-line react-hooks/purity -- runs from an event handler, not during render
+      const t1 = Date.now();
       upd(job.id, { step: 2, progress: STAGES[2].at, stage: STAGES[2].label });
+      await hold(t1, 900);
+      if (!alive()) return;
+      // Built from the saved state with nothing awaited before the save, so two bills from one new vendor cannot each create it.
       const built = buildInvoice(extracted, getSnapshotState(), undefined, job.name);
       const { newVendor } = built;
       const invoice = sha ? { ...built.invoice, sourceSha256: sha } : built.invoice;
-      // The same bill arriving twice is the person's call, never a silent second record.
+      // The same bill arriving twice is the person's call, never a silent second record. Nothing is awaited between this check and the save.
       if (choice !== "keep") {
         const dupe = findImportDupe(invoice, getSnapshotState().invoices, sha);
         if (dupe) { upd(job.id, { state: "duplicate", progress: 100, stage: "Already saved?", dupe, extracted, file: undefined }); return; }
       }
-      if (!alive()) return;
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
       // Kept in memory for this tab only, so the flagged lines can be shown on the bill itself. Never stored.
       if (job.blob instanceof File && /\.(pdf|png|jpe?g|webp)$/i.test(job.blob.name)) keepForSession(invoice.id, job.blob);
@@ -462,7 +528,7 @@ export function UploadFlow() {
 
   return (
     <>
-      <PageHeader title="Audit a bill" description="Add a bill. We’ll check the numbers and show any charges worth reviewing, with the evidence and a ready-to-copy question." />
+      <PageHeader title="Check a bill" description="Add a bill. We’ll check the numbers and show any charges worth reviewing, with the evidence and a ready-to-copy question." />
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
           {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping", "duplicate"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
@@ -490,9 +556,10 @@ export function UploadFlow() {
               </label>
               <FileDropzone
                 onFiles={(l) => void addFiles(l)} accept={INTAKE_ACCEPT} inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
-                hint={`Drop anything: PDF, photo or scan, spreadsheet, bank file, Word, email or ZIP, mixed together · up to ${MAX_FILES} files`}
+                hint={`PDF, photo or scan, spreadsheet, bank file, Word, email or ZIP, mixed together · up to ${MAX_FILES} files`}
               />
               <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Your file is read in this browser. We check totals, line items, tax and price changes; you review any flagged charges before acting.</p>
+              <p className="px-1 text-xs text-muted-foreground" data-testid="auto-intake">Tired of uploading? <Link href="/settings" className="font-medium text-foreground underline-offset-4 hover:underline">Have bills sent to Overbill by email</Link>. Unlike files you add here, emailed bills go to our server and wait there, encrypted, for up to 14 days until you move them to this device to be checked. Medical bills are not kept there.</p>
               <details className="rounded-lg bg-muted/60 px-3 py-2 text-sm" data-testid="email-tip">
                 <summary className="min-h-9 cursor-pointer font-medium">Tip: check a whole year of bills in seconds</summary>
                 <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
@@ -536,7 +603,7 @@ export function UploadFlow() {
 
           {jobs.length > 0 && (
             <Card>
-              <SectionHeader title={`${jobs.length} item${jobs.length === 1 ? "" : "s"}`} description="Files are read on this device and never sent to a server." />
+              <SectionHeader title={`${jobs.length} item${jobs.length === 1 ? "" : "s"}`} description="Files are read on this device." />
               {(jobs.filter((j) => j.state === "running").length > 1 || (busy && ready.length > 0 && jobs.some((j) => j.state === "running")) || jobs.filter((j) => j.state === "duplicate").length > 1) && (
                 <div className="flex flex-wrap gap-2 border-b border-line px-5 py-2 max-sm:px-3">
                   {(jobs.filter((j) => j.state === "running").length > 1 || (busy && ready.length > 0 && jobs.some((j) => j.state === "running"))) && <Button size="sm" className="min-h-11" onClick={cancelAll}><X className="size-3.5" aria-hidden />Cancel all</Button>}
@@ -544,7 +611,7 @@ export function UploadFlow() {
                 </div>
               )}
               <ul className="divide-y divide-line">
-                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onRetry={() => retry(j)} onCancel={() => (j.intake ? stopIntake(j.intake) : cancel(j))} onPaste={() => { remove(j.id); setTab("text"); setTimeout(() => document.getElementById("paste")?.focus(), 50); }} onConfirm={(e) => process(j, e)} onDupe={(c) => resolveDupe(j, c)} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
+                <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onRetry={() => retry(j)} onCancel={() => (j.intake ? stopIntake(j.intake) : cancel(j))} onPaste={() => { remove(j.id); setTab("text"); setTimeout(() => document.getElementById("paste")?.focus(), 50); }} onConfirm={(e) => process(j, e)} onDupe={(c) => resolveDupe(j, c)} onDateOrder={(order) => { const a = j.csv; if (!a?.dates) return; rememberDateOrder(a.dates.layout, order); process(j, undefined, datedText(a, a.map, a.dates.columns, order)); }} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
               </ul>
               {ready.length > 0 && (
                 <div className="flex justify-end border-t border-line p-4"><Button variant="primary" disabled={busy} onClick={runAll}>{busy ? <LoaderCircle className="ig-spin size-4" aria-hidden /> : null}Read and check {ready.length} invoice{ready.length === 1 ? "" : "s"}</Button></div>
@@ -556,7 +623,7 @@ export function UploadFlow() {
         <aside className="space-y-3 sm:space-y-4">
           <Card className="p-4 sm:p-5">
             <h2 id="privacy-demo-limits" className="display flex items-center gap-2 text-base font-semibold"><ShieldCheck className="size-4 text-primary" aria-hidden />Private on this device</h2>
-            <p className="mt-2 text-sm text-muted-foreground">Your bills are read here in your browser and never uploaded. What we read from them is saved on this device only, unencrypted unless you turn on the lock.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Bills you add on this screen are read in your browser and never uploaded. What we read from them is saved on this device only, unencrypted unless you turn on the lock.</p>
           </Card>
           <details className="rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-line max-sm:hidden sm:p-5">
             <summary className="cursor-pointer text-base font-semibold text-ink">Using a spreadsheet (CSV)?</summary>
@@ -635,8 +702,8 @@ function ScanProgress({ job }: { job: Job }) {
   const isImage = job.type?.startsWith("image/");
   const steps = [
     { name: INTAKE_STEPS[0], detail: isImage ? "Enhancing image clarity" : "Opening your document" },
-    { name: INTAKE_STEPS[1], detail: "Extracting line items" },
-    { name: INTAKE_STEPS[2], detail: `Running ${RULES.length} checks` },
+    { name: INTAKE_STEPS[1], detail: job.extracted ? `${job.extracted.lines.length} line${job.extracted.lines.length === 1 ? "" : "s"} found` : "Finding the line items" },
+    { name: INTAKE_STEPS[2], detail: job.extracted ? `${job.extracted.lines.length} line${job.extracted.lines.length === 1 ? "" : "s"} against ${RULES.length} checks and your history` : `Running ${RULES.length} checks` },
     { name: INTAKE_STEPS[3], detail: "" },
   ];
   // Four plain stages, each really reached: Reading, Parsing, Checking, Done. `step` is set by the run itself, never guessed from the bar.
@@ -705,7 +772,7 @@ function Attachment({ job }: { job: Job }) {
   );
 }
 
-function JobRow({ job, busy, onRemove, onRetry, onCancel, onPaste, onConfirm, onDupe, onMap }: { job: Job; busy: boolean; onRemove: () => void; onRetry: () => void; onCancel: () => void; onPaste: () => void; onConfirm: (e: ExtractedInvoice) => void; onDupe: (c: DupeChoice) => void; onMap: (m: CsvMap) => void }) {
+function JobRow({ job, busy, onRemove, onRetry, onCancel, onPaste, onConfirm, onDupe, onMap, onDateOrder }: { job: Job; busy: boolean; onRemove: () => void; onRetry: () => void; onCancel: () => void; onPaste: () => void; onConfirm: (e: ExtractedInvoice) => void; onDupe: (c: DupeChoice) => void; onMap: (m: CsvMap) => void; onDateOrder: (o: DateOrder) => void }) {
   return (
     <motion.li layout initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 10 }} transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }} className="px-5 py-4 max-sm:px-3" data-state={job.state} data-job={job.id}>
       <div className="flex items-start gap-3">
@@ -723,7 +790,7 @@ function JobRow({ job, busy, onRemove, onRetry, onCancel, onPaste, onConfirm, on
           {((job.state === "running" && !job.intake) || job.state === "review") && (
             <ScanProgress job={job} />
           )}
-          {job.state === "mapping" && job.csv && <MappingForm a={job.csv} onMap={onMap} />}
+          {job.state === "mapping" && job.csv && (job.csv.dates ? <DateOrderForm q={job.csv.dates} onPick={onDateOrder} /> : <MappingForm a={job.csv} onMap={onMap} />)}
           {job.state === "review" && job.extracted && <div className="max-sm:-ml-[3.25rem]"><SourceCheck blob={job.blob} name={job.name} extracted={job.extracted} /><ReviewForm e={job.extracted} onConfirm={onConfirm} /></div>}
           {job.state === "duplicate" && job.dupe && <DupePrompt dupe={job.dupe} onChoose={onDupe} />}
           {job.state === "skipped" && <p role="status" className="mt-1 text-sm text-muted-foreground">Skipped. Nothing was added: you already have this bill.</p>}
@@ -789,15 +856,36 @@ function StageTrack({ step, name }: { step: number; name: string }) {
 /** When everything has settled: where to go next, and a way to add more without leaving. It never moves the page for you, so edits and the open filters on other pages stay as they are. */
 function Handoff({ jobs, onMore }: { jobs: Job[]; onMore: () => void }) {
   const { state, audits } = useAudited();
+  const router = useRouter();
   const open = ["ready", "running", "review", "mapping", "duplicate"];
   const done = jobs.filter((j) => j.state === "done" && j.invoiceId);
-  if (!done.length || jobs.some((j) => open.includes(j.state))) return null;
+  const settled = done.length > 0 && !jobs.some((j) => open.includes(j.state));
+  const mine = state.invoices.filter((i) => !i.isCredit && i.source !== "demo").length;
+  const firstId = settled && done.length === 1 && mine === 1 ? done[0].invoiceId : undefined;
+  // The very first bill someone ever checks opens by itself: the result is the point, not a "go and look" button. Once only, never for later bills.
+  useEffect(() => {
+    if (!firstId) return;
+    try { if (localStorage.getItem("overbill:first-open")) return; localStorage.setItem("overbill:first-open", "1"); } catch { return; }
+    const t = setTimeout(() => router.push(`/invoices/${firstId}`), 500);
+    return () => clearTimeout(t);
+  }, [firstId, router]);
+  // The end of the visit: a calm closing line, held back so a catch (the peak) is seen first. No confetti, since "nothing flagged" is not a guarantee.
+  const finished = settled ? done.length : 0;
+  useEffect(() => {
+    if (!finished) return;
+    const t = setTimeout(() => celebrate({ kind: "step", message: `${finished} bill${finished === 1 ? "" : "s"} checked and saved` }), 3000);
+    return () => clearTimeout(t);
+  }, [finished]);
+  if (!settled) return null;
   const withFindings = done.filter((j) => (audits[j.invoiceId!]?.findings ?? []).some((f) => !f.informational && isOpen(state, f)));
   const count = withFindings.reduce((n, j) => n + audits[j.invoiceId!].findings.filter((f) => !f.informational && isOpen(state, f)).length, 0);
+  // "All lines add up" is only said when they do, to the cent, even if the person confirmed the bill prints other figures.
+  const only = done.length === 1 ? state.invoices.find((i) => i.id === done[0].invoiceId) : undefined;
+  const offBy = only ? residualOf(only)?.residualMinor !== BigInt(0) : false;
   const href = withFindings.length === 1 ? `/invoices/${withFindings[0].invoiceId}` : withFindings.length > 1 ? "/findings" : done.length === 1 ? `/invoices/${done[0].invoiceId}` : "/invoices";
   return (
     <div role="status" data-testid="handoff" className="flex flex-wrap items-center gap-3 rounded-xl bg-card p-3 text-sm ring-1 ring-border">
-      <p className="min-w-0 flex-1 basis-48"><strong className="font-semibold">{done.length} bill{done.length === 1 ? "" : "s"} checked.</strong> {count ? `${count} finding${count === 1 ? " needs" : "s need"} your eye.` : "Nothing to review right now (not a guarantee)."}</p>
+      <p className="min-w-0 flex-1 basis-48"><strong className="font-semibold">{done.length} bill{done.length === 1 ? "" : "s"} checked.</strong> {count ? `${count} finding${count === 1 ? " needs" : "s need"} your eye.` : done.length === 1 ? offBy ? "Unreconciled: the total does not match its lines. Needs review." : `All ${only?.lineItems.length ?? 0} lines add up. No overcharge found (not a guarantee).` : "Nothing to review right now (not a guarantee)."}</p>
       <Link href={href} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90">{count ? (withFindings.length === 1 ? "Open the bill" : "Review findings") : done.length === 1 ? "Open the bill" : "See your bills"}<ArrowRight className="size-4" aria-hidden /></Link>
       <button type="button" onClick={onMore} className="min-h-11 cursor-pointer rounded-full px-3 font-medium text-muted-foreground hover:bg-muted">Add more files</button>
     </div>
@@ -806,12 +894,12 @@ function Handoff({ jobs, onMore }: { jobs: Job[]; onMore: () => void }) {
 
 const LABELS: Record<FieldKey, string> = { vendorName: "vendor", number: "invoice number", date: "invoice date", dueDate: "due date", currency: "currency", total: "total" };
 
-function LineConfidence({ row, line, onFix }: { row: { description: string; quantity: string; unitPrice: string; total: string }; line: number; onFix: (k: "quantity" | "unitPrice" | "total", value: string) => void }) {
-  const c = checkLine(row);
+function LineConfidence({ row, reconciled, line, onFix }: { row: { description: string; quantity: string; unitPrice: string; total: string }; reconciled: boolean; line: number; onFix: (k: "quantity" | "unitPrice" | "total", value: string) => void }) {
+  const c = checkLine(row, reconciled);
   const names = { quantity: "quantity", unitPrice: "unit price", total: "line total" } as const;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs">
-      <span className={cn("font-medium", c.confidence === "high" ? "text-ok" : c.confidence === "medium" ? "text-muted-foreground" : "text-warn")}>{c.confidence === "high" ? "High" : c.confidence === "medium" ? "Medium" : "Low"} confidence</span>
+      <span className={cn("font-medium", c.confidence === "high" ? "text-ok" : c.confidence === "medium" ? "text-muted-foreground" : "text-warn")}>{c.confidence === "unreconciled" ? "Needs review · Unreconciled" : `${c.confidence === "high" ? "High" : c.confidence === "medium" ? "Medium" : "Low"} confidence`}</span>
       <span className="text-muted-foreground">{c.reason}</span>
       {c.fixes.map((f) => <button key={f.field} type="button" aria-label={`Line ${line}: set ${names[f.field]} to ${f.value}`} onClick={() => onFix(f.field, f.value)} className="min-h-9 cursor-pointer font-medium text-primary hover:underline">Set {names[f.field]} to {f.value}</button>)}
     </div>
@@ -843,9 +931,19 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const knownVendors = useAppState().vendors.map((x) => x.name);
   const [v, setV] = useState({ vendorName: e.vendorName, number: e.number, date: e.date, dueDate: e.dueDate, currency: e.currency, total: e.total });
   const [medical, setMedical] = useState(Boolean(e.medical));
+  const [printedFor, setPrintedFor] = useState(""); // the figures the tick was given for: it lapses when one changes // "the bill really prints these figures", for totals that do not add up or a hard photo
   const [done, setDone] = useState(false); // one click, one invoice: a double-click or Enter-then-click must not add it twice
-  const [checked, setChecked] = useState(e.lowConfidence.length === 0); // flagged fields must be explicitly reviewed
+  const [ticked, setChecked] = useState(false); // flagged fields must be explicitly reviewed
   const flagged = (k: FieldKey) => e.lowConfidence.includes(k);
+  // Only a field that holds a value can be confirmed: an empty one has nothing to compare with the invoice.
+  const toCheck = confirmedOf(e.lowConfidence, v);
+  const checked = ticked || toCheck.length === 0;
+  // Land on the first field the reader was unsure about, so confirming is "check this one, press Enter". Only with a mouse or keyboard: on a phone it would throw up the keyboard unasked.
+  useEffect(() => {
+    if (typeof matchMedia === "undefined" || !matchMedia("(pointer: fine)").matches) return;
+    const first = (["vendorName", "number", "date", "dueDate", "total"] as const).find((k) => e.lowConfidence.includes(k));
+    if (first) document.getElementById({ vendorName: "rv-vendor", number: "rv-number", date: "rv-date", dueDate: "rv-due", total: "rv-total" }[first])?.focus({ preventScroll: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the review opens
   const vendorHint = suggestVendor(v.vendorName, [...knownVendors, ...KNOWN_UTILITIES]);
   const [rows, setRows] = useState(e.lines);
   const [edited, setEdited] = useState(false);
@@ -854,11 +952,13 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   // A reload or crash keeps the edits made on this screen (this tab only, never sent anywhere); the file itself is never stored.
   const [baseline] = useState(() => JSON.stringify({ v, rows: e.lines, medical: Boolean(e.medical) }));
   const draftValue = useMemo(() => ({ v, rows, medical }), [v, rows, medical]);
-  const clearDraft = useSessionDraft(`review:${e.number}:${e.total}:${e.lines.length}`, draftValue, isReviewDraft, (d) => { setV(d.v); setRows(d.rows); setEdited(true); setMedical(d.medical); }, (d) => JSON.stringify(d) === baseline);
+  const clearDraft = useSessionDraft(`review:${sha256Hex(JSON.stringify([e.vendorName, e.number, e.date, e.currency, e.total, e.lines, e.rawText ?? ""]))}`, draftValue, isReviewDraft, (d) => { setV(d.v); setRows(d.rows); setEdited(true); setMedical(d.medical); }, (d) => JSON.stringify(d) === baseline);
   const num = (x: string) => x.trim().replace(",", ".");
   const rowsOk = (!edited || rows.length > 0) && rows.every((l) => l.description.trim() && [l.quantity, l.unitPrice, l.total].every((x) => isValidDecimal(num(x)))); // a credit or adjustment line may be negative; the invoice total may not
   const cleanRows = rows.map((l) => ({ ...l, quantity: num(l.quantity), unitPrice: num(l.unitPrice), total: num(l.total) }));
   const sumOf = (kind: "item" | "fee") => cleanRows.filter((l) => l.kind === kind).reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2);
+  const figureKey = JSON.stringify([rows, v.total, v.currency, recalc]);
+  const printed = printedFor === figureKey;
   const figures = recalc && rowsOk ? { subtotal: sumOf("item"), fees: sumOf("fee") } : {};
   const [focus, setFocus] = useState<FieldKey | null>(null); // the field being looked at: its source line is shown below
   const snippet = focus && e.rawText ? sourceSnippet(e.rawText, e, focus) : null;
@@ -884,23 +984,34 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
     if (ev.key === "Tab" && uncertain.has(key)) { go(nextUncertain(order, uncertain, key, ev.shiftKey ? -1 : 1)); return; }
     if (ev.key === "Enter" && uncertain.has(key)) { ev.preventDefault(); setConfirmedKeys(new Set([...confirmedKeys, key])); const rest = new Set(uncertain); rest.delete(key); go(nextUncertain(order, rest, key, 1, true)); }
   };
+  const residual = rowsOk && isValidDecimal(num(v.total)) ? residualOf({ currency: v.currency as ExtractedInvoice["currency"], lineItems: cleanRows, discounts: e.discounts, fees: figures.fees ?? e.fees, taxAmount: e.taxAmount, total: num(v.total) }) : null;
+  const gap = residual && residual.residualMinor !== BigInt(0) ? gapText(residual.difference, v.currency as ExtractedInvoice["currency"]) : null;
+  const hardPhoto = e.method === "ocr" && e.ocrConfidence !== undefined && e.ocrConfidence < OCR_MIN_CONFIDENCE;
   const rec = reconcile({ ...e, ...figures, lines: rowsOk ? cleanRows : e.lines }, amountOrRaw(v.total));
   const taxBasis = useMemo(() => (rowsOk && isValidDecimal(num(v.total)) ? taxBasisCheck({ lines: cleanRows, discounts: e.discounts, total: num(v.total), currency: v.currency as ExtractedInvoice["currency"], taxRate: e.taxRate, taxAmount: e.taxAmount }) : null), [rowsOk, cleanRows, v.total, v.currency, e.discounts, e.taxRate, e.taxAmount]);
+  // Lines are only vouched for when the whole bill adds up to the cent; a 2-cent allowance is not enough for that.
+  const reconciled = rowsOk && rec.status === "ok" && residual?.residualMinor === BigInt(0);
+  // A medical bill needs all four stated by the bill or the person: nothing is filled in for them.
+  const [confirmedCurrency, setConfirmedCurrency] = useState("");
+  const currencyConfirmed = confirmedCurrency === v.currency;
+  const currencyAssumed = medical && e.lowConfidence.includes("currency") && !currencyConfirmed;
   // Credit notes are kept as positive amounts, but people write them as "-100", so the sign is accepted and dropped there.
   const totalClean = amountOrRaw(e.isCredit ? v.total.trim().replace(/^[-\u2212]\s*/, "") : v.total);
   // Messy bills often have no number or due date. Those may be left blank: today's date and 30-day terms are used and labelled as assumptions.
   const dRead = readTypedDate(v.date), dueRead = readTypedDate(v.dueDate);
   const dateOk = dRead.kind === "empty" || dRead.kind === "ok", dueOk = dueRead.kind === "empty" || dueRead.kind === "ok";
-  const valid = Boolean(v.vendorName.trim() && dateOk && dueOk && isCurrency(v.currency) && isValidDecimal(totalClean) && !totalClean.startsWith("-") && checked && rowsOk);
+  const valid = Boolean(v.vendorName.trim() && dateOk && dueOk && isCurrency(v.currency) && isValidDecimal(totalClean) && (!totalClean.startsWith("-") || e.total.startsWith("-")) && checked && rowsOk);
+  const missing = medical ? [...(!v.vendorName.trim() ? ["vendor"] : []), ...(currencyAssumed ? ["currency"] : []), ...(!v.date.trim() ? ["invoice date"] : []), ...(!v.dueDate.trim() ? ["due date"] : [])] : [];
+  const ready = valid && !missing.length;
   const finish = (): ExtractedInvoice => {
     const date = dRead.kind === "ok" ? dRead.iso : localISODate();
     const due = dueRead.kind === "ok" ? dueRead.iso : new Date(Date.parse(`${date}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
     const assumed = [...(e.notes ?? []), ...(!v.date.trim() ? ["No invoice date: today's date was used."] : []), ...(!v.dueDate.trim() ? ["No due date: 30 days after the invoice date was assumed."] : []), ...(!v.number.trim() ? ["No invoice number: duplicate checks by number are limited."] : [])];
-    return { ...e, ...v, ...figures, lines: cleanRows, date, dueDate: due, total: totalClean, medical, lowConfidence: [], confirmedFields: e.lowConfidence, notes: [...assumed, ...(edited ? ["You edited the line items before the check."] : [])] };
+    return { ...e, ...v, ...figures, lines: cleanRows, date, dueDate: due, total: totalClean, medical, lowConfidence: [], confirmedFields: toCheck, ...(printed && (gap || hardPhoto) ? { figuresConfirmed: true } : {}), notes: [...assumed, ...(edited ? ["You edited the line items before the check."] : [])] };
   };
   const set = (k: keyof typeof v) => (ev: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: ev.target.value });
   return (
-    <form className="mt-4 border-t border-border pt-4" onSubmit={(ev) => { ev.preventDefault(); if (valid && !done) { setDone(true); clearDraft(); onConfirm(finish()); } }}>
+    <form className="mt-4 border-t border-border pt-4" onSubmit={(ev) => { ev.preventDefault(); if (ready && !done) { setDone(true); clearDraft(); onConfirm(finish()); } }}>
       <p className="mb-4 flex items-start gap-3 rounded-xl bg-warn-bg p-3 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />A few details are unclear. Check the highlighted fields; the rest are ready.</p>
       {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-foreground ring-1 ring-primary/30"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
       {(e.notes?.length ?? 0) > 0 && <ul className="mb-3 list-disc space-y-1 pl-9 text-xs text-muted-foreground">{e.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
@@ -919,10 +1030,10 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
               </div>
               <div className="mt-2 grid grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 [&_input]:px-2.5">
                 {([["quantity", "Qty"], ["unitPrice", "Unit price"], ["total", "Line total"]] as const).map(([k, name]) => (
-                  <label key={k} className="min-w-0"><span className="mb-1 flex items-center justify-between gap-1 text-xs text-muted-foreground">{name}<TagChip tag={tagOf(fieldKey(i, k))} /></span><input ref={(el) => { refs.current[fieldKey(i, k)] = el; }} data-field={fieldKey(i, k)} aria-label={`Line ${i + 1} ${k === "unitPrice" ? "unit price" : k}`} inputMode="decimal" className={cn(fieldClass, "num text-right", uncertain.has(fieldKey(i, k)) && "ring-2 ring-warn-line")} value={l[k]} onKeyDown={onFieldKey(fieldKey(i, k))} onChange={(ev) => editRow(i, k, ev.target.value)} /></label>
+                  <label key={k} className="min-w-0"><span className="mb-1 flex items-center justify-between gap-1 text-xs text-muted-foreground">{name}<TagChip tag={!reconciled && tagOf(fieldKey(i, k)) === "verified" ? undefined : tagOf(fieldKey(i, k))} /></span><input ref={(el) => { refs.current[fieldKey(i, k)] = el; }} data-field={fieldKey(i, k)} aria-label={`Line ${i + 1} ${k === "unitPrice" ? "unit price" : k}`} inputMode="decimal" className={cn(fieldClass, "num text-right", uncertain.has(fieldKey(i, k)) && "ring-2 ring-warn-line")} value={l[k]} onKeyDown={onFieldKey(fieldKey(i, k))} onChange={(ev) => editRow(i, k, ev.target.value)} /></label>
                 ))}
               </div>
-              <LineConfidence row={l} onFix={(k, value) => editRow(i, k, value)} line={i + 1} />
+              <LineConfidence row={l} reconciled={reconciled} onFix={(k, value) => editRow(i, k, value)} line={i + 1} />
               {foot.diagnoses.filter((d) => d.line === i).map((d, n) => (
                 <p key={n} data-testid="cross-foot" className={cn("mt-1.5 text-xs", d.kind === "ocr_glitch" || d.kind === "wrapped_line" ? "text-warn" : "text-bad")}>{d.message}{d.repair && <button type="button" onClick={() => applyFix(d.repair!)} className="ml-2 min-h-9 cursor-pointer font-semibold text-primary hover:underline">{d.repair.why === "merge" ? "Merge lines" : `Fix to ${d.repair.to}`}</button>}</p>
               ))}
@@ -934,10 +1045,16 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
       )}
       {e.rawText && <details className="mb-3 text-sm"><summary className="min-h-9 cursor-pointer font-medium text-primary">Show the text that was read</summary><pre className="mt-1 max-h-60 overflow-auto rounded-md border border-line bg-card p-3 text-xs whitespace-pre-wrap">{e.rawText}</pre></details>}
       {rows.length > 0 && (
-        <p role="status" data-testid="reconcile" className={cn("mb-3 flex items-start gap-2 rounded-lg px-3 py-2 text-sm ring-1", rec.status === "ok" ? "bg-ok-bg text-ok ring-ok-line" : rec.status === "off" ? "bg-warn-bg text-warn ring-warn-line" : "bg-muted text-muted-foreground ring-line")}>
-          {rec.status === "ok" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden /> : <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />}
-          <span>{rec.message}{rec.dateProblem ? ` ${rec.dateProblem}` : ""}{rec.status === "ok" ? " That is a good sign, not a guarantee: still check the vendor and dates." : ""}{taxBasis && taxBasis.basis === "mixed" ? ` ${taxBasis.message}` : ""}</span>
+        <p role="status" data-testid="reconcile" className={cn("mb-3 flex items-start gap-2 rounded-lg px-3 py-2 text-sm ring-1", reconciled ? "bg-ok-bg text-ok ring-ok-line" : rec.status !== "na" ? "bg-warn-bg text-warn ring-warn-line" : "bg-muted text-muted-foreground ring-line")}>
+          {reconciled ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden /> : <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />}
+          <span>{rec.status === "ok" && !reconciled ? "Unreconciled: the lines, tax and total differ by a small amount." : rec.message}{rec.dateProblem ? ` ${rec.dateProblem}` : ""}{reconciled ? " That is a good sign, not a guarantee: still check the vendor and dates." : ""}{taxBasis && taxBasis.basis === "mixed" ? ` ${taxBasis.message}` : ""}</span>
         </p>
+      )}
+      {(gap || hardPhoto) && !e.isCredit && (
+        <div data-testid="review-hold" className="mb-3 rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn ring-1 ring-warn-line">
+          <p className="tabular-nums">{gap ? `The total is off by exactly ${gap}. Fix the line that differs, or tick below.` : "This photo was hard to read. Compare the figures with the bill."} Until then the bill is marked “Needs quick review” and no overcharge is claimed.</p>
+          <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-3"><input type="checkbox" checked={printed} onChange={(ev) => setPrintedFor(ev.target.checked ? figureKey : "")} className="size-5 shrink-0 accent-[var(--primary)]" />The bill really prints these figures</label>
+        </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" onFocus={() => setFocus("vendorName")} list="rv-vendors" autoComplete="off" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /><datalist id="rv-vendors">{[...new Set(knownVendors)].map((n) => <option key={n} value={n} />)}</datalist></Field>
@@ -951,17 +1068,36 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
       {focus && e.rawText && <p data-testid="source-snippet" aria-live="polite" className="mt-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{snippet ? <>Read from: <code className="break-words whitespace-pre-wrap text-foreground">{snippet.before}<mark className={cn("rounded px-0.5 text-foreground", snippet.unsure ? "bg-warn-bg ring-1 ring-warn-line" : "bg-primary/15")}>{snippet.match}</mark>{snippet.after}</code></> : "This value is not in the text word for word, so there is no source line to show. Compare it with the bill by eye."}</p>}
       {focus && <p data-testid="provenance-tier" data-tier={prov[focus].tier} className="mt-1 text-xs text-muted-foreground"><span className="font-medium text-foreground">{TIER_LABEL[prov[focus].tier]}.</span> {prov[focus].why}</p>}
       <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" checked={medical} onChange={(ev) => setMedical(ev.target.checked)} className="size-5 shrink-0 accent-[var(--primary)]" /><span>This is a medical bill (extra checks, and never marked clear to pay automatically)</span></label>
-      {e.lowConfidence.length > 0 && (
+      {toCheck.length > 0 && (
         <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 text-sm">
           <input type="checkbox" checked={checked} onChange={(ev) => setChecked(ev.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" />
-          <span>I checked the highlighted fields ({e.lowConfidence.map((k) => LABELS[k]).join(", ")}) and they match my invoice.</span>
+          <span>I checked the highlighted fields ({toCheck.map((k) => LABELS[k]).join(", ")}) and they match my invoice.</span>
         </label>
       )}
-      <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!valid || done} onClick={() => { if (!valid || done) return; setDone(true); clearDraft(); onConfirm(finish()); }}>{done ? "Checking…" : "Check this bill"}</Button></div>
+      {currencyAssumed && (
+        <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" checked={false} onChange={() => setConfirmedCurrency(v.currency)} className="size-5 shrink-0 accent-[var(--primary)]" /><span>This bill is in {v.currency}. It does not say so clearly, so please confirm.</span></label>
+      )}
+      {missing.length > 0 && <p role="status" data-testid="medical-missing" className="mt-2 text-sm text-warn">A medical bill needs these from you before it can be checked: {missing.join(", ")}.</p>}
+      <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!ready || done} onClick={() => { if (!ready || done) return; setDone(true); clearDraft(); onConfirm(finish()); }}>{done ? "Checking…" : "Check this bill"}</Button></div>
     </form>
   );
 }
 
+
+/** A date such as 03/04/2026 with nothing in the file to say which part is the month: the user says, and nothing is assumed. */
+function DateOrderForm({ q, onPick }: { q: NonNullable<CsvAnalysis["dates"]>; onPick: (order: DateOrder) => void }) {
+  const [first, second, year] = q.example.split("/").map(Number);
+  const read = (day: number, month: number) => new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const choices: [DateOrder, string][] = [["dmy", read(first, second)], ["mdy", read(second, first)]];
+  if (q.usual === "mdy") choices.reverse();
+  return (
+    <div className="mt-3 rounded-md border border-warn-line bg-warn-bg/40 p-4">
+      <p className="mb-1 text-sm font-medium">Which date is {q.example}?</p>
+      <p className="mb-3 text-sm text-muted-foreground">No date in this {q.layout} file shows whether the day or the month comes first. Your answer is used for later {q.layout} files that don’t show it either.</p>
+      <div className="flex flex-wrap gap-2">{choices.map(([order, label]) => <Button key={order} type="button" className="min-h-11" onClick={() => onPick(order)}>{label}</Button>)}</div>
+    </div>
+  );
+}
 
 /** The user picks which column holds what. Nothing is read from a column until they confirm. */
 function MappingForm({ a, onMap }: { a: CsvAnalysis; onMap: (m: CsvMap) => void }) {

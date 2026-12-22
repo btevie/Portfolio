@@ -3,11 +3,12 @@
  * A martingale coupling only exists when both sides have the same total, so the difference in totals is reported on its own
  * (attributed to source lines by the unconstrained bridge) and the martingale bridge is solved after removing it.
  */
+import { neumaierSum } from "@/quant/level19/stable";
 import { sinkhorn } from "@/quant/frontier/optimalTransport";
 
 export interface Bridge { plan: number[][]; rows: number; columns: number; martingale: number; iterations: number; converged: boolean }
 
-const sum = (v: number[]) => v.reduce((s, x) => s + x, 0);
+const sum = (v: number[]) => neumaierSum(v);
 const logSumExp = (v: number[]) => { const m = Math.max(...v); return m === -Infinity ? m : m + Math.log(sum(v.map((x) => Math.exp(x - m)))); };
 
 /** Strassen's condition for equal weights and equal counts: y is at least as spread out as x, with the same mean. */

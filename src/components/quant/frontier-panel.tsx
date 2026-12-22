@@ -6,6 +6,7 @@ import { useAppState } from "@/lib/data/store";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { drift, geometry, ledgerShape, stopping, topology, wealth } from "@/quant/frontier";
 import { Disclosure, fieldClass, Pill } from "@/components/ui";
+import { sound } from "@/quant/level19/stable";
 
 const LIMIT_KEY = "overbill:approval-limit";
 const readLimit = () => { try { return localStorage.getItem(LIMIT_KEY) ?? ""; } catch { return ""; } };
@@ -55,7 +56,7 @@ function Diagnostics({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
   const state = useAppState();
   const [limit, setLimit] = useState(readLimit);
   const [debit, setDebit] = useState("");
-  const fixed = useMemo(() => ({ d: drift(inv, state.invoices), w: wealth(inv, state.invoices), g: geometry(inv, state.invoices), h: ledgerShape(inv, state) }), [inv, state]);
+  const fixed = useMemo(() => ({ d: sound(drift(inv, state.invoices)), w: wealth(inv, state.invoices), g: sound(geometry(inv, state.invoices)), h: sound(ledgerShape(inv, state)) }), [inv, state]);
   const t = useMemo(() => topology(inv, state.invoices, Number(limit.replace(",", ".")) || 0), [inv, state.invoices, limit]);
   const s = stopping(inv, state, open, today(), debit);
   const { d, w, g, h } = fixed;
@@ -74,6 +75,7 @@ function Diagnostics({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
 
       <Block title="Dispute timing (optimal stopping)" value={!s ? "Nothing in dispute" : !s.solution ? "The entered deadline has passed" : `Model suggests: ${s.solution.now} (worth about ${m(s.solution.worth)} of ${m(s.model.claim)})`}>
         {s && <>
+          {s.plan && <p className="text-foreground">{s.plan.verdict === "write off" ? "Not worth pursuing on these assumptions." : s.plan.verdict === "wait" ? "Waiting stays best until the horizon ends." : `${s.plan.action} on ${s.plan.on} if the offer has not changed.`}{s.plan.lastDay ? ` Last day: ${s.plan.lastDay}.` : ""}</p>}
           {s.solution && <p>{Object.entries(s.solution.values).map(([a, v]) => `${a} ${m(v)}`).join(" · ")}</p>}
           <p>Horizon: {s.horizon.weeks} week{s.horizon.weeks === 1 ? "" : "s"}, {s.horizon.source}. {s.hasCase ? "" : "No case yet, so this assumes you dispute today. "}Assumed odds, not measured: vendor improves {Math.round(s.model.waitUp * 100)}% a week if you wait, {Math.round(s.model.counterUp * 100)}% if you counter ({m(s.model.counterCost)}); an outside body, from day {s.model.adrFromDay}, finds for you {Math.round(s.model.winProb * 100)}% ({m(s.model.escalateCost)}).</p>
           <label className="mt-2 block max-w-56">Direct debit date, if paid that way<input type="date" className={fieldClass} value={debit} onChange={(e) => setDebit(e.target.value)} /></label>
@@ -98,5 +100,5 @@ function Diagnostics({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
 }
 
 export function FrontierPanel({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
-  return <Disclosure title="Frontier telemetry" subtitle="Drift, sequential evidence, dispute timing, fee loops, geometry, topology" keepMounted className="ring-1 ring-border"><Diagnostics inv={inv} open={open} /></Disclosure>;
+  return <Disclosure title="Frontier telemetry" subtitle="Drift, sequential evidence, dispute timing, fee loops, geometry, topology" keepMounted lazy className="ring-1 ring-border"><Diagnostics inv={inv} open={open} /></Disclosure>;
 }

@@ -11,6 +11,7 @@ import { ASSUMED, COOP_NAMES } from "@/quant/frontier4/hjbControl";
 import { Disclosure } from "@/components/ui";
 import { Block } from "./frontier-panel";
 import { consumeFrontier4, OPEN_FRONTIER4 } from "./frontier4-open";
+import { sound } from "@/quant/level19/stable";
 
 const pct = (v: number, d = 0) => `${(v * 100).toFixed(d)}%`;
 const bits = (v: number) => `${v.toFixed(3)} bits`;
@@ -18,8 +19,8 @@ const bits = (v: number) => `${v.toFixed(3)} bits`;
 function Diagnostics({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
   const state = useAppState();
   const r = useMemo(() => ({
-    s: billingSpectrum(inv, state.invoices), f: billingFlow(inv, state.invoices), h: priceRoughness(inv, state.invoices),
-    c: holdPolicy(inv, state, open, today()), d: billingRegimes(inv, state.invoices), t: tailDiscrepancy(inv, state.invoices),
+    s: sound(billingSpectrum(inv, state.invoices)), f: billingFlow(inv, state.invoices), h: sound(priceRoughness(inv, state.invoices)),
+    c: sound(holdPolicy(inv, state, open, today())), d: billingRegimes(inv, state.invoices), t: tailDiscrepancy(inv, state.invoices),
   }), [inv, state, open]);
   const { s, f, h, c, d, t } = r;
   const m = (cents: number) => formatMoney(centsToString(cents), inv.currency);
@@ -78,5 +79,5 @@ export function Frontier4Panel({ inv, open }: { inv: Invoice; open: AuditFinding
     return () => window.removeEventListener(OPEN_FRONTIER4, on);
   }, []);
   useEffect(() => { if (initial || asked) box.current?.scrollIntoView({ block: "start" }); }, [initial, asked]);
-  return <div ref={box} className="scroll-mt-20"><Disclosure key={asked} defaultOpen={initial || asked > 0} title="Forensic: spectrum, information flow, control, regimes" subtitle="Unusual line patterns, what drives fees, price drift, next action, billing patterns, worst case" keepMounted className="ring-1 ring-border"><Diagnostics inv={inv} open={open} /></Disclosure></div>;
+  return <div ref={box} className="scroll-mt-20"><Disclosure key={asked} defaultOpen={initial || asked > 0} title="Forensic: spectrum, information flow, control, regimes" subtitle="Unusual line patterns, what drives fees, price drift, next action, billing patterns, worst case" keepMounted lazy className="ring-1 ring-border"><Diagnostics inv={inv} open={open} /></Disclosure></div>;
 }

@@ -20,6 +20,8 @@ import { decimalShiftFlags } from "./ocr-guards";
 import { findContractEnd } from "../contract-end";
 import { lastOcrRepairs } from "./ocr-clean";
 import { reconcile } from "./reconcile";
+import { quarantineReason } from "./quarantine";
+import { isMedicalText } from "./medical-text";
 import { MAX_PAYLOAD_CHARS } from "../niche/types";
 import { eInvoiceToExtracted, looksLikeEInvoice, parseEInvoice } from "../audit/domains/einvoice";
 import { statementToText } from "./statement";
@@ -44,7 +46,7 @@ const IMAGE = /\.(png|jpe?g|webp)$/i;
  */
 function flagOcrDoubts(r: ExtractedInvoice): ExtractedInvoice {
   const notes = [...(r.notes ?? [])];
-  for (const x of lastOcrRepairs.slice(0, 5)) notes.push(`A smudged digit was repaired: "${x.before}" was read as "${x.after}". Check it against the original.`);
+  for (const x of [...new Map(lastOcrRepairs.map((r) => [`${r.before}>${r.after}`, r])).values()].slice(0, 5)) notes.push(`A smudged digit was repaired: "${x.before}" was read as "${x.after}". Check it against the original.`);
   const rec = reconcile(r);
   if (rec.status === "off") notes.push(`The total read from the photo (${r.total}) doesn't match the lines (${rec.expected}). A digit may be misread: check the total and each amount.`);
   // A decimal point one or two places off, or a total column read one row out, balances nowhere else: name the line so the person checks it. Figures are never changed here.
@@ -130,12 +132,12 @@ async function extractPdf(data: ArrayBuffer, cur: Currency): Promise<ExtractedIn
   if (hasTextLayer(r.pages)) {
     const groups = analyzePages(r.pages);
     assertPageLimit(groups);
-    if (groups.length > 1) throw new Error(`This PDF holds ${groups.length} invoices (${groups.map(groupLabel).join("; ")}). Add it on the Audit a bill screen to check each one on its own.`);
+    if (groups.length > 1) throw new Error(`This PDF holds ${groups.length} invoices (${groups.map(groupLabel).join("; ")}). Add it on the Check a bill screen to check each one on its own.`);
     const read = withPageNotes(withCredit(visibleText(r.pageLines.flat()), (t) => parseText(t, cur, "pdf")), groups[0]);
     return r.risks.length ? { ...read, notes: [...layerNotes(r.risks), ...(read.notes ?? [])], lowConfidence: highRisk(r.risks) ? [...new Set([...read.lowConfidence, "total" as const])] : read.lowConfidence } : read;
   }
   const o = await ocrRead(await withDeadline(pdfToImages(data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
-  return parseOcr(canonicalizeText(o.text), o.rows, cur, o.bound);
+  return { ...parseOcr(canonicalizeText(o.text), o.rows, cur, o.bound), ocrConfidence: o.confidence };
 }
 
 export interface PdfPart { label: string; pages: number[]; text: string; notes: string[]; incomplete: boolean }
@@ -163,7 +165,7 @@ export async function splitPdfInvoices(data: ArrayBuffer): Promise<PdfPart[] | n
 /** Default extractor: real parsing for CSV, pasted text and PDFs with a text layer; anything else is refused. It never invents figures. */
 /** One extraction at a time: `lastText` is shared state, so overlapping calls could hand one bill's text to another's fallback. */
 let queue: Promise<unknown> = Promise.resolve();
-export function extractInvoice(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
+export function extractInvoice(input: ExtractionInput, ctx: { defaultCurrency: Currency; medical?: boolean }): Promise<ExtractedInvoice> {
   const run = queue.then(() => extractOne(input, ctx));
   queue = run.catch(() => undefined);
   return run;
@@ -172,11 +174,16 @@ export function extractInvoice(input: ExtractionInput, ctx: { defaultCurrency: C
 /** Warnings about the email being read (suspicious links, hidden text), added to whatever that email produced. */
 let mailWarnings: string[] = [];
 
-async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Currency }): Promise<ExtractedInvoice> {
+async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Currency; medical?: boolean }): Promise<ExtractedInvoice> {
   lastText = ""; mailWarnings = [];
   {
     const read = await extractCore(input, ctx);
-    const out = mailWarnings.length ? { ...read, notes: [...mailWarnings, ...(read.notes ?? [])] } : read;
+    // Before anything is audited: merged documents are refused, not reconciled. A CSV has its own one-currency-per-bill rule.
+    const text = read.method === "csv" ? "" : read.rawText ?? lastText;
+    const refused = text ? quarantineReason(unquoted(text), Boolean(ctx.medical || read.medical || isMedicalText(text))) : null;
+    if (refused) throw new Error(refused);
+    const notes = [...new Set([...mailWarnings, ...(read.notes ?? [])])];
+    const out = notes.length ? { ...read, notes } : read;
     const contractEnd = out.contractEnd ?? findContractEnd(lastText);
     const base = contractEnd ? { ...out, contractEnd } : out;
     // Opt-in (Settings): after the figures are read, a local model may reword descriptions and propose rates. It cannot touch an amount.
@@ -252,12 +259,12 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     if (!hasTextLayer(r.pages)) {
       // A scan: draw the pages and read them with OCR, then insist on confirmation.
       const scanned = await ocrRead(await withDeadline(pdfToImages(input.data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
-      return { ...parseOcr(canonicalizeText(scanned.text), scanned.rows, ctx.defaultCurrency, scanned.bound), rawText: scanned.text.slice(0, MAX_TEXT_CHARS) };
+      return { ...parseOcr(canonicalizeText(scanned.text), scanned.rows, ctx.defaultCurrency, scanned.bound), ocrConfidence: scanned.confidence, rawText: scanned.text.slice(0, MAX_TEXT_CHARS) };
     }
     // The file opened: anything wrong with its contents is the user's to fix, so it must never be replaced by demo data.
     const groups = analyzePages(r.pages);
     assertPageLimit(groups);
-    if (groups.length > 1) throw new Error(`This PDF holds ${groups.length} invoices (${groups.map(groupLabel).join("; ")}). Add it on the Audit a bill screen to check each one on its own.`);
+    if (groups.length > 1) throw new Error(`This PDF holds ${groups.length} invoices (${groups.map(groupLabel).join("; ")}). Add it on the Check a bill screen to check each one on its own.`);
     const text = pdfLinesToText(r.pageLines.flat());
     return withPageNotes({ ...withCredit(canonicalizeText(text), (t) => parseText(t, ctx.defaultCurrency, "pdf")), rawText: text.slice(0, MAX_TEXT_CHARS) }, groups[0]);
   }
@@ -265,7 +272,7 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     const type = /\.png$/i.test(input.name) ? "image/png" : /\.webp$/i.test(input.name) ? "image/webp" : "image/jpeg";
     assertFileSize(input.data.byteLength);
     const o = await ocrRead([new Blob([input.data], { type })]);
-    return { ...parseOcr(canonicalizeText(o.text), o.rows, ctx.defaultCurrency, o.bound), rawText: o.text.slice(0, MAX_TEXT_CHARS) };
+    return { ...parseOcr(canonicalizeText(o.text), o.rows, ctx.defaultCurrency, o.bound), ocrConfidence: o.confidence, rawText: o.text.slice(0, MAX_TEXT_CHARS) };
   }
   throw new Error("This file type can't be read. Use a PDF, photo, CSV or saved email, or paste the text.");
 }

@@ -25,22 +25,25 @@ export function SpinnerCheckButton({ label, doneLabel = "Done", onAct, variant =
   const run = async () => {
     if (phase === "busy") return;
     setPhase("busy"); setMsg("");
+    let failed = false;
     try {
       const r = await onAct();
       const ok = !r || r.ok;
+      failed = !ok;
       if (!alive.current) return;
       if (ok) triggerHaptic("success"); else triggerHaptic("warning");
       setPhase(ok ? "ok" : "bad"); setMsg(ok ? doneLabel : r && "message" in r && r.message ? r.message : "Didn’t work");
     } catch (e) {
+      failed = true;
       if (!alive.current) return;
       triggerHaptic("warning"); setPhase("bad"); setMsg(e instanceof Error && e.message ? e.message : "Didn’t work");
     }
-    await wait(phase === "bad" ? 2600 : 1800);
+    await wait(failed ? 2600 : 1800);
     if (alive.current) setPhase("idle");
   };
   return (
     <>
-      <button type="button" aria-busy={phase === "busy"} aria-disabled={phase === "busy" || undefined} data-detent onClick={() => void run()} key={phase === "bad" ? "bad" : "x"}
+      <button type="button" aria-busy={phase === "busy"} aria-disabled={phase === "busy" || undefined} data-detent onClick={() => void run()}
         className={cn(buttonClass(variant, "md"), "min-h-11 gap-2", phase === "bad" && "shake border-bad text-bad", phase === "ok" && "text-ok", className)}>
         <IconSwap k={phase} className="size-4">
           {phase === "busy" ? <Loader2 className="size-4 animate-spin" /> : phase === "ok" ? <Check className="size-4" /> : phase === "bad" ? <X className="size-4" /> : <ArrowRight className="size-4" />}
@@ -60,11 +63,13 @@ export function HoldButton({ label, holdLabel = "Keep holding", onConfirm, ms = 
   const [holding, setHolding] = useState(false);
   const ctl = useRef<ReturnType<typeof animate> | null>(null);
   const fired = useRef(false);
+  const reset = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { ctl.current?.stop(); if (reset.current) clearTimeout(reset.current); }, []);
   const start = () => {
     if (fired.current) return;
     setHolding(true); triggerHaptic("light");
     ctl.current?.stop();
-    ctl.current = animate(p, 1, { duration: ms / 1000, ease: "linear", onComplete: () => { fired.current = true; setHolding(false); triggerHaptic("success"); onConfirm(); setTimeout(() => { fired.current = false; p.set(0); }, 600); } });
+    ctl.current = animate(p, 1, { duration: ms / 1000, ease: "linear", onComplete: () => { fired.current = true; setHolding(false); triggerHaptic("success"); onConfirm(); reset.current = setTimeout(() => { fired.current = false; p.set(0); }, 600); } });
   };
   const stop = () => { if (fired.current) return; setHolding(false); ctl.current?.stop(); ctl.current = animate(p, 0, { duration: still ? 0 : 0.25 }); };
   return (
@@ -85,13 +90,15 @@ export function SlideToConfirm({ label, onConfirm, className }: { label: string;
   const [max, setMax] = useState(200);
   const [done, setDone] = useState(false);
   const fill = useTransform(x, (v) => v + 28);
+  const [pos, setPos] = useState(0);
+  useEffect(() => x.on("change", (v) => setPos(v)), [x]);
   useEffect(() => { const m = () => setMax(Math.max(0, (track.current?.clientWidth ?? 240) - 56)); m(); window.addEventListener("resize", m); return () => window.removeEventListener("resize", m); }, []);
   const finish = () => { if (done) return; setDone(true); animate(x, max, { duration: 0.15 }); triggerHaptic("success"); onConfirm(); setTimeout(() => { setDone(false); animate(x, 0, { type: "spring", stiffness: 300, damping: 28 }); }, 1200); };
   return (
     <div ref={track} className={cn("relative h-14 w-full max-w-sm overflow-hidden rounded-full bg-muted select-none", className)}>
       <motion.div aria-hidden style={{ width: fill }} className="absolute inset-y-0 left-0 rounded-full bg-primary/25" />
       <span aria-hidden className="absolute inset-0 grid place-items-center text-sm font-semibold text-muted-foreground">{done ? "Done" : label}</span>
-      <motion.button type="button" role="slider" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((x.get() / (max || 1)) * 100)} aria-valuetext="Not confirmed. Press Right Arrow to confirm."
+      <motion.button type="button" role="slider" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((pos / (max || 1)) * 100)} aria-valuetext="Not confirmed. Press Right Arrow to confirm."
         drag="x" dragConstraints={{ left: 0, right: max }} dragElastic={0} dragMomentum={false} style={{ x }} touch-action="pan-y"
         onDragEnd={() => { if (x.get() > max * 0.9) finish(); else animate(x, 0, { type: "spring", stiffness: 420, damping: 30 }); }}
         onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "End" || e.key === "Enter") { e.preventDefault(); finish(); } }}
@@ -124,11 +131,13 @@ export function CopyButton({ text, label = "Copy", variant = "secondary", classN
 export function DisabledWhyButton({ reason, blocked, onClick, children, variant = "secondary", className }: { reason: string; blocked: boolean; onClick: () => void; children: ReactNode; variant?: Variant; className?: string }) {
   const id = useId();
   const [nudge, setNudge] = useState(0);
+  const [shaking, setShaking] = useState(false);
   return (
     <span className="group/why relative inline-flex">
-      <button type="button" aria-disabled={blocked || undefined} aria-describedby={blocked ? id : undefined} key={nudge} data-detent
-        onClick={() => { if (blocked) setNudge((n) => n + 1); else onClick(); }}
-        className={cn(buttonClass(variant, "md"), "min-h-11", blocked && "cursor-not-allowed opacity-50 grayscale hover:translate-y-0 active:scale-100", blocked && nudge > 0 && "shake", className)}>{children}</button>
+      <button type="button" aria-disabled={blocked || undefined} aria-describedby={blocked ? id : undefined} data-detent
+        onAnimationEnd={() => setShaking(false)}
+        onClick={() => { if (blocked) { setNudge((n) => n + 1); setShaking(true); } else onClick(); }}
+        className={cn(buttonClass(variant, "md"), "min-h-11", blocked && "cursor-not-allowed opacity-50 grayscale hover:translate-y-0 active:scale-100", blocked && shaking && "shake", className)}>{children}</button>
       {blocked && <span id={id} role="tooltip" className={cn("pointer-events-none absolute right-0 bottom-full z-30 mb-2 w-max max-w-64 rounded-xl bg-foreground px-3 py-2 text-left text-xs font-medium text-background opacity-0 shadow-lg transition-opacity group-focus-within/why:opacity-100 group-hover/why:opacity-100", nudge > 0 && "opacity-100")}>{reason}</span>}
     </span>
   );
@@ -140,12 +149,24 @@ export function GrowToScreen({ label, title, children, className }: { label: Rea
   const id = useId();
   const still = useStill();
   const back = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const opener = document.activeElement as HTMLElement | null;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setOpen(false); return; }
+      if (e.key !== "Tab") return;
+      // Keep Tab inside the panel while it is open.
+      const f = [...(panel.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])];
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      else if (!panel.current?.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    };
     const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("keydown", esc); document.body.style.overflow = prev; };
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("keydown", key); document.body.style.overflow = prev; opener?.focus?.(); };
   }, [open]);
   const spring = still ? { duration: 0 } : { type: "spring" as const, stiffness: 320, damping: 32 };
   return (
@@ -153,7 +174,7 @@ export function GrowToScreen({ label, title, children, className }: { label: Rea
       {!open && <motion.button type="button" layoutId={id} transition={spring} data-detent onClick={() => setOpen(true)} style={{ borderRadius: 9999 }} className={cn(buttonClass("primary", "md"), "min-h-11", className)}>{label}</motion.button>}
       {open && typeof document !== "undefined" && createPortal(
         <div className="fixed inset-0 z-[80]">
-          <motion.div layoutId={id} transition={spring} role="dialog" aria-modal="true" aria-label={title} style={{ borderRadius: 0 }} className="absolute inset-0 overflow-y-auto bg-background p-6 sm:p-10">
+          <motion.div ref={panel} layoutId={id} transition={spring} role="dialog" aria-modal="true" aria-label={title} style={{ borderRadius: 0 }} className="absolute inset-0 overflow-y-auto bg-background p-6 sm:p-10">
             <div className="mx-auto max-w-3xl">
               <div className="mb-6 flex items-center justify-between gap-3"><h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
                 <button ref={back} type="button" autoFocus onClick={() => setOpen(false)} className={cn(buttonClass("secondary", "md"), "min-h-11")}><X className="size-4" aria-hidden />Close</button></div>

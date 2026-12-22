@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMedicalRequest, deadlineState,insurerGap, needsChecks, nextStep, validateDeadline, validateMedicalPatch } from "./medical-tracking";
+import { billDetail, buildMedicalRequest, deadlineState, emptyMedical, withDetected, insurerGap, needsChecks, nextStep, validateDeadline, validateMedicalPatch } from "./medical-tracking";
 import { deadlinesCalendar } from "./calendar";
 import { createSeedState } from "./data/seed";
 import { parseStoredState } from "./data/validate-state";
@@ -198,5 +198,21 @@ describe("visits", () => {
     expect(per.gap!.toFixed(2)).toBe("50.00");
     expect(visitSummary("Stay", [b("300", "300"), b("200")], undefined)!.gap).toBeNull();
     expect(visitSummary("Stay", [b("100"), { inv: { total: "100", currency: "USD" }, med: med() }], undefined)!.text).toMatch(/another currency/);
+  });
+});
+
+describe("itemised ticked from the bill's own lines", () => {
+  const line = (description: string) => ({ id: description, description, quantity: "1", unitPrice: "26.64", total: "26.64", kind: "item" as const });
+  const bill = (lines: string[]) => ({ vendorName: "Tandartspraktijk De Linde", currency: "EUR" as const, date: "2026-11-04", extraction: "manual" as never, lineItems: lines.map(line) });
+  it("ticks two named services, but not a bare total, and notes missing codes", () => {
+    const two = bill(["Periodiek mondonderzoek", "Rontgenfoto"]);
+    expect(withDetected(two, emptyMedical())).toMatchObject({ itemisedReceivedOn: "2026-11-04", itemisedDetected: true });
+    expect(billDetail(two).codes).toBe(false);
+    expect(billDetail(bill(["C002 Periodiek mondonderzoek"]))).toMatchObject({ itemised: true, codes: true });
+    expect(withDetected(bill(["Totaal te betalen"]), emptyMedical()).itemisedReceivedOn).toBeUndefined();
+    expect(billDetail({ ...bill(["MRI scan of vertebra A12"]), vendorName: "City Hospital" }).itemised).toBe(false);
+  });
+  it("stays unticked once the person unticks it", () => {
+    expect(withDetected(bill(["Periodiek mondonderzoek", "Rontgenfoto"]), { ...emptyMedical(), itemisedNotReceived: true }).itemisedReceivedOn).toBeUndefined();
   });
 });

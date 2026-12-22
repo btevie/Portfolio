@@ -21,6 +21,8 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { useStill } from "@/lib/use-still";
+import { trackSpotlight } from "@/components/ui/fx";
+import { Spinner } from "@/components/ui/spinner";
 
 /* ---------- Buttons ---------- */
 type Variant = "primary" | "secondary" | "ghost" | "danger";
@@ -36,8 +38,22 @@ export function buttonClass(variant: Variant = "secondary", size?: Size, extra?:
   return cn(buttonVariants({ variant: VARIANT[variant], size: sizeFor(variant, size) }), extra);
 }
 
-export function Button({ variant = "secondary", size, className, ...p }: Omit<React.ComponentProps<typeof ShButton>, "variant" | "size"> & { variant?: Variant; size?: Size }) {
-  return <ShButton variant={VARIANT[variant]} size={sizeFor(variant, size)} className={className} {...p} />;
+/** `loading` shows a spinner, blocks repeat presses and says "busy" to assistive tech. `pulse` adds a soft attention ring for the one next step on a screen; use it once per screen. */
+export function Button({ variant = "secondary", size, className, loading, pulse, children, onClick, ...p }: Omit<React.ComponentProps<typeof ShButton>, "variant" | "size"> & { variant?: Variant; size?: Size; loading?: boolean; pulse?: boolean }) {
+  // A banner or the Control Centre can swallow the first tap, so people tap again. While an async action is still running, the second tap does nothing.
+  const running = useRef(false);
+  const guarded: typeof onClick = onClick && ((e) => {
+    if (running.current) { e.preventDefault(); return; }
+    const out = (onClick as (ev: typeof e) => unknown)(e);
+    if (out && typeof (out as PromiseLike<unknown>).then === "function") { running.current = true; const done = () => { running.current = false; }; (out as PromiseLike<unknown>).then(done, done); }
+  });
+  return (
+    <ShButton variant={VARIANT[variant]} size={sizeFor(variant, size)} className={cn("relative", pulse && !loading && !p.disabled && "btn-pulse", className)} aria-busy={loading || undefined} onClick={loading ? (e) => e.preventDefault() : guarded} {...p}>
+      {/* The label keeps its space while the spinner sits on top, so the button never changes size. */}
+      <span className={cn("inline-flex items-center gap-[inherit]", loading && "invisible")}>{children}</span>
+      {loading && <span className="absolute inset-0 grid place-items-center"><Spinner label="Working" /></span>}
+    </ShButton>
+  );
 }
 
 export function LinkButton({ href, variant, size, className, children, onClick }: { href: string; variant?: Variant; size?: Size; className?: string; children: ReactNode; onClick?: () => void }) {
@@ -49,8 +65,8 @@ const EASE = [0.23, 1, 0.32, 1] as const;
 /** House spring: snappy, settles well under 220ms. */
 export const SPRING = { type: "spring", stiffness: 380, damping: 30 } as const;
 /** shadcn Card. It does not animate in: content should be there the moment the screen is. */
-export function Card({ className, children, interactive, ...p }: React.HTMLAttributes<HTMLDivElement> & { /** Use on cards that are clickable. */ interactive?: boolean }) {
-  return <ShCard className={cn("gap-0 py-0", interactive && "squish cursor-pointer hover:bg-muted/40 active:bg-muted/60", className)} {...p}>{children}</ShCard>;
+export function Card({ className, children, interactive, onPointerMove, ...p }: React.HTMLAttributes<HTMLDivElement> & { /** Use on cards that are clickable. */ interactive?: boolean }) {
+  return <ShCard className={cn("gap-0 py-0", interactive && "squish spotlight cursor-pointer hover:bg-muted/40 active:bg-muted/60", className)} onPointerMove={interactive ? (e) => { trackSpotlight(e); onPointerMove?.(e); } : onPointerMove} {...p}>{children}</ShCard>;
 }
 
 /** Number that rolls to its value with a spring (useSpring) on mount and on every change. Tabular digits keep it from jittering; reduced motion jumps straight to the value. */
@@ -91,6 +107,7 @@ export function Delta({ pct, limit = 5 }: { pct: number | null; limit?: number }
 /** Table row / list item that staggers in. `i` is the row index (capped so long lists don't lag). */
 export function MotionRow({ className, children, onClick, href }: { i?: number; className?: string; children: ReactNode; onClick?: () => void; href?: string }) {
   const router = useRouter();
+  const still = useStill();
   // A whole row is clickable, but it behaves like a link: Cmd/Ctrl/Shift-click and middle-click open a new tab, and clicks on the real
   // links and buttons inside the row are left to them. (The row's own <a> keeps keyboard, right-click "copy link" and hover previews working.)
   const open = (e: React.MouseEvent) => {
@@ -99,14 +116,15 @@ export function MotionRow({ className, children, onClick, href }: { i?: number; 
     router.push(href);
   };
   return (
-    <tr data-nav-row tabIndex={-1} onClick={href ? open : onClick} onAuxClick={href ? (e) => { if (e.button === 1) open(e); } : undefined} className={className}>{children}</tr>
+    <motion.tr layout={still ? false : "position"} transition={SPRING} data-nav-row tabIndex={-1} onClick={href ? open : onClick} onAuxClick={href ? (e) => { if (e.button === 1) open(e); } : undefined} className={className}>{children}</motion.tr>
   );
 }
 export function MotionBlock({ className, children }: { i?: number; className?: string; children: ReactNode }) {
   return <div className={className}>{children}</div>;
 }
 export function MotionItem({ className, children }: { i?: number; className?: string; children: ReactNode }) {
-  return <li data-nav-row tabIndex={-1} className={className}>{children}</li>;
+  const still = useStill();
+  return <motion.li layout={still ? false : "position"} transition={SPRING} data-nav-row tabIndex={-1} className={className}>{children}</motion.li>;
 }
 
 /** Filter tabs with a sliding active pill (shared layout animation). */
@@ -297,11 +315,13 @@ export function Reveal({ children, className }: { children: ReactNode; className
 }
 
 /** Expanding section: a real button (aria-expanded) + Framer height/opacity reveal. */
-export function Disclosure({ title, subtitle, aside, defaultOpen = false, keepMounted = false, open: controlledOpen, onOpenChange, children, className }: { title: ReactNode; subtitle?: ReactNode; aside?: ReactNode; defaultOpen?: boolean; keepMounted?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode; className?: string }) {
+export function Disclosure({ title, subtitle, aside, defaultOpen = false, keepMounted = false, lazy = false, open: controlledOpen, onOpenChange, children, className }: { title: ReactNode; subtitle?: ReactNode; aside?: ReactNode; defaultOpen?: boolean; keepMounted?: boolean; /** With keepMounted: build the content the first time it is opened, then keep it. */ lazy?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode; className?: string }) {
   const [localOpen, setLocalOpen] = useState(defaultOpen);
   const open = controlledOpen ?? localOpen;
   const toggle = () => controlledOpen === undefined ? setLocalOpen((o) => !o) : onOpenChange?.(!open);
   const id = useId();
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true); // adjusted while rendering, so the content is there for the first frame of the opening
   return (
     <section className={cn("overflow-hidden rounded-xl bg-card", className)}>
       <button type="button" data-haptic="medium" aria-expanded={open} aria-controls={id} onClick={toggle}
@@ -309,7 +329,7 @@ export function Disclosure({ title, subtitle, aside, defaultOpen = false, keepMo
         <span><span className="block text-sm font-semibold">{title}</span>{subtitle && <span className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</span>}</span>
         <span className="flex shrink-0 items-center gap-3 self-center">{aside}<ChevronDown className={cn("size-4 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden /></span>
       </button>
-      {keepMounted ? <motion.div id={id} initial={false} animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }} transition={SPRING} style={{ overflow: "hidden" }} aria-hidden={!open} inert={!open}><div className="border-t p-4 sm:p-5">{children}</div></motion.div>
+      {keepMounted ? <motion.div id={id} initial={false} animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }} transition={SPRING} style={{ overflow: "hidden" }} aria-hidden={!open} inert={!open}><div className="border-t p-4 sm:p-5">{(!lazy || opened) && children}</div></motion.div>
         : <AnimatePresence initial={false}>{open && <Reveal><div id={id} className="border-t p-4 sm:p-5">{children}</div></Reveal>}</AnimatePresence>}
     </section>
   );

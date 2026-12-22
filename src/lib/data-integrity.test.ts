@@ -75,7 +75,7 @@ describe("fuzzed invoices", () => {
       const a = audits[i.id];
       const ids = a.findings.map((f) => f.id);
       if (new Set(ids).size !== ids.length) bad.push(`${i.id}: duplicate finding ids`);
-      if ((a.classification === "CLEAR") !== (a.findings.length === 0)) bad.push(`${i.id}: classification ${a.classification} with ${a.findings.length} findings`);
+      if ((a.classification === "CLEAR") !== (a.findings.filter((f) => !f.informational).length === 0)) bad.push(`${i.id}: classification ${a.classification} with ${a.findings.length} findings`);
       for (const f of a.findings) {
         const text = JSON.stringify(f);
         if (/NaN|Infinity|undefined|\[object/.test(text)) bad.push(`${i.id}/${f.ruleId}: bad text in finding`);

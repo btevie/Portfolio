@@ -1,4 +1,5 @@
 "use client";
+import { CuteScan } from "@/components/ui/cute-icons";
 import { markBackedUp } from "@/lib/backup";
 import { casesCsv, invoicesCsv } from "@/lib/bulk";
 import { todayISO } from "@/lib/calendar-date";
@@ -10,10 +11,9 @@ import { getMoneyState } from "@/lib/money/store";
 import { subActions } from "@/lib/subs/store";
 import { notify } from "@/lib/toast";
 import { isTypingTarget } from "@/lib/keys";
-import { CuteScan } from "@/components/ui/cute-icons";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCheck, Download, Filter, Lock, FileSpreadsheet, FileText, ListChecks, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
+import { CheckCheck, Download, FileSpreadsheet, FileText, Filter, LayoutDashboard, ListChecks, Lock, PiggyBank, Search, Settings, Store, type LucideIcon, Upload, Wallet } from "lucide-react";
 import { openAuditProof } from "@/components/quant/audit-proof-open";
 import { openFrontier3 } from "@/components/quant/frontier3-open";
 import { openFrontier4 } from "@/components/quant/frontier4-open";

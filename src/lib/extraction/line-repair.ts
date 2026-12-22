@@ -29,14 +29,17 @@ export function joinWrappedLines(lines: string[]): { lines: string[]; joined: nu
     const cur = lines[n], next = lines[n + 1];
     if (n > 0 && next !== undefined && /\p{L}{3}/u.test(cur) && !AMOUNT.test(cur) && !PRICED.test(cur) && (cur.match(HEADER)?.length ?? 0) < 2 && !/[:?!]\s*$/.test(cur) && !DATEISH.test(cur)
       && FIGURES_ONLY.test(next) && AMOUNT.test(next) && !DATEISH.test(next)) {
-      out.push(`${cur}  ${next}`); joined++; n++;
+      // A bracketed remark belongs to the name on the line above it (never the first line, which is usually the vendor).
+      const head = cur.startsWith("(") && out.length > 1 && !AMOUNT.test(out[out.length - 1]) && !PRICED.test(out[out.length - 1]) && !/[:?!]\s*$/.test(out[out.length - 1]) && (out[out.length - 1].match(HEADER)?.length ?? 0) < 2 ? `${out.pop()!} ` : "";
+      out.push(`${head}${cur}  ${next}`); joined++; n++;
     } else out.push(cur);
   }
   return { lines: out, joined };
 }
 
 export interface LineCheck {
-  confidence: "high" | "medium" | "low";
+  /** "unreconciled": the bill as a whole does not add up, so no line on it is vouched for. */
+  confidence: "high" | "medium" | "low" | "unreconciled";
   reason: string;
   /** One-tap corrections that make the line add up. The person picks; nothing is applied on its own. */
   fixes: { field: "total" | "unitPrice" | "quantity"; value: string }[];
@@ -45,7 +48,13 @@ export interface LineCheck {
 type Row = { description: string; quantity: string; unitPrice: string; total: string };
 const clean = (v: string) => v.trim().replace(",", ".");
 
-export function checkLine(row: Row): LineCheck {
+export function checkLine(row: Row, reconciled = true): LineCheck {
+  const own = checkRow(row);
+  if (reconciled) return own;
+  return { ...own, confidence: "unreconciled", reason: own.confidence === "high" ? "The bill's total does not reconcile with its lines" : `${own.reason}. The bill's total does not reconcile either` };
+}
+
+function checkRow(row: Row): LineCheck {
   const [q, u, t] = [row.quantity, row.unitPrice, row.total].map(clean);
   if (![q, u, t].every((v) => isValidDecimal(v) && !v.startsWith("-"))) return { confidence: "low", reason: "A figure is missing or is not a number", fixes: [] };
   const diff = D(q).times(D(u)).minus(D(t)).abs();

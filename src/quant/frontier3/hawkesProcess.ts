@@ -1,11 +1,12 @@
 /** Marked Hawkes process with an exponential kernel, fitted by EM. λ(t) = μ + Σ_{tᵢ<t} α κᵢ β e^(−β(t−tᵢ)), marks scaled to mean 1 so η = α. */
+import { neumaierSum } from "@/quant/level19/stable";
 export interface Event { t: number; mark?: number }
 export interface Hawkes { mu: number; alpha: number; beta: number; eta: number; multiplier: number; logLik: number; halfLife: number; iterations: number; events: number }
 export const MAX_ETA = 0.95;
 
 const prepare = (events: Event[]) => {
   const sorted = [...events].sort((a, b) => a.t - b.t);
-  const mean = sorted.reduce((s, e) => s + (e.mark ?? 1), 0) / (sorted.length || 1) || 1;
+  const mean = neumaierSum(sorted.map((e) => e.mark ?? 1)) / (sorted.length || 1) || 1;
   return sorted.map((e) => ({ t: e.t, k: (e.mark ?? 1) / mean }));
 };
 

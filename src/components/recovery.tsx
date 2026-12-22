@@ -4,6 +4,7 @@ import { DisputeOutcomes } from "@/components/insights-panels";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { SavingsCard } from "@/components/savings-card";
 import { WinsReport } from "@/components/wins-report";
+import { YearCatches } from "@/components/year-catches";
 import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -17,6 +18,7 @@ import { nextAction, caseAging, caseFigures } from "@/lib/recovery";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { actions, useAppState } from "@/lib/data/store";
 import { ClawbackWatch } from "@/components/dispute-outcome-panel";
+import { CaseChainPanel } from "@/components/odds/case-chain-panel";
 import { cn } from "@/lib/cn";
 import { loopStage, pendingWithVendor } from "@/lib/loop";
 import { LoopSteps } from "@/components/loop-steps";
@@ -75,7 +77,7 @@ const STATE: Record<Exclude<RecoveryStatus, "dismissed">, { label: string; Icon:
   recovered: { label: "Dispute resolved", Icon: Check, badge: "bg-primary text-primary-foreground" },
 };
 
-const FILTERS = [{ value: "all", label: "All", tile: "Disputes" }, { value: "pending", label: "Pending", tile: "Pending" }, { value: "resolved", label: "Resolved", tile: "Resolved" }] as const;
+const FILTERS = [{ value: "all", label: "All", tile: "Disputes" }, { value: "pending", label: "Open", tile: "Open" }, { value: "resolved", label: "Resolved", tile: "Resolved" }] as const;
 type Filter = (typeof FILTERS)[number]["value"];
 
 const PAGE_SIZE = 8;
@@ -131,6 +133,7 @@ export function Recovery() {
 
       <p className="mb-2 text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check quotes and statements</Link></p>
       <ClawbackWatch />
+      <CaseChainPanel />
       <CreditWaitList records={state.recovery} />
       <div className="grid grid-cols-1 gap-3">
         <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
@@ -200,7 +203,7 @@ export function Recovery() {
           <div role="group" aria-label="Filter disputes" className="flex gap-2">
             {FILTERS.map((f) => (
               <motion.button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => show(f.value)} whileTap={{ scale: 0.94 }}
-                className={cn("relative min-h-11 min-w-20 cursor-pointer rounded-full px-5 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter === f.value ? "text-background" : "bg-card hover:bg-muted")}>
+                className={cn("relative min-h-11 min-w-20 cursor-pointer rounded-full px-5 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter === f.value ? "text-btn-ink" : "bg-card hover:bg-muted")}>
                 {filter === f.value && <motion.span layoutId="case-filter" aria-hidden className="absolute inset-0 rounded-full bg-selected" transition={SPRING} />}
                 <span className="relative">{f.label}</span></motion.button>
             ))}
@@ -218,7 +221,7 @@ export function Recovery() {
           {state.recovery.length === 0 ? (
             <Card className="mt-3"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
           ) : list.length === 0 ? (
-            <div className="mt-3 space-y-3 rounded-xl bg-card px-4 py-6"><p className="text-center text-sm text-muted-foreground">{lateOnly ? "No overdue follow-ups here." : `No ${filter === "resolved" ? "resolved" : "pending"} disputes.`}</p><ContinueOn bare title="Try this instead" steps={[...(lateOnly ? [{ id: "all-open", label: "Show every case in this list", count: groups[filter].length, onClick: () => setLateOnly(false) }] : []), ...(filter !== "all" && groups.all.length ? [{ id: "all", label: "Show all disputes", count: groups.all.length, onClick: () => show("all") }] : []), ...(filter === "resolved" && groups.pending.length ? [{ id: "pending", label: "See your pending disputes", count: groups.pending.length, onClick: () => show("pending") }] : []), ...(filter === "pending" && groups.resolved.length ? [{ id: "resolved", label: "Look back at closed cases", count: groups.resolved.length, onClick: () => show("resolved") }] : []), { id: "upload", label: "Check another bill", href: "/invoices/new" }].slice(0, 3)} /></div>
+            <div className="mt-3 space-y-3 rounded-xl bg-card px-4 py-6"><p className="text-center text-sm text-muted-foreground">{lateOnly ? "No overdue follow-ups here." : `No ${filter === "resolved" ? "resolved" : "open"} disputes.`}</p><ContinueOn bare title="Try this instead" steps={[...(lateOnly ? [{ id: "all-open", label: "Show every case in this list", count: groups[filter].length, onClick: () => setLateOnly(false) }] : []), ...(filter !== "all" && groups.all.length ? [{ id: "all", label: "Show all disputes", count: groups.all.length, onClick: () => show("all") }] : []), ...(filter === "resolved" && groups.pending.length ? [{ id: "pending", label: "See your open disputes", count: groups.pending.length, onClick: () => show("pending") }] : []), ...(filter === "pending" && groups.resolved.length ? [{ id: "resolved", label: "Look back at closed cases", count: groups.resolved.length, onClick: () => show("resolved") }] : []), { id: "upload", label: "Check another bill", href: "/invoices/new" }].slice(0, 3)} /></div>
           ) : (
             <div className="mt-3 rounded-xl bg-card px-4">
               <ul aria-label="Cases" className="divide-y divide-border">
@@ -259,6 +262,7 @@ export function Recovery() {
         </section>
 
         <div className="empty:hidden [&>section]:mb-0"><SavingsCard /></div>
+        <div className="empty:hidden"><YearCatches /></div>
         <div className="empty:hidden"><WinsReport /></div>
         <div className="empty:hidden"><DisputeOutcomes /></div>
       </div>

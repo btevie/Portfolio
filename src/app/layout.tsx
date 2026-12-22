@@ -1,9 +1,10 @@
 import { DevSupport } from "@/components/dev-support";
 import type { Metadata, Viewport } from "next";
-import { Fira_Code, Fredoka, Nunito } from "next/font/google";
+import { Archivo, Fira_Code } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { PwaRegister } from "@/components/pwa-register";
+import { ResumeGuard } from "@/components/resume-guard";
 import { MirrorRestore } from "@/components/mirror-restore";
 import { LockGate } from "@/components/lock-gate";
 import { SecurityBootstrap } from "@/components/security-bootstrap";
@@ -12,8 +13,7 @@ import { StorageGate } from "@/components/storage-gate";
 import { cn } from "@/lib/utils";
 import { headers } from "next/headers";
 
-const body = Nunito({ subsets: ["latin"], variable: "--font-body" });
-const display = Fredoka({ subsets: ["latin"], variable: "--font-display" });
+const body = Archivo({ subsets: ["latin"], variable: "--font-body" });
 const firaCode = Fira_Code({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-fira-code" });
 
 const siteUrl = (() => { try { return process.env.OVERBILL_PUBLIC_URL ? new URL(process.env.OVERBILL_PUBLIC_URL) : undefined; } catch { return undefined; } })();
@@ -29,12 +29,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary", title: "Overbill", description: "Check invoices for overcharges before you pay.", images: ["/logo.jpg"] },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#e9f4ea", colorScheme: "dark light" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f5f6f6", colorScheme: "dark light" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined; // per-request CSP nonce set in proxy.ts (also makes pages render per request)
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning className={cn("h-full", "antialiased", "font-sans", body.variable, firaCode.variable, display.variable)}>
+    <html lang="en" data-theme="light" suppressHydrationWarning className={cn("h-full", "antialiased", "font-sans", body.variable, firaCode.variable)}>
       <head suppressHydrationWarning>{/* Blocking on purpose: sets the theme before first paint. Same-origin file, nonce-checked by the CSP. */}{/* eslint-disable @next/next/no-sync-scripts */}
         <script nonce={nonce} src="/tt-init.js" suppressHydrationWarning />
         <script nonce={nonce} src="/theme-init.js" suppressHydrationWarning />{/* eslint-enable @next/next/no-sync-scripts */}</head>
@@ -46,6 +46,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <PrivacyGuard />
             <AppShell>{children}</AppShell>
             <PwaRegister />
+            <ResumeGuard />
             <MirrorRestore />
           </StorageGate>
         </LockGate>

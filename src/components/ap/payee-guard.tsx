@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import type { AppState, PayDetails, PayMethod, Vendor } from "@/lib/types";
 import { Button, Card, Pill, SectionHeader, fieldClass } from "@/components/ui";
 
-const METHODS: { value: PayMethod | ""; label: string }[] = [{ value: "", label: "Not set" }, { value: "bank_transfer", label: "Bank transfer" }, { value: "direct_debit", label: "Direct debit" }, { value: "card", label: "Card" }, { value: "cheque", label: "Cheque" }, { value: "other", label: "Other" }];
+const METHODS: { value: PayMethod | ""; label: string }[] = [{ value: "", label: "Not set" }, { value: "bank_transfer", label: "Bank transfer" }, { value: "direct_debit", label: "Direct debit" }, { value: "card", label: "Card" }, { value: "cheque", label: "Cheque" }, { value: "mobile_wallet", label: "Mobile wallet or QR" }, { value: "other", label: "Other" }];
 const maskIban = (i: string) => `${i.slice(0, 4)} … ${i.slice(-4)}`;
 
 /** The vendor's confirmed payment route, and how each recent bill compares with it. */
@@ -90,11 +90,12 @@ export function PayeeGuard({ vendor, state }: { vendor: Vendor; state: AppState 
 function TypedDetails({ invoiceId, current }: { invoiceId: string; current?: PayDetails }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState<PayDetails>({});
-  if (!open) return <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setF({ iban: current?.iban ?? "", payee: current?.payee ?? "", method: current?.method }); setOpen(true); }}>{current ? "Edit details I typed" : "Type the details from the bill"}</button>;
+  if (!open) return <button type="button" className="font-medium text-primary hover:underline" onClick={() => { setF({ iban: current?.iban ?? "", payee: current?.payee ?? "", method: current?.method, reference: current?.reference ?? "" }); setOpen(true); }}>{current ? "Edit details I typed" : "Type the details from the bill"}</button>;
   return (
     <form className="flex w-full flex-wrap items-end gap-2" aria-label="Payment details on this bill" onSubmit={(e) => { e.preventDefault(); actions.setPayDetails(invoiceId, f); setOpen(false); }}>
       <input aria-label="IBAN on the bill" placeholder="IBAN" className={cn(fieldClass, "h-9 w-56")} value={f.iban ?? ""} onChange={(e) => setF({ ...f, iban: e.target.value })} spellCheck={false} />
       <input aria-label="Payee on the bill" placeholder="Payee" className={cn(fieldClass, "h-9 w-44")} value={f.payee ?? ""} onChange={(e) => setF({ ...f, payee: e.target.value })} maxLength={80} />
+      <input aria-label="Payment reference on the bill" placeholder="Payment reference" className={cn(fieldClass, "h-9 w-48")} value={f.reference ?? ""} onChange={(e) => setF({ ...f, reference: e.target.value })} maxLength={60} spellCheck={false} />
       <select aria-label="Payment method on the bill" className={cn(fieldClass, "h-9 w-36")} value={f.method ?? ""} onChange={(e) => setF({ ...f, method: (e.target.value || undefined) as PayMethod | undefined })}>{METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</select>
       <Button type="submit" size="sm">Save</Button><Button type="button" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
       {current && <Button type="button" size="sm" onClick={() => { actions.setPayDetails(invoiceId, null); setOpen(false); }}>Remove</Button>}

@@ -56,14 +56,14 @@ describe("action center", () => {
   const audits = auditAll(seed);
   const queue = actionQueue(seed, audits);
 
-  it("ranks unpaid before paid, then severity, then due date", () => {
+  it("ranks unpaid before paid, then severity, then most money at risk, then due date", () => {
     expect(queue.length).toBeGreaterThan(0);
     const sev = { high: 0, medium: 1, low: 2 } as const;
     for (let i = 1; i < queue.length; i++) {
       const a = queue[i - 1], b = queue[i];
-      const key = (x: typeof a) => [Number(x.invoice.paymentStatus === "paid"), sev[x.finding.severity], x.invoice.dueDate];
-      const [pa, sa, da] = key(a), [pb, sb, db] = key(b);
-      expect(pa < pb || (pa === pb && (sa < sb || (sa === sb && String(da) <= String(db))))).toBe(true);
+      const key = (x: typeof a) => [Number(x.invoice.paymentStatus === "paid"), sev[x.finding.severity], -Number(x.finding.amountAtRisk), x.invoice.dueDate];
+      const [pa, sa, ma, da] = key(a), [pb, sb, mb, db] = key(b);
+      expect(pa < pb || (pa === pb && (sa < sb || (sa === sb && (ma < mb || (ma === mb && String(da) <= String(db))))))).toBe(true);
     }
   });
 

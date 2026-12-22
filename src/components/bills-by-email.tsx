@@ -1,4 +1,5 @@
 "use client";
+import { cleanOtp } from "@/lib/otp-code";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ClipboardCopy, Inbox, Mail } from "lucide-react";
@@ -61,7 +62,7 @@ export function BillsByEmail() {
     if (files.length) router.push("/invoices/new"); else setMsg(failed ? "Could not fetch those bills. Try again." : "Nothing to check.");
   });
   async function prove() {
-    const r = await authPost("reauth", { password: proof, ...(proofCode ? { code: proofCode } : {}) });
+    const r = await authPost("reauth", { password: proof, ...(proofCode ? { code: cleanOtp(proofCode) } : {}) });
     if (!r.ok) { setMsg(r.error ?? "Could not confirm."); return; }
     const again = stepUp; setStepUp(null); setProof(""); setProofCode("");
     if (again === "rotate") await rotate(); else if (again === "connect") await connect();

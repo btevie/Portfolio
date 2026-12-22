@@ -13,7 +13,9 @@
     "build:sandbox": "node scripts/build-sandbox.mjs",
     "prebuild": "node scripts/build-sandbox.mjs",
     "predev": "node scripts/build-sandbox.mjs",
-    "eval": "vitest run src/lib/audit/eval src/lib/extraction/eval"
+    "eval": "vitest run src/lib/audit/eval src/lib/extraction/eval",
+    "fixtures:ingest": "tsx scripts/ingest-fixtures.ts",
+    "test:golden": "SCORECARD=1 vitest run src/lib/fixtures"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

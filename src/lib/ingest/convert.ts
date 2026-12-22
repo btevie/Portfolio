@@ -9,9 +9,10 @@ import { convertImage, type Decoder, browserDecode } from "./images";
 import { msgToEml } from "./msg";
 import { readWorkbook, rowsToCsv, trimToTable } from "./sheets";
 import { looksLikeOfx, looksLikeQif, ofxToStatement, qifToStatement } from "./statements";
+import { camtToStatement, looksLikeCamt, looksLikeMt940, mt940ToStatement } from "./bank-formats";
 
 export const SHEET_EXT = ["xlsx", "xlsm", "xls", "ods", "tsv"] as const;
-export const STATEMENT_EXT = ["ofx", "qbo", "qif"] as const;
+export const STATEMENT_EXT = ["ofx", "qbo", "qif", "sta", "mt940", "940"] as const;
 export const DOCUMENT_EXT = ["docx", "rtf", "txt", "html", "htm"] as const;
 export const IMAGE_EXT = ["png", "jpg", "jpeg", "webp", "heic", "heif", "tif", "tiff", "bmp"] as const;
 export const INTAKE_EXT = ["pdf", "csv", "xml", "eml", "msg", "zip", ...SHEET_EXT, ...STATEMENT_EXT, ...DOCUMENT_EXT, ...IMAGE_EXT] as const;
@@ -59,7 +60,7 @@ export async function convertFile(f: File, opts: ConvertOptions = {}): Promise<C
   const out = empty();
   const ext = extOf(f.name);
   const reject = (reason: string) => { out.rejected.push({ name: f.name, reason }); return out; };
-  if (!isIntake(f.name)) return reject(`"${f.name}" isn't a type Overbill can read. Use a PDF, photo, spreadsheet (xlsx, xls, ods, csv), bank file (ofx, qbo, qif), Word, RTF, text or web page, saved email (eml, msg) or ZIP.`);
+  if (!isIntake(f.name)) return reject(`"${f.name}" isn't a type Overbill can read. Use a PDF, photo, spreadsheet (xlsx, xls, ods, csv), bank file (ofx, qbo, qif, camt xml, mt940), Word, RTF, text or web page, saved email (eml, msg) or ZIP.`);
   if (f.size === 0) return reject(`"${f.name}" is empty.`);
   if (f.size > MAX_INTAKE_BYTES) return reject(`"${f.name}" is larger than ${MAX_INTAKE_BYTES / 1024 / 1024} MB.`);
   try {
@@ -67,6 +68,8 @@ export async function convertFile(f: File, opts: ConvertOptions = {}): Promise<C
     const head = new Uint8Array(buf, 0, Math.min(buf.byteLength, 2048));
     const isText = !head.includes(0) || (head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff) || looksUtf16le(head);
 
+    // A bank statement in ISO 20022 (camt) is XML too: tell it apart from an e-invoice by its root element.
+    if (ext === "xml" && isText && looksLikeCamt(decodeText(buf).slice(0, 20_000))) { const s = camtToStatement(decodeText(buf)); out.statements.push({ name: f.name, csv: s.csv, rows: s.rows }); out.notes.push(...s.notes.map((n) => `${f.name}: ${n}`)); return out; }
     if (ext === "pdf" || ext === "xml" || ext === "eml" || ext === "zip") { out.files.push(f); return out; }
     if (ext === "msg") { out.files.push(makeFile(f.name.replace(/\.msg$/i, ".eml"), msgToEml(buf))); out.notes.push(`${f.name} was opened as an Outlook message on this device.`); return out; }
 
@@ -82,12 +85,14 @@ export async function convertFile(f: File, opts: ConvertOptions = {}): Promise<C
     if (ext === "html" || ext === "htm") { const d = htmlToText(decodeText(buf)); out.texts.push({ name: f.name, text: d.text }); out.notes.push(...d.notes.map((n) => `${f.name}: ${n}`)); return out; }
 
     if (ext === "ofx" || ext === "qbo") { const s = ofxToStatement(decodeText(buf)); out.statements.push({ name: f.name, csv: s.csv, rows: s.rows }); out.notes.push(...s.notes.map((n) => `${f.name}: ${n}`)); return out; }
+    if (ext === "sta" || ext === "mt940" || ext === "940") { const s = mt940ToStatement(decodeText(buf)); out.statements.push({ name: f.name, csv: s.csv, rows: s.rows }); out.notes.push(...s.notes.map((n) => `${f.name}: ${n}`)); return out; }
     if (ext === "qif") { const s = qifToStatement(decodeText(buf)); out.statements.push({ name: f.name, csv: s.csv, rows: s.rows }); out.notes.push(...s.notes.map((n) => `${f.name}: ${n}`)); return out; }
 
     if (ext === "txt") {
       if (!isText) return reject(`"${f.name}" is not a text file.`);
       const t = decodeText(buf);
       if (looksLikeOfx(t)) { const s = ofxToStatement(t); out.statements.push({ name: f.name, csv: s.csv, rows: s.rows }); return out; }
+      if (looksLikeMt940(t)) { const s = mt940ToStatement(t); out.statements.push({ name: f.name, csv: s.csv, rows: s.rows }); out.notes.push(...s.notes.map((n) => `${f.name}: ${n}`)); return out; }
       if (looksLikeQif(t)) { const s = qifToStatement(t); out.statements.push({ name: f.name, csv: s.csv, rows: s.rows }); return out; }
       if (looksDelimited(t)) { route(out, f.name, delimitedRows(t), `"${f.name}"`); return out; }
       out.texts.push({ name: f.name, text: plainToText(buf).text }); return out;

@@ -41,12 +41,13 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
 
   // Held in the pay run until both checks are ticked.
   await page.goto("/pay-run");
-  await expect(page.getByText(/Medical bill, waiting on you: itemised bill not received yet and insurer statement not matched yet/)).toBeVisible();
+  await expect(page.getByText(/Medical bill, waiting on you: insurer statement not matched yet/)).toBeVisible();
 
   await page.goto("/invoices/inv-lumen-7");
   await openChecks(page);
-  await page.getByLabel("I received an itemised bill").check();
-  await page.getByLabel(/I matched my insurer's statement/).check();
+  await expect(page.getByLabel("I received an itemised bill")).toBeChecked(); // ticked from the bill's own lines
+  await expect(tracker).toContainText("lines on this bill");
+  await page.getByLabel(/I matched my insurer statement/).check();
   await expect(tracker).toContainText("ticked by you on");
   await page.goto("/pay-run");
   await expect(page.getByText(/Medical bill, waiting on you/)).toHaveCount(0);

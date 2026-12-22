@@ -12,6 +12,7 @@ async function confirm(page: Page) {
     await page.waitForTimeout(400);
   }
 }
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("overbill:first-open", "1")); }); // the first-bill auto-open is tested on its own below
 const locked = { name: "locked.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n1 0 obj\n<< >>\nendobj\ntrailer\n<< /Root 1 0 R /Encrypt 9 0 R >>\n%%EOF") };
 
 test("a locked PDF, an empty file and a good CSV in one drop: the good one is read, the others say what to do", async ({ page }) => {
@@ -57,4 +58,16 @@ test("a repeat offers Skip, Keep separate and, for a corrected total, Link as re
   for (const name of ["Skip", "Keep separate", "Link as revision"]) await expect(prompt.getByRole("button", { name })).toBeVisible();
   await prompt.getByRole("button", { name: "Link as revision" }).click();
   await expect(page.getByText(/Linked as a revision/)).toBeVisible();
+});
+
+test("the first bill someone checks opens by itself, once", async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem("overbill:first-open"));
+  await page.goto("/invoices/new");
+  await page.getByLabel("Choose invoice files").setInputFiles([csv("Hosting", "10.00")]);
+  const save = page.getByRole("button", { name: "Check this bill" });
+  await expect(save.first()).toBeVisible({ timeout: 20_000 });
+  const box = page.getByRole("checkbox", { name: /I checked the highlighted fields/ }).first();
+  if (await box.count()) await box.check();
+  await save.first().click();
+  await expect(page).toHaveURL(/\/invoices\/(?!new(?:[?#]|$))[^/]+$/, { timeout: 20_000 });
 });

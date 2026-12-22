@@ -192,7 +192,7 @@ function DossierSection({ state, dossier }: { state: AppState; dossier: ReturnTy
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" size="sm" disabled={!dossier.items.length} onClick={() => { downloadBlob(dossierHtml(dossier, state, { redact }), `overbill-dossier-${stamp}.html`, "text/html"); }}>Download dossier</Button>
-        <Button size="sm" disabled={!dossier.items.length} onClick={() => downloadBlob(dossierJson(dossier), `overbill-dossier-${stamp}.json`, "application/json")}>Download data (JSON)</Button>
+        <Button size="sm" disabled={!dossier.items.length} onClick={() => downloadBlob(dossierJson(dossier, redact ? state : undefined), `overbill-dossier-${redact ? "redacted-" : ""}${stamp}.json`, "application/json")}>Download data (JSON)</Button>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={redact} onChange={(e) => setRedact(e.target.checked)} /> Hide names and numbers</label>
       </div>
       <LimitRow label="Claim size that counts as high-value (default 500)" kind="highValue" currencies={currencies.length ? currencies : [state.settings.currency]} state={state} />

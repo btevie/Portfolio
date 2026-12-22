@@ -1,3 +1,4 @@
+import { residualOf } from "../audit/reconcile-gate";
 import { cleanPayloads } from "../niche/validate";
 import { cleanPayDetails } from "../ap/payee-drift";
 import { normalizeVendor } from "../audit/normalize";
@@ -26,7 +27,10 @@ export function buildInvoice(e: ExtractedInvoice, state: AppState, createdAt = D
     id, vendorId: vendor.id, vendorName: vendor.name, number, date: e.date, dueDate: e.dueDate, currency: e.currency,
     lineItems: e.lines.map((l, i) => ({ ...l, description: cleanText(l.description, MAX_DESC_CHARS), id: `${id}-l${i + 1}` })),
     subtotal: e.subtotal, discounts: e.discounts, fees: e.fees, taxAmount: e.taxAmount, taxRate: e.taxRate, total: e.total,
-    paymentStatus: "unpaid", ...(e.isCredit ? { isCredit: true } : {}), source: "upload", ...(e.medical ? { medical: true } : {}), ...(e.confirmedFields?.length ? { uncertainFields: [...e.confirmedFields] } : {}), ...(e.payDetails && cleanPayDetails(e.payDetails) ? { payDetails: cleanPayDetails(e.payDetails)! } : {}), ...(e.notes?.length || aliasNote ? { readNotes: [...(aliasNote ? [aliasNote] : []), ...(e.notes ?? [])].slice(0, 10).map((n) => cleanText(n, 300)) } : {}), ...(cleanPayloads(e.payloads) ? { payloads: cleanPayloads(e.payloads)! } : {}), ...(e.paymentTerms?.trim() ? { paymentTerms: cleanText(e.paymentTerms, 200) } : {}), extraction: e.method === "mock-demo" ? "mock" : e.method, ...(e.method !== "mock-demo" && buildOrigin(e, fileName) ? { origin: buildOrigin(e, fileName)! } : {}), createdAt,
+    paymentStatus: "unpaid", ...(e.isCredit ? { isCredit: true } : {}), source: "upload", ...(e.medical ? { medical: true } : {}), ...(e.confirmedFields?.length ? { uncertainFields: [...e.confirmedFields] } : {}), ...(e.lowConfidence?.length ? { unconfirmedFields: [...e.lowConfidence] } : {}), ...(e.payDetails && cleanPayDetails(e.payDetails) ? { payDetails: cleanPayDetails(e.payDetails)! } : {}), ...(e.notes?.length || aliasNote ? { readNotes: [...(aliasNote ? [aliasNote] : []), ...(e.notes ?? [])].slice(0, 10).map((n) => cleanText(n, 300)) } : {}), ...(cleanPayloads(e.payloads) ? { payloads: cleanPayloads(e.payloads)! } : {}), ...(e.paymentTerms?.trim() ? { paymentTerms: cleanText(e.paymentTerms, 200) } : {}), extraction: e.method === "mock-demo" ? "mock" : e.method, ...(e.method !== "mock-demo" && buildOrigin(e, fileName) ? { origin: buildOrigin(e, fileName)! } : {}), createdAt,
   };
+  if (e.method === "ocr" && e.ocrConfidence !== undefined) invoice.ocrConfidence = e.ocrConfidence;
+  const residual = e.figuresConfirmed ? residualOf(invoice) : null;
+  if (residual) invoice.figuresConfirmed = residual.stamp;
   return { invoice, newVendor };
 }

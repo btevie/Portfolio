@@ -4,6 +4,8 @@
  * Pure and deterministic: no PDF library in here, which keeps it unit-testable.
  */
 
+import { normalizeSignMarkers } from "../engine/signed";
+import { RATE_MARK } from "./loose";
 import { MAX_LINE_CHARS } from "./limits";
 import { isCurrency } from "../currencies";
 import { D, sum } from "../audit/money";
@@ -25,7 +27,8 @@ export function textDate(v: string): string {
   const month = MONTHS[mon];
   return month && +day >= 1 && +day <= 31 ? `${year}-${String(month).padStart(2, "0")}-${day.padStart(2, "0")}` : v;
 }
-const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Outer bars of a drawn table ("| Total 82,73 |") are the frame, not a column: left on, the row is read as Overbill's own format and lost. */
+const clean = (s: string) => s.replace(/\s+/g, " ").trim().replace(/^[|¦│] ?/, "").replace(/ ?[|¦│]$/, "");
 const stripMoney = (s: string) => s.replace(/\b[A-Z]{3}\b/g, "").replace(/[€$£¥]/g, "").replace(/\s+/g, "");
 /** "9,00", "1.234,56" and "1,234.56" as numbers. Only used to add up several tax lines; single values pass through as written. */
 function toDecimal(a: string) {
@@ -79,7 +82,7 @@ const NOT_A_CHARGE = /\b(iban|bic|swift|btw|vat\s*(no|nr|number)|kvk|tel|phone|f
 
 export function pdfLinesToText(inputLines: string[]): string {
   const rawLines = inputLines.slice(0, 5_000).map((l) => (l.length > MAX_LINE_CHARS ? l.slice(0, MAX_LINE_CHARS) : l));
-  const lines = rawLines.flatMap((r) => splitLabelled(r)).map(clean).filter(Boolean);
+  const lines = rawLines.flatMap((r) => splitLabelled(r)).map((l) => normalizeSignMarkers(clean(l))).filter(Boolean);
   const out: string[] = [];
   const seen = new Set<string>();
   const taxRates: string[] = [], taxAmounts: string[] = [];
@@ -87,7 +90,7 @@ export function pdfLinesToText(inputLines: string[]): string {
 
   for (const l of lines) {
     // Tax line first: "Tax (21%) 11.34" / "VAT 21% 11.34" / "VAT: 11.34"
-    const tax = /^(?:tax|vat|gst|btw|mwst|ust)\b(?:\s+rate)?[^\dA-Za-z%-]*?(?:\(?(\d{1,2}(?:[.,]\d+)?)\s*%\)?)?[\s:]*([€$£¥]?\s*[\d.,]*\d)?\s*$/i.exec(l);
+    const tax = /^(?:tax|vat|gst|btw|mwst|ust)\b(?:\s+rate)?[^\dA-Za-z%-]*?(?:\(?(\d{1,2}(?:[.,]\d+)?)\s*%\)?)?(?:\s*(?:over|on|van)\s+(?:[€$£¥]|EUR)?\s*[\d.,]*\d)?[\s:]*([€$£¥]?\s*[\d.,]*\d)?\s*$/i.exec(l);
     if (tax && (tax[1] || tax[2])) {
       if (tax[1]) taxRates.push(tax[1].replace(",", "."));
       if (tax[2]) taxAmounts.push(stripMoney(tax[2]));
@@ -117,7 +120,7 @@ export function pdfLinesToText(inputLines: string[]): string {
       break;
     }
     if (matched) continue;
-    const times = /^(.*?[A-Za-z].*?)\s+(\d+(?:[.,]\d+)?)\s*[x×]\s*([€$£]?\d[\d.,]*)\s+([€$£]?\d[\d.,]*)$/i.exec(l);
+    const times = /^(.*?[A-Za-z].*?)\s+(\d+(?:[.,]\d+)?)\s*[x×]\s*([€$£]?\s?\d[\d.,]*)\s+([€$£]?\s?\d[\d.,]*)$/i.exec(l);
     if (times) { out.push(`${times[1]} | ${times[2]} | ${stripMoney(times[3])} | ${stripMoney(times[4])}`); continue; }
     // Item row: description then 3 numbers (qty, unit, total), or 2 equal numbers (qty 1).
     const [desc, nums] = splitTrailingNumbers(l);
@@ -130,7 +133,7 @@ export function pdfLinesToText(inputLines: string[]): string {
       // A description followed by one price ("Electricity usage 312 kWh  € 84,20"): utility bills, receipts and phone screenshots list
       // charges this way, with no quantity or unit price. The price must have two decimals, so dates, ids and page numbers are not taken for charges.
       const label = desc.replace(/\s*[€$£¥]\s*$/, "").trim();
-      if (nums.length === 1 && /^(?:\d{1,3}(?:[.,]\d{3})+|\d{1,9})[.,]\d{2}$/.test(nums[0]) && label.replace(/[^A-Za-z]/g, "").length >= 3 && !NOT_A_CHARGE.test(label)) { out.push(`${label} | 1 | ${nums[0]} | ${nums[0]}`); continue; }
+      if (nums.length === 1 && /^(?:\d{1,3}(?:[.,]\d{3})+|\d{1,9})[.,]\d{2}$/.test(nums[0]) && label.replace(/[^A-Za-z]/g, "").length >= 3 && !NOT_A_CHARGE.test(label.replace(RATE_MARK, ""))) { out.push(`${label} | 1 | ${nums[0]} | ${nums[0]}`); continue; }
     }
   }
   dropRollupRows(out);
@@ -151,7 +154,14 @@ export function groupIntoLines(items: { str: string; x: number; y: number; w: nu
   const rows: { y: number; parts: { x: number; w: number; str: string }[] }[] = [];
   for (const it of items) {
     if (!it.str.trim()) continue;
-    const row = rows.find((r) => Math.abs(r.y - it.y) < 2.5);
+    // The nearest baseline, not the first one within reach: with tight rows the first match can pull a price onto the row above.
+    let row: (typeof rows)[number] | undefined;
+    for (const r of rows) {
+      const dy = Math.abs(r.y - it.y);
+      // Two pieces printed over the same stretch of the page on different baselines are two rows, however close.
+      if (dy >= 2.5 || (dy > 0.5 && r.parts.some((p) => it.x < p.x + p.w - 1 && p.x < it.x + it.w - 1))) continue;
+      if (!row || dy < Math.abs(row.y - it.y)) row = r;
+    }
     if (row) row.parts.push({ x: it.x, w: it.w, str: it.str });
     else rows.push({ y: it.y, parts: [{ x: it.x, w: it.w, str: it.str }] });
   }

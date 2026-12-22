@@ -1,3 +1,4 @@
+import { asciiDigits, findRole, rolesOf } from "./statement-lexicon";
 import { D, Decimal } from "../audit/money";
 import { normalizeInvoiceNumber, normalizeVendor, parseISO } from "../audit/normalize";
 import { stripDescriptor, vendorAliasKeys } from "../audit/descriptor";
@@ -46,7 +47,7 @@ function splitRows(text: string, delimiter: string): string[][] {
 /** "1.234,56", "1,234.56", "(12.50)", "-12.50", "€12.50" -> signed number string, or null. */
 export function toAmount(raw: string | undefined): string | null {
   if (!raw) return null;
-  let s = raw.trim().replace(/[€$£¥]|\b[A-Za-z]{3}\b/g, "").replace(/\s/g, "");
+  let s = asciiDigits(raw).trim().replace(/[€$£¥₹₩₺₽₪₫₴₱฿₸₦₡₲₭៛৳﷼]|\b[A-Za-z]{3}\b|(?<![\p{L}])(?:kr|zł|zl|Kč|Ft|lei|Ks)(?![\p{L}])\.?/gu, "").replace(/[\s\u00a0\u202f'’]/g, "").replace(/٫/g, ".").replace(/٬/g, ",");
   if (!s) return null;
   let neg = false;
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
@@ -58,18 +59,29 @@ export function toAmount(raw: string | undefined): string | null {
   return `${neg ? "-" : ""}${s}`;
 }
 
-const MONTH_NUM: Record<string, number> = { jan: 1, feb: 2, mar: 3, mrt: 3, apr: 4, may: 5, mei: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, okt: 10, nov: 11, dec: 12, dez: 12 };
+// Three-letter starts of the month names in the languages banks write them in. Where two months share a start in one language the first wins, which is why the full word is also tried.
+const MONTH_NUM: Record<string, number> = { jan: 1, ene: 1, gen: 1, feb: 2, fev: 2, mar: 3, mrt: 3, apr: 4, abr: 4, avr: 4, may: 5, mai: 5, mei: 5, mag: 5, maj: 5, jun: 6, giu: 6, jul: 7, lug: 7, aug: 8, ago: 8, agu: 8, aou: 8, sep: 9, set: 9, oct: 10, okt: 10, out: 10, ott: 10, nov: 11, dec: 12, dez: 12, dic: 12, des: 12 };
 
+/** Buddhist Era years (Thai statements write 2569 for 2026) and Minguo years are shown as the Gregorian year. */
+const gregorian = (y: number) => (y >= 2400 && y <= 2700 ? y - 543 : y);
 function toDate(raw: string | undefined): string {
-  const t = (raw ?? "").trim();
+  let t = asciiDigits(raw ?? "").trim();
+  const cjk = /^(\d{4})\s*[年\/.-]\s*(\d{1,2})\s*[月\/.-]\s*(\d{1,2})/.exec(t); // 2026年11月3日
+  if (cjk) { const v = `${gregorian(+cjk[1])}-${cjk[2].padStart(2, "0")}-${cjk[3].padStart(2, "0")}`; if (parseISO(v) !== null) return v; }
+  const be = /^(\d{1,2})[./-](\d{1,2})[./-](2[4-7]\d{2})\b/.exec(t); // 03/11/2569
+  if (be) t = `${be[1]}/${be[2]}/${gregorian(+be[3])}`;
   if (parseISO(t.slice(0, 10)) !== null) return t.slice(0, 10);
   const ymd = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})/.exec(t); // 2026/11/03
   if (ymd) { const v = `${ymd[1]}-${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`; if (parseISO(v) !== null) return v; }
-  const named = /^(\d{1,2})(?:st|nd|rd|th)?[ -]([A-Za-z]{3,9})\.?,?[ -](\d{2,4})/.exec(t); // 3 Nov 2026
-  if (named && MONTH_NUM[named[2].slice(0, named[2].toLowerCase().startsWith("sept") ? 4 : 3).toLowerCase()]) {
-    const y = named[3].length === 2 ? `20${named[3]}` : named[3];
-    const v = `${y}-${String(MONTH_NUM[named[2].slice(0, named[2].toLowerCase().startsWith("sept") ? 4 : 3).toLowerCase()]).padStart(2, "0")}-${named[1].padStart(2, "0")}`;
-    if (parseISO(v) !== null) return v;
+  const named = /^(\d{1,2})(?:st|nd|rd|th|\.|º)?[ -]([\p{L}]{3,12})\.?,?[ -](\d{2,4})/u.exec(t); // 3 Nov 2026, 3 janv. 2026, 3 déc 2026
+  if (named) {
+    const word = named[2].toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+    const mon = MONTH_NUM[word.startsWith("sept") ? "sep" : word.slice(0, 3)] ?? (word.startsWith("juil") ? 7 : word.startsWith("juin") ? 6 : word.startsWith("mars") ? 3 : word.startsWith("mai") ? 5 : undefined);
+    if (mon) {
+      const y = named[3].length === 2 ? `20${named[3]}` : String(gregorian(+named[3]));
+      const v = `${y}-${String(mon).padStart(2, "0")}-${named[1].padStart(2, "0")}`;
+      if (parseISO(v) !== null) return v;
+    }
   }
   const m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/.exec(t);
   if (!m) return "";
@@ -160,7 +172,17 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
   let inI = find(/(credit|cr[eé]dit|deposit|paid in|money in|incoming|haben|bij\b)/);
   // "Debit Amount" / "Credit Amount" are the split columns, not the single signed Amount column.
   const amountMatch = find(/^(amount|value|sum)\b|\bamount\b/);
+  // Column names in other languages (French, Italian, Portuguese, Polish, Nordic, Turkish, Indonesian, Vietnamese, Thai, Burmese, Japanese, Chinese, Korean, Hindi, Arabic, Russian, Greek and more) are a second opinion.
+  const taken = new Set<number>();
+  if (dateI < 0) dateI = findRole(head, "date");
+  if (dateI >= 0) taken.add(dateI);
+  if (outI < 0) outI = findRole(head, "out", taken);
+  if (outI >= 0) taken.add(outI);
+  if (inI < 0) inI = findRole(head, "in", taken);
+  if (inI >= 0) taken.add(inI);
+  if (!descIs.length) descIs = head.map((h, i) => (!taken.has(i) && rolesOf(h).includes("desc") ? i : -1)).filter((i) => i >= 0);
   let amountI = amountMatch === outI || amountMatch === inI ? -1 : amountMatch;
+  if (amountI < 0 && outI < 0 && inI < 0) amountI = findRole(head, "amount", taken);
   if (usePreset) {
     dateI = chosen.date; amountI = chosen.amount; outI = -1; inI = -1;
     descIs = [chosen.description, chosen.reference].filter((n) => n >= 0);

@@ -1,8 +1,8 @@
 "use client";
+import { Owl } from "@/components/ui/owl";
 import { senderName } from "@/lib/sender";
 
 import { downloadBlob, openBlobInTab } from "@/lib/download";
-import { Owl } from "@/components/ui/owl";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { copySensitive } from "@/lib/clipboard";
@@ -10,8 +10,11 @@ import Link from "next/link";
 import { MoreOptions } from "@/components/more-options";
 import { CalendarPlus, Check, ClipboardCopy, Lock, Share2, MailPlus, Printer } from "lucide-react";
 import { storedLicenseKey, useCan } from "@/lib/license-store";
-import { privateTerms } from "@/lib/redact";
+import { matcher, maskText, privateTerms } from "@/lib/redact";
 import { isMedicalPack, termsInPack } from "@/lib/pack-privacy";
+import { VendorContact } from "@/components/vendor-contact";
+import { VendorMemoryLines } from "@/components/vendor-memory";
+import { chaseAfterDays, ordinal, timesFlagged, vendorMemory } from "@/lib/vendor-memory";
 import { UpgradeCard } from "@/components/upgrade";
 import { celebrate } from "@/lib/celebrate";
 import { D } from "@/lib/audit/money";
@@ -49,7 +52,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const canShare = useCanShare();
   const canSend = useCan("dispute-send");
   const canPack = useCan("dispute-pack");
-  const { state } = useAudited();
+  const { state, audits } = useAudited();
   const sender = senderName(state.user);
   const [scope, setScope] = useState<string>(findings.length === 1 ? findings[0].id : ALL);
   const [stage, setStage] = useState<DisputeStage>("day0");
@@ -91,6 +94,9 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const [armCancel, setArmCancel] = useState(false); // a second tap is needed before edited wording is thrown away
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const inScope = finding ? [finding] : findings;
+  const memory = vendorMemory(state, audits, inv.vendorId);
+  const nth = finding ? timesFlagged(state, audits, inv.vendorId, finding.ruleId, inv.date) : 0;
+  const chaseDays = chaseAfterDays(memory.reply);
 
   // Most mail apps cap the link length, so a long note is trimmed here; "Copy to clipboard" always has the full text.
   const [to, setTo] = useState("");
@@ -116,7 +122,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   }
 
   async function addFollowUp() {
-    const ics = followUpCalendar({ days: 7, uid: `followup-${inv.id}-${Date.now()}`, title: `Follow up: ${inv.vendorName} ${activeLetter ? "cancellation" : "invoice query"} (${inv.number})`, description: `Check whether ${inv.vendorName} has replied or refunded. Overbill never sends anything for you.` });
+    const ics = followUpCalendar({ days: chaseDays ?? 7, uid: `followup-${inv.id}-${Date.now()}`, title: `Follow up: ${inv.vendorName} ${activeLetter ? "cancellation" : "invoice query"} (${inv.number})`, description: `Check whether ${inv.vendorName} has replied or refunded. Overbill never sends anything for you.` });
     const name = `overbill-follow-up-${inv.number.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 60)}.ics`;
     const shared = await shareFile(new File([ics], name, { type: "text/calendar" }), "Follow-up reminder");
     if (shared === "shared" || shared === "cancelled") return; // phones: the share sheet saves it to Calendar or Files. Unsupported or failed falls back to a download.
@@ -134,7 +140,8 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
     if (gate && !gate.confirmed) { setPackGate(gate); return null; }
     setPackGate(null);
     const record = state.recovery.find((r) => r.findingId === finding.id);
-    const pinned = record ? attachedProofs(state, record).map((p) => ({ label: p.label, detail: p.detail })) : [];
+    const proofs = record ? attachedProofs(state, record) : [];
+    const pinned = proofs.map((p) => ({ label: p.label, detail: p.detail }));
     const withProof = { ...kit, citations: [...kit.citations, ...pinned.map((p) => ({ ...p, kind: "history" as const }))] };
     const content = {
       invoice: { number: inv.number, vendorName: inv.vendorName, currency: inv.currency, total: inv.total },
@@ -142,8 +149,10 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       kit: withProof, message: text,
       ...(inv.integrity ? { source: { sha256: inv.integrity.payloadSha256, ingestedAt: inv.integrity.ingestedAt } } : {}),
     };
-    const marked = Boolean(inv.medical || state.medicalBills?.[inv.id]);
-    if (isMedicalPack(marked, [content, inv.lineItems.map((l) => l.description)])) return disputePackHtml(inv, finding, withProof, text, new Date(), { redact: hideNames, state, source: content.source });
+    // An earlier bill attached as proof counts too: a medical one keeps the whole pack on this device.
+    const bills = [inv, ...proofs.flatMap((p) => state.invoices.filter((i) => i.id === p.id))];
+    const marked = bills.some((i) => Boolean(i.medical || state.medicalBills?.[i.id]));
+    if (isMedicalPack(marked, [content, bills.flatMap((i) => i.lineItems.map((l) => l.description))])) return disputePackHtml(inv, finding, withProof, text, new Date(), { redact: hideNames, state, source: content.source });
     try {
       const res = await fetch("/api/pro/dispute-pack", {
         method: "POST",
@@ -160,7 +169,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   async function savePack() {
     const html = await fetchPack();
     if (!html) return;
-    const name = `overbill-dispute-pack-${hideNames ? "redacted-" : ""}${inv.number.replace(/[^\p{L}\p{N}-]+/gu, "_") || "invoice"}.html`;
+    const name = `overbill-dispute-pack-${hideNames ? "redacted" : inv.number.replace(/[^\p{L}\p{N}-]+/gu, "_") || "invoice"}.html`;
     downloadBlob(new Blob([html], { type: "text/html" }), name);
     downloadBlob(new Blob([JSON.stringify(await buildBundleManifest([{ name, content: html }]), null, 2)], { type: "application/json" }), `${name}.manifest.json`);
   }
@@ -178,7 +187,9 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       const existing = state.recovery.find((r) => r.findingId === f.id);
       // "contacted" moves a flagged case to disputed (never backwards) and sets a 7-day follow-up reminder.
       const rec = existing ?? actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" });
-      actions.recordRecoveryEvent(rec.id, { kind: "contacted", date: today(), text: "Dispute note sent (drafted in Overbill)" });
+      const followUpDate = chaseDays ? new Date(Date.parse(`${today()}T00:00:00Z`) + chaseDays * 86_400_000).toISOString().slice(0, 10) : undefined;
+      actions.recordRecoveryEvent(rec.id, { kind: "contacted", date: today(), text: "Dispute note sent (drafted in Overbill)", followUpDate });
+      if (!opzeg) actions.setSentMessage(rec.id, plainText(text));
     }
     celebrate({ kind: "step", message: "Dispute logged" });
     setLogged(true);
@@ -194,6 +205,12 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       <ol className="mb-4 flex gap-2 text-xs font-medium" aria-label="Steps">{["Check the draft", "Send it", "Done"].map((t, i) => <li key={t} aria-current={step === i + 1 ? "step" : undefined} className={cn("flex-1 rounded-full px-3 py-1.5 text-center", step === i + 1 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{i + 1}. {t}</li>)}</ol>
 
       {step === 1 && <>
+      {(nth > 1 || memory.back.length > 0 || memory.reply) && (
+        <div className="mb-3 rounded-xl border p-3" data-testid="kit-memory">
+          {nth > 1 && <p className="mb-2 text-sm font-medium">{ordinal(nth)} time this check has flagged a bill from {inv.vendorName}.</p>}
+          <VendorMemoryLines memory={memory} />
+        </div>
+      )}
       <StageTabs stage={stage} onChange={(st) => { setStage(st); setCopied("idle"); setLogged(false); }} />
       {later?.regulator && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground"><strong className="font-semibold text-foreground">Send this to {later.regulator.name}.</strong> {later.regulator.note}</p>}
       {stage !== "day0" && !later && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground">This rung is not available for this finding.</p>}
@@ -285,7 +302,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
               <button type="button" className="mt-1 min-h-9 px-1 text-xs font-medium text-primary hover:underline" onClick={() => { const e = actions.confirmGate(packGate, packReason); if (e) setPackError(e); else { setPackGate(null); setPackError(""); } }}>Confirm and record my reason, then make the pack again</button>
             </div>
           )}
-          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph>{canPack && <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} />Hide names and numbers in the pack</label>}{canPack ? <><Button size="sm" onClick={() => void printPack()}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button><Button size="sm" onClick={() => void savePack()}>Save pack with SHA-256 file</Button></> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div>{canPack && <p className="mt-2 text-xs text-muted-foreground" data-testid="pack-notice">The pack is put together on our server: the vendor, amounts, bill lines and your message are sent to make it, and are not kept. A bill marked medical is made on this device.</p>}{packError && <p role="alert" className="mt-2 text-sm text-muted-foreground">{packError}</p>}</div>
+          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(hideNames ? maskText(kitSummaryText(inv, finding, kit), matcher(privateTerms(state))) : kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph><label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} />Hide personal details in copies and packs</label>{canPack ? <><Button size="sm" onClick={() => void printPack()}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button><Button size="sm" onClick={() => void savePack()}>Save pack with SHA-256 file</Button></> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div>{canPack && <p className="mt-2 text-xs text-muted-foreground" data-testid="pack-notice">The pack is put together on our server: the vendor, amounts, bill lines and your message are sent to make it, and are not kept. A bill marked medical is made on this device.</p>}{packError && <p role="alert" className="mt-2 text-sm text-muted-foreground">{packError}</p>}</div>
         </Disclosure>
       )}
 
@@ -296,6 +313,8 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">Overbill never sends anything for you, and this is information, not legal advice. Pick how you want to send it. We’ll move this bill to Disputes, and you can add a follow-up to your calendar.</p>
           {!canSend && <UpgradeCard feature="dispute-send" />}
+          <VendorContact vendorName={inv.vendorName} medical={Boolean(inv.medical || state.medicalBills?.[inv.id])} onUseEmail={canSend ? setTo : undefined} />
+          {!canSend && <CopyMorph done={copied === "ok"} className={cn("min-h-11", held && "pointer-events-none opacity-50")} onClick={async () => { if (held) return; if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>}
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
             {canSend && <>
             <label className="w-full text-xs text-muted-foreground">Their email address (optional, it’s usually printed on the bill)<input type="email" autoComplete="off" value={to} onChange={(e) => setTo(e.target.value)} placeholder="billing@…" className="mt-1 h-11 w-full rounded-xl border bg-card px-3 text-sm text-foreground" /></label>

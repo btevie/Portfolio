@@ -3,6 +3,7 @@
  * the header is no help, from what is in the column. It only ever picks a column; it never changes a value. When two columns fit equally
  * well it says so, and the person is asked instead of being given a guess.
  */
+import { rolesOf, type Role } from "../payments/statement-lexicon";
 import { toAmount } from "../payments/match";
 import { isCurrency } from "../currencies";
 import { detectDelimiter, splitCsv } from "./parsers";
@@ -92,7 +93,11 @@ export function looksLikeStatement(rows: string[][]): boolean {
   const date = has(/(^|_)(date|datum|fecha|buchungstag|booking|posted|valutadatum|transaction_date)(_|$)/);
   const money = has(/(^|_)(debit|credit|withdrawal|deposit|paid_out|paid_in|money_out|money_in|amount|bedrag|betrag|soll|haben|af|bij)(_|$)/);
   const text = has(/(^|_)(description|details|memo|narrative|payee|merchant|omschrijving|beschrijving|verwendungszweck|buchungstext|libelle|particulars|name|naam|counterparty|tegenpartij)(_|$)/);
-  return date && money && text;
+  if (date && money && text) return true;
+  // The same columns under their names in other languages (French, Italian, Thai, Burmese, Japanese, Arabic and more).
+  const raw = rows[0].map((h) => h.trim().toLowerCase());
+  const any = (r: Role) => raw.some((h) => rolesOf(h).includes(r));
+  return any("date") && (any("amount") || any("out") || any("in")) && any("desc");
 }
 
 export const delimitedRows = (text: string): string[][] => { const c = text.replace(/^﻿/, ""); return splitCsv(c, detectDelimiter(c)).filter((r) => r.some((x) => x.trim() !== "")); };

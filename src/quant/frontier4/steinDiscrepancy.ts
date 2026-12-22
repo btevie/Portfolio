@@ -1,4 +1,5 @@
 /** Kernelized Stein discrepancy against a normal or gamma reference, and Cornish–Fisher tail quantiles that keep skew and excess kurtosis. */
+import { neumaierSum, welford } from "@/quant/level19/stable";
 import { gaussian, normInv, seededRng } from "@/lib/quant/extreme/core";
 
 export type Ref = { kind: "normal"; mu: number; sigma: number } | { kind: "gamma"; shape: number; scale: number };
@@ -6,8 +7,8 @@ export type Ref = { kind: "normal"; mu: number; sigma: number } | { kind: "gamma
 /** ∇ₓ log p₀(x): −(x − μ)/σ² for the normal, (k − 1)/x − 1/θ for the gamma (support x > 0). */
 export const score = (r: Ref, x: number) => (r.kind === "normal" ? -(x - r.mu) / r.sigma ** 2 : (r.shape - 1) / x - 1 / r.scale);
 
-const mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / (x.length || 1);
-const variance = (x: number[]) => { const m = mean(x); return x.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, x.length - 1); };
+const mean = (x: number[]) => neumaierSum(x) / (x.length || 1);
+const variance = (x: number[]) => welford(x).m2 / Math.max(1, x.length - 1);
 
 /** Moment fit of the reference family; null when the data cannot be that family (gamma needs positive values with spread). */
 export function fitRef(x: number[], kind: Ref["kind"]): Ref | null {
@@ -78,7 +79,7 @@ export interface Tail { n: number; mean: number; sd: number; skew: number; exKur
 export function tailVar(x: number[], alpha = 0.95): Tail | null {
   const n = x.length, m = mean(x), v = variance(x);
   if (n < 8 || !(v > 1e-18)) return null;
-  const pop = x.reduce((a, b) => a + (b - m) ** 2, 0) / n, skew = x.reduce((a, b) => a + (b - m) ** 3, 0) / n / pop ** 1.5, exKurt = x.reduce((a, b) => a + (b - m) ** 4, 0) / n / pop ** 2 - 3;
+  const pop = welford(x).m2 / n, skew = neumaierSum(x.map((b) => (b - m) ** 3)) / n / pop ** 1.5, exKurt = neumaierSum(x.map((b) => (b - m) ** 4)) / n / pop ** 2 - 3;
   const sd = Math.sqrt(v), cf = cornishFisher(alpha, skew, exKurt);
   return { n, mean: m, sd, skew, exKurt, alpha, ...cf, varNormal: m + sd * cf.z, varCf: m + sd * cf.zcf };
 }

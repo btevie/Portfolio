@@ -1,6 +1,7 @@
 /** Hurst exponent from a detrended variogram and from bias-corrected rescaled range, plus the AR(1)/OU half-life of what is left after the trend. */
+import { neumaierSum, welford } from "@/quant/level19/stable";
 
-const mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / (x.length || 1);
+const mean = (x: number[]) => neumaierSum(x) / (x.length || 1);
 
 function ols(x: number[], y: number[]) {
   const mx = mean(x), my = mean(y);
@@ -48,7 +49,7 @@ export function expectedRS(n: number): number {
 function rescaledRange(steps: number[], n: number): number | null {
   const out: number[] = [];
   for (let b = 0; b + n <= steps.length; b += n) {
-    const blk = steps.slice(b, b + n), m = mean(blk), S = Math.sqrt(mean(blk.map((v) => (v - m) ** 2)));
+    const blk = steps.slice(b, b + n), { mean: m, m2 } = welford(blk), S = Math.sqrt(m2 / blk.length);
     let c = 0, hi = 0, lo = 0;
     for (const v of blk) { c += v - m; hi = Math.max(hi, c); lo = Math.min(lo, c); }
     if (S > 1e-12) out.push((hi - lo) / S);

@@ -1,3 +1,4 @@
+import { applyHold } from "./reconcile-gate";
 import { RULES, auditInvoice, classify } from "./engine";
 import type { AuditFinding, Invoice, RuleId } from "../types";
 import type { AuditContext, AuditResult } from "./types";
@@ -14,7 +15,7 @@ export interface FastVerdict { invoiceId: string; classification: AuditResult["c
 
 export function fastAudit(invoice: Invoice, ctx: AuditContext): FastVerdict {
   const t0 = performance.now();
-  const findings = RULES.filter((r) => !ctx.config.disabledRules.includes(r.id as RuleId)).flatMap((r) => r.run(invoice, ctx))
+  const findings = applyHold(invoice, RULES.filter((r) => !ctx.config.disabledRules.includes(r.id as RuleId)).flatMap((r) => r.run(invoice, ctx)))
     .sort((a, b) => (a.classification === b.classification ? 0 : a.classification === "LIKELY_ERROR" ? -1 : 1) || SEV[a.severity] - SEV[b.severity]);
   return { invoiceId: invoice.id, classification: classify(findings), findings, stage: "fast", ms: performance.now() - t0 };
 }

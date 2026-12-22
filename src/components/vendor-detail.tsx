@@ -1,16 +1,22 @@
 "use client";
+import { isVerified } from "@/lib/audit/verified";
 import { usePageTitle } from "@/lib/use-page-title";
 import { NicheTermsCard } from "@/components/niche/niche-terms-card";
 import { isSimulated } from "@/lib/evidence";
 import { VendorDiagnostics } from "@/components/vendor-diagnostics";
+import { VendorEcon } from "@/components/econ/vendor-econ";
 import { VendorQuant } from "@/components/quant/vendor-quant";
+import { QuantLab } from "@/components/quant/quant-lab";
 import { StarButton } from "@/components/pins";
+import { ChargeMixCard } from "@/components/odds/charge-mix-card";
 import { billSeries } from "@/lib/series";
 import { parseContractText } from "@/lib/audit/contract-parser";
 import { VendorLeverage } from "@/components/leverage-panel";
 import { logMilestone } from "@/lib/leverage-store";
 import { PayeeGuard } from "@/components/ap/payee-guard";
 import { VendorAliases, VendorScorecard } from "@/components/vendor-extras";
+import { VendorMemoryCard } from "@/components/vendor-memory";
+import { VendorContact } from "@/components/vendor-contact";
 import { BillingProfileCard, FeeRules } from "@/components/vendor-clauses";
 import { OverTime, PriceHistoryBills } from "@/components/over-time";
 // Charts pull in recharts; load them only on screens that draw one.
@@ -85,14 +91,19 @@ export function VendorDetail({ id }: { id: string }) {
       <TabsList variant="line" className="group-data-horizontal/tabs:h-11"><TabsTrigger value="overview">Overview &amp; bills</TabsTrigger><TabsTrigger value="rules">Rules &amp; settings</TabsTrigger></TabsList>
       <TabsContent value="overview" keepMounted>
       <VendorScorecard vendor={vendor} />
+      <VendorMemoryCard vendorId={vendor.id} />
+      <div className="mb-4"><VendorContact vendorName={vendor.name} medical={vendorCategory(vendor, s.invoices) === "Medical" || s.invoices.some((i) => i.medical || state.medicalBills?.[i.id])} /></div>
       <BillingProfileCard vendor={vendor} />
       <div className="my-4"><PayeeGuard vendor={vendor} state={state} /></div>
+      <ChargeMixCard invoices={s.unique.filter((i) => !isSimulated(i))} />
       <VendorInsights vendor={vendor} />
       <SpendDecomposition vendorId={vendor.id} />
+      <VendorEcon vendorName={vendor.name} currency={cur} />
       <Disclosure className="mb-4" title="More diagnostics" subtitle="Quality score, price drift and peers">
         <VendorDiagnostics vendorId={vendor.id} vendorName={vendor.name} currency={cur} />
-        <div className="mt-4"><VendorQuant invoices={s.unique.filter((i) => !isSimulated(i))} findings={Object.fromEntries(s.unique.map((i) => [i.id, audits[i.id]?.findings ?? []]))} currency={cur} /></div>
+        <div className="mt-4"><VendorQuant invoices={s.unique.filter((i) => !isSimulated(i) && isVerified(i))} findings={Object.fromEntries(s.unique.map((i) => [i.id, audits[i.id]?.findings ?? []]))} currency={cur} /></div>
       </Disclosure>
+      <QuantLab key={`lab-${vendor.id}`} vendor={vendor} currency={cur} invoices={s.unique.filter((i) => !isSimulated(i) && isVerified(i))} />
 
       <section aria-label="Vendor figures" className="mb-5 grid grid-cols-2 divide-x divide-line overflow-hidden rounded-xl bg-card ring-1 ring-line lg:grid-cols-4">
         {[["Invoices", String(s.invoiceCount)], ["Average charge", s.average ? m(s.average.toFixed(2)) : "—"], ["Latest charge", s.latest ? m(s.latest.total) : "—"], ["Change", s.changePct === null ? "—" : `${s.changePct > 0 ? "+" : ""}${s.changePct}%`]].map(([k, v]) => (

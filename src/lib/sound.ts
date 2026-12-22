@@ -32,8 +32,9 @@ let ctx: AudioContext | null = null;
 export function play(cue: Cue, streak?: number) {
   if (typeof window === "undefined" || sound.get() !== "1" || !soundAllowed() || typeof AudioContext === "undefined") return;
   try {
-    ctx ??= new AudioContext();
-    void ctx.resume();
+    // A call, an alarm, unplugging headphones or the lock screen can leave the context "interrupted" (iOS) or closed. Make a new one when it is closed, and ask the old one to resume.
+    if (!ctx || ctx.state === "closed") ctx = new AudioContext();
+    if (ctx.state !== "running") void ctx.resume().catch(() => { try { void ctx?.close(); } catch { /* already gone */ } ctx = null; });
     for (const n of cue === "approve" ? streakNotes(streak ?? 1) : CUES[cue]) {
       const t = ctx.currentTime + n.at, o = ctx.createOscillator(), g = ctx.createGain();
       o.type = n.type; o.frequency.setValueAtTime(n.freq, t);

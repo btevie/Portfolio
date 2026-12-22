@@ -6,6 +6,12 @@ export type NumberLocale = "eu" | "us";
 
 const EU_WORDS = /\b(factuurdatum|vervaldatum|factuur(?:nummer|nr)?|btw|kvk|totaal|subtotaal|te\s+betalen|incl(?:usief)?\.?\s*btw|rechnung|mwst|nl\d{2}[a-z]{4}\d{4,})\b/i;
 
+/** A Dutch or German company form on the bill. */
+const EU_COMPANY = /\b(B\.?V\.?|N\.?V\.?|GmbH)(?![\p{L}\d])/u;
+
+/** A Dutch/German bill term or company form: stronger evidence for day-first dates than a euro sign alone. */
+export const hasEuWords = (text: string) => EU_WORDS.test(text) || EU_COMPANY.test(text);
+
 /** Dutch/European evidence: the EUR currency or a Dutch/German bill term. */
 export function detectLocale(text: string, currency?: string): NumberLocale | undefined {
   if (currency?.toUpperCase() === "EUR" || /€|\bEUR\b/.test(text) || EU_WORDS.test(text)) return "eu";

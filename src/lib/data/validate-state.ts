@@ -13,6 +13,7 @@ import { createSeedState } from "./seed";
 import { safeJsonParse } from "../safe-json";
 import { SNOOZE_KEY } from "../polish";
 import { validInvoiceIntegrity } from "../invoice-integrity";
+import { verifyProof } from "@/quant/frontier5/tariffProof";
 
 /**
  * localStorage is user- (and extension-, and same-origin-script-) writable, so stored state is untrusted input.
@@ -65,8 +66,11 @@ function invoice(x: unknown): x is Invoice {
     && (x.extraction === undefined || oneOf(x.extraction, ["mock", "csv", "text", "pdf", "ocr"] as const))
     && (x.medical === undefined || typeof x.medical === "boolean")
     && (x.taxRateByUser === undefined || typeof x.taxRateByUser === "boolean")
+    && (x.figuresConfirmed === undefined || str(x.figuresConfirmed, 80))
+    && (x.ocrConfidence === undefined || (typeof x.ocrConfidence === "number" && x.ocrConfidence >= 0 && x.ocrConfidence <= 100))
     && (x.readNotes === undefined || (Array.isArray(x.readNotes) && x.readNotes.length <= 10 && x.readNotes.every((n) => str(n, 300))))
     && (x.uncertainFields === undefined || (Array.isArray(x.uncertainFields) && x.uncertainFields.length <= 10 && x.uncertainFields.every((k) => str(k, 30))))
+    && (x.unconfirmedFields === undefined || (Array.isArray(x.unconfirmedFields) && x.unconfirmedFields.length <= 10 && x.unconfirmedFields.every((k) => str(k, 30))))
     && (x.isCredit === undefined || typeof x.isCredit === "boolean");
 }
 
@@ -88,12 +92,15 @@ function vendor(x: unknown): x is Vendor {
   return isObj(x) && recordId(x.id) && str(x.name, 200) && x.name.trim().length > 0 && oneOf(x.category, CATEGORIES) && oneOf(x.billing, ["fixed", "variable"] as const)
     && optDec(x.expectedAmount) && (x.expectedCurrency === undefined || isCurrency(x.expectedCurrency))
     && (x.aliases === undefined || (Array.isArray(x.aliases) && x.aliases.length <= 20 && x.aliases.every((a) => str(a, 120) && a.trim().length > 0)))
+    && optDay(x.lastUsedOn)
+    && (x.ratePlans === undefined || (Array.isArray(x.ratePlans) && x.ratePlans.length <= 8 && x.ratePlans.every((p) => isObj(p) && str(p.name, 80) && str(p.tiers, 300)
+      && [p.included, p.standingPerMonth, p.cashback].every((v) => v === undefined || amount(v)))))
     && isObj(x.monitoring) && typeof x.monitoring.enabled === "boolean" && typeof x.monitoring.notify === "boolean"
     && (x.contract === undefined || (isObj(x.contract)
       && (x.contract.renewalDate === undefined || (typeof x.contract.renewalDate === "string" && parseISO(x.contract.renewalDate) !== null))
       && (x.contract.noticeDays === undefined || (typeof x.contract.noticeDays === "number" && Number.isInteger(x.contract.noticeDays) && x.contract.noticeDays >= 0 && x.contract.noticeDays <= 999))
       && (x.contract.tariffs === undefined || (Array.isArray(x.contract.tariffs) && x.contract.tariffs.length <= 20 && x.contract.tariffs.every(tariff)))
-      && (x.contract.feeRules === undefined || (Array.isArray(x.contract.feeRules) && x.contract.feeRules.length <= 100 && x.contract.feeRules.every(feeRule)))
+      && (x.contract.feeRules === undefined || (Array.isArray(x.contract.feeRules) && x.contract.feeRules.length <= 100 && x.contract.feeRules.every(feeRule) && new Set(x.contract.feeRules.map((r) => (r as { id: string }).id)).size === x.contract.feeRules.length))
       && (x.contract.usage === undefined || (Array.isArray(x.contract.usage) && x.contract.usage.length <= 500 && x.contract.usage.every((u) => isObj(u) && typeof u.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(u.month) && str(u.match, 120) && amount(u.quantity))))
       && (x.contract.cancelledOn === undefined || (typeof x.contract.cancelledOn === "string" && parseISO(x.contract.cancelledOn) !== null))
       && (x.contract.minimumSpend === undefined || amount(x.contract.minimumSpend))
@@ -147,6 +154,8 @@ export function cleanInvoiceExtras(i: Invoice): Invoice {
   if (i.postedOn !== undefined && !isoDate(i.postedOn)) bad.push("postedOn");
   if (i.settledOn !== undefined && !isoDate(i.settledOn)) bad.push("settledOn");
   if (i.paymentTerms !== undefined && !str(i.paymentTerms, 200)) bad.push("paymentTerms");
+  const pm: unknown = i.promo;
+  if (pm !== undefined && !(isObj(pm) && isoDate(pm.ends) && (pm.match === undefined || str(pm.match, 120)) && (pm.standardPrice === undefined || dec(pm.standardPrice)))) bad.push("promo");
   const vd: unknown = i.voided;
   if (vd !== undefined && !(isObj(vd) && isoDate(vd.on) && (vd.reason === undefined || str(vd.reason, 300)) && (vd.supersededBy === undefined || recordId(vd.supersededBy)))) bad.push("voided");
   if (i.recordKind !== undefined && !oneOf(i.recordKind, ["bill", "card", "statement"])) bad.push("recordKind");
@@ -188,6 +197,9 @@ export function cleanRecoveryExtras(r: RecoveryRecord): RecoveryRecord {
     else delete out.proofs;
   }
   if ("source" in o && !oneOf(o.source, ["demo", "user"] as const)) delete out.source;
+  if ("sentMessage" in o && !str(o.sentMessage, 4000)) delete out.sentMessage;
+  if ("letterTone" in o && !oneOf(o.letterTone, ["polite", "firm", "formal"] as const)) delete out.letterTone;
+  if ("tariffProof" in o && !verifyProof(o.tariffProof)) delete out.tariffProof;
   return out as unknown as RecoveryRecord;
 }
 
@@ -313,6 +325,7 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
       const ok = k !== "__proto__" && isObj(v)
         && [v.statementCheckedOn, v.itemisedReceivedOn, v.statementDate, v.payAnywayOn].every((d) => d === undefined || (str(d, 12) && parseISO(d) !== null))
         && (v.patientResponsibility === undefined || (str(v.patientResponsibility, 24) && isValidDecimal(v.patientResponsibility) && !v.patientResponsibility.startsWith("-")))
+        && (v.itemisedNotReceived === undefined || typeof v.itemisedNotReceived === "boolean")
         && (v.forPerson === undefined || str(v.forPerson, 60)) && (v.visit === undefined || str(v.visit, 80))
         && (v.eobLines === undefined || (Array.isArray(v.eobLines) && v.eobLines.length <= 60 && v.eobLines.every((l: unknown) => isObj(l) && recordId(l.id) && str(l.label, 120) && (l.code === undefined || (str(l.code, 8) && /^[A-Za-z0-9]{3,8}$/.test(l.code))) && str(l.patientOwes, 24) && isValidDecimal(l.patientOwes) && !l.patientOwes.startsWith("-") && (l.allowed === undefined || (str(l.allowed, 24) && isValidDecimal(l.allowed) && !l.allowed.startsWith("-"))))))
         && (v.requests === undefined || (Array.isArray(v.requests) && v.requests.length <= 50 && v.requests.every((r: unknown) => isObj(r) && recordId(r.id) && oneOf(r.kind, ["itemised", "hold"] as const) && [r.sentOn, r.replyBy].every((d) => str(d, 12) && parseISO(d) !== null) && (r.repliedOn === undefined || (str(r.repliedOn, 12) && parseISO(r.repliedOn) !== null)))))

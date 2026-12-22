@@ -1,4 +1,5 @@
 /** Turns saved bills and cases into the inputs of the level-4 modules. Read-only: nothing here creates or changes a finding. */
+import { neumaierSum, welford } from "@/quant/level19/stable";
 import { invoiceExposure } from "@/lib/data/selectors";
 import { escalationFor } from "@/lib/escalation";
 import { caseFigures } from "@/lib/recovery";
@@ -14,7 +15,7 @@ import { ksdTest, tailVar } from "./steinDiscrepancy";
 import { flow } from "./transferEntropy";
 
 const MAX_VENDORS = 12, MAX_BILLS = 120, DAY = 86_400_000;
-const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
+const sum = (v: number[]) => neumaierSum(v);
 const kindCents = (i: Invoice, kind: "item" | "fee") => sum(i.lineItems.filter((l) => l.kind === kind).map((l) => toCents(l.total)));
 
 function monthsBetween(first: string, last: string): string[] {
@@ -85,7 +86,7 @@ export function billingRegimes(inv: Invoice, all: Invoice[]) {
   const usualTotal = median(hist.map((i) => Number(i.total))) || 1, usualGap = median(hist.slice(1).map((_, k) => gap(k + 1))) || 1;
   const feat = (i: number): number[] => { const b = s[i], t = Number(b.total), tax = Number(b.taxAmount); return [t / usualTotal, t - tax > 0 ? tax / (t - tax) : 0, t > 0 ? kindCents(b, "fee") / 100 / t : 0, gap(i) / usualGap]; };
   const points = hist.slice(1).map((_, k) => feat(k + 1)), target = feat(s.length - 1);
-  const stat = target.map((_, d) => { const col = points.map((r) => r[d]), m = sum(col) / col.length, sd = Math.sqrt(sum(col.map((v) => (v - m) ** 2)) / col.length); return { m, sd: Math.max(sd, 0.02 * Math.max(Math.abs(m), 0.01)) }; });
+  const stat = target.map((_, d) => { const { n, mean: m, m2 } = welford(points.map((r) => r[d])), sd = Math.sqrt(m2 / n); return { m, sd: Math.max(sd, 0.02 * Math.max(Math.abs(m), 0.01)) }; });
   const z = (r: number[]) => r.map((v, d) => (v - stat[d].m) / stat[d].sd);
   return { n: points.length, out: fitDpmm(points.map(z), z(target), { seed: `dpmm:${inv.id}` }) };
 }

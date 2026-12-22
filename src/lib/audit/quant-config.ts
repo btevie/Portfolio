@@ -33,12 +33,16 @@ export const DETECTORS = [
 ] as const;
 export type DetectorId = (typeof DETECTORS)[number]["id"];
 
-/** The Level 1 to 4 analysis panels shown inside "Audit proof". They only explain a bill; they never create a finding. */
+/** The Level 1 to 8 analysis panels shown inside "Audit proof". They only explain a bill; they never create a finding. */
 export const PANELS = [
   { id: "l1", label: "Level 1: wealth, drift and topology", about: "E-value wealth, information geometry, optimal stopping, optimal transport, persistent homology and the Hodge ledger." },
   { id: "l2", label: "Level 2: shape, leakage and stress", about: "Path signatures, kernel shift, conformal bands, Wasserstein stress, Schrödinger bridge and path Greeks." },
   { id: "l3", label: "Level 3: tails, hidden rates and games", about: "Joint tail risk, Hawkes hidden rate, particle filter, sparse support, vendor graph and the dispute game." },
   { id: "l4", label: "Level 4: spectrum, flow and control", about: "Random-matrix spectrum, transfer entropy, rough mean reversion, Dirichlet regimes, Stein discrepancy and hold-or-pay control." },
+  { id: "l5", label: "Level 5: ranges and rank tests", about: "Bootstrap ranges, Mann-Whitney and Wilcoxon tests, and a Bayesian update of each vendor's usual charge." },
+  { id: "l6", label: "Level 6: season and volatility", about: "Seasonal decomposition, EWMA and GARCH(1,1) bands, and forecast error scores." },
+  { id: "l7", label: "Level 7: tail risk and digit laws", about: "Benford and repeated-fee checks, bill-shock Value-at-Risk across vendors and false discovery control." },
+  { id: "l8", label: "Level 8: fee creep and dispute value", about: "A two-state fee-creep filter and the expected value of a dispute." },
 ] as const;
 export type PanelId = (typeof PANELS)[number]["id"];
 
@@ -100,7 +104,7 @@ export const PRESET_INFO: Record<QuantPreset, { label: string; desc: string }> =
   relaxed: { label: "Relaxed", desc: "Small differences and thin statistical hints are left out, so only the clearer problems show." },
 };
 
-export const DEFAULT_PANELS: Record<PanelId, boolean> = { l1: true, l2: true, l3: true, l4: true };
+export const DEFAULT_PANELS: Record<PanelId, boolean> = { l1: true, l2: true, l3: true, l4: true, l5: true, l6: true, l7: true, l8: true };
 
 export const defaultQuant = (): QuantSettings => structuredClone({ preset: "balanced" as const, params: PRESET_PARAMS.balanced, overrides: { vendors: {}, categories: {} }, panels: DEFAULT_PANELS });
 

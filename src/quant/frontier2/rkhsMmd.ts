@@ -1,4 +1,5 @@
 /** Kernel two-sample test: multi-scale RBF and rational-quadratic MMD, the centred Gram spectrum, and a wild bootstrap. */
+import { neumaierSum } from "@/quant/level19/stable";
 import { median, seededRng } from "@/lib/quant/extreme/core";
 
 export type Vec = number[];
@@ -46,7 +47,7 @@ export function mmdTest(x: Vec[], y: Vec[], { draws = 500, seed = "overbill-mmd"
   const xy = (2 * block(0, m, m, N, true)) / (m * n);
   const unbiased = block(0, m, 0, m, false) / (m * (m - 1)) + block(m, N, m, N, false) / (n * (n - 1)) - xy;
   const biased = Math.max(0, block(0, m, 0, m, true) / (m * m) + block(m, N, m, N, true) / (n * n) - xy);
-  const row = K.map((r) => r.reduce((s, v) => s + v, 0) / N), all = row.reduce((s, v) => s + v, 0) / N;
+  const row = K.map((r) => neumaierSum(r) / N), all = neumaierSum(row) / N;
   const C = K.map((r, i) => r.map((v, j) => v - row[i] - row[j] + all));
   const weight = z.map((_, i) => (i < m ? 1 / m : -1 / n));
   const form = (v: number[]) => v.reduce((s, vi, i) => s + vi * v.reduce((t, vj, j) => (i === j ? t : t + vj * C[i][j]), 0), 0);

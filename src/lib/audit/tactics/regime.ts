@@ -1,5 +1,6 @@
 import type { AuditFinding, Invoice, InvoiceLineItem } from "../../types";
 import { earlierSameVendor, netOf } from "../history";
+import { isVerified } from "../verified";
 import { D, Decimal, formatMoney, str2 } from "../money";
 import { daysBetween, normalizeDescription, normalizeVendor, parseISO } from "../normalize";
 import { taxFactor, withTax } from "../rules/util";
@@ -16,7 +17,7 @@ function earlierAnyCurrency(inv: Invoice, ctx: AuditContext): Invoice[] {
   let m = anyCurrencyIdx.get(ctx.invoices);
   if (!m) {
     m = new Map();
-    for (const o of ctx.invoices) if (bill(o)) { const k = normalizeVendor(o.vendorName); const g = m.get(k); if (g) g.push(o); else m.set(k, [o]); }
+    for (const o of ctx.invoices) if (bill(o) && isVerified(o)) { const k = normalizeVendor(o.vendorName); const g = m.get(k); if (g) g.push(o); else m.set(k, [o]); }
     for (const g of m.values()) g.sort((a, b) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
     anyCurrencyIdx.set(ctx.invoices, m);
   }

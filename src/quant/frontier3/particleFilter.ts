@@ -1,4 +1,5 @@
 /** SIR filter over (true rate, creep velocity, error bias). The scalar bill-total filter lives in lib/quant/extreme/filters; its resampler is reused here. */
+import { neumaierSum } from "@/quant/level19/stable";
 import { gaussian, quantile, seededRng } from "@/lib/quant/extreme/core";
 import { systematicResample } from "@/lib/quant/extreme/filters";
 
@@ -14,7 +15,7 @@ function band(values: number[], w: number[]): Band {
   const order = values.map((_, i) => i).sort((a, b) => values[a] - values[b]);
   let cum = 0, lo = values[order[0]], hi = values[order[order.length - 1]], seen = false;
   for (const i of order) { cum += w[i]; if (!seen && cum >= 0.05) { lo = values[i]; seen = true; } if (cum >= 0.95) { hi = values[i]; break; } }
-  return { mean: values.reduce((s, v, i) => s + v * w[i], 0), lo, hi };
+  return { mean: neumaierSum(values.map((v, i) => v * w[i])), lo, hi };
 }
 
 /** Observations are rates relative to their usual level (1 = usual), oldest first. Student-t likelihood with 3 degrees of freedom. */

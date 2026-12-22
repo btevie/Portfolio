@@ -1,6 +1,7 @@
 import { quantOf } from "./quant-config";
 import type { AuditFinding, Invoice } from "../types";
 import { earlierSameVendor } from "./history";
+import { chiSquareP, pText } from "../quant/stats-core";
 import { D } from "./money";
 import { BENFORD_MIN_LINES } from "./quant-config";
 import { makeFinding } from "./rules/util";
@@ -31,9 +32,9 @@ export function benfordFindings(inv: Invoice, ctx: AuditContext): AuditFinding[]
   return [makeFinding(inv, {
     ruleId: "price_history", key: "forensic-benford", classification: "REVIEW_NEEDED", severity: "low",
     title: `Line amounts from ${inv.vendorName} do not follow the usual digit pattern`,
-    explanation: `Across ${lines.length} line items the first digits are spread differently from what natural amounts show (chi-square ${chi.toFixed(1)}, limit ${CRITICAL}). For example, ${share(1)} start with 1 where about 30% is normal.`,
+    explanation: `Across ${lines.length} line items the first digits are spread differently from what natural amounts show (chi-square ${chi.toFixed(1)}, limit ${CRITICAL}, ${pText(chiSquareP(chi, 8))}). For example, ${share(1)} start with 1 where about 30% is normal.`,
     expected: "About 30% of amounts starting with 1, falling to 5% for 9", actual: `${share(1)} start with 1, ${share(9)} with 9`, difference: "—",
-    evidence: [`${lines.length} line items from this vendor, including this invoice`, `Chi-square ${chi.toFixed(2)} against a limit of ${CRITICAL} (8 degrees of freedom)`],
+    evidence: [`${lines.length} line items from this vendor, including this invoice`, `Chi-square ${chi.toFixed(2)} against a limit of ${CRITICAL} (8 degrees of freedom, ${pText(chiSquareP(chi, 8))})`],
     confidence: "low", confidenceReason: "The digit pattern is a statistical hint. Fixed price lists and round plans also break it.",
     uncertainty: "Vendors with a small price list or flat plans legitimately produce uneven first digits.",
     recommendedAction: "Look at the largest and most round-looking lines and ask for the calculation behind them.",

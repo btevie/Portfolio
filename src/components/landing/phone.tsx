@@ -1,8 +1,9 @@
 "use client";
 import { motion, useReducedMotion } from "framer-motion";
 import Image from "next/image";
+import { LiveCatch } from "@/components/landing/live-catch";
 
-/** A phone drawn in code, in a hand, showing Overbill's real first screen. */
+/** A phone drawn in code, in a hand, showing Overbill catching an overcharge. */
 export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobile" }) {
   const reduce = useReducedMotion();
   return (
@@ -30,8 +31,7 @@ export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobi
                       <svg viewBox="0 0 24 12" className="h-[0.5rem]" fill="none" stroke="currentColor" strokeWidth="1.2"><rect x="0.6" y="0.6" width="20" height="10.8" rx="3" /><rect x="2.4" y="2.4" width="14" height="7.2" rx="1.6" fill="currentColor" stroke="none" /><rect x="21.5" y="4" width="1.8" height="4" rx="0.9" fill="currentColor" stroke="none" /></svg>
                     </span>
                   </div>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized, lossless files: sharper than the on-the-fly optimiser */}
-                  <img src="/screens/home-live.png" width={1080} height={2019} alt="The Overbill dashboard: the invoice to review first, key figures and spending" decoding="async" fetchPriority={variant === "desktop" ? "high" : "auto"} className="absolute inset-x-0 top-[5.2%] h-[94.8%] w-full object-cover object-top" />
+                  <LiveCatch />
                   <span aria-hidden className="absolute top-[1.4%] left-1/2 z-20 h-[3%] w-[30%] -translate-x-1/2 rounded-full bg-black" />
                   <span aria-hidden className="absolute bottom-[1.2%] left-1/2 z-20 h-[0.6%] w-[34%] -translate-x-1/2 rounded-full bg-slate-900" />
                 </div>
@@ -39,12 +39,6 @@ export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobi
             </div>
           </div>
           <Image src="/screens/hand.png" alt="A hand holding a phone" width={1536} height={2048} quality={95} priority sizes="(min-width:1024px) min(53vw, 85vh, 768px), 500px" className="pointer-events-none absolute inset-0 h-full w-full" />
-          {variant === "desktop" && (
-            <div aria-hidden className="px-chip absolute flex items-center gap-3 rounded-2xl bg-card py-3 pr-5 pl-3 shadow-[0_18px_40px_-14px_rgba(10,16,60,0.55)]" style={{ left: "12%", top: "43%" }}>
-              <span className="grid size-9 place-items-center rounded-full bg-warn-bg text-base font-semibold text-warn">!</span>
-              <span><span className="block text-sm leading-tight font-semibold text-foreground">Charged twice</span><span className="mt-0.5 block text-xs leading-tight text-muted-foreground">€338.80 · Orbit Workspace</span></span>
-            </div>
-          )}
         </div>
       </motion.div>
     </div>

@@ -1,4 +1,5 @@
 /** Random-matrix test: eigenvalues of a correlation matrix that stand above the Marchenko–Pastur noise bulk. */
+import { welford } from "@/quant/level19/stable";
 import { eigenvalues } from "@/quant/frontier2/rkhsMmd";
 
 /** 95th percentile of the Tracy–Widom (β = 1) law that governs the largest noise eigenvalue. */
@@ -8,7 +9,7 @@ export const TW1_95 = 0.9793;
 export function standardize(X: number[][]) {
   const T = X.length, p = X[0]?.length ?? 0, kept: number[] = [], cols: number[][] = [];
   for (let j = 0; j < p; j++) {
-    const col = X.map((r) => r[j]), m = col.reduce((a, b) => a + b, 0) / T, sd = Math.sqrt(col.reduce((a, b) => a + (b - m) ** 2, 0) / T);
+    const col = X.map((r) => r[j]), { mean: m, m2 } = welford(col), sd = Math.sqrt(m2 / T);
     if (sd > 1e-12) { kept.push(j); cols.push(col.map((v) => (v - m) / sd)); }
   }
   return { Z: X.map((_, t) => cols.map((c) => c[t])), kept };

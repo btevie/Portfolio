@@ -6,11 +6,16 @@ import { ChartCard } from "@/components/charts/kpi-charts";
 import { CalendarClock } from "lucide-react";
 import { EmptyState, LinkButton } from "@/components/ui";
 import { isSimulated } from "@/lib/evidence";
+import { BufferAndShock } from "@/components/buffer-and-shock";
+import { RiseForecast } from "@/components/econ/rise-forecast";
 import { DiscountWatch } from "@/components/ap/discount-watch";
 import { D, formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
 import { actionQueue, dashboardMetrics, stakeByVendor } from "@/lib/data/selectors";
 import { setSearch } from "@/lib/search-intent";
+import { Gauge } from "@/components/home-board";
+import { BillRiskPanel } from "@/components/odds/bill-risk-panel";
+import { DeductiblePanel } from "@/components/odds/deductible-panel";
 
 /** Detail panels are plain cards: the Outlook tab is already its own place, so no extra folding. */
 function Detail({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
@@ -28,7 +33,7 @@ export function OutlookView() {
   const limit = (s: (typeof stats)[number]) => (s.vendor.billing === "variable" ? 15 : 5);
   const moved = stats.filter((s) => s.changePct !== null && s.changePct >= 5 && s.vendor.monitoring.enabled).sort((a, b) => b.changePct! - a.changePct!);
   if (!state.invoices.some((i) => !i.isCredit)) return (
-    <EmptyState icon={CalendarClock} title="Nothing to forecast yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>Add bills and your monthly spending and price changes show here.</EmptyState>
+    <div className="grid min-w-0 gap-4"><EmptyState icon={CalendarClock} title="Nothing to forecast yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>Add bills and your monthly spending and price changes show here.</EmptyState><DeductiblePanel /></div>
   );
   return (
     <div className="grid min-w-0 gap-4">
@@ -38,6 +43,11 @@ export function OutlookView() {
         <h2 id="outlook-h" className="mb-2 text-lg font-semibold">Spending outlook</h2>
         <TrendsPanel part="forecast" />
       </section>
+      <BufferAndShock invoices={state.invoices} currency={cur} />
+      <RiseForecast />
+
+      <BillRiskPanel invoices={state.invoices.filter((i) => !isSimulated(i))} vendors={state.vendors} currency={cur} />
+      <DeductiblePanel />
         <Detail title="Vendor price changes" subtitle="Latest vs usual charge">
           {moved.length === 0 ? <p className="text-sm text-muted-foreground">No monitored vendor has moved beyond its normal range.</p> : (
             <>
@@ -62,6 +72,8 @@ export function OutlookView() {
 
         <Detail title="Where the money at stake sits" subtitle="Open findings by vendor">
           {vendors.length === 0 ? <p className="text-sm text-muted-foreground">No open problems.</p> : (
+            <>
+            <Gauge parts={[...vendors.slice(0, 3).map((v) => ({ name: v.vendorName, amount: v.amount })), ...(vendors.length > 3 ? [{ name: "Others", amount: vendors.slice(3).reduce((a, v) => a.plus(v.amount), D(0)) }] : [])]} total={formatMoney(vendorTotal, cur)} />
             <ol className="-mx-2 grid">
               {vendors.slice(0, 4).map((v, n) => {
                 const pct = vendorTotal.gt(0) ? v.amount.div(vendorTotal).times(100).toNumber() : 0;
@@ -82,6 +94,7 @@ export function OutlookView() {
                 );
               })}
             </ol>
+            </>
           )}
         </Detail>
     </div>

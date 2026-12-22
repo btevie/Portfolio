@@ -14,8 +14,28 @@ export const emptyMedical = (): MedicalBill => ({ deadlines: [] });
 
 export const CHECKS = [
   { key: "itemised", field: "itemisedReceivedOn", short: "itemised bill not received yet", label: "I received an itemised bill", why: "It lists each service and its code, so you can see what you are being charged for." },
-  { key: "statement", field: "statementCheckedOn", short: "insurer statement not matched yet", label: "I matched my insurer's statement to this bill", why: "The insurer's statement (EOB) says what you are responsible for. It is not a bill." },
+  { key: "statement", field: "statementCheckedOn", short: "insurer statement not matched yet", label: "I matched my insurer statement (Vergoedingsoverzicht / EOB) to this bill", why: "The insurer statement (Vergoedingsoverzicht / EOB) says what you are responsible for. It is not a bill." },
 ] as const;
+
+// ───────── What the bill itself already shows ─────────
+
+/** Dutch tariff (prestatie) codes on dental bills, such as C002 or X10. */
+const TARIFF_CODE = /\b(?:[ACEFGHMPRTUVX]\d{2}|C00\d)\b/;
+const SUMMARY_LINE = /^\s*(?:sub)?tota(?:al|l)\b|amount due|te betalen|^\s*balance\b/i;
+type Detail = Pick<Invoice, "lineItems" | "vendorName" | "currency" | "date" | "extraction">;
+export const isDutchDental = (inv: Pick<Invoice, "vendorName" | "currency">) => inv.currency === "EUR" && /tandarts|mondzorg|mondhygi|orthodont/i.test(inv.vendorName);
+
+/** The bill counts as itemised when it names two or more separate services, or, on a Dutch dental bill, one with a tariff code. A total on its own does not. */
+export function billDetail(inv: Detail): { itemised: boolean; codes: boolean; lines: number } {
+  const named = inv.extraction === "mock" ? [] : inv.lineItems.filter((l) => l.kind === "item" && /\p{L}{3}/u.test(l.description) && !SUMMARY_LINE.test(l.description));
+  const codes = named.some((l) => TARIFF_CODE.test(l.description));
+  return { itemised: named.length >= 2 || (codes && isDutchDental(inv)), codes, lines: named.length }; // outside Dutch dental bills, "T12" or "E50" is not a tariff code
+}
+
+/** The saved checks, with "itemised bill" already ticked when the bill shows its own lines and the person has not said otherwise. Never saved. */
+export function withDetected(inv: Detail, m: MedicalBill): MedicalBill {
+  return !m.itemisedReceivedOn && !m.itemisedNotReceived && billDetail(inv).itemised ? { ...m, itemisedReceivedOn: inv.date, itemisedDetected: true } : m;
+}
 
 export const missingChecks = (m: MedicalBill): string[] => CHECKS.filter((c) => !m[c.field]).map((c) => c.label);
 export const missingShort = (m: MedicalBill): string[] => CHECKS.filter((c) => !m[c.field]).map((c) => c.short);
@@ -52,9 +72,9 @@ export interface NextStep { key: NextStepKey; title: string; detail: string }
 /** One next step, worked out from what the user has recorded. */
 export function nextStep(inv: Pick<Invoice, "total" | "currency">, m: MedicalBill, asOf: ISODate): NextStep {
   if (!m.itemisedReceivedOn) return { key: "itemised", title: "Ask for an itemised bill", detail: "It lists every service and its code. Without it, the total cannot be checked." };
-  if (!m.statementCheckedOn) return { key: "statement", title: "Match your insurer's statement to this bill", detail: "Find the statement (EOB) for this visit. It says what you are responsible for. It is not a bill." };
+  if (!m.statementCheckedOn) return { key: "statement", title: "Match your insurer statement to this bill", detail: "Find the statement (Vergoedingsoverzicht / EOB) for this visit. It says what you are responsible for. It is not a bill." };
   const gap = insurerGap(inv, m, asOf);
-  if (!gap) return { key: "enter_figure", title: "Enter what your insurer's statement says you owe", detail: "Look for \"patient responsibility\". Overbill compares it with the bill." };
+  if (!gap) return { key: "enter_figure", title: "Enter what your insurer statement says you owe", detail: "Look for \"patient responsibility\". Overbill compares it with the bill." };
   if (gap.kind === "bill_higher") return { key: "ask_difference", title: "Ask the provider to explain the difference", detail: "The bill is higher than the patient responsibility on your statement. The comparison is below." };
   return { key: "pay_or_note", title: "Pay what you have confirmed, and note any deadlines", detail: "Add any dates from letters below, with where each came from." };
 }
@@ -98,9 +118,10 @@ export function buildMedicalRequest(kind: RequestKind, inv: Pick<Invoice, "vendo
   const figure = opts.includeStatementFigure && m.patientResponsibility ? [`My insurer's statement shows patient responsibility of ${money(m.patientResponsibility)}${m.statementDate ? ` (statement dated ${fmtDate(m.statementDate)})` : ""}, so I would like to understand the difference.`] : [];
   const close = ["Thank you,", sender.trim() || "[Your name]"];
   if (kind === "itemised") {
+    const codes = isDutchDental(inv) ? " (the UPT tariff codes, such as C002 or X10)" : "";
     return {
       subject: `Request for an itemised bill: ${inv.number}`,
-      message: ["Hello,", "", `I received ${ref}. My account reference is [account number].`, "", "Could you please send an itemised bill that shows each service, its billing code, the date of service and the amount charged, together with any insurance payments or adjustments that have been applied?", ...(figure.length ? ["", ...figure] : []), "", "I would like to review it before paying.", "", ...close].join("\n"),
+      message: ["Hello,", "", `I received ${ref}. My account reference is [account number].`, "", `Could you please send an itemised bill that shows each service, its billing code${codes}, the date of service and the amount charged, together with any insurance payments or adjustments that have been applied?`, ...(figure.length ? ["", ...figure] : []), "", "I would like to review it before paying.", "", ...close].join("\n"),
       notes: ["Fill in your account reference yourself. The draft has no patient name, diagnosis or account number.", "Overbill never sends this. Send it through the provider's usual channel."],
     };
   }
@@ -113,16 +134,16 @@ export function buildMedicalRequest(kind: RequestKind, inv: Pick<Invoice, "vendo
 
 /** Plain-language meanings. Not legal or medical advice, and not specific to any country or plan. */
 export const GLOSSARY: { term: string; meaning: string }[] = [
-  { term: "EOB (explanation of benefits)", meaning: "A statement from your insurer about a claim. It says what was charged, what the insurer paid, and what you are responsible for. It is not a bill." },
+  { term: "Insurer statement (Vergoedingsoverzicht / EOB)", meaning: "A statement from your insurer about a claim. It says what was charged, what the insurer paid, and what you are responsible for. It is not a bill." },
   { term: "Patient responsibility", meaning: "The part of the charge your insurer's statement says you pay yourself." },
   { term: "Itemised bill", meaning: "A bill that lists each service with its code, date and price, not just a total." },
   { term: "Allowed amount", meaning: "The price your insurer agreed with an in-network provider. Providers often write off the rest." },
-  { term: "Deductible", meaning: "What you pay yourself each year before your insurance starts paying its share." },
+  { term: "Yearly deductible (Eigen risico)", meaning: "What you pay yourself each year before your insurance starts paying its share." },
   { term: "Coinsurance", meaning: "Your percentage share of a covered cost after the deductible, for example 20%." },
   { term: "Copay", meaning: "A fixed amount you pay for a visit or service." },
   { term: "Out-of-network", meaning: "A provider without an agreed price with your insurer. Bills can be higher, so check what your plan says." },
   { term: "Balance billing", meaning: "When a provider bills you for the difference between its charge and what your insurer allowed. Whether that is permitted depends on your plan and where you live." },
-  { term: "Billing code (CPT, HCPCS)", meaning: "A short code for a service. The same code twice on one bill is worth asking about, since it may be correct." },
+  { term: "Billing code (CPT, HCPCS, UPT)", meaning: "A short code for a service (UPT codes are the Dutch dental ones, such as C002 or X10). The same code twice on one bill is worth asking about, since it may be correct." },
   { term: "Collections", meaning: "When a provider passes an unpaid bill to a collection agency. Ask the provider what stage your bill is at." },
 ];
 

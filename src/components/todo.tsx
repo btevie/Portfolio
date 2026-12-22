@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
+import { HomeReminders } from "@/components/home-reminders";
 import { useVendorStats } from "@/lib/data/hooks";
 import { nextActions } from "@/lib/data/selectors";
 import { todoGroup, type TodoGroup } from "@/lib/todo-groups";
@@ -29,6 +30,7 @@ export function Todo() {
         Everything waiting for you. Amounts are not confirmed.{" "}
         <Link href="/pay-run" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Bills to pay</Link>, <Link href="/disputes" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Disputes</Link>
       </p>
+      <HomeReminders className="mb-4" />
       <SnoozedList />
       {actions.length === 0 ? (
         <Card><EmptyState icon={CheckCircle2} title="Nothing needs you right now" action={<ContinueFromData ctx={{ skip: ["/todo"] }} bare />}>Our checks are not a guarantee.</EmptyState></Card>

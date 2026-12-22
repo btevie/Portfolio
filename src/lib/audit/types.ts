@@ -56,6 +56,8 @@ export interface HistoricalComparison {
   baseline: string | null;
   absDiff: string | null;
   pctDiff: string | null;
+  /** Set when earlier bills were restated for this bill's number of days before comparing. */
+  periodNote?: string;
 }
 
 export interface AuditResult {
@@ -64,6 +66,8 @@ export interface AuditResult {
   findings: AuditFinding[];
   comparison: HistoricalComparison;
   rulesRun: RuleId[];
+  /** SUMMARY_ONLY: a total without line items, so line-level checks were skipped. */
+  inputDetail?: import("./input-detail").InputDetail;
 }
 
 export type Rule = (invoice: Invoice, ctx: AuditContext) => AuditFinding[];

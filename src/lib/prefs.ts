@@ -73,6 +73,11 @@ export function togglePin(ref: Ref) {
   const has = p.pinned.some((x) => same(x, ref));
   pins.set(JSON.stringify({ ...p, pinned: has ? p.pinned.filter((x) => !same(x, ref)) : [ref, ...p.pinned].slice(0, 20) }));
 }
+/** Saves a new order for the pins shown; pins not in `order` keep their place after them. */
+export function reorderPins(order: Ref[]) {
+  const p = parsePins(pins.get());
+  pins.set(JSON.stringify({ ...p, pinned: [...order, ...p.pinned.filter((x) => !order.some((o) => same(o, x)))].slice(0, 20) }));
+}
 export function addRecent(ref: Ref) {
   const p = parsePins(pins.get());
   if (p.recent[0] && same(p.recent[0], ref)) return;

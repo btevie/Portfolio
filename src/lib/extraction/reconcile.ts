@@ -28,7 +28,7 @@ const TOLERANCE = D("0.02");
 export function reconcile(e: Pick<ExtractedInvoice, "lines" | "discounts" | "taxAmount" | "total" | "date" | "dueDate" | "currency">, totalOverride?: string): Reconciliation {
   const dateProblem = e.date && e.dueDate && parseISO(e.date) !== null && parseISO(e.dueDate) !== null && e.dueDate < e.date ? "The due date is before the invoice date." : undefined;
   const stated = (totalOverride ?? e.total ?? "").trim();
-  if (!e.lines.length || !/^\d+(\.\d+)?$/.test(stated)) return { status: "na", message: "Not enough was read to check the arithmetic.", dateProblem };
+  if (!e.lines.length || !/^-?\d+(\.\d+)?$/.test(stated)) return { status: "na", message: "Not enough was read to check the arithmetic.", dateProblem };
   let lines = D(0), discounts = D(0), tax = D(0), total = D(0);
   try {
     lines = e.lines.reduce((a, l) => a.plus(D(l.total)), D(0));
@@ -39,6 +39,9 @@ export function reconcile(e: Pick<ExtractedInvoice, "lines" | "discounts" | "tax
   const net = lines.minus(discounts);
   const withTax = net.plus(tax);
   const cur = e.currency;
+  // Lines and tax can add up to the total by construction when a thousands group was split ("1 250,00" read as 250,00 next to a tax worked out on 1250).
+  // No tax is more than half of the net, so a sum that "balances" with a tax that large was almost certainly made to balance by a misread figure.
+  if (net.gt(0) && tax.gt(net.times("0.5"))) return { status: "off", message: `The tax (${cur} ${str2(tax)}) is more than half of the lines before tax (${cur} ${str2(net)}), which is not a normal tax rate. A figure was probably misread; check the lines and the tax.`, expected: str2(withTax), stated: str2(total), difference: str2(total.minus(withTax)), dateProblem };
   if (withTax.minus(total).abs().lte(TOLERANCE)) return { status: "ok", message: `Lines${tax.gt(0) ? " + tax" : ""} add up to the total (${cur} ${str2(total)}).`, expected: str2(withTax), stated: str2(total), difference: "0.00", dateProblem };
   if (net.minus(total).abs().lte(TOLERANCE)) return { status: "ok", taxIncluded: true, message: `Lines add up to the total (${cur} ${str2(total)}), so prices look like they already include tax.`, expected: str2(net), stated: str2(total), difference: "0.00", dateProblem };
   const diff = total.minus(withTax);

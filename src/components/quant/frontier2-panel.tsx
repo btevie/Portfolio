@@ -7,6 +7,7 @@ import type { Invoice } from "@/lib/types";
 import { conformalBand, HALF_LIFE, kernelShift, lineLeakage, pathShape, sensitivity, stressBound, WINDOW } from "@/quant/frontier2";
 import { Disclosure } from "@/components/ui";
 import { Block } from "./frontier-panel";
+import { sound } from "@/quant/level19/stable";
 
 const n = (v: number, d = 2) => v.toFixed(d);
 
@@ -14,8 +15,8 @@ function Diagnostics({ inv }: { inv: Invoice }) {
   const state = useAppState();
   const all = state.invoices;
   const rec = state.recovery.find((r) => r.invoiceId === inv.id && r.status !== "dismissed" && r.status !== "recovered");
-  const path = pathShape(inv, all), band = conformalBand(inv, all), dro = stressBound(inv, all), leak = lineLeakage(inv, all), shift = kernelShift(inv, state);
-  const greek = sensitivity(inv, all, (rec && escalationFor(rec, today())?.daysSinceSent) || 0);
+  const path = pathShape(inv, all), band = sound(conformalBand(inv, all)), dro = sound(stressBound(inv, all)), leak = sound(lineLeakage(inv, all)), shift = sound(kernelShift(inv, state));
+  const greek = sound(sensitivity(inv, all, (rec && escalationFor(rec, today())?.daysSinceSent) || 0));
   const m = (v: number) => formatMoney((Math.abs(v) < 0.005 ? 0 : v).toFixed(2), inv.currency);
   const top = leak && [...leak.flows].sort((a, b) => b.drift - a.drift)[0];
   const worstMove = dro && [...dro.scenario].sort((a, b) => b.mass * (b.to - b.from) - a.mass * (a.to - a.from))[0];
@@ -58,5 +59,5 @@ function Diagnostics({ inv }: { inv: Invoice }) {
 }
 
 export function Frontier2Panel({ inv }: { inv: Invoice }) {
-  return <Disclosure title="Forensic: paths, conformal range, kernel shift" subtitle="Billing path, expected range, worst case, unexplained drift, recent shift, price sensitivity" keepMounted className="ring-1 ring-border"><Diagnostics inv={inv} /></Disclosure>;
+  return <Disclosure title="Forensic: paths, conformal range, kernel shift" subtitle="Billing path, expected range, worst case, unexplained drift, recent shift, price sensitivity" keepMounted lazy className="ring-1 ring-border"><Diagnostics inv={inv} /></Disclosure>;
 }

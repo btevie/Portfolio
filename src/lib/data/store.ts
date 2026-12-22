@@ -2,7 +2,7 @@
 import { cleanPayloads } from "../niche/validate";
 import { MAX_PAYLOADS, MAX_PAYLOAD_CHARS, type NicheTerms, type PayloadKind } from "../niche/types";
 import { closeSnapshot } from "../ledger/snapshot";
-import { saveChain } from "../state-ledger";
+import { clearChainPending, markChainPending, saveChain } from "../state-ledger";
 import { useSyncExternalStore } from "react";
 import type {
   BillResend, InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxCharged, FxPin, Invoice, Retention, MedicalBill, MedicalPlan, RecoveryRecord, ProofRef, RecoveryStatus, UserSettings, Vendor,
@@ -21,6 +21,7 @@ import { applyEvent, caseFigures, MAX_EVENTS, validateEvent, type EventInput } f
 import { milestoneFromEvent } from "../audit/evidenceMap";
 import { hydrateBig, isKnownRaw, localRepository, needsHydration, onBigDataChanged, type Repository } from "./repository";
 import { parseStoredState } from "./validate-state";
+import { proofFor } from "@/quant/frontier5/billProof";
 import { clearSnapshot, migrate, readSnapshot } from "./snapshot";
 import { onSaveStatus, saveBroken } from "./save-status";
 import { clearHistory, record, step } from "./history";
@@ -51,6 +52,7 @@ import { MAX_DEALS } from "../guard/validate";
 import type { Deal, Rail } from "../types";
 import { addCreditNote, linkCredit, pruneCredits, recordSettlement, reverseSettlement, type CreditResult, type SettlementInput } from "../credits";
 import { sealInvoice } from "../invoice-integrity";
+import { residualOf } from "../audit/reconcile-gate";
 import { logChange, undoActivity as undoLogged } from "../pro/event-log";
 import { addRetainer as addRetainerTo, type RetainerInput } from "../pro/retainer";
 import { splitLine, mergeLines, fixLine, type LineEditResult, type LinePatch, type SplitPart } from "../pro/line-edit";
@@ -59,6 +61,7 @@ import type { ApprovedDoc } from "../types";
 import { applyRetainer as applyRetainerTo, guardCreditApplication, refundRetainer as refundRetainerOn, reverseRetainerApplication as reverseApplication, type ApplyInput } from "../pro/drawdown";
 import { restoreInvoice as restoreBill, voidInvoice as voidBill } from "../ledger/adjustments";
 import { recordSettlementRate } from "../engine/fx-settlement";
+import { parseISO } from "../audit/normalize";
 import { validateRetention } from "../engine/retention";
 
 const SERVER_STATE: AppState = createSeedState();
@@ -105,9 +108,11 @@ export function flushSave() {
   // Another tab saved since this tab last looked: writing now would silently replace its work. Keep this tab's copy aside and say so.
   if (repo.changedElsewhere?.()) { adoptOtherTab(); return; }
   dirty = false;
+  markChainPending(); // if the device dies between the data and its ledger entry, the next start knows it was a cut-off save, not tampering
   const failed = !repo.save(state);
   if (!failed) saveChain(state); // tamper-evident ledger, refreshed with every successful save
-  else logEvent("save", "The browser refused to save (storage full or blocked)");
+  clearChainPending();
+  if (failed) logEvent("save", "The browser refused to save (storage full or blocked)");
   setStatus({ ...status, saveFailed: failed || saveBroken() });
 }
 onSaveStatus(() => { if (saveBroken()) logEvent("save", "A background save failed"); });
@@ -537,6 +542,10 @@ export const actions = {
   updateInvoice(id: string, patch: Partial<Pick<Invoice, "number" | "date" | "dueDate" | "total" | "lineItems" | "subtotal" | "taxAmount">>) {
     withUndo("Bill corrected", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? { ...i, ...patch } : i)) })));
   },
+  /** "The bill really prints these figures": releases the reconciliation hold for exactly the figures shown now. */
+  confirmFigures(id: string) {
+    withUndo("Figures confirmed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => { const r = i.id === id ? residualOf(i) : null; return r ? { ...i, figuresConfirmed: r.stamp } : i; }) })));
+  },
   setExcludedFromHistory(id: string, excluded: boolean) {
     withUndo(excluded ? "Left out of price history" : "Back in price history", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? { ...i, excludeFromHistory: excluded || undefined } : i)) })));
   },
@@ -621,6 +630,18 @@ export const actions = {
     }) })));
     return null;
   },
+  /** Record (or with null, remove) when a promotion on this bill ends, so the rise that follows is told apart from an unannounced one. */
+  setPromo(id: string, value: Invoice["promo"] | null): string | null {
+    if (!current().invoices.some((i) => i.id === id)) return "That bill no longer exists.";
+    if (value && parseISO(value.ends) === null) return "Enter the last day of the discounted price.";
+    if (value?.standardPrice !== undefined && !/^\d{1,12}(\.\d{1,6})?$/.test(value.standardPrice)) return "The price afterwards must be an amount, zero or more.";
+    withUndo(value ? "Promo end recorded" : "Promo end removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => {
+      if (i.id !== id) return i;
+      const { promo: _p, ...rest } = i; void _p;
+      return value ? { ...rest, promo: value } : rest;
+    }) })));
+    return null;
+  },
   /** Record (or with null, remove) how the vendor converted its price into this bill's currency, for the markup check. */
   setFxCharged(id: string, value: FxCharged | null): string | null {
     const inv = current().invoices.find((i) => i.id === id);
@@ -682,6 +703,9 @@ export const actions = {
       if (existing) return existing;
     }
     const rec: RecoveryRecord = { ...r, title: r.title.slice(0, 300), notes: r.notes.slice(0, 5000), status: r.status ?? "flagged", id: uid("rec"), createdAt: today(), updatedAt: today() };
+    const inv = current().invoices.find((i) => i.id === rec.invoiceId);
+    const proof = inv && proofFor(inv, current().vendors.find((v) => v.id === inv.vendorId));
+    if (proof) rec.tariffProof = proof;
     tracked("Dispute created", () => update((s) => ({ ...s, recovery: [rec, ...s.recovery] })));
     const after = undoable = current();
     notify({ message: "Dispute created", href: `/disputes?case=${encodeURIComponent(rec.id)}`, hrefLabel: "View", actionLabel: "Undo", restore: () => { if (current() === after) undoLast(true); } });
@@ -786,6 +810,14 @@ export const actions = {
     })));
   },
   /** Set or clear the follow-up date and the next-step note the user wants to be reminded of. */
+  /** Which letter tone went into a case, so results can be compared later. */
+  setLetterTone(id: string, letterTone: NonNullable<RecoveryRecord["letterTone"]>) {
+    if (current().recovery.find((r) => r.id === id)?.letterTone === letterTone) return;
+    update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? { ...r, letterTone } : r)) }));
+  },
+  setSentMessage(id: string, message: string) {
+    update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? { ...r, sentMessage: message.slice(0, 4000) } : r)) }));
+  },
   setRecoveryFollowUp(id: string, followUpDate: string | undefined, nextStep?: string) {
     if (followUpDate && !/^\d{4}-\d{2}-\d{2}$/.test(followUpDate)) return; // shape only: a date box emits years like 0002 while one is being typed
     return tracked("Follow-up changed", () => {
@@ -947,7 +979,7 @@ export const actions = {
   },
   /** The vendor's credit note arrived (or the offset was withdrawn): it leaves the exception queue. */
   clearShortPay(invoiceId: string) {
-    return tracked("Short-pay cleared", () => update((s) => { if (!s.ap?.shortPays?.[invoiceId]) return s; const { [invoiceId]: _x, ...rest } = s.ap.shortPays; void _x; return { ...s, ap: { ...s.ap, shortPays: Object.keys(rest).length ? rest : undefined } }; }));
+    return withUndo("Short-pay cleared", () => update((s) => { if (!s.ap?.shortPays?.[invoiceId]) return s; const { [invoiceId]: _x, ...rest } = s.ap.shortPays; void _x; return { ...s, ap: { ...s.ap, shortPays: Object.keys(rest).length ? rest : undefined } }; }));
   },
   /** Held bills the person chose to put on a payment list anyway, one line each, with what was holding them. */
   logHeldIncluded(items: { invoiceId: string; reasons: string[] }[]) {

@@ -1,4 +1,5 @@
-import { RULES } from "./audit/engine";
+import { LINE_RULES, RULES } from "./audit/engine";
+import { isSummaryOnly } from "./audit/input-detail";
 import type { AuditResult } from "./audit/types";
 import type { AppState, Invoice, RuleId } from "./types";
 
@@ -25,6 +26,7 @@ export function ruleCoverage(inv: Invoice, audit: AuditResult, state: AppState):
   return RULES.map((r): RuleCoverage => {
     const base = { id: r.id, name: r.name };
     if (state.settings.disabledRules.includes(r.id)) return { ...base, status: "off", why: "You switched this check off in Settings.", fix: { label: "Turn it on", href: "/settings?tab=monitoring" } };
+    if (LINE_RULES.has(r.id) && isSummaryOnly(inv)) return { ...base, status: "limited", why: "Skipped: this bill gives only a total (SUMMARY_ONLY), so there are no lines to check. Add the line items to run it." };
     switch (r.id) {
       case "price_history":
         if (!audit.comparison.reliable) return { ...base, status: "limited", why: `Only ${prior} earlier invoice${prior === 1 ? "" : "s"} from this vendor. It needs more history before it compares prices.`, fix: addBill };

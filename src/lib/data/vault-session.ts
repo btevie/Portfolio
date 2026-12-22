@@ -3,6 +3,7 @@ import { limiter } from "../../security/backoff";
 import { clearSnapshot } from "./snapshot";
 import { reportSave } from "./save-status";
 import { entityClear, entitySave, markLoaded } from "./entity-store";
+import { needsHydration } from "./repository";
 import { randomBytes } from "../crypto-guard";
 import { cryptoClient } from "../crypto/client";
 import { createPasskey, passkeyPrf } from "./passkey";
@@ -107,6 +108,18 @@ async function removePlaintext() {
   if (!snapshotGone || !mirrorGone || !recordsGone) throw new Error("The lock is on, but an older unencrypted copy could not be removed. Download a backup, then clear this site's data in your browser.");
 }
 
+const OFF_KEY = "overbill:lock-off";
+const markLockOff = (off: boolean) => { try { if (off) window.localStorage.setItem(OFF_KEY, "1"); else window.localStorage.removeItem(OFF_KEY); } catch { /* storage blocked */ } };
+/** True after the person turned the lock off themselves; signing in then leaves it off. */
+export const lockTurnedOff = (): boolean => { try { return window.localStorage.getItem(OFF_KEY) !== null; } catch { return false; } };
+
+/** A password profile whose data is still readable (made before the lock was automatic): seal it with the password just verified. */
+export async function sealOnSignIn(password: string, snapshot: Snapshot): Promise<boolean> {
+  if (vaultEnabled() || lockTurnedOff() || needsHydration() || passphraseProblem(password)) return false;
+  await enableVault(password, snapshot);
+  return true;
+}
+
 /** Turns the lock on. The plaintext copy is removed only after the sealed copy has been read back and matches. */
 /** `currentJson` may be a function: it is called after the key exists, so edits made in another tab while the key was being derived are included. */
 export type Snapshot = string | (() => string);
@@ -132,6 +145,7 @@ export async function enableVault(passphrase: string, snapshot: Snapshot): Promi
   const sealed = await seal(currentJson);
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
   await store(sealed);
+  markLockOff(false);
   await removePlaintext();
   await dropPlainDrafts();
 }
@@ -278,6 +292,7 @@ export async function disableVault(currentJson: string): Promise<void> {
   }
   for (const [name] of converted) window.localStorage.removeItem(SIDE_PREFIX + name);
   window.localStorage.removeItem(SEALED_KEY);
+  markLockOff(true);
   reportSave(true);
   void kvDelete(SEALED_IDB).catch(() => {});
   dropKey(); saltB64 = "";
@@ -330,6 +345,7 @@ export async function enableVaultWithPasskey(snapshot: Snapshot): Promise<void> 
   const sealed = await seal(currentJson);
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
   await store(sealed);
+  markLockOff(false);
   await removePlaintext();
   await dropPlainDrafts();
 }

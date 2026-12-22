@@ -1,4 +1,5 @@
 "use client";
+import { todayISO } from "@/lib/calendar-date";
 import { requestPaid } from "@/components/pay-guard";
 import { isTypingTarget } from "@/lib/keys";
 import { useEffect, useState } from "react";
@@ -38,7 +39,7 @@ export function VoidBill({ inv, others }: { inv: Invoice; others: Invoice[] }) {
   }
   return (
     <Disclosure className="mb-4" title="Void this bill" subtitle="The vendor cancelled it, or a corrected bill or credit memo replaced it">
-      <form className="space-y-2 text-sm" onSubmit={(e) => { e.preventDefault(); setError(actions.voidInvoice(inv.id, new Date().toISOString().slice(0, 10), { reason, supersededBy: by || undefined }) ?? ""); }}>
+      <form className="space-y-2 text-sm" onSubmit={(e) => { e.preventDefault(); setError(actions.voidInvoice(inv.id, todayISO(), { reason, supersededBy: by || undefined }) ?? ""); }}>
         <label htmlFor="void-reason" className="block">Why (optional)</label>
         <input id="void-reason" className={`${fieldClass} max-w-md`} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
         {candidates.length > 0 && <><label htmlFor="void-by" className="block">Replaced by</label>
@@ -83,7 +84,7 @@ export function EvidenceDownload({ inv, findings }: { inv: Invoice; findings: Au
     <Button onClick={() => {
       const ids = new Set(findings.map((f) => f.id));
       const html = evidenceBundleHtml({ invoice: inv, findings, history: state.invoices, reasons: state.decisionReasons, decisions: state.decisions, allFindings: auditAll(state)[inv.id]?.findings, signals: longitudinalSignals(state, localISODate(), liveFindings(state, auditAll(state))).filter((s) => s.invoiceIds.includes(inv.id)), cases: state.recovery.filter((r) => r.invoiceId === inv.id || (r.findingId && ids.has(r.findingId))) }, new Date(), { redact: hide, state, sources: Object.fromEntries(findings.map((f) => [f.id, citationLines(citationsFor(f, inv, { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices }))])) });
-      const name = `overbill-evidence-${hide ? "redacted-" : ""}${inv.number.replace(/[^\p{L}\p{N}-]+/gu, "_") || "invoice"}.html`;
+      const name = `overbill-evidence-${hide ? "redacted" : inv.number.replace(/[^\p{L}\p{N}-]+/gu, "_") || "invoice"}.html`;
       downloadBlob(new Blob([html], { type: "text/html" }), name);
       void buildBundleManifest([{ name, content: html }]).then((m) => downloadBlob(new Blob([JSON.stringify(m, null, 2)], { type: "application/json" }), `${name}.manifest.json`));
     }}><FileText className="size-4" aria-hidden />Download evidence summary</Button>
@@ -165,7 +166,7 @@ export function PinnedRate({ inv }: { inv: Invoice }) {
         <label className="grid gap-1">Rate date<input type="date" className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="grid gap-1">Current rate (optional)<input inputMode="decimal" className={fieldClass} value={nowRate} onChange={(e) => setNowRate(e.target.value)} /></label>
         <label className="grid gap-1">Current rate date<input type="date" className={fieldClass} value={nowDate} onChange={(e) => setNowDate(e.target.value)} /></label>
-        {inv.fx?.nowRate && (() => { const v = fxView(inv.total, inv.fx, inv.date); return <p className="num text-xs sm:col-span-3">On the bill date: {formatMoney(v.atBill, v.to)}. Now: {v.now ? formatMoney(v.now, v.to) : "-"}{v.change ? ` (${D(v.change).gte(0) ? "+" : ""}${v.change})` : ""}.{v.refStale ? " The reference rate is more than a week from the bill date." : ""}</p>; })()}
+        {inv.fx?.nowRate && (() => { const v = fxView(inv.total, inv.fx, inv.date, inv.currency); return <p className="num text-xs sm:col-span-3">Billed {formatMoney(inv.total, inv.currency)} ({v.from}). On the bill date: {formatMoney(v.atBill, v.to)} ({v.to}). Now: {v.now ? formatMoney(v.now, v.to) : "-"}{v.change ? ` (${D(v.change).gte(0) ? "+" : ""}${v.change})` : ""}.{v.refStale ? " The reference rate is more than a week from the bill date." : ""}</p>; })()}
         <div className="flex flex-wrap gap-2 sm:col-span-3"><Button type="submit">Pin rate</Button>{inv.fx && <Button onClick={() => actions.pinRate(inv.id, null)}>Remove</Button>}</div>
         <p className="text-xs text-muted-foreground sm:col-span-3">You enter the rate. It is shown beside this bill only; totals never add currencies together.</p>
         {error && <p role="alert" className="text-bad sm:col-span-3">{error}</p>}
@@ -185,6 +186,25 @@ export function PinnedRate({ inv }: { inv: Invoice }) {
           )}
         </div>
       )}
+    </Disclosure>
+  );
+}
+
+/** When a discount on this bill runs out, so the rise that follows is not mistaken for an unannounced one. Kept on this device. */
+export function PromoPanel({ inv }: { inv: Invoice }) {
+  const p = inv.promo;
+  const [ends, setEnds] = useState(p?.ends ?? ""), [match, setMatch] = useState(p?.match ?? ""), [price, setPrice] = useState(p?.standardPrice ?? "");
+  const [error, setError] = useState("");
+  if (inv.isCredit) return null;
+  return (
+    <Disclosure className="mb-4" title="Promo or discount end" subtitle={p ? `Discounted until ${p.ends}` : "Record when a discounted price runs out"}>
+      <form className="grid gap-2 text-sm sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); const n = price.trim().replace(",", "."); setError(actions.setPromo(inv.id, { ends, ...(match.trim() ? { match: match.trim().slice(0, 120) } : {}), ...(n ? { standardPrice: n } : {}) }) ?? ""); }}>
+        <label className="grid gap-1">Last discounted day<input type="date" required className={fieldClass} value={ends} onChange={(e) => setEnds(e.target.value)} /></label>
+        <label className="grid gap-1">Line contains (optional)<input className={fieldClass} maxLength={120} value={match} onChange={(e) => setMatch(e.target.value)} /></label>
+        <label className="grid gap-1">Unit price after (optional)<input inputMode="decimal" className={`${fieldClass} tabular-nums`} value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        <div className="flex flex-wrap gap-2 sm:col-span-3"><Button type="submit">Save</Button>{p && <Button onClick={() => actions.setPromo(inv.id, null)}>Remove</Button>}</div>
+        {error && <p role="alert" className="text-bad sm:col-span-3">{error}</p>}
+      </form>
     </Disclosure>
   );
 }

@@ -10,6 +10,7 @@ const METHODS: [RegExp, PayMethod][] = [
   [/\b(?:direct\s+debit|sepa\s+dd|incasso|lastschrift|automatische\s+incasso)\b/i, "direct_debit"],
   [/\b(?:credit\s+card|debit\s+card|card\s+payment|creditcard|pay\s+by\s+card)\b/i, "card"],
   [/\b(?:cheque|check\s+payable|pay\s+by\s+check)\b/i, "cheque"],
+  [/\b(?:mobile\s+(?:wallet|money|banking\s+app)|e-?wallet|kbz\s*pay|wave\s*(?:pay|money)|cb\s*pay|aya\s*pay|uab\s*pay|mpt\s*money|gcash|maya|promptpay|paynow|upi|alipay|wechat\s*pay|mmqr)\b/i, "mobile_wallet"],
   [/\b(?:bank\s+transfer|wire\s+transfer|sepa\s+transfer|overschrijving|bankoverschrijving|ueberweisung|überweisung|iban)\b/i, "bank_transfer"],
 ];
 
@@ -65,7 +66,7 @@ export const detailsSig = (d: PayDetails): string => {
   return (d.swift || d.account || d.taxId || d.remitEmail ? [...base, d.swift ?? "", d.account ?? "", d.taxId ?? "", d.remitEmail ?? ""] : base).join("|");
 };
 const mask = (iban: string) => `${iban.slice(0, 4)}…${iban.slice(-4)}`;
-const METHOD_LABEL: Record<PayMethod, string> = { bank_transfer: "bank transfer", direct_debit: "direct debit", card: "card", cheque: "cheque", other: "other" };
+const METHOD_LABEL: Record<PayMethod, string> = { bank_transfer: "bank transfer", direct_debit: "direct debit", card: "card", cheque: "cheque", mobile_wallet: "mobile wallet", other: "other" };
 
 /** Compares the payment details on a bill with the vendor's confirmed baseline. Pure. Only fields present on both sides are compared, except an invalid IBAN and a look-alike payee name, which are always flagged. */
 export function checkPayeeDrift(inv: Invoice, baseline: PayeeBaseline | undefined, vendorName = inv.vendorName): DriftResult {
@@ -165,6 +166,7 @@ export function cleanPayDetails(d: PayDetails): PayDetails | null {
   else if (d.accountSuffix?.replace(/\D/g, "")) out.accountSuffix = d.accountSuffix.replace(/\D/g, "").slice(-6);
   if (d.method) out.method = d.method;
   if (d.payee?.trim()) out.payee = d.payee.trim().slice(0, 80);
+  if (d.reference?.trim()) out.reference = d.reference.trim().replace(/[^A-Za-z0-9 +*\/.\-]/g, "").slice(0, 60);
   if (d.swift?.trim()) out.swift = normSwift(d.swift).slice(0, 11);
   const acct = d.account?.split("|").map((x) => x.replace(/\D/g, "")); if (acct?.[acct.length - 1]) out.account = acct.length > 1 ? `${acct[0]}|${acct[1]}` : `|${acct[0]}`;
   if (d.taxId?.trim()) out.taxId = d.taxId.replace(/[\s.\-]/g, "").toUpperCase().slice(0, 20);

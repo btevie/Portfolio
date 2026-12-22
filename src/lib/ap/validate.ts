@@ -7,7 +7,7 @@ type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
 const str = (x: unknown, max: number): x is string => typeof x === "string" && x.length <= max;
 const day = (x: unknown): x is string => typeof x === "string" && parseISO(x) !== null;
-const METHODS = new Set(["bank_transfer", "direct_debit", "card", "cheque", "other"]);
+const METHODS = new Set(["bank_transfer", "direct_debit", "card", "cheque", "mobile_wallet", "other"]);
 const KINDS = new Set(["rule_eval", "quant_eval", "override", "baseline", "coding", "signoff", "export"]);
 const safeKey = (k: string) => k !== "__proto__" && k !== "constructor" && k.length <= 120;
 
@@ -26,6 +26,7 @@ export function cleanDetails(x: unknown): PayDetails | null {
   if (x.accountSuffix !== undefined) { if (!str(x.accountSuffix, 6) || !/^\d*$/.test(x.accountSuffix)) return null; if (x.accountSuffix) out.accountSuffix = x.accountSuffix; }
   if (x.method !== undefined) { if (typeof x.method !== "string" || !METHODS.has(x.method)) return null; out.method = x.method as PayDetails["method"]; }
   if (x.payee !== undefined) { if (!str(x.payee, 80)) return null; if (x.payee) out.payee = x.payee; }
+  if (x.reference !== undefined) { if (!str(x.reference, 60) || !/^[A-Za-z0-9 +*\/.\-]*$/.test(x.reference)) return null; if (x.reference) out.reference = x.reference; }
   if (x.swift !== undefined) { if (!str(x.swift, 11) || !/^[A-Z0-9]*$/.test(x.swift)) return null; if (x.swift) out.swift = x.swift; }
   if (x.account !== undefined) { if (!str(x.account, 30) || !/^\d*\|?\d*$/.test(x.account)) return null; if (x.account) out.account = x.account; }
   if (x.taxId !== undefined) { if (!str(x.taxId, 20) || !/^[A-Z0-9]*$/.test(x.taxId)) return null; if (x.taxId) out.taxId = x.taxId; }

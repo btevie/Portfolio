@@ -1,0 +1,25 @@
+{
+  "id": "credit-parentheses",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "GBP",
+  "locale": "en-GB",
+  "input": {
+    "kind": "text",
+    "text": "Credit note\nVendor: Tallis Office Demo\nInvoice number: CN-9\nInvoice date: 2026-10-06\nReturned chairs (17.25)\nDelivery refunded (35.84)\nVAT 20% (10.62)\nTotal (63.71)"
+  },
+  "expectedSignedLineCents": [
+    -1725,
+    -3584
+  ],
+  "expectedTaxCents": -1062,
+  "expectedTotalDueCents": -6371,
+  "expectedVendor": "Tallis Office Demo",
+  "expectedDate": "2026-10-06",
+  "expectedCurrency": null,
+  "tags": [
+    "credit-memo"
+  ],
+  "clean": false,
+  "status": "verified"
+}

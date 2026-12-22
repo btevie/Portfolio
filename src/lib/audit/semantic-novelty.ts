@@ -1,6 +1,7 @@
 import type { AuditFinding, Invoice } from "../types";
 import { scaled } from "./currency-scale";
 import { priorInvoices } from "./history";
+import { isSummaryOnly } from "./input-detail";
 import { D, formatMoney } from "./money";
 import { normalizeDescription } from "./normalize";
 import type { AuditContext } from "./types";
@@ -58,7 +59,7 @@ function cosineSimilarity(a: Map<string, number>, normA: number, b: Map<string, 
 const NOVEL_BELOW = 0.12;
 
 export function semanticNoveltyFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
-  const prior = priorInvoices(inv, ctx);
+  const prior = priorInvoices(inv, ctx).filter((p) => !isSummaryOnly(p));
   if (prior.length < 3 || ctx.vendor?.billing === "variable") return [];
 
   // A label billed before word for word has similarity 1, so only other labels need the vector comparison below.

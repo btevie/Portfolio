@@ -1,4 +1,5 @@
 "use client";
+import { todayISO } from "@/lib/calendar-date";
 import { useMemo, useState } from "react";
 import { formatMoney } from "@/lib/audit/money";
 import { actions } from "@/lib/data/store";
@@ -6,7 +7,7 @@ import { fixLine, mergeLines, previewLines, splitLine, type LinePatch } from "@/
 import type { Invoice } from "@/lib/types";
 import { Button, Disclosure, fieldClass } from "@/components/ui";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayISO();
 
 /** Split a merged row, combine rows, or correct a misread field, with the effect on the bill's totals shown before it is saved. */
 export function LineEditor({ inv }: { inv: Invoice }) {

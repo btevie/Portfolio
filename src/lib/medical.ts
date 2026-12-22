@@ -11,9 +11,14 @@ const WEAK = /\b(insurance|insurer|laborator\w*|lab|therap\w*|emergency|prescrip
 
 const count = (rx: RegExp, s: string) => new Set((s.match(rx) ?? []).map((m) => m.toLowerCase())).size;
 
+/** Telecom and utility wording. Such a bill is only medical when it names a patient or a health insurance term. */
+const UTILITY = /\b(fib(?:er|re)|broadband|router|static\s+ip|wi-?fi|[mg]bps|internet|electricity|kwh|water\s+supply|sewerage)\b/gi;
+const CARE = /\b(patients?|copay|co-pay|coinsurance|explanation of benefits|eob|cpt|icd-?10|ziekenhuis\w*|huisarts\w*|tandarts\w*)\b/i;
+
 export function looksMedical(vendorName: string, descriptions: string[]): boolean {
   const lines = descriptions.join(" \n ");
   if (count(STRONG, vendorName) > 0) return true;
+  if (count(UTILITY, `${vendorName} ${lines}`) >= 2 && !CARE.test(lines)) return false;
   const strong = count(STRONG, lines);
   return strong >= 2 || (strong >= 1 && count(WEAK, `${vendorName} ${lines}`) >= 1);
 }

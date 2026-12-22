@@ -1,8 +1,8 @@
 "use client";
+import { Owl } from "@/components/ui/owl";
 import { AnimatePresence, motion } from "framer-motion";
 import { ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Owl } from "@/components/ui/owl";
 import { cn } from "@/lib/cn";
 import type { Celebration } from "@/lib/celebrate";
 import { useStill } from "@/lib/use-still";

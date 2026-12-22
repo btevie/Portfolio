@@ -1,4 +1,5 @@
 "use client";
+import { todayISO } from "@/lib/calendar-date";
 import { useState } from "react";
 import { createSeedState } from "@/lib/data/seed";
 import { flushSave, freezeSaves } from "@/lib/data/store";
@@ -32,7 +33,7 @@ export function WorkspacesPanel() {
     window.location.reload(); // a full reload: the store reads the other workspace from storage
   }
   function add() {
-    const r = createWorkspace(store!, f, new Date().toISOString().slice(0, 10));
+    const r = createWorkspace(store!, f, todayISO());
     setMsg(r.ok ? `Created “${f.name.trim()}”. Switch to it when you are ready.` : r.error);
     if (r.ok) { setF({ ...f, name: "" }); bump(); }
   }

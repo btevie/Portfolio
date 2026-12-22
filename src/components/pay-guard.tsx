@@ -1,7 +1,7 @@
 "use client";
+import { IbanHold } from "@/components/ui/domain-icons";
 import { useEffect, useSyncExternalStore } from "react";
 import { triggerHaptic } from "@/lib/haptics";
-import { IbanHold } from "@/components/ui/domain-icons";
 import { formatMoney } from "@/lib/audit/money";
 import { useAudited, TWO_STAGE_FROM } from "@/lib/data/hooks";
 import { auditAll, invoiceExposure, isOpen, peekAudit } from "@/lib/data/selectors";

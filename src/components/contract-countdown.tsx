@@ -1,8 +1,8 @@
 "use client";
 
+import { ContractWindow } from "@/components/ui/domain-icons";
 import Link from "next/link";
 import { useMemo } from "react";
-import { ContractWindow } from "@/components/ui/domain-icons";
 import { contractCountdowns } from "@/lib/contract-end";
 import { renewalAlerts } from "@/lib/renewal-alerts";
 import { useAppState } from "@/lib/data/store";

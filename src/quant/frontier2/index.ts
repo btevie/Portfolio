@@ -1,4 +1,5 @@
 /** Turns saved bills into the inputs of the level-2 modules. Read-only: nothing here creates or changes a finding. */
+import { neumaierSum, welford } from "@/quant/level19/stable";
 import { netOf } from "@/lib/audit/history";
 import { normalizeDescription } from "@/lib/audit/normalize";
 import { median } from "@/lib/quant/extreme/core";
@@ -29,7 +30,7 @@ export function billPath(bills: Invoice[]): Path {
 
 export function pathShape(inv: Invoice, all: Invoice[]) {
   const s = series(inv, all);
-  const fees = (i: Invoice) => i.lineItems.filter((l) => l.kind === "fee").reduce((t, l) => t + Number(l.total), 0);
+  const fees = (i: Invoice) => neumaierSum(i.lineItems.filter((l) => l.kind === "fee").map((l) => Number(l.total)));
   const area = s.length >= 3 ? leadLag(s.map((i) => Math.log1p(Math.max(0, total(i) - Number(i.taxAmount) - fees(i)))), s.map((i) => Math.log1p(Math.max(0, fees(i))))) : null;
   const past = s.slice(0, -1);
   const normal = Array.from({ length: Math.max(0, past.length - WINDOW + 1) }, (_, i) => signature(billPath(past.slice(i, i + WINDOW))));
@@ -67,7 +68,7 @@ export function kernelShift(inv: Invoice, state: AppState) {
   if (recent.length < RECENT || base.length < 5) return null;
   const raw = (i: Invoice) => [Math.log(total(i)), taxShare(i), Math.log1p(i.lineItems.length)];
   const cols = base.map(raw), floors = [0.05, 0.02, 0.2];
-  const scale = floors.map((floor, k) => { const v = cols.map((c) => c[k]), m = v.reduce((a, b) => a + b, 0) / v.length; return { m, sd: Math.max(floor, Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length)) }; });
+  const scale = floors.map((floor, k) => { const { n, mean: m, m2 } = welford(cols.map((c) => c[k])); return { m, sd: Math.max(floor, Math.sqrt(m2 / n)) }; });
   const z = (i: Invoice) => raw(i).map((v, k) => (v - scale[k].m) / scale[k].sd);
   const test = mmdTest(recent.map(z), base.map(z));
   return test && { ...test, recent: recent.length, baseline: base.length };

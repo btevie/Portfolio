@@ -1,0 +1,54 @@
+{
+  "figures": {
+    "recall.arithmetic": 1,
+    "recall.duplicate_invoice": 1,
+    "recall.price_hike": 1,
+    "recall.price_hike_volatile": 0.9833333333333333,
+    "recall.unexpected_fee": 1,
+    "recall.tax_error": 1,
+    "hike.3-8%": 1,
+    "hike.8-15%": 1,
+    "hike.15%+": 1,
+    "surfaced.fp.clean": 0,
+    "surfaced.fp.volatile": 0,
+    "surfaced.hike.steady": 1,
+    "surfaced.hike.noisy": 0.8833333333333333,
+    "fp.clean": 0.016666666666666666,
+    "fp.volatile": 0.3333333333333333,
+    "billPrecision": 0.9447368421052632,
+    "dollarCapture": 0.993803797522076,
+    "rankAuc": 0.9880555555555556
+  },
+  "rulePrecision": {
+    "price_history": {
+      "fired": 298,
+      "right": 277,
+      "rate": 0.9295302013422819,
+      "lo": 0.8946769989612458
+    },
+    "arithmetic": {
+      "fired": 60,
+      "right": 60,
+      "rate": 1,
+      "lo": 0.939826069522067
+    },
+    "duplicate_invoice": {
+      "fired": 60,
+      "right": 60,
+      "rate": 1,
+      "lo": 0.939826069522067
+    },
+    "unexpected_fee": {
+      "fired": 60,
+      "right": 60,
+      "rate": 1,
+      "lo": 0.939826069522067
+    },
+    "tax": {
+      "fired": 60,
+      "right": 60,
+      "rate": 1,
+      "lo": 0.939826069522067
+    }
+  }
+}

@@ -14,6 +14,12 @@ import { AvatarStack } from "@/components/ui/avatar-stack";
 import { SearchBar } from "@/components/ui/search-bar";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { RatingStars } from "@/components/ui/rating-stars";
+import { Button as KitButton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
+import { FullscreenToggle } from "@/components/ui/fullscreen-toggle";
+import { InfiniteSentinel, useInfiniteSlice } from "@/components/ui/infinite-scroll";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const box = "grid gap-3 rounded-xl border border-border bg-card p-4";
@@ -26,10 +32,20 @@ export function UiKitDemo() {
   const [stars, setStars] = useState(4);
   const [on, setOn] = useState(true);
   const [last, setLast] = useState("");
+  const [pct, setPct] = useState(35);
+  const [busy, setBusy] = useState(false);
+  const feed = useInfiniteSlice(Array.from({ length: 30 }, (_, i) => `Bill ${i + 1}`), 6);
   return (
     <TooltipProvider>
       <main className="mx-auto grid max-w-xl gap-5 p-4 pb-24">
         <h1 className="text-xl font-semibold">UI kit</h1>
+        <section className={box}><h2 className="text-sm font-medium">Skeleton loader</h2><div className="flex items-center gap-3"><Skeleton className="size-12 rounded-lg" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-1/4" /></div><Skeleton className="h-4 w-14" /></div></section>
+        <section className={box}><h2 className="text-sm font-medium">Progress bar</h2><Progress value={pct}><ProgressLabel>Checking bills</ProgressLabel><ProgressValue /></Progress><KitButton className="w-fit" onClick={() => setPct((p) => (p >= 100 ? 0 : Math.min(p + 20, 100)))}>Advance</KitButton><p className="text-xs text-muted-foreground">The thin bar at the very top of the screen runs on every page change.</p></section>
+        <section className={box}><h2 className="text-sm font-medium">Spinner and loading button</h2><div className="flex items-center gap-4"><Spinner /><KitButton variant="primary" loading={busy} onClick={() => { setBusy(true); setTimeout(() => setBusy(false), 1800); }}>Check this bill</KitButton></div></section>
+        <section className={box}><h2 className="text-sm font-medium">Pulsing button</h2><KitButton variant="primary" pulse className="w-fit">Review 3 flagged bills</KitButton></section>
+        <section className={box}><h2 className="text-sm font-medium">Full screen</h2><div className="flex items-center gap-2"><FullscreenToggle /><span className="text-xs text-muted-foreground">Hidden where the browser has no full screen.</span></div></section>
+        <section className={box}><h2 className="text-sm font-medium">Infinite scroll</h2><ul className="divide-y text-sm">{feed.visible.map((b) => <li key={b} className="py-2">{b}</li>)}</ul><InfiniteSentinel hasMore={feed.hasMore} onMore={feed.more} shown={feed.shown} total={30} /></section>
+        <section className={box}><h2 className="text-sm font-medium">Pull to refresh</h2><p className="text-xs text-muted-foreground">On a phone, drag any page down from the top.</p></section>
         <section className={box}><h2 className="text-sm font-medium">Breadcrumbs</h2><Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Bills", href: "/invoices" }, { label: "Acme May invoice" }]} /></section>
         <section className={box}><h2 className="text-sm font-medium">Search bar</h2><SearchBar value={q} onChange={setQ} placeholder="Search bills and vendors" /></section>
         <section className={box}><h2 className="text-sm font-medium">Switch</h2><label className="flex items-center justify-between text-sm">Email me when a bill looks wrong<Switch checked={on} onCheckedChange={setOn} aria-label="Email alerts" /></label></section>

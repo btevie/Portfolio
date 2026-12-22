@@ -8,7 +8,7 @@ import { bindColumns, boundLinesToText } from "./column-bind";
 import { columnRows, type OcrWord } from "./ocr-layout";
 
 /** Text plus reading rows (columns kept apart), for statement-style bills the line reader cannot use. */
-export interface OcrResult { text: string; rows: string[]; /** Item lines bound to their column headings by position, when the page has a heading row. */ bound?: string[] }
+export interface OcrResult { /** Mean word confidence, 0-100. */ confidence?: number;  text: string; rows: string[]; /** Item lines bound to their column headings by position, when the page has a heading row. */ bound?: string[] }
 
 export class OcrError extends Error {}
 
@@ -98,7 +98,7 @@ async function ocrCore(images: Blob[]): Promise<OcrResult> {
   report(0.12, "Preparing the image");
   try {
     const pages: string[] = [];
-    const pageRows: string[] = [], pageBound: string[] = [];
+    const pageRows: string[] = [], pageBound: string[] = [], confidences: number[] = [];
     let dims: { width: number; height: number; contrast: number } | undefined;
     for (const original of images) {
       const hyps: Hypothesis[] = [];
@@ -129,6 +129,7 @@ async function ocrCore(images: Blob[]): Promise<OcrResult> {
         }
       }
       pages.push(fused.text);
+      confidences.push(...fused.words.flatMap((w) => (typeof w.conf === "number" && Number.isFinite(w.conf) ? [w.conf] : [])));
       pageRows.push(...columnRows(fused.words));
       const b = bindColumns(fused.words);
       if (b) pageBound.push(...boundLinesToText(b));
@@ -136,7 +137,7 @@ async function ocrCore(images: Blob[]): Promise<OcrResult> {
     const lines = cleanOcrLines(pages.join("\n").split(/\r?\n/));
     const verdict = diagnoseOcr(lines.join("\n"), dims);
     if (!verdict.ok) throw new OcrError(verdict.message);
-    return { text: keepCreditSignal(lines.join("\n"), pdfLinesToText(lines)), rows: pageRows, ...(pageBound.length ? { bound: pageBound } : {}) };
+    return { text: keepCreditSignal(lines.join("\n"), pdfLinesToText(lines)), rows: pageRows, ...(confidences.length ? { confidence: Math.round(confidences.reduce((a, c) => a + c, 0) / confidences.length) } : {}), ...(pageBound.length ? { bound: pageBound } : {}) };
   } finally {
     scheduleIdleTerminate();
   }

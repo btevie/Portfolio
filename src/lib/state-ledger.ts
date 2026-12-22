@@ -86,3 +86,17 @@ export function loadChain(storage: Pick<Storage, "getItem"> = localStorage): Cha
 export function saveChain(state: Src, storage: Pick<Storage, "setItem"> = localStorage): void {
   try { storage.setItem(CHAIN_KEY, JSON.stringify(buildChain(state))); } catch { /* storage full: the next save tries again */ }
 }
+
+/**
+ * A save writes the data first and the chain second. If the power goes (or the system kills the page) between the two, the next start sees data
+ * that does not match its chain, which looks exactly like tampering. A marker set before the data is written and cleared after the chain tells
+ * the two apart: a mismatch with the marker present is an interrupted save, not an attack.
+ */
+export const PENDING_KEY = "overbill:chain-pending";
+type Kv = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export function markChainPending(storage: Kv = localStorage): void { try { storage.setItem(PENDING_KEY, String(Date.now())); } catch { /* storage full: the save will fail too */ } }
+export function clearChainPending(storage: Kv = localStorage): void { try { storage.removeItem(PENDING_KEY); } catch { /* nothing to clear */ } }
+/** True once if the last save never finished. The marker is removed so it only excuses one mismatch. */
+export function takeChainPending(storage: Kv = localStorage): boolean {
+  try { const v = storage.getItem(PENDING_KEY); if (v === null) return false; storage.removeItem(PENDING_KEY); return true; } catch { return false; }
+}

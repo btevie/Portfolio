@@ -1,4 +1,5 @@
 "use client";
+import { todayISO } from "@/lib/calendar-date";
 import { useMemo, useState } from "react";
 import { applyTemplate, deleteTemplate, guessColumns, loadTemplates, readCsv, saveTemplate, TXN_FIELDS, type CsvTemplate, type DateFormat, type TxnField } from "@/lib/pro/csv-templates";
 import { newId } from "@/lib/ids";
@@ -20,7 +21,7 @@ export function CsvTemplatesPanel() {
   const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
   const parsed = useMemo(() => (file ? readCsv(file.text) : null), [file]);
-  const draft: CsvTemplate = useMemo(() => ({ id: "draft", name: name.trim() || "Layout", scope: { kind: scope, key: key.trim() || "source" }, columns: cols, dateFormat, decimal, currency, ...(invert ? { invert } : {}), createdAt: new Date().toISOString().slice(0, 10) }), [name, scope, key, cols, dateFormat, decimal, currency, invert]);
+  const draft: CsvTemplate = useMemo(() => ({ id: "draft", name: name.trim() || "Layout", scope: { kind: scope, key: key.trim() || "source" }, columns: cols, dateFormat, decimal, currency, ...(invert ? { invert } : {}), createdAt: todayISO() }), [name, scope, key, cols, dateFormat, decimal, currency, invert]);
   const preview = useMemo(() => (parsed && cols.date && cols.amount ? applyTemplate({ headers: parsed.headers, rows: parsed.rows.slice(0, 200) }, draft) : null), [parsed, cols, draft]);
 
   async function pick(f: File | undefined) {

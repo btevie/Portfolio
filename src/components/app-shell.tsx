@@ -18,8 +18,10 @@ import { QuickStrip } from "@/components/pins";
 import { CommandPalette } from "@/components/command-palette";
 import { haptic } from "@/lib/celebrate";
 import { HapticsBridge } from "@/components/haptics-bridge";
+import { useLowPower } from "@/lib/low-power";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Greeting } from "@/components/greeting";
+import { HomeMenu } from "@/components/home-menu";
 import type { SampleKind } from "@/lib/data/seed";
 import { TopBar } from "@/components/top-bar";
 import { NotificationBell } from "@/components/notification-bell";
@@ -42,9 +44,15 @@ import { useRouter } from "next/navigation";
 import { useServerSession } from "@/lib/server-auth";
 import { MilestoneWatcher } from "@/components/milestone-watcher";
 import { GlobalDrop } from "@/components/global-drop";
+import { Slot } from "@/components/ui/slot";
+import { Skeleton } from "@/components/ui/skeleton";
+import { RouteProgress } from "@/components/ui/route-progress";
+import { PullToRefresh } from "@/components/ui/pull-to-refresh";
+import { flushSave } from "@/lib/data/store";
+import { notify } from "@/lib/toast";
 
 import { LockRequired } from "@/components/lock-required";
-const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
+const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/methodology", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
 
 const NAV = [
   { href: "/invoices", label: "Bills", icon: CuteBills, match: ["/invoices", "/vendors", "/subscriptions"] },
@@ -75,7 +83,10 @@ function Privacy() {
   );
 }
 
+/** Outlook and Disputes only make sense once there is a bill to look at: a brand new, empty profile sees the short menu. */
+const LATER = new Set(["/outlook", "/disputes"]);
 function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void }) {
+  const started = useAppState().invoices.length > 0;
   const solid = ["/dashboard", "/invoices", "/vendors"].includes(path); // other screens have their own primary action
   const isActive = (href: string) => path === href || path.startsWith(href + "/");
   const { collapsed } = useSidebar();
@@ -84,7 +95,7 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
       <div className="px-2 pb-2">
         <Link
           href="/invoices/new" onClick={onNavigate} data-detent title={collapsed ? "Check a bill" : undefined}
-          className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-full px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border hover:bg-muted")}
+          className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-full px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-[var(--btn-blue,var(--primary))] text-[var(--btn-blue-fg,var(--primary-foreground))] hover:brightness-95" : "border border-border hover:bg-muted")}
         >
           <CuteScan className="size-4 shrink-0" aria-hidden />
           {!collapsed && <span>Check a bill</span>}
@@ -92,7 +103,7 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void 
         </Link>
       </div>
       <SidebarSection label="Menu">
-        {NAV.map(({ href, label, icon: Icon, match }) => (
+        {NAV.filter((n) => started || !LATER.has(n.href)).map(({ href, label, icon: Icon, match }) => (
           <SidebarItem key={href} asChild icon={<Icon className="size-[18px]" aria-hidden />} active={match.some(isActive) && path !== "/invoices/new"} label={label} onClick={onNavigate}>
             <Link href={href}>{label}</Link>
           </SidebarItem>
@@ -125,7 +136,7 @@ function SampleBar({ canSwitch, canSignUp, hasOwnBills }: { canSwitch: boolean; 
         </label>}
         <button type="button" onClick={() => actions.removeSample()} className={pill}>Remove sample data</button>
       </div>
-      {canSignUp && <Link href="/sign-up" className="inline-flex min-h-8 items-center rounded-full bg-primary px-3 text-[11px] font-semibold text-primary-foreground pointer-coarse:min-h-9">Sign up to save your own</Link>}
+      {canSignUp && hasOwnBills && <Link href="/sign-up" className="inline-flex min-h-8 items-center rounded-full bg-primary px-3 text-[11px] font-semibold text-primary-foreground pointer-coarse:min-h-9">Sign up to save your own</Link>}
     </div>
   );
 }
@@ -134,7 +145,8 @@ const subscribeNever = () => () => {};
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const motionPref = useCalm() ? "always" as const : "user" as const;
+  const slow = useLowPower(); // Low Power Mode or a nearly empty battery: the same quiet look as "Reduce motion", without changing the person's setting
+  const motionPref = useCalm() || slow ? "always" as const : "user" as const;
   const persist = usePersistStatus();
   const appState = useAppState();
   const profile = appState.user;
@@ -170,6 +182,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <MotionConfig reducedMotion={motionPref}>
       <HapticsBridge />
+      <RouteProgress />
       <div className="min-h-dvh lg:flex">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow">Skip to content</a>
 
@@ -183,25 +196,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="min-w-0 flex-1">
+          <PullToRefresh onRefresh={() => { flushSave(); router.refresh(); notify({ message: "Up to date. Everything is saved on this device.", tone: "ok" }); }}>
           <TopBar />
-          {/* Mobile header. Home greets the person; every other screen carries the brand. */}
-          <div data-no-print className="sticky top-0 z-30 flex h-[calc(3.25rem+env(safe-area-inset-top))] items-center justify-between gap-3 bg-background px-5 pt-[env(safe-area-inset-top)] lg:hidden">
-            {path === "/dashboard"
-              ? <div className="flex min-w-0 items-center gap-3"><UserMenu size={38} align="left" /><Greeting short className="min-w-0 text-sm" /></div>
-              : <Link href="/dashboard" className="flex min-h-11 items-center gap-2.5"><Mark className="size-8" /><span className="font-heading text-lg font-semibold tracking-tight">Overbill</span></Link>}
-            <div className="flex shrink-0 items-center gap-2"><PrivacyToggle className="size-10 bg-card ring-1 ring-foreground/70" /><NotificationBell className="size-10 bg-card ring-1 ring-foreground/70" />{path !== "/dashboard" && <UserMenu size={38} />}</div>
+          {/* Mobile header, the same on every screen: menu, greeting, bell, profile. */}
+          <div data-no-print className="sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center justify-between gap-3 bg-background px-5 pt-[env(safe-area-inset-top)] lg:hidden">
+            <div className="flex min-w-0 items-center gap-2"><HomeMenu /><Link href="/dashboard" aria-label="Overbill home" className="grid size-11 shrink-0 place-items-center"><Mark className="size-9" /></Link><Greeting short className="min-w-0 text-sm" /></div>
+            <div className="flex shrink-0 items-center gap-2">{path !== "/dashboard" && <PrivacyToggle className="size-10 bg-card" />}<NotificationBell className="size-10 bg-card" /><UserMenu size={40} /></div>
           </div>
 
           <BackupNudge className="mx-4 mt-2 w-fit lg:hidden" />
-          {onClient && hasSample && <div className={path === "/dashboard" ? "max-lg:hidden" : undefined}><SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} hasOwnBills={hasOwnData(appState)} /></div>}
+          <Slot>{onClient && hasSample ? <div className={path === "/dashboard" ? "max-lg:hidden" : undefined}><SampleBar canSwitch={!hasOwnData(appState)} canSignUp={onSampleProfile} hasOwnBills={hasOwnData(appState)} /></div> : null}</Slot>
           <QuickStrip path={path} />
-          {persist.saveFailed && <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. <button type="button" onClick={() => void Promise.all([import("@/lib/guard/sovereignty"), import("@/lib/subs/store"), import("@/lib/money/store"), import("@/lib/leverage-store")]).then(([w, subs, money, lev]) => { downloadBlob(w.workspaceFile(appState, subs.subActions.read(), money.getMoneyState(), lev.leverageSnapshot()), "overbill-backup.json", "application/json"); markBackedUp(); })} className="ml-1 min-h-8 cursor-pointer font-semibold underline underline-offset-2">Download a copy now</button>, then free space by deleting old bills or clearing other site data.</div>}
+          <Slot>{persist.saveFailed ? <div role="alert" className="border-b border-bad-line bg-bad-bg px-4 py-2 text-center text-xs text-bad"><strong>Couldn’t save to this browser</strong> (storage full or blocked). Recent changes will be lost when you close this tab. <button type="button" onClick={() => void Promise.all([import("@/lib/guard/sovereignty"), import("@/lib/subs/store"), import("@/lib/money/store"), import("@/lib/leverage-store")]).then(([w, subs, money, lev]) => { downloadBlob(w.workspaceFile(appState, subs.subActions.read(), money.getMoneyState(), lev.leverageSnapshot()), "overbill-backup.json", "application/json"); markBackedUp(); })} className="ml-1 min-h-8 cursor-pointer font-semibold underline underline-offset-2">Download a copy now</button>, then free space by deleting old bills or clearing other site data.</div> : null}</Slot>
           <TabConflictBanner />
           <StorageBanner />
-          {persist.dropped > 0 && <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div>}
+          <Slot>{persist.dropped > 0 ? <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div> : null}</Slot>
 
           <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-3 pb-32 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
-            <div key={path} className="slide-in-r"><LockRequired active={serverSession?.enabled === true && path !== "/settings" && hasOwnData(appState)}>{onClient ? children : <div aria-hidden className="space-y-4"><div className="h-9 w-48 animate-pulse rounded-full bg-muted" /><div className="h-40 animate-pulse rounded-2xl bg-muted" /><div className="h-24 animate-pulse rounded-2xl bg-muted" /></div>}</LockRequired></div>
+            <div key={path} className="slide-in-r"><LockRequired active={serverSession?.enabled === true && path !== "/settings" && hasOwnData(appState)}>{onClient ? children : <div role="status" aria-busy="true" aria-label="Loading" className="space-y-4"><Skeleton className="h-9 w-48 rounded-full" /><Skeleton className="h-40 rounded-2xl" /><Skeleton className="h-24 rounded-2xl" /></div>}</LockRequired></div>
           </main>
 
           <Celebration />
@@ -211,20 +223,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <CommandPalette />
           <GlobalDrop />
           <MilestoneWatcher />
-          <nav aria-label="Main" data-typing={typing} className="fixed inset-x-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between rounded-full transition-transform duration-200 data-[typing=true]:translate-y-[200%] bg-card p-1.5 ring-1 ring-foreground/20 lg:hidden">
-            {[NAV[0], NAV[1], { href: "/invoices/new", label: "Check", icon: CuteScan, match: ["/invoices/new"] }, NAV[2], NAV[3]].map((n) => {
+          <nav aria-label="Main" data-typing={typing} className="fixed inset-x-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between rounded-full transition-transform duration-200 data-[typing=true]:translate-y-[200%] bg-nav p-1.5 shadow-lg lg:hidden">
+            {[NAV[0], NAV[1], { href: "/invoices/new", label: "Check", icon: CuteScan, match: ["/invoices/new"] }, ...(appState.invoices.length > 0 ? [NAV[2], NAV[3]] : [NAV[4]])].map((n) => {
               const active = n.href === "/invoices/new" ? path === n.href : n.match.some((m) => path.startsWith(m)) && path !== "/invoices/new";
               return (
-                <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} aria-label={n.href === "/invoices/new" ? "Check a bill" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", n.href === "/invoices/new" ? "-mt-5 text-primary-foreground" : active ? "text-background" : "text-muted-foreground active:bg-muted")}>
-                  {n.href === "/invoices/new" && <span aria-hidden className="absolute top-0 left-1/2 size-14 -translate-x-1/2 rounded-full bg-primary ring-4 ring-background" />}
-                  {active && n.href !== "/invoices/new" && <motion.span layoutId="bottom-pill" className="absolute inset-0 rounded-full bg-selected" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
+                <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} aria-label={n.href === "/invoices/new" ? "Check a bill" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", n.href === "/invoices/new" ? "-mt-5 text-[var(--btn-blue-fg,var(--primary-foreground))]" : active ? "text-btn-ink" : "text-nav-muted")}>
+                  {n.href === "/invoices/new" && <span aria-hidden className="absolute top-0 left-1/2 size-14 -translate-x-1/2 rounded-full bg-[var(--btn-blue,var(--primary))] ring-4 ring-background" />}
+                  {active && n.href !== "/invoices/new" && <motion.span layoutId="bottom-pill" className="absolute inset-0 rounded-full bg-[var(--btn-blue,var(--primary))]" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
                   <n.icon className="relative size-6" aria-hidden />
                   <span className="relative text-xs leading-none font-medium">{n.label}</span>
                 </Link>
               );
             })}
           </nav>
-
+          </PullToRefresh>
         </div>
       </div>
     </MotionConfig>

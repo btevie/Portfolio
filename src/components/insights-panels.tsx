@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/audit/money";
 import { today } from "@/lib/data/selectors";
 import { useAppState } from "@/lib/data/store";
 import { disputeStats, type Outcome } from "@/lib/dispute-analytics";
+import { chiSquareP, pText } from "@/lib/quant/stats-core";
 import { BENFORD_MIN, CENTS_MIN, portfolio, type Benford } from "@/lib/portfolio";
 import { Disclosure } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -26,7 +27,7 @@ function DigitChart({ b }: { b: Benford }) {
   if (b.verdict === "too_few") return <p className="text-sm text-muted-foreground">{ordinal}-digit check needs {BENFORD_MIN} line amounts of 10 or more; there are {b.n}.</p>;
   return (
     <figure className="m-0">
-      <p className="text-sm">{b.verdict === "consistent" ? "Close to the expected pattern." : "Differs from the expected pattern more than chance usually would. Fixed prices and small samples often explain this; it is a reason to look, not a finding."} <span className="num text-xs text-muted-foreground">χ² {b.chiSquare}, {b.n} amounts</span></p>
+      <p className="text-sm">{b.verdict === "consistent" ? "Close to the expected pattern." : "Differs from the expected pattern more than chance usually would. Fixed prices and small samples often explain this; it is a reason to look, not a finding."} <span className="num text-xs text-muted-foreground">χ² {b.chiSquare}, {pText(chiSquareP(b.chiSquare!, b.position === 1 ? 8 : 9))}, {b.n} amounts</span></p>
       <div aria-hidden className="mt-3 flex h-28 items-end gap-0.5 border-b border-border">
         {b.rows.map((r) => (
           <div key={r.digit} title={`Digit ${r.digit}: ${pct(r.observed)}, expected ${pct(r.expected)}`} className="relative flex h-full flex-1 items-end justify-center">

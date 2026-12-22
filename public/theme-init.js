@@ -3,7 +3,7 @@ try {
   if (t !== "dark") t = "light";
   document.documentElement.dataset.theme = t;
   var syncThemeColor = function () {
-    var color = document.documentElement.dataset.theme === "dark" ? "#14121f" : "#f8f6ff";
+    var color = document.documentElement.dataset.theme === "dark" ? "#14121f" : "#f5f6f6";
     document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
       if (meta.getAttribute("content") !== color) meta.setAttribute("content", color);
     });

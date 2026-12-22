@@ -1,4 +1,5 @@
 /** Vietoris-Rips persistence in dimensions 0 and 1 over Z2. */
+import { neumaierSum } from "@/quant/level19/stable";
 export type Point = number[];
 export interface Pair { birth: number; death: number }
 export interface Edge { a: number; b: number; w: number }
@@ -107,7 +108,7 @@ export function splitBelowLimit(bills: Bill[], limit: number, focus: Bill, days 
   let best: Split | null = null;
   under.forEach((start, i) => {
     const run = under.slice(i).filter((b) => Date.parse(b.date) - Date.parse(start.date) <= days * 86_400_000);
-    const total = run.reduce((t, b) => t + b.amount, 0);
+    const total = neumaierSum(run.map((b) => b.amount));
     if (run.length >= 2 && total >= limit && run.includes(focus) && (!best || total > best.total)) best = { dates: run.map((b) => b.date), amounts: run.map((b) => b.amount), total };
   });
   return best;

@@ -55,11 +55,16 @@ export function looksMistyped(a: string, b: string): boolean {
     && !(diff[1] === a.length - 1 && /\d\d$/.test(a)); // swapped final digits (1012/1021) are ordinary sequence numbers
 }
 
-export const duplicateInvoiceRule: Rule = (inv, ctx) => {
+const chargeRule: (inv: Parameters<Rule>[0], ctx: Parameters<Rule>[1], sameReadOut: { match?: Parameters<Rule>[0] }) => AuditFinding[] = (inv, ctx, sameReadOut) => {
   const out: AuditFinding[] = [];
   const number = normalizeInvoiceNumber(inv.number);
   const m = (v: string) => formatMoney(v, inv.currency);
-  const earlier = earlierSameVendor(inv, ctx);
+  const history = earlierSameVendor(inv, ctx, true);
+  // A saved copy read from the very same file, with the same figures, is one bill saved twice. It is kept apart from a
+  // suspected double charge, which needs a second, different document.
+  const sameRead = inv.sourceSha256 ? history.filter((o) => o.sourceSha256 === inv.sourceSha256 && o.date === inv.date && normalizeInvoiceNumber(o.number) === number && D(o.total).eq(D(inv.total)) && o.lineItems.map((l) => l.description).join("\n") === inv.lineItems.map((l) => l.description).join("\n")) : [];
+  const earlier = sameRead.length ? history.filter((o) => !sameRead.includes(o)) : history;
+  sameReadOut.match = sameRead[0];
 
   // Missing numbers carry no identity; never treat two blank-number bills as exact duplicates.
   const exact = number ? earlier.find((o) => isDuplicateCopy(o, inv)) : undefined;
@@ -243,6 +248,24 @@ export const duplicateInvoiceRule: Rule = (inv, ctx) => {
     }
   }
   return out;
+};
+
+export const duplicateInvoiceRule: Rule = (inv, ctx) => {
+  const same: { match?: Parameters<Rule>[0] } = {};
+  const found = chargeRule(inv, ctx, same);
+  const o = same.match;
+  if (found.length || !o) return found;
+  return [makeFinding(inv, {
+    ruleId: "duplicate_invoice", key: `same-file-${o.id}`,
+    classification: "REVIEW_NEEDED", severity: "low",
+    title: "The same file is saved twice",
+    explanation: `This bill and ${o.number || "an earlier bill"} dated ${o.date} were read from the same file and show the same figures. That is one bill saved twice, not two charges.`,
+    expected: "One saved copy of this file", actual: "Two saved copies", difference: "—",
+    evidence: [`Saved earlier: ${o.number || "(no number)"}, ${o.date}, ${o.total}`, "The SHA-256 of the two source files is identical"],
+    confidence: "high", confidenceReason: "The source files are byte-for-byte the same.",
+    uncertainty: "If the file itself lists this charge twice, ask the vendor about it.",
+    recommendedAction: "Remove the extra copy. There is nothing to dispute with the vendor.",
+  })];
 };
 
 const MONTHS = /^(jan|feb|mar|mrt|apr|may|mei|jun|jul|aug|sep|oct|okt|nov|dec)[a-z]*$/;

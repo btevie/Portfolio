@@ -1,8 +1,12 @@
 "use client";
 
+import { CashSplit } from "@/components/ap/cash-split";
+import { cashBills } from "@/lib/payments/split-cash";
+import { caseFigures } from "@/lib/recovery";
 import { PayWarnings } from "@/components/money-trail";
 import { PriorityList } from "@/components/priority-list";
 import { privacyModeOn, redactForShare } from "@/security/share-redact";
+import { PaydayScheduler } from "@/components/econ/scheduler";
 import { TimingOptimizer } from "@/components/ap/timing-optimizer";
 import { DiscountWatch } from "@/components/ap/discount-watch";
 import { isRemittanceHeld, remittanceScan } from "@/lib/ap/remittance-alerts";
@@ -32,7 +36,7 @@ import { disputedBillIds, holdFor, type ExportRow } from "@/lib/pay-run-guard";
 import { planCredits } from "@/lib/credit-plan";
 import { passBadges } from "@/lib/pass-badges";
 import { recurringSignals } from "@/lib/recurring-watch";
-import { emptyMedical, missingShort, needsChecks } from "@/lib/medical-tracking";
+import { emptyMedical, missingShort, needsChecks, withDetected } from "@/lib/medical-tracking";
 import { isSimulated } from "@/lib/evidence";
 import { cn } from "@/lib/cn";
 import type { Currency, Invoice } from "@/lib/types";
@@ -94,7 +98,7 @@ export function PayRun() {
       const rail = blocksPayment(rails[invoice.id], state.forensic?.reviews?.[invoice.id]) ? rails[invoice.id] : null;
       const drift = isRemittanceHeld(drifts[invoice.id]) ? drifts[invoice.id] : rail ? { headline: `Review needed before paying: ${rail.signals[0].text}.` } : null; // changed bank details: never "clear to pay" until the person has checked them with the vendor
       const open = a ? a.findings.filter((f) => isOpen(state, f, audits)) : [];
-      return { invoice, open, drift, timing, disputed: disputed.has(invoice.id), exposure: invoiceExposure(open, invoice.total), wait: invoice.medical ? (needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical()) ? missingShort(state.medicalBills?.[invoice.id] ?? emptyMedical()) : []) : [], cls: drift || timing || !a || (invoice.medical && needsChecks(state.medicalBills?.[invoice.id] ?? emptyMedical())) ? "REVIEW_NEEDED" as const : effectiveClassification(state, a, audits) }; // a medical bill stays on hold until the person ticks both checks (or chooses to pay anyway) // no audit yet: hold it, never treat an unchecked invoice as clear
+      return { invoice, open, drift, timing, disputed: disputed.has(invoice.id), exposure: invoiceExposure(open, invoice.total), wait: invoice.medical ? (needsChecks(withDetected(invoice, state.medicalBills?.[invoice.id] ?? emptyMedical())) ? missingShort(withDetected(invoice, state.medicalBills?.[invoice.id] ?? emptyMedical())) : []) : [], cls: drift || timing || !a || (invoice.medical && needsChecks(withDetected(invoice, state.medicalBills?.[invoice.id] ?? emptyMedical()))) ? "REVIEW_NEEDED" as const : effectiveClassification(state, a, audits) }; // a medical bill stays on hold until the person ticks both checks (or chooses to pay anyway) // no audit yet: hold it, never treat an unchecked invoice as clear
     });
     // A re-sent copy, or a bill fully covered by applied credit, has nothing left to pay, so it is not offered for payment.
     // A bill with an open dispute case is held even when its findings were closed: the vendor still owes an answer.
@@ -111,6 +115,10 @@ export function PayRun() {
   const markPaid = (ids: string[]) => { const e = actions.markPaidWithCredits(ids, settlementsFor(ids)); if (e) { setNote(`Nothing was marked paid: ${e}`); return; } setMarked((m) => [...m, ...ids]); };
   const copies = hold.map((r) => r.invoice).filter((i) => positions.get(i.id)!.countedOn !== i.id);
   const watch = useMemo(() => recurringSignals(state.invoices, today()), [state.invoices]);
+
+  const claimed = (id: string) => state.recovery.filter((r) => r.invoiceId === id).reduce((t, r) => t.plus(caseFigures(r).outstanding), D(0)).toFixed(2);
+  const payRow = (i: Invoice, amount: string, exposure: string, blocked: boolean) => ({ id: i.id, label: `${i.vendorName} ${i.number}`.trim(), amount, exposure, claimed: claimed(i.id), blocked, copy: positions.get(i.id)!.countedOn !== i.id, dueDate: i.dueDate, currency: i.currency });
+  const splitBills = cashBills([...ready.map((r) => payRow(r.invoice, payable(r.invoice), "0.00", false)), ...hold.map((r) => payRow(r.invoice, amountOf(r.invoice), r.exposure.toFixed(2), !!(r.drift || r.timing || r.disputed || r.wait.length || !audits[r.invoice.id])))], today());
 
   function exportCalendar() {
     const flagged = new Set(hold.map((r) => r.invoice.id));
@@ -217,7 +225,7 @@ export function PayRun() {
               return (
                 <motion.li key={i.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(k, 8) * 0.03, duration: 0.25 }}>
                   <Link href={`/invoices/${i.id}`} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border transition-transform active:scale-[0.98]">
-                    <div className="min-w-0"><p className="break-words text-sm font-semibold">{i.vendorName} <span className="num font-normal text-muted-foreground">{i.number}</span></p><p className={cn("break-words text-xs", drift ? "font-medium text-bad" : "text-muted-foreground")}>{drift ? drift.headline : timing && !open.length && !disputed ? timing.headline : disputed && !open.length ? "Open dispute case: wait for the vendor" : wait.length ? `Medical bill, waiting on you: ${wait.join(" and ")}` : open[0]?.title ?? (i.medical ? "Medical bill: checked by you, with open findings" : i.number)}</p><p className={cn("text-xs font-medium", due.late ? "text-bad" : "text-muted-foreground")}>{due.text}</p></div>
+                    <div className="min-w-0"><p className="break-words text-sm font-semibold">{i.vendorName} <span className="num font-normal text-muted-foreground">{i.number}</span></p><p className={cn("break-words text-xs", drift ? "font-medium text-bad" : "text-muted-foreground")}>{drift ? drift.headline : timing && !open.length && !disputed && !wait.length ? timing.headline : disputed && !open.length ? "Open dispute case: wait for the vendor" : wait.length ? `Medical bill, waiting on you: ${wait.join(" and ")}` : open[0]?.title ?? (i.medical ? "Medical bill: checked by you, with open findings" : i.number)}</p><p className={cn("text-xs font-medium", due.late ? "text-bad" : "text-muted-foreground")}>{due.text}</p></div>
                     <div className="shrink-0 text-right"><p className="num text-sm font-semibold">{formatMoney(amountOf(i), i.currency)}</p>{positions.get(i.id)!.countedOn !== i.id && <p className="text-xs text-muted-foreground">copy, not counted</p>}{i.paidAmount && <p className="num text-xs text-muted-foreground">{formatMoney(i.paidAmount, i.currency)} already paid</p>}{exposure.gt(0) && <p className="num text-xs font-medium text-warn">{formatMoney(exposure, i.currency)} possible overcharge</p>}</div>
                   </Link>
                   {timing && <button type="button" className="mt-1 min-h-9 px-1 text-xs font-medium text-primary underline-offset-2 hover:underline" onClick={() => actions.confirmTiming(i.id)}>I expected this bill: release the timing hold</button>}
@@ -250,7 +258,9 @@ export function PayRun() {
       <details className="rounded-xl bg-card px-4 ring-1 ring-line" data-testid="pay-planning">
         <summary className="min-h-12 cursor-pointer content-center text-sm font-semibold">Cash flow and pay order</summary>
         <div className="pb-3">
+          <PaydayScheduler invoices={ready.map((r) => r.invoice)} />
           <PayTiming invoices={ready.map((r) => r.invoice)} amountOf={amountOf} />
+          <CashSplit bills={splitBills} today={today()} />
           <CashFlowView />
           <PriorityList />
         </div>

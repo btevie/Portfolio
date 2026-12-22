@@ -2,14 +2,16 @@ import { tableShape } from "../../security/budget";
 import { clipLines } from "./limits";
 import { D, isValidDecimal, round2, str2 } from "../audit/money";
 import { signed, splitSign } from "../engine/signed";
-import { normalizeInvoiceNumber, normalizeVendor, parseISO } from "../audit/normalize";
+import { normalizeInvoiceNumber, normalizeVendor, parseISO, COLUMN_LABEL, ORDINAL_NOUN, ROW_NUMBER } from "../audit/normalize";
 import { isCurrency, SYMBOLS } from "../currencies";
 import type { Currency } from "../types";
 import { cleanText } from "./sanitize";
-import { looseRead } from "./loose";
+import { looseRead, markedRate, RATE_MARK } from "./loose";
 import { hasMixedScriptHomograph } from "../iban-guard";
 import { splitLabelled } from "./split-labelled";
-import { dayFirstToIso, detectLocale, parseLocaleAmount, type NumberLocale } from "./locale";
+import { isCarriedRow, isPageCarry } from "./carry-forward";
+import { billingPeriodNote } from "../audit/billing-period";
+import { dayFirstToIso, detectLocale, parseLocaleAmount, hasEuWords, type NumberLocale } from "./locale";
 import { looksMedical } from "../medical";
 import { MAX_DESC_CHARS, MAX_LINES, MAX_NUMBER_CHARS, MAX_VENDOR_CHARS, type ExtractedInvoice, type FieldKey } from "./types";
 
@@ -43,6 +45,8 @@ const optionalNumber = (raw: string | undefined, field: string): string | undefi
   if (value === undefined) throw new Error(`${field} must be a non-negative number with up to 12 digits and 6 decimal places.`);
   return value;
 };
+/** A discount is taken off however it is signed: "12.50", "-12.50", "(12.50)" and "12.50 CR" are the same money off. */
+const optionalDiscount = (raw: string | undefined): string | undefined => optionalNumber(raw === undefined ? undefined : splitSign(raw)?.core ?? raw, "Discounts");
 const optionalRate = (raw: string | undefined, field: string): string | undefined => {
   if (raw === undefined || !raw.trim()) return undefined;
   const cleaned = raw.trim().endsWith("%") ? raw.trim().slice(0, -1).trim() : raw.trim();
@@ -69,13 +73,109 @@ const iso = (s: string | undefined): string => {
   return t; // leave as-is: the date rule will flag it
 };
 
+/**
+ * Row numbers are dropped only when they read as a numbering: two or more, each higher than the one before. Gaps are allowed, because a
+ * pasted part of a bill starts at 2 or skips a row. A trailing column heading ("— Qty") is dropped from every line.
+ */
+function tidyDescriptions(lines: Line[]): Line[] {
+  const named = lines.map((l) => ({ ...l, description: l.description.replace(COLUMN_LABEL, "").replace(/\s*×\s*$/, "") || l.description }));
+  const numbers = named.flatMap((l) => ROW_NUMBER.exec(l.description)?.[1] ?? []).map(Number);
+  if (numbers.length < 2 || numbers.some((n, i) => i > 0 && n <= numbers[i - 1]) || named.some((l) => ORDINAL_NOUN.test(l.description))) return named;
+  return named.map((l) => ({ ...l, description: l.description.replace(ROW_NUMBER, "") }));
+}
+
+/**
+ * A line called a surcharge or fee may already be counted in the printed subtotal. Adding it again as a separate fee would report a subtotal
+ * that is too high and a total that is too low, by the same amount. So: when the subtotal is the sum of every line, and the total does not
+ * add the fees on top of it (that would be a real double charge, and must stay visible), the fee lines are ordinary lines of the subtotal.
+ */
+function feesInsideSubtotal(p: { subtotal?: string; discounts?: string; taxAmount?: string; total?: string }, lines: Line[]): Line[] {
+  const fees = lines.filter((l) => l.kind === "fee").reduce((a, l) => a.plus(D(l.total)), D(0));
+  if (p.subtotal === undefined || fees.isZero()) return lines;
+  const all = lines.reduce((a, l) => a.plus(D(l.total)), D(0));
+  const near = (a: ReturnType<typeof D>, b: ReturnType<typeof D>) => a.minus(b).abs().lte("0.02");
+  if (!near(D(p.subtotal), all)) return lines;
+  if (p.total !== undefined && near(D(p.total), D(p.subtotal).minus(D(p.discounts)).plus(D(p.taxAmount)).plus(fees))) return lines;
+  return lines.map((l) => (l.kind === "fee" ? { ...l, kind: "item" as const } : l));
+}
+
+/**
+ * Rows of a table that restate a balance, a payment or a page running total are not charges. A balance or payment that the stated total
+ * (or subtotal) was worked out with is taken out of that figure too, so the bill still adds up on its own charges.
+ */
+function dropCarriedRows<T extends { lines: Line[]; subtotal?: string; discounts?: string; taxAmount?: string; total?: string }>(p: T): T & { carriedNote?: string } {
+  const carried = p.lines.filter((l) => isCarriedRow(l.description));
+  const lines = p.lines.filter((l) => !isCarriedRow(l.description));
+  if (!carried.length || !lines.length) return p;
+  const add = (ls: Line[]) => ls.reduce((a, l) => a.plus(D(l.total)), D(0));
+  const net = add(carried.filter((l) => !isPageCarry(l.description)));
+  const near = (a: ReturnType<typeof D>, b: ReturnType<typeof D>) => a.minus(b).abs().lte("0.02");
+  const own = add(lines);
+  let { subtotal, total } = p;
+  if (!net.isZero()) {
+    if (subtotal !== undefined && near(D(subtotal), own.plus(net))) subtotal = str2(D(subtotal).minus(net));
+    if (total !== undefined) {
+      const base = own.minus(D(p.discounts));
+      if ([base, base.plus(D(p.taxAmount))].some((t) => near(D(total), t.plus(net)))) total = str2(D(total).minus(net));
+    }
+  }
+  return { ...p, lines, subtotal, total, carriedNote: `${carried.length} balance, payment or page-total row${carried.length === 1 ? " was" : "s were"} left out of the charges so nothing is counted twice.` };
+}
+
+/** Words that usually mean money back. They are only a hint: "Credit card surcharge" is a charge, so the figures have to agree too. */
+const CREDIT_WORD = /\b(vermindering|teruggave|korting|creditering|tegoed|rebate|refund|credit)\b/i;
+type Stated = { subtotal?: string; discounts?: string; taxAmount?: string; taxRate?: string; total?: string; lines: Line[] };
+
+/** Do the lines reach every figure the bill states? With neither a subtotal nor a total there is nothing to reach. */
+function reaches(p: Stated, lines: Line[], discounts: ReturnType<typeof D>): boolean {
+  if (p.subtotal === undefined && p.total === undefined) return false;
+  const add = (ls: Line[]) => ls.reduce((a, l) => a.plus(D(l.total)), D(0));
+  const near = (a: ReturnType<typeof D>, b: ReturnType<typeof D>) => a.minus(b).abs().lte("0.02");
+  const all = add(lines), fees = add(lines.filter((l) => l.kind === "fee"));
+  if (p.subtotal !== undefined && !near(D(p.subtotal), all) && !near(D(p.subtotal), all.minus(fees))) return false;
+  if (p.total === undefined) return true;
+  const net = (p.subtotal === undefined ? all : D(p.subtotal)).minus(discounts);
+  const onTop = p.subtotal !== undefined && !near(D(p.subtotal), all) ? fees : D(0);
+  const totals = [net.plus(D(p.taxAmount)).plus(onTop), all.minus(discounts)]; // the second: prices that already include the tax
+  if (p.taxAmount === undefined && p.taxRate !== undefined) totals.push(net.times(D(100).plus(D(p.taxRate))).div(100).plus(onTop));
+  return totals.some((t) => near(D(p.total), t));
+}
+
+/**
+ * A credit printed without a minus sign reads as a charge and leaves the bill not adding up. When a line has a credit word, the bill does not
+ * add up as read, and it does once that line is taken off, it is a credit: a negative line if the subtotal is already net of it, otherwise a
+ * discount under the subtotal. The person is told, so they can check it.
+ */
+function inferCredits(p: Stated): { lines: Line[]; discounts?: string; note?: string } {
+  const asRead = { lines: p.lines, discounts: p.discounts };
+  const found = p.lines.filter((l) => CREDIT_WORD.test(l.description) && D(l.total).gt(0));
+  const discounts = D(p.discounts);
+  if (!found.length || reaches(p, p.lines, discounts)) return asRead;
+  for (const set of [...found.map((l) => [l]), ...(found.length > 1 ? [found] : [])]) {
+    const names = set.map((l) => `"${l.description}"`).join(" and ");
+    const negated = p.lines.map((l) => (set.includes(l) ? { ...l, kind: "item" as const, unitPrice: str2(D(l.unitPrice).abs().negated()), quantity: D(l.quantity).abs().toString(), total: str2(D(l.total).negated()) } : l));
+    if (reaches(p, negated, discounts)) return { lines: negated, discounts: p.discounts, note: `${names} was read as a credit: the bill only adds up when it is taken off. Check it on the original.` };
+    const rest = p.lines.filter((l) => !set.includes(l));
+    const more = discounts.plus(set.reduce((a, l) => a.plus(D(l.total)), D(0)));
+    // The same credit may already be in the discount figure; then only the line has to go.
+    for (const d of [more, discounts]) if (rest.length && reaches(p, rest, d)) return { lines: rest, discounts: str2(d), note: `${names} was read as a discount, not a charge: the bill only adds up that way. Check it on the original.` };
+  }
+  return asRead;
+}
+
 function finalize(p: {
   vendorName?: string; number?: string; date?: string; dueDate?: string; currency?: string; taxRate?: string;
-  lines: Line[]; subtotal?: string; discounts?: string; taxAmount?: string; total?: string; method: "csv" | "text" | "pdf" | "ocr"; defaultCurrency: Currency; isCredit?: boolean;
+  lines: Line[]; subtotal?: string; discounts?: string; taxAmount?: string; total?: string; method: "csv" | "text" | "pdf" | "ocr"; defaultCurrency: Currency; isCredit?: boolean; signedRows?: boolean;
 }): ExtractedInvoice {
+  // A numbered list states its own adjustments and payments as charges or credits, so none of its rows is set aside.
+  const own: ReturnType<typeof dropCarriedRows<typeof p>> = p.signedRows ? p : dropCarriedRows(p);
+  p = own;
+  const credit = inferCredits({ ...p, lines: tidyDescriptions(p.lines) });
+  p = { ...p, lines: credit.lines, discounts: credit.discounts };
+  p = { ...p, lines: feesInsideSubtotal(p, p.lines) };
   const items = p.lines.filter((l) => l.kind === "item");
   const feeLines = p.lines.filter((l) => l.kind === "fee");
-  const inferredEu = !p.currency?.trim() && /\b(b\.v\.|n\.v\.|btw|kvk|incassokosten|factuur|zakelijk|toestelverzekering|papieren|verlegd|nl\d{2}[a-z]{4})\b/i.test([p.vendorName ?? "", ...p.lines.map((l) => l.description)].join(" "));
+  const inferredEu = !p.currency?.trim() && /\b(?:b\.v\.|n\.v\.)(?!\w)|\b(btw|kvk|incassokosten|factuur|zakelijk|toestelverzekering|papieren|verlegd|nl\d{2}[a-z]{4})\b/i.test([p.vendorName ?? "", ...p.lines.map((l) => l.description)].join(" "));
   const currency = toCurrency(p.currency) ?? (inferredEu ? "EUR" : undefined);
   if (p.currency?.trim() && !currency) throw new Error(`Currency "${cleanText(p.currency, 16)}" isn't recognized. Enter a supported ISO code or symbol, such as EUR or €.`);
   const vendorName = p.vendorName ? cleanText(p.vendorName, MAX_VENDOR_CHARS) || undefined : undefined;
@@ -108,7 +208,7 @@ function finalize(p: {
   const taxAmount = p.taxAmount ?? (taxInclusive ? str2(embeddedTax) : taxableGroups.size ? str2(estimatedTax) : "0.00");
   const total = p.total ?? str2(D(subtotal).minus(discounts).plus(D(taxAmount)).plus(fees));
   // Credit lines may bring a bill down to nothing, but never below it: a bill that nets to less than zero is a credit memo and belongs in as one, with positive figures.
-  if (D(total).isNegative() || D(subtotal).isNegative() || D(fees).isNegative()) throw new Error("The credit lines are larger than the charges, so this bill adds up to less than zero. Upload it as a credit note instead.");
+  if (!p.signedRows && (D(total).isNegative() || D(subtotal).isNegative() || D(fees).isNegative())) throw new Error("The credit lines are larger than the charges, so this bill adds up to less than zero. Upload it as a credit note instead.");
   const low: FieldKey[] = [];
   const homograph = vendorName !== undefined && hasMixedScriptHomograph(vendorName);
   if (!vendorName || homograph) low.push("vendorName");
@@ -120,6 +220,9 @@ function finalize(p: {
   if (!p.currency?.trim() || ["$", "¥"].includes(p.currency.trim())) low.push("currency");
   if (p.total === undefined) low.push("total");
   const finNotes = [
+    ...(own.carriedNote ? [own.carriedNote] : []),
+    ...(D(total).isNegative() ? [`This bill ends in a credit of ${str2(D(total).abs())}: there is nothing to pay, and the sender owes you that amount.`] : []),
+    ...(credit.note ? [credit.note] : []),
     ...(homograph ? ["The vendor name mixes Latin letters with look-alike Cyrillic or Greek ones, a common trick to fake a payee. Check the name and the account number against a bill you trust."] : []),
     ...(dueBeforeInvoice ? [`The due date (${p.dueDate}) is before the invoice date (${p.date}), so it was not accepted. Enter it by hand.`] : []),
   ];
@@ -175,7 +278,7 @@ export function parseCsv(text: string, defaultCurrency: Currency): ExtractedInvo
   if (problems.length) throw new Error(`${problems.slice(0, 5).join("; ")}${problems.length > 5 ? `; and ${problems.length - 5} more rows` : ""}. Fix these in your file and upload it again.`);
   return finalize({
     vendorName: first("vendor"), number: first("invoice_number"), date: iso(first("invoice_date")), dueDate: iso(first("due_date")),
-    currency: first("currency"), taxRate, lines, subtotal: optionalNumber(first("subtotal"), "Subtotal"), discounts: optionalNumber(first("discounts"), "Discounts"),
+    currency: first("currency"), taxRate, lines, subtotal: optionalNumber(first("subtotal"), "Subtotal"), discounts: optionalDiscount(first("discounts")),
     taxAmount: optionalNumber(first("tax"), "Tax amount"), total: optionalNumber(first("invoice_total", "total"), "Invoice total"), method: "csv", defaultCurrency,
   });
 }
@@ -221,10 +324,16 @@ Total: 65.34`;
 
 /** Key/value lines plus pipe-delimited items:  description | qty | unit price | total [| fee] */
 export function parseText(rawText: string, defaultCurrency: Currency, method: "text" | "pdf" | "ocr" = "text"): ExtractedInvoice {
-  const text = clipLines(rawText); // bounded input: no pattern below can be made to backtrack on a giant line
+  // A table drawn with bars ("| Total 82,73 |") comes out of many PDFs and scans with the bars still on the line. They are the frame, not a column.
+  const text = clipLines(rawText).split("\n").map((r) => r.replace(/^[ \t]*[|¦│][ \t]?/, "").replace(/[ \t]?[|¦│][ \t]*$/, "")).join("\n"); // bounded input: no pattern below can be made to backtrack on a giant line
   const previous = activeLocale;
   activeLocale = detectLocale(text, /\b(EUR|USD|GBP)\b/.exec(text.toUpperCase())?.[1] ?? (/€/.test(text) ? "EUR" : undefined));
-  try { return parseTextCore(text, defaultCurrency, method); } finally { activeLocale = previous; }
+  try {
+    const read = parseTextCore(text, defaultCurrency, method);
+    // The reader lifts dates out of line descriptions, so the billing period is kept from the text itself.
+    const period = billingPeriodNote(text);
+    return period ? { ...read, notes: [...(read.notes ?? []), period] } : read;
+  } finally { activeLocale = previous; }
 }
 
 function parseTextCore(text: string, defaultCurrency: Currency, method: "text" | "pdf" | "ocr"): ExtractedInvoice {
@@ -235,12 +344,16 @@ function parseTextCore(text: string, defaultCurrency: Currency, method: "text" |
   for (const raw of split) {
     const l = raw.trim();
     if (!l) continue;
-    if (l.includes("|")) {
+    // A line that starts with "|" is a drawn table, not Overbill's own format: the loose reader handles it.
+    // A two-cell row ("Small | 10.00") is a table too: own-format lines have at least three.
+    if (!l.startsWith("|") && l.split("|").length >= 3) {
       const [d, q, p, t, k] = l.split("|").map((x) => x.trim());
-      const qn = num(q), pn = num(p);
+      const qn = num(q), pn = signedNum(p); // a credit is written on the money; a negative quantity is still refused
       if (lines.length >= MAX_LINES) throw new Error(`More than ${MAX_LINES} line items. Split it into smaller invoices.`);
       if (!(d && qn && pn)) throw new Error(`Couldn't read the line "${l.slice(0, 60)}". Use: description | quantity | unit price | total`);
-      lines.push(line(d, qn, pn, optionalNumber(t, "Line total"), k?.toLowerCase() === "fee" ? "fee" : "item"));
+      const tn = t?.trim() ? signedNum(t) : undefined;
+      if (t?.trim() && tn === undefined) throw new Error("Line total must be a number with up to 12 digits and 6 decimal places.");
+      lines.push(line(d, qn, pn, tn, k?.toLowerCase() === "fee" ? "fee" : "item"));
       continue;
     }
     // Split on the first ":" or "=" instead of a lazy regex: that regex backtracked quadratically on long runs of spaces.
@@ -251,16 +364,27 @@ function parseTextCore(text: string, defaultCurrency: Currency, method: "text" |
     }
   }
   const vatIsRate = Boolean(kv["vat"]?.trim().endsWith("%"));
-  const taxRate = optionalRate(kv["taxrate"] ?? kv["vatrate"] ?? (vatIsRate ? kv["vat"] : undefined), "Tax rate");
-  if (taxRate) lines.forEach((l) => (l.taxRate = taxRate));
+  // Two different rates in the header ("21% + 9%", or a VAT and a BTW row that disagree) mean no one rate covers the bill.
+  const headerRates = new Set([kv["taxrate"], kv["vatrate"], kv["vat"], kv["btw"]].flatMap((v) => [...(v?.matchAll(/(\d{1,2}(?:[.,]\d+)?)\s?%/g) ?? [])].map((m) => Number(m[1].replace(",", ".")))));
+  let mixed = headerRates.size > 1;
+  const taxRate = mixed ? undefined : optionalRate(kv["taxrate"] ?? kv["vatrate"] ?? (vatIsRate ? kv["vat"] : undefined), "Tax rate");
   let loose: ReturnType<typeof looseRead> | undefined;
   if (lines.length === 0) {
     // Not in Overbill's own format (receipts, notes, other languages, tab-separated tables): read it loosely, and say what was assumed.
     loose = looseRead(text, defaultCurrency);
     if (!loose.lines.length) throw new Error("Couldn't find any line items or a total in that text. Paste the lines of the bill with their amounts, or use: description | quantity | unit price | total");
     if (loose.lines.length > MAX_LINES) throw new Error(`More than ${MAX_LINES} line items. Split it into smaller invoices.`);
-    for (const l of loose.lines) lines.push(line(l.description, l.quantity, l.unitPrice, l.total, l.kind));
+    for (const l of loose.lines) lines.push(line(l.description, l.quantity, l.unitPrice, l.total, l.kind, l.taxRate));
   }
+  // A rate written on the line itself beats the one in the header: on a 21% bill the line marked "(9% BTW)" is still at 9%.
+  for (const l of lines) {
+    const own = markedRate(l.description);
+    l.taxRate = own ?? l.taxRate ?? taxRate;
+    if (own) l.description = l.description.replace(RATE_MARK, " ").replace(/\s{2,}/g, " ").replace(/\s*×\s*$/, "").trim() || l.description;
+  }
+  // A rate on only some lines would check the whole tax figure against part of the bill, so keep rates only when every line has one.
+  if (lines.some((l) => !l.taxRate)) for (const l of lines) l.taxRate = undefined;
+  if (new Set(lines.flatMap((l) => (l.taxRate ? [Number(l.taxRate.replace(",", "."))] : []))).size > 1) mixed = true;
   const L = loose; // values the person wrote as "Key: value" win; the loose read only fills gaps
   const ownVendor = kv["vendor"] ?? kv["from"] ?? kv["supplier"];
   const ownNumber = kv["invoice"] ?? kv["invoice#"] ?? kv["invoiceno"] ?? kv["invoicenumber"] ?? kv["no"];
@@ -269,19 +393,31 @@ function parseTextCore(text: string, defaultCurrency: Currency, method: "text" |
   const H = !L && (!ownVendor || !ownNumber || !ownDate || !ownDue) ? looseRead(text, defaultCurrency) : undefined;
   const guessed: FieldKey[] = [];
   if (H) { if (!ownVendor && H.vendorName) guessed.push("vendorName"); if (!ownNumber && H.number) guessed.push("number"); if (!ownDate && H.date) guessed.push("date"); if (!ownDue && H.dueDate) guessed.push("dueDate"); }
+  // "Date: 2 May 2026" is a labelled field the strict reader cannot turn into a date: use the loose reading of it.
+  const pickDate = (own: string | undefined, read: string | undefined) => { const v = iso(own ?? read); return parseISO(v) !== null ? v : read ?? v; };
   const result = finalize({
     vendorName: ownVendor ?? L?.vendorName ?? H?.vendorName, number: ownNumber ?? L?.number ?? H?.number,
-    date: iso(ownDate ?? L?.date ?? H?.date), dueDate: iso(ownDue ?? L?.dueDate ?? H?.dueDate), currency: kv["currency"] ?? L?.currency ?? H?.currency, taxRate: taxRate ?? L?.taxRate, lines,
-    subtotal: optionalNumber(kv["subtotal"] ?? L?.subtotal, "Subtotal"), discounts: optionalNumber(kv["discount"] ?? kv["discounts"] ?? L?.discounts, "Discounts"),
+    date: pickDate(ownDate, L?.date ?? H?.date), dueDate: pickDate(ownDue, L?.dueDate ?? H?.dueDate), currency: kv["currency"] ?? L?.currency ?? H?.currency, taxRate: mixed ? undefined : taxRate ?? L?.taxRate, lines,
+    subtotal: optionalNumber(kv["subtotal"] ?? L?.subtotal, "Subtotal"), discounts: optionalDiscount(kv["discount"] ?? kv["discounts"] ?? L?.discounts),
     taxAmount: optionalNumber(kv["tax"] ?? (vatIsRate ? undefined : kv["vat"]) ?? L?.taxAmount, "Tax amount"),
-    total: optionalNumber(kv["total"] ?? kv["amountdue"] ?? L?.total, "Invoice total"), method, defaultCurrency,
+    total: L?.signedRows ? signedNum(kv["total"] ?? kv["amountdue"] ?? L.total) : optionalNumber(kv["total"] ?? kv["amountdue"] ?? L?.total, "Invoice total"), method, defaultCurrency, signedRows: L?.signedRows,
   });
-  if (!L) return guessed.length ? { ...result, lowConfidence: [...new Set([...result.lowConfidence, ...guessed])] } : result;
+  // Two readings the figures alone cannot settle are asked about, never guessed silently.
+  const doubts: string[] = [];
+  const slashed = /^(\d{1,2})\/(\d{1,2})\/\d{4}$/;
+  const slash = slashed.exec(ownDate?.trim() ?? "") ?? slashed.exec(ownDue?.trim() ?? "");
+  if (activeLocale === "eu" && !hasEuWords(text) && slash && +slash[1] <= 12 && +slash[2] <= 12 && slash[1] !== slash[2]) { guessed.push("date"); doubts.push(`"${slash[0]}" was read day first. Check that it is not month first.`); }
+  if (!activeLocale) {
+    const amounts = [result.total, ...result.lines.map((l) => l.total)].map(Number);
+    const odd = (text.match(/(?<![\d.,])[1-9]\d{0,2}[.,]\d{3}(?![\d.,])/g) ?? []).find((t) => amounts.some((a) => a === Number(t.replace(/[.,]/g, "")) || a === Number(t.replace(",", "."))));
+    if (odd) { guessed.push("total"); doubts.push(`"${odd}" could be ${odd.replace(/[.,]/g, "")} or ${odd.replace(",", ".")}. Check the figure.`); }
+  }
+  if (!L) return guessed.length ? { ...result, lowConfidence: [...new Set([...result.lowConfidence, ...guessed])], ...(doubts.length ? { notes: [...(result.notes ?? []), ...doubts] } : {}) } : result;
   // Everything the loose read guessed must be confirmed by the person before the audit runs.
-  const low = new Set(result.lowConfidence);
+  const low = new Set([...result.lowConfidence, ...guessed]);
   low.add("total");
   if (L.ambiguousDate) low.add("date");
-  return { ...result, lowConfidence: [...low], notes: [...(result.notes ?? []), ...L.notes] };
+  return { ...result, lowConfidence: [...low], notes: [...(result.notes ?? []), ...doubts, ...L.notes] };
 }
 
 /** Messy but realistic pastes, so people can see that "just paste whatever you have" works. */

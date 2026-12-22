@@ -1,3 +1,4 @@
+import { filled } from "./evidence";
 import { D, formatMoney } from "./audit/money";
 import { vendorExplanation, withoutAdvice } from "./vendor-voice";
 import { RULE_META } from "./audit/engine";
@@ -198,11 +199,11 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
   ].join("\n");
 
   const parts = {
-    lines, citations, evidence: f.evidence, why: f.explanation, uncertainty: f.uncertainty,
+    lines, citations, evidence: filled(f.evidence), why: f.explanation, uncertainty: f.uncertainty,
     invoiceFacts: [
       ["Vendor", invoice.vendorName], ["Invoice number", invoice.number], ["Invoice date", fmtDate(invoice.date)], ["Due date", fmtDate(invoice.dueDate)],
       ["Invoice total", money(invoice.total)], ["Currency", invoice.currency],
-    ] as [string, string][],
+    ].filter(([, v]) => v.trim() !== "") as [string, string][],
     calculation: [
       ["Should be", f.expected], ["Invoice says", f.actual], ["Difference", f.difference],
       ...(amountAtStake ? [["At stake (incl. tax)", amountAtStake] as [string, string]] : []),

@@ -1,4 +1,5 @@
 "use client";
+import { cleanOtp } from "@/lib/otp-code";
 import { useEffect, useState } from "react";
 import { Button, fieldClass } from "@/components/ui";
 import { addPasskey, authPost, useServerSession, type AuthReply, type Passkey } from "@/lib/server-auth";
@@ -28,7 +29,7 @@ export function ServerSecurity() {
   /** The error to show; a change that needs a fresh proof of identity opens the box for it. */
   const failed = (r: AuthReply, fallback: string) => { if (r.code === "STEP_UP_REQUIRED") setStepUp(true); setMsg(r.error ?? fallback); };
   async function prove() {
-    const r = await authPost("reauth", { password: proof, ...(proofCode ? { code: proofCode } : {}) });
+    const r = await authPost("reauth", { password: proof, ...(proofCode ? { code: cleanOtp(proofCode) } : {}) });
     if (r.ok) { setStepUp(false); setProof(""); setProofCode(""); setMsg("Confirmed. Try that again."); } else setMsg(r.error ?? "Could not confirm.");
   }
   async function newKey() {
@@ -52,7 +53,7 @@ export function ServerSecurity() {
     if (r.ok && r.secret && r.uri) { setSetup({ secret: r.secret, qr: qrDataUrl(r.uri) }); setPw(""); } else failed(r, "Could not start setup.");
   }
   async function confirm() {
-    const r = await authPost("totp-enable", { code });
+    const r = await authPost("totp-enable", { code: cleanOtp(code) });
     if (r.ok && r.recoveryCodes) { setCodes(r.recoveryCodes); setEnabled(true); setSetup(null); setCode(""); setMsg(""); } else failed(r, "That code is not right.");
   }
   async function disable() {
@@ -79,7 +80,7 @@ export function ServerSecurity() {
           <img src={setup.qr} alt="QR code for your authenticator app" width={176} height={176} className="rounded bg-white p-1" />
           <p className="text-xs text-muted-foreground">Scan it with an authenticator app, or type this key: <code className="break-all">{setup.secret}</code></p>
           <label htmlFor="totp-code" className="block font-medium">6-digit code</label>
-          <input id="totp-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className={fieldClass} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+          <input id="totp-code" inputMode="numeric" autoComplete="one-time-code" className={fieldClass} value={code} onChange={(e) => { const c = cleanOtp(e.target.value); setCode(/^\d{6}$/.test(c) ? c : e.target.value.replace(/\D/g, "").slice(0, 6)); }} />
           <Button variant="primary" disabled={code.length !== 6} onClick={() => void confirm()}>Turn on</Button>
         </div>
       )}

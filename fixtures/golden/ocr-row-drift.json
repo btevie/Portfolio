@@ -1,0 +1,27 @@
+{
+  "id": "ocr-row-drift",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "EUR",
+  "locale": "en-GB",
+  "input": {
+    "kind": "ocr",
+    "text": "Northgate Hosting Demo\nInvoice No: NG-20931\nInvoice date: 2026-11-12\nDedicated server\n149.00 Backup add-on\n9.99 Subtotal\n158.99\nVAT 21% 33.39\nTotal due EUR 192.38"
+  },
+  "expectedSignedLineCents": [
+    14900,
+    999
+  ],
+  "expectedTaxCents": 3339,
+  "expectedTotalDueCents": 19238,
+  "expectedVendor": "Northgate Hosting Demo",
+  "expectedDate": "2026-11-12",
+  "expectedCurrency": "EUR",
+  "tags": [
+    "rotated-ocr",
+    "ocr-noise"
+  ],
+  "clean": false,
+  "status": "needs-review",
+  "reviewNote": "Each figure drifted one row down. The total is read correctly but the lines are wrong, and the checksum still passes (they read as tax-inclusive), so only the review screen can catch it."
+}

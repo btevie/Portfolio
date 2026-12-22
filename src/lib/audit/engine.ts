@@ -1,3 +1,4 @@
+import { applyHold } from "./reconcile-gate";
 import { quantOf } from "./quant-config";
 import { deepFreeze } from "../freeze";
 import { domainFindings } from "../domain";
@@ -11,8 +12,10 @@ import { paymentGuardFindings } from "./payment-guard";
 import { cusumChangePointFindings } from "./cusum";
 import { holtSeasonalFindings } from "./holt-smoothing";
 import { unitDecompositionFindings } from "./unit-decomposition";
+import { unitDimensionFindings } from "./unit-dimensions";
 import { reconcileMathFindings } from "./reconcile-math";
 import { vendorGraphFindings } from "./vendor-graph";
+import { disguisedDuplicateFindings, splitChargeFindings } from "../econ/line-match";
 import { forecastAnomalyFindings } from "./forecasting";
 import { inflationIndexFindings } from "./inflation-index";
 import { forensicAuditFindings } from "./forensics";
@@ -32,6 +35,7 @@ import { taxRule } from "./rules/tax";
 import { benfordFindings } from "./benford";
 import { resolveQuant, type DetectorId } from "./quant-config";
 import { priorInvoices } from "./history";
+import { inputDetail } from "./input-detail";
 import { toMinor } from "../engine/minor";
 import { DEFAULT_CONFIG, SENSITIVITY_SCALE, type AuditConfig, type AuditContext, type AuditResult, type Rule } from "./types";
 
@@ -79,6 +83,10 @@ function applyFloor(invoice: Invoice, ctx: AuditContext, findings: AuditFinding[
 
 const SEV = { high: 0, medium: 1, low: 2 } as const;
 
+/** What needs real line items. Skipped on a SUMMARY_ONLY bill; bill-level checks (totals, tax, dates, duplicates, price history) still run. */
+export const LINE_RULES: ReadonlySet<RuleId> = new Set<RuleId>(["duplicate_line", "unexpected_fee"]);
+const LINE_DETECTORS: ReadonlySet<DetectorId> = new Set<DetectorId>(["unitDecomp", "shrinkflation", "novelty", "subsetSum"]);
+
 /** Whether a finding id names this line. The line id must end the token: line "l1" is not line "l10". */
 export function findingNamesLine(findingId: string, lineId: string): boolean {
   return findingId.endsWith(`-${lineId}`) || findingId.split(`line-${lineId}`).slice(1).some((rest) => !/^[\w-]/.test(rest));
@@ -92,13 +100,15 @@ export function classify(findings: AuditFinding[]): Classification {
 
 /** Pure, deterministic audit. No I/O, no LLM, no floating point money. */
 export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
-  const active = RULES.filter((r) => !ctx.config.disabledRules.includes(r.id as RuleId));
+  const detail = inputDetail(invoice);
+  const summary = detail === "SUMMARY_ONLY";
+  const active = RULES.filter((r) => !ctx.config.disabledRules.includes(r.id as RuleId) && !(summary && LINE_RULES.has(r.id as RuleId)));
   const q = quantOf(ctx.config);
   // A detector is off when its switch is off; a statistical one also waits until the vendor has enough earlier bills.
   const on = (id: DetectorId) => q.detectors[id] !== false;
   const enough = priorInvoices(invoice, ctx).length >= q.minHistory;
-  const run = (id: DetectorId, stat: boolean, f: () => AuditFinding[]) => (on(id) && (!stat || enough) ? f() : []);
-  const forensic = [...(on("zscore") && enough || q.roundNumber ? forensicAuditFindings(invoice, ctx) : []), ...run("inflation", false, () => inflationIndexFindings(invoice, ctx)), ...run("forecast", true, () => forecastAnomalyFindings(invoice, ctx)), ...run("vendorGraph", false, () => vendorGraphFindings(invoice, ctx)), ...run("subsetSum", false, () => reconcileMathFindings(invoice)), ...run("mad", true, () => quantOutlierFindings(invoice, ctx)), ...run("unitDecomp", false, () => unitDecompositionFindings(invoice, ctx)), ...run("holt", true, () => holtSeasonalFindings(invoice, ctx)), ...run("paymentGuard", false, () => paymentGuardFindings(invoice, ctx)), ...run("novelty", false, () => semanticNoveltyFindings(invoice, ctx)), ...run("staircase", false, () => wkiStaircaseFindings(invoice, ctx)), ...run("roundingBias", false, () => [...roundingBiasFindings(invoice, ctx), ...invoiceBiasFindings(invoice)]), ...run("paymentArbitrage", false, () => paymentArbitrageFindings(invoice)), ...run("shrinkflation", false, () => shrinkflationFindings(invoice, ctx)), ...run("tactics", false, () => tacticFindings(invoice, ctx)), ...benfordFindings(invoice, ctx)]
+  const run = (id: DetectorId, stat: boolean, f: () => AuditFinding[]) => (on(id) && (!stat || enough) && !(summary && LINE_DETECTORS.has(id)) ? f() : []);
+  const forensic = [...(on("zscore") && enough || q.roundNumber ? forensicAuditFindings(invoice, ctx) : []), ...run("inflation", false, () => inflationIndexFindings(invoice, ctx)), ...run("forecast", true, () => forecastAnomalyFindings(invoice, ctx)), ...run("vendorGraph", false, () => [...vendorGraphFindings(invoice, ctx), ...disguisedDuplicateFindings(invoice, ctx), ...splitChargeFindings(invoice, ctx)]), ...run("subsetSum", false, () => reconcileMathFindings(invoice)), ...run("mad", true, () => quantOutlierFindings(invoice, ctx)), ...run("unitDecomp", false, () => unitDecompositionFindings(invoice, ctx)), ...run("holt", true, () => holtSeasonalFindings(invoice, ctx)), ...run("paymentGuard", false, () => paymentGuardFindings(invoice, ctx)), ...run("novelty", false, () => semanticNoveltyFindings(invoice, ctx)), ...run("staircase", false, () => wkiStaircaseFindings(invoice, ctx)), ...run("roundingBias", false, () => [...roundingBiasFindings(invoice, ctx), ...invoiceBiasFindings(invoice)]), ...run("paymentArbitrage", false, () => paymentArbitrageFindings(invoice)), ...run("shrinkflation", false, () => shrinkflationFindings(invoice, ctx)), ...run("tactics", false, () => tacticFindings(invoice, ctx)), ...(summary ? [] : unitDimensionFindings(invoice)), ...benfordFindings(invoice, ctx)]
     .filter((f) => !ctx.config.disabledRules.includes(f.ruleId))
     .filter((f) => !f.id.includes(":forensic-zscore") || (on("zscore") && enough))
     .filter((f) => !f.id.includes(":forensic-round-") || q.roundNumber);
@@ -158,7 +168,9 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
         || (f.ruleId === "price_history" && !lines.length && itemLines.length === 1 && domain.some((d) => isPrice(d) && D(d.amountAtRisk).gt(0)));
       return repeat ? { ...f, amountAtRisk: "0.00" } : f;
     });
-  const findings = applyFloor(invoice, ctx, [...core, ...domain, ...extra])
+  // A total-only bill has at most one stand-in line: a finding that names it would be a line-level claim about something never itemised.
+  const lineClaim = (f: AuditFinding) => summary && f.ruleId !== "arithmetic" && f.ruleId !== "duplicate_invoice" && invoice.lineItems.some((l) => findingNamesLine(f.id, l.id));
+  const findings = applyHold(invoice, applyFloor(invoice, ctx, [...core, ...domain, ...extra].filter((f) => !lineClaim(f))))
     .sort((a, b) => (a.classification === b.classification ? 0 : a.classification === "LIKELY_ERROR" ? -1 : 1) || SEV[a.severity] - SEV[b.severity]);
   return {
     invoiceId: invoice.id,
@@ -166,6 +178,7 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     findings,
     comparison: compareToHistory(invoice, ctx),
     rulesRun: active.map((r) => r.id),
+    inputDetail: detail,
   };
 }
 

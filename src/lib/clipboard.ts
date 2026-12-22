@@ -4,9 +4,13 @@
  */
 let timer: ReturnType<typeof setTimeout> | null = null;
 export const CLIPBOARD_CLEAR_MS = 60_000;
+/** Set when the page was put away after the copy. The person may have copied something else meanwhile (a 2FA code from an authenticator, a password), and clearing now would wipe it. */
+let leftSinceCopy = false;
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden && timer) leftSinceCopy = true; });
 
 export async function copySensitive(text: string, clearAfterMs = CLIPBOARD_CLEAR_MS): Promise<void> {
   await navigator.clipboard.writeText(text);
   if (timer) clearTimeout(timer);
-  if (clearAfterMs > 0) timer = setTimeout(() => { timer = null; void navigator.clipboard.writeText("").catch(() => { /* page not focused: nothing to do */ }); }, clearAfterMs);
+  leftSinceCopy = false;
+  if (clearAfterMs > 0) timer = setTimeout(() => { timer = null; const left = leftSinceCopy; leftSinceCopy = false; if (!left && !document.hidden) void navigator.clipboard.writeText("").catch(() => { /* page not focused: nothing to do */ }); }, clearAfterMs);
 }
