@@ -1,4 +1,5 @@
 "use client";
+import { sharePct } from "@/lib/format";
 import { useState } from "react";
 import { Disclosure } from "@/components/ui";
 import { D, Decimal, formatMoney } from "@/lib/audit/money";
@@ -16,7 +17,7 @@ function Bar({ label, parts, currency }: { label: string; parts: Part[]; currenc
   const shown = parts.filter((p) => p.amount.gt(0));
   const sum = shown.reduce((a, p) => a.plus(p.amount), D(0));
   if (sum.lte(0)) return null;
-  const text = (p: Part) => `${p.label}: ${formatMoney(p.amount.toFixed(2), currency)} (${Math.round(p.amount.div(sum).times(100).toNumber())}%)`;
+  const text = (p: Part) => `${p.label}: ${formatMoney(p.amount.toFixed(2), currency)} (${sharePct(p.amount.div(sum).toNumber())})`;
   const picked = shown.find((p) => p.key === at);
   return (
     <div>

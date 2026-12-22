@@ -116,6 +116,7 @@ export function QuantControls() {
       </Group>
 
       <Group title="Materiality" description="Ignore differences too small to chase.">
+        <div className="px-4"><Toggle id="q-rounding" label="Ignore rounding under 0.10" description="A few cents of tax rounding will not flag a bill. It is still shown if the same vendor keeps doing it." checked={p.floor >= 10} onChange={(on) => { setRaw((r) => { const { "q-floor": _drop, ...rest } = r; return rest; }); set({ floor: on ? Math.max(10, p.floor) : 0 }); }} /></div>
         <div className="flex flex-wrap gap-4 px-4 py-4">
           <NumBox id="q-floor" label="Smallest amount worth flagging" suffix="cents" value={p.floor} kind="cents" raw={raw} setRaw={setRaw} onCommit={(floor) => set({ floor })} hint="0 turns the floor off. Findings worth less than this are left out." />
           <NumBox id="q-repeat" label="…unless it happens on" suffix="bills in a row" value={p.repeatN || 3} kind="repeatN" raw={raw} setRaw={setRaw} onCommit={(repeatN) => set({ repeatN })} hint="A small difference that keeps coming back from the same vendor is shown anyway." />
@@ -160,7 +161,7 @@ export function QuantControls() {
           </section>
 
           <section aria-label="Analysis panels">
-            <h3 className="text-sm font-semibold">Level 1 to 4 analysis panels</h3>
+            <h3 className="text-sm font-semibold">Level 1 to 8 analysis panels</h3>
             <p className="text-sm text-muted-foreground">These explain a bill inside Audit proof. They never create a finding, so hiding one changes what you see, not what is flagged.</p>
             <div className="mt-2 divide-y divide-border rounded-xl bg-muted/40 px-4">
               {PANELS.map((d) => <Toggle key={d.id} id={`q-panel-${d.id}`} label={d.label} description={d.about} checked={draft.panels[d.id] !== false} onChange={(on) => setEdit({ ...draft, panels: { ...draft.panels, [d.id]: on } })} />)}

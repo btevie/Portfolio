@@ -4,6 +4,8 @@ import { formatMoney } from "@/lib/audit/money";
 import { auditOne, isOpen, invoiceExposure, today } from "@/lib/data/selectors";
 import { useAudited } from "@/lib/data/hooks";
 import { actions } from "@/lib/data/store";
+import { elasticity } from "@/lib/econ/elasticity";
+import { normalizeVendor } from "@/lib/audit/normalize";
 import { simulate, type LineTry, type SandboxEdits } from "@/lib/sim/what-if";
 import type { Invoice } from "@/lib/types";
 import { Button, Disclosure, fieldClass } from "@/components/ui";
@@ -34,11 +36,17 @@ function Sandbox({ inv }: { inv: Invoice }) {
     return { before, after, cleared: before.list.filter((f) => !has.has(f.id)), added: after.list.filter((f) => !had.has(f.id)) };
   }, [state, audits, inv.id, r]);
   const setLine = (id: string, patch: LineTry) => { setMessage(""); setEdits((e) => ({ ...e, lines: { ...e.lines, [id]: { ...e.lines?.[id], ...patch } } })); };
+  const drivers = useMemo(() => elasticity(inv, state.invoices.filter((i) => i.id !== inv.id && !i.isCredit && !i.voided && i.date < inv.date && normalizeVendor(i.vendorName) === normalizeVendor(inv.vendorName)).sort((a, b) => b.date.localeCompare(a.date))[0]), [inv, state.invoices]);
+  const s = (v: string) => formatMoney(v, inv.currency, { signed: true });
   const input = (label: string, value: string, placeholder: string, onChange: (v: string) => void) => (
     <label className="min-w-0 text-xs text-muted-foreground">{label}<input inputMode="decimal" className={fieldClass} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value.replace(",", "."))} /></label>
   );
   return (
     <div className="space-y-4 text-sm tabular-nums">
+      {drivers && <div className="rounded-xl bg-muted/60 p-4" data-testid="drivers">
+        <p>1% more usage moves the charges by <strong>{drivers.usage.toFixed(2)}%</strong>; 1% higher fixed fees by <strong>{drivers.fixed.toFixed(2)}%</strong>.</p>
+        {drivers.change && <p className="text-xs text-muted-foreground">Since the last bill, before tax: your usage {s(drivers.change.usage)}, unit prices {s(drivers.change.price)}, fixed fees {s(drivers.change.fixed)}, new or dropped lines {s(drivers.change.other)}.</p>}
+      </div>}
       <ul className="space-y-3">{inv.lineItems.slice(0, MAX_ROWS).map((l, n) => {
         const t = edits.lines?.[l.id], impact = r.lines[n];
         return (

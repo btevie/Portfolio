@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- tests feed deliberately malformed data */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.setConfig({ testTimeout: 90000 });
 

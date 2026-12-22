@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- tests feed deliberately malformed data */
 import { describe, expect, it } from "vitest";
 import { bill, line } from "../pro/fixtures";
 import { runRecon } from "./index";

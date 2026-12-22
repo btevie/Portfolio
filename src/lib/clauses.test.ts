@@ -35,7 +35,7 @@ describe("billing profile", () => {
     const bills = [bill("a", { date: "2026-08-01", dueDate: "2026-08-31" }), bill("b", { date: "2026-09-01", dueDate: "2026-10-01" }), bill("c", { date: "2026-10-01", dueDate: "2026-10-15" }, "103.00"), bill("d", { date: "2026-10-03", dueDate: "2026-10-17" }, "103.00")];
     const [p] = billingProfiles({ ...vendor, contract: { cancelledOn: "2026-10-02" } }, bills);
     expect(p.items.map((x) => x.kind).sort()).toEqual(["after_cancel", "duplicate", "price", "terms"]);
-    expect(p.items.find((x) => x.kind === "price")).toMatchObject({ invoiceIds: ["a", "c"], text: expect.stringContaining("+3%") });
+    expect(p.items.find((x) => x.kind === "price")).toMatchObject({ invoiceIds: ["a", "c", "d"], text: expect.stringContaining("+3%") });
   });
 });
 

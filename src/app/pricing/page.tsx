@@ -22,6 +22,7 @@ export default function Pricing() {
           <li>Read bills on your device (PDF, photo, CSV, pasted text)</li>
           <li>Every check: arithmetic, BTW, duplicates, price creep, forensic flags</li>
           <li>See what looks wrong and by how much</li>
+          <li>Copy your dispute note</li>
           <li>Back up and export your findings, with a tamper check</li>
         </ul>
       </Section>
@@ -30,7 +31,7 @@ export default function Pricing() {
       </Section>
       <Section title="Pro: €29, once">
         <ul>
-          <li>Send, share or copy the dispute message, with follow-up reminders</li>
+          <li>Open or share the dispute message straight from the app, with follow-up reminders</li>
           <li>Printable dispute pack with the evidence</li>
           <li>Track what you asked back in Recovery, including from bank statement matches</li>
         </ul>

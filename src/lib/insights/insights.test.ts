@@ -47,8 +47,8 @@ describe("insights", () => {
     expect(forecastSpend([{ date: "2026-01-01", total: 1 }])).toBeNull();
     const bills = [100, 200, 300].map((total, i) => ({ date: `2026-0${i + 1}-01`, total }));
     const f = forecastSpend(bills)!;
-    expect(f.p10).toBeLessThanOrEqual(f.p50);
-    expect(f.p50).toBeLessThanOrEqual(f.p90);
+    expect(f.p5).toBeLessThanOrEqual(f.p50);
+    expect(f.p50).toBeLessThanOrEqual(f.p95);
     expect(forecastSpend(bills)).toEqual(f);
   });
   it("runs what-if maths", () => {

@@ -56,7 +56,7 @@ export function citationsFor(f: AuditFinding, inv: Invoice, ctx: CiteContext = {
     const c = ctx.vendor?.contract;
     if (c?.upliftCapPct && /:cap/.test(f.id)) out.push({ kind: "contract", label: "Price-rise cap", detail: `at most ${c.upliftCapPct}% at renewal${c.renewalDate ? `, renewal ${c.renewalDate}` : ""}`, href: `/vendors/${inv.vendorId}` });
     const t = ctx.vendor?.contract?.tariffs?.find((x) => text.includes(x.match.toLowerCase()) || f.title.toLowerCase().includes(x.match.toLowerCase()));
-    if (t && /dom-/.test(f.id)) out.push({ kind: "contract", label: `Your tariff “${t.match}”`, detail: `${t.tiers.map((x) => `${x.upTo ? `up to ${x.upTo}` : "above"} at ${x.price}`).join(", ")}${t.promoPrice ? `; promo ${t.promoPrice} until ${t.promoEnds ?? "unknown"}` : ""}`, href: `/vendors/${inv.vendorId}` });
+    if (t && /dom-/.test(f.id)) out.push({ kind: "contract", label: `Agreed tariff “${t.match}”`, detail: `${t.tiers.map((x) => `${x.upTo ? `up to ${x.upTo}` : "above"} at ${x.price}`).join(", ")}${t.promoPrice ? `; promo ${t.promoPrice} until ${t.promoEnds ?? "unknown"}` : ""}`, href: `/vendors/${inv.vendorId}` });
   }
   for (const r of ctx.vendor?.contract?.feeRules ?? []) if (f.id.includes(`:rule-${r.id}-`)) out.push({ kind: "contract", label: `Fee rule “${r.match}”`, detail: `${r.allowed ? (r.maxAmount ? `allowed up to ${r.maxAmount} ${r.currency}` : "allowed") : "not allowed"}, ${windowLabel(r)}`, href: `/vendors/${inv.vendorId}` });
   if (["price_history", "unexpected_fee", "duplicate_invoice"].includes(f.ruleId) || /cusum|holt|ols|forensic|quant/.test(f.id)) {

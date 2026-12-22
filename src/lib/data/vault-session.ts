@@ -11,6 +11,7 @@ import { passphraseProblem } from "../vault";
 import { setKnownRaw } from "./repository";
 import { notify } from "../toast";
 import { safeJsonParse } from "../safe-json";
+import { clearAllDrafts } from "../session-draft";
 
 /**
  * Optional encryption at rest. When on, the app's data lives in localStorage only as AES-256-GCM ciphertext (key from your
@@ -111,6 +112,15 @@ async function removePlaintext() {
 export type Snapshot = string | (() => string);
 const snap = (s: Snapshot) => (typeof s === "function" ? s() : s);
 
+/** Unfinished typing saved before the lock was on must not stay readable. */
+const dropPlainDrafts = async () => {
+  try { clearAllDrafts(window.localStorage); } catch { /* storage blocked */ }
+  if (typeof indexedDB === "undefined") return;
+  // Files kept for a restart are readable too, so success is only reported once they are gone.
+  try { await kvDelete("intake-files"); }
+  catch { throw new Error("The lock is on, but an older unencrypted copy could not be removed. Download a backup, then clear this site's data in your browser."); }
+};
+
 export async function enableVault(passphrase: string, snapshot: Snapshot): Promise<void> {
   const weak = passphraseProblem(passphrase);
   if (weak) throw new Error(weak);
@@ -123,10 +133,12 @@ export async function enableVault(passphrase: string, snapshot: Snapshot): Promi
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
   await store(sealed);
   await removePlaintext();
+  await dropPlainDrafts();
 }
 
 /** Returns the saved data as JSON, or throws a message safe to show. */
 export async function unlockVault(passphrase: string): Promise<string> {
+  const turn = ++unlockTurn;
   const raw = window.localStorage.getItem(SEALED_KEY);
   if (!raw) throw new Error("Nothing is locked on this device.");
   let x: { iterations?: number; salt?: string };
@@ -143,9 +155,16 @@ export async function unlockVault(passphrase: string): Promise<string> {
   failedSinceOpen = failures.count();
   try { window.localStorage.removeItem(FAIL_KEY); } catch { /* ignore */ }
   await clearBigPlaintext(); // left behind by locks turned on before this was cleared
+  if (turn !== unlockTurn) { void cryptoClient.drop(k); throw new UnlockSuperseded(); }
   dropKey();
   key = k; saltB64 = x.salt; iters = x.iterations!; kdf = KDF_PASSPHRASE; // the caller loads the data, then calls announceUnlocked(), so the app never renders before its data is in
   return json;
+}
+
+/** Bumped by every new unlock attempt and every lock, so only the newest attempt can open the session. */
+let unlockTurn = 0;
+export class UnlockSuperseded extends Error {
+  constructor() { super("That unlock was replaced by a newer one."); this.name = "UnlockSuperseded"; }
 }
 
 let failedSinceOpen = 0;
@@ -206,7 +225,7 @@ export async function openSide(name: string): Promise<string | null> {
 }
 const sideNames = (): string[] => { try { return Object.keys(window.localStorage).filter((k) => k.startsWith(SIDE_PREFIX)).map((k) => k.slice(SIDE_PREFIX.length)); } catch { return []; } };
 
-export function lockVault() { dropKey(); saltB64 = ""; pending = null; if (timer) { clearTimeout(timer); timer = null; } emit(); }
+export function lockVault() { unlockTurn++; dropKey(); saltB64 = ""; pending = null; if (timer) { clearTimeout(timer); timer = null; } emit(); }
 export const announceUnlocked = () => emit();
 
 let pending: string | null = null;
@@ -292,11 +311,11 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   });
 }
 
-export const idleMinutes = (): number => { try { const n = Number(window.localStorage.getItem(IDLE_KEY)); return [1, 5, 15, 30].includes(n) ? n : 5; } catch { return 5; } };
+export const idleMinutes = (): number => { try { const n = Number(window.localStorage.getItem(IDLE_KEY)); return [1, 5, 15, 30].includes(n) ? n : 15; } catch { return 15; } };
 export const setIdleMinutes = (n: number) => { try { window.localStorage.setItem(IDLE_KEY, String(n)); emit(); } catch { /* ignore */ } };
 const HIDDEN_KEY = "overbill:vault-hidden-secs";
-/** How long the tab may be out of sight before the lock closes: at once (0), after a minute (the default) or five. */
-export const hiddenLockSeconds = (): number => { try { const n = Number(window.localStorage.getItem(HIDDEN_KEY)); return [0, 60, 300].includes(n) && window.localStorage.getItem(HIDDEN_KEY) !== null ? n : 60; } catch { return 60; } };
+/** How long the tab may be out of sight before the lock closes: at once (0), after a minute or five (the default). */
+export const hiddenLockSeconds = (): number => { try { const n = Number(window.localStorage.getItem(HIDDEN_KEY)); return [0, 60, 300].includes(n) && window.localStorage.getItem(HIDDEN_KEY) !== null ? n : 300; } catch { return 300; } };
 export const setHiddenLockSeconds = (n: number) => { try { window.localStorage.setItem(HIDDEN_KEY, String(n)); emit(); } catch { /* ignore */ } };
 
 
@@ -312,10 +331,18 @@ export async function enableVaultWithPasskey(snapshot: Snapshot): Promise<void> 
   if ((await open(sealed, key)) !== currentJson) { dropKey(); throw new Error("The lock could not be verified, so nothing was changed."); }
   await store(sealed);
   await removePlaintext();
+  await dropPlainDrafts();
 }
 
 /** Unlocks a passkey vault. Returns the saved data as JSON, or throws a message safe to show. */
+/** Face ID, Touch ID or the security key did not confirm: cancelled, timed out, failed to match, or the sheet was taken away by a call or the lock screen. Not a wrong secret, so it never counts as a failed try. */
+export class PasskeyNotConfirmed extends Error {
+  constructor() { super("Face ID or Touch ID did not confirm. Nothing was unlocked. Tap Unlock to try again; your device passcode works too."); this.name = "PasskeyNotConfirmed"; }
+}
+export const isPasskeyDeclined = (e: unknown): boolean => !!e && typeof e === "object" && ["NotAllowedError", "AbortError", "TimeoutError", "InvalidStateError"].includes((e as { name?: unknown }).name as string);
+
 export async function unlockVaultWithPasskey(): Promise<string> {
+  const turn = ++unlockTurn;
   const raw = window.localStorage.getItem(SEALED_KEY);
   if (!raw) throw new Error("Nothing is locked on this device.");
   let x: { kdf?: string; salt?: string; credentialId?: string; prfSalt?: string; rpId?: string };
@@ -324,11 +351,12 @@ export async function unlockVaultWithPasskey(): Promise<string> {
   const sealed = await readSealed();
   if (!sealed) throw new Error("The locked data on this device is damaged.");
   let secret: Uint8Array;
-  try { secret = await passkeyPrf(x.credentialId, x.prfSalt, x.rpId); } catch (e) { throw new Error(e instanceof Error && /PRF/.test(e.message) ? e.message : "The passkey was not confirmed."); }
+  try { secret = await passkeyPrf(x.credentialId, x.prfSalt, x.rpId); } catch (e) { if (isPasskeyDeclined(e)) throw new PasskeyNotConfirmed(); throw new Error(e instanceof Error && /PRF/.test(e.message) ? e.message : "The passkey was not confirmed."); }
   const k = await cryptoClient.derive({ kind: "prf", secret, salt: unb64(x.salt), info: `${FORMAT}|v${VERSION}` });
   let json: string;
   try { json = await open(sealed, k); } catch { void cryptoClient.drop(k); throw new Error("That passkey does not open this data."); }
   await clearBigPlaintext();
+  if (turn !== unlockTurn) { void cryptoClient.drop(k); throw new UnlockSuperseded(); }
   dropKey();
   key = k; saltB64 = x.salt; iters = 0; kdf = KDF_PASSKEY; passkeyHeader = { credentialId: x.credentialId, prfSalt: x.prfSalt, rpId: x.rpId };
   return json;

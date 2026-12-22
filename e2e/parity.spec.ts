@@ -17,7 +17,7 @@ for (const width of [390, 1280]) {
   test(`price watch saves a promo and projects the next bill (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/subscriptions");
-    await expect(page.getByRole("heading", { name: "Subscriptions and price watch" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Subscriptions", exact: true, level: 1 })).toBeVisible();
     await page.getByRole("button", { name: "Price watch", exact: true }).click();
     await page.getByRole("button", { name: /Add a promo or introductory rate/ }).click();
     await page.getByLabel("Vendor").selectOption({ label: "Northwind Hosting" });

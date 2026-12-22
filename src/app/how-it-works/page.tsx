@@ -42,6 +42,15 @@ export default function HowItWorks() {
           ))}
         </ul>
       </Section>
+      <Section title="The maths behind it">
+        <p><strong>Sums and tax.</strong> Each line should equal quantity × unit price, and tax should equal rate × the net amount. Money is calculated in exact decimals. A small gap from rounding is allowed for before anything is flagged.</p>
+        <p><strong>The usual price.</strong> Overbill takes the median of up to 12 earlier bills from the same vendor, in the same currency. The median is used because one odd bill barely moves it.</p>
+        <p><strong>How unusual a bill is.</strong> It compares ratios, so a rise counts the same for a small bill and a large one:</p>
+        <p className="num">score = (ln(this bill) − ln(usual)) ÷ (1.4826 × MAD)</p>
+        <p>MAD (median absolute deviation) is how far earlier bills typically sit from the middle, measured on the logarithms. The 1.4826 makes it comparable to a standard deviation when bills vary in a bell-shaped way. A very steady vendor gets a minimum spread of 0.01, so the score cannot divide by zero.</p>
+        <p><strong>Limits.</strong> With only a few earlier bills this is weak evidence, and a high score says a bill is unusual, not that it is wrong.</p>
+        <p>The other methods, with their formulas and limits, are on the <Link href="/methodology" className="font-semibold text-primary underline">methodology page</Link>.</p>
+      </Section>
       <Section title="Plain-English terms">
         <ul className="!list-none !space-y-3 !pl-0">
           <li><strong>Possible overcharge / at stake.</strong> Money you might get back if a finding turns out to be real. It is not confirmed and not money you have.</li>

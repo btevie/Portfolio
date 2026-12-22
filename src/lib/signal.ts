@@ -7,7 +7,6 @@ import type { AuditFinding, Invoice, RuleId } from "./types";
 export interface PrimarySignal {
   finding: AuditFinding;
   headline: string;
-  action: string;
   stance: "hold" | "check";
   /** The money at stake across all open findings, counted once (overlapping findings are not added). */
   amount: string;
@@ -40,7 +39,6 @@ export function primarySignal(inv: Invoice, open: AuditFinding[], ctx: CiteConte
   return {
     finding, supporting, corroborating,
     headline: finding.title,
-    action: finding.recommendedAction,
     stance: finding.classification === "LIKELY_ERROR" ? "hold" : "check",
     amount: dedupedAmountAtRisk(ranked, [inv]),
     citations: citationsFor(finding, inv, ctx),

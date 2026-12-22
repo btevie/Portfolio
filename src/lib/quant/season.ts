@@ -12,3 +12,14 @@ export function seasonalExpectation(history: { date: string; total: number }[], 
   const index = mean(same) / overall;
   return { expected: level * index, index, months: rows.length };
 }
+
+/** Each calendar month's usual size against the average month ("01" → 1.18). Null without two full years; months seen once are left out. */
+export function seasonalIndices(history: { date: string; total: number }[]): Map<string, number> | null {
+  const byMonth = new Map<string, number>();
+  for (const h of history) if (h.total > 0) byMonth.set(h.date.slice(0, 7), (byMonth.get(h.date.slice(0, 7)) ?? 0) + h.total);
+  if (byMonth.size < 24) return null;
+  const overall = [...byMonth.values()].reduce((a, b) => a + b, 0) / byMonth.size;
+  const groups = new Map<string, number[]>();
+  for (const [m, v] of byMonth) groups.set(m.slice(5), [...(groups.get(m.slice(5)) ?? []), v]);
+  return new Map([...groups].filter(([, v]) => v.length >= 2).map(([m, v]) => [m, v.reduce((a, b) => a + b, 0) / v.length / overall]));
+}

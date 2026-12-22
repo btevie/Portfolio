@@ -1,9 +1,35 @@
 import { formatMoney } from "./audit/money";
 import { invoiceExposure } from "./data/selectors";
 import { fmtDate } from "./format";
+import { vendorExplanation, vendorTitle } from "./vendor-voice";
 import { compareRow, comparisonTable, deltaTotal } from "./dispute-table";
 import { TONE_DAYS, type DisputeTone } from "./dispute-kit";
 import type { AuditFinding, FindingDecision, Invoice } from "./types";
+
+/**
+ * What we ask the vendor, in words addressed to them. A finding's `recommendedAction` is advice to the person reading the
+ * app ("check the original document…") and must never go into a letter.
+ */
+export function vendorRequest(f: AuditFinding, invoice: Invoice): string {
+  const m = (v: string) => formatMoney(v, invoice.currency);
+  const key = f.id.split(":")[2] ?? "";
+  switch (f.ruleId) {
+    case "arithmetic":
+      if (key === "subtotal") return `Please provide a breakdown showing how the line items add up to the subtotal of ${m(invoice.subtotal)}, or send a corrected invoice.`;
+      if (key === "total") return `Please show how the total of ${m(invoice.total)} follows from the subtotal, discounts, tax and fees, or send a corrected invoice.`;
+      if (key === "fees") return `Please provide a breakdown of the fees of ${m(invoice.fees)}, or send a corrected invoice.`;
+      if (key === "no-breakdown") return `Please send an itemised breakdown of the total of ${m(invoice.total)}.`;
+      return "Please show how this amount was calculated, or send a corrected invoice.";
+    case "tax": return "Please confirm the tax rate applied and how the tax amount was calculated, and correct it if it is wrong.";
+    case "duplicate_invoice": return "Please confirm whether this is a separate charge. If it repeats an earlier invoice, please cancel it or issue a credit note.";
+    case "duplicate_line": return "Please confirm that each of these charges was supplied separately, or remove the repeated one.";
+    case "contract_rate": return "Please bill this at the agreed rate, or show where the new price was agreed.";
+    case "price_history": return "Please explain what changed this price and where that change was agreed.";
+    case "unexpected_fee": return "Please explain what this charge covers and where it was agreed, or remove it.";
+    case "dates": return "Please confirm the invoice date, due date and payment terms, and correct any that are wrong.";
+    default: return "Please explain this charge, or send a corrected invoice.";
+  }
+}
 
 /**
  * Drafts a clarification/dispute note for the whole invoice. Nothing is ever sent: the user edits and copies it.
@@ -18,9 +44,9 @@ export function draftNote(invoice: Invoice, findings: AuditFinding[], decisions:
   const lines = findings.map((f, i) => {
     const firm = decisions[f.id] === "confirmed";
     return [
-      `${i + 1}. ${f.title}`,
-      `   ${firm ? "Our records show" : "It appears that"}: ${f.explanation}`,
-      `   Request: ${f.recommendedAction}`,
+      `${i + 1}. ${vendorTitle(f)}`,
+      `   ${firm ? "Our records show" : "It appears that"}: ${vendorExplanation(f)}`,
+      `   Request: ${vendorRequest(f, invoice)}`,
     ].join("\n");
   });
   const days = TONE_DAYS[tone];

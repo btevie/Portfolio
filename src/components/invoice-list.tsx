@@ -72,7 +72,7 @@ function BillHealth({ clear, review, overdue, stake, split, others, onReview }: 
       </ul>
       <div className="flex w-full flex-wrap justify-center gap-2 pt-2">
         {flagged > 0
-          ? <TriageButton className="h-10 flex-1 pointer-coarse:h-11" fallback={<button type="button" onClick={onReview} className="min-h-10 flex-1 cursor-pointer rounded-full bg-selected px-4 text-sm font-semibold whitespace-nowrap pointer-coarse:min-h-11 text-background outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]">Review {flagged} flagged {flagged === 1 ? "bill" : "bills"}</button>} />
+          ? <TriageButton className="btn-pulse h-10 flex-1 pointer-coarse:h-11" fallback={<button type="button" onClick={onReview} className="min-h-10 flex-1 cursor-pointer rounded-full bg-selected px-4 text-sm font-semibold whitespace-nowrap pointer-coarse:min-h-11 text-background outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]">Review {flagged} flagged {flagged === 1 ? "bill" : "bills"}</button>} />
           : <LinkButton href="/invoices/new" variant="primary" className="w-full">Check a new bill</LinkButton>}
         <p className="w-full text-xs text-muted-foreground">Our checks are not a guarantee.</p>
       </div>
@@ -176,7 +176,6 @@ export function InvoiceList() {
     if (value && !(key === "status" && value === "all") && !(key === "sort" && value === "date_desc")) next.set(key, value);
     else next.delete(key);
     window.history.replaceState(null, "", `/invoices${next.toString() ? `?${next}` : ""}`);
-    if (key === "page") window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const setQ = (value: string) => setSearch("invoices", value);
   const dissolve = useDissolveClear(q, () => setQ(""));
@@ -251,7 +250,21 @@ export function InvoiceList() {
 
   const pageCount = printing ? 1 : Math.max(1, Math.ceil(rows.length / pageSize));
   const page = Math.min(requestedPage, pageCount);
-  const pageRows = rows.slice((page - 1) * pageSize, printing ? rows.length : page * pageSize);
+  const pageRows = useMemo(() => rows.slice((page - 1) * pageSize, printing ? rows.length : page * pageSize), [rows, page, printing]);
+
+  // A new search starts again at page 1. The other filters drop the page number themselves.
+  const lastSearch = useRef(dq);
+  useEffect(() => {
+    if (lastSearch.current === dq) return;
+    lastSearch.current = dq;
+    const next = new URLSearchParams(window.location.search);
+    if (!next.has("page")) return;
+    next.delete("page");
+    window.history.replaceState(null, "", `/invoices${next.toString() ? `?${next}` : ""}`);
+  }, [dq]);
+  // First, last and the pages either side of this one; 0 marks a gap.
+  const pageLinks = Array.from({ length: pageCount }, (_, i) => i + 1).filter((n) => n === 1 || n === pageCount || Math.abs(n - page) <= 1)
+    .flatMap((n, i, all) => (i && n - all[i - 1] > 1 ? [0, n] : [n]));
 
   const sel = useSelection(rows.map((r) => r.invoice.id));
   // Extra filters stay folded until asked for, but open by themselves when one is already narrowing the list.
@@ -394,11 +407,12 @@ export function InvoiceList() {
                               const Mark = invoice.isCredit ? ArrowDownLeft : overdue ? Clock3 : flagged || isSimulated(invoice) ? AlertCircle : Check;
                               const word = invoice.isCredit ? `Credit, ${credit === "settled" ? "settled" : credit === "unmatched" ? "unmatched" : "to confirm"}` : isSimulated(invoice) ? "Simulated" : overdue ? "Overdue" : flagged ? "Review" : invoice.paymentStatus === "paid" ? "Paid" : "Unpaid";
                               return (
-                                <Link href={`/invoices/${invoice.id}`} className="flex items-center gap-3 border-b border-border py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted">
+                                <Link href={`/invoices/${invoice.id}`} className="flex items-center gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted">
                                   <span aria-hidden className={cn("grid size-12 shrink-0 place-items-center rounded-lg", overdue ? "bg-bad-bg text-bad" : flagged || isSimulated(invoice) || invoice.isCredit ? "bg-warn-bg text-warn" : "bg-ok-bg text-ok")}><Mark className="size-5" /></span>
                                   <span className="min-w-0 flex-1">
                                     <span className="block break-words text-[0.9375rem] font-semibold">{invoice.vendorName}{invoice.medical && <HeartPulse className="ml-1.5 inline size-3.5" aria-label="Medical" />}</span>
                                     <span className="num block break-words text-xs text-muted-foreground">{invoice.extraction === "mock" && <span className="mr-1 font-semibold text-warn">Simulated:</span>}{invoice.number}, {fmtDate(invoice.date)}</span>
+                                    {finding && finding.expected && finding.actual && finding.expected.length <= 32 && finding.actual.length <= 32 && <span data-testid="row-evidence" className="num block break-words text-xs text-muted-foreground">Expected {finding.expected}, billed {finding.actual}</span>}
                                     {finding && <span data-testid="row-risk" className={cn("num block break-words text-xs font-medium", classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{amountAtRisk.gt(0) ? `${formatMoney(amountAtRisk, invoice.currency)} possible overcharge` : finding.title}</span>}
                                   </span>
                                   <span className="shrink-0 text-right">
@@ -435,7 +449,18 @@ export function InvoiceList() {
                   </tbody>
                 </table>
               </div>
-              {rows.length > pageSize && !printing && <div data-no-print className="mt-3 flex items-center justify-between px-1 py-1"><p className="text-xs text-muted-foreground">{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, rows.length)} of {rows.length}</p><div className="flex gap-2"><button type="button" onClick={() => set("page", String(page - 1))} disabled={page === 1} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-medium transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"><ChevronLeft className="size-4" aria-hidden />Previous</button><button type="button" onClick={() => set("page", String(page + 1))} disabled={page === pageCount} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-muted px-4 text-sm font-medium transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40">Next<ChevronRight className="size-4" aria-hidden /></button></div></div>}
+              {rows.length > pageSize && !printing && (
+                <nav aria-label="Bill pages" data-no-print className="mt-4 flex flex-col items-center gap-2 px-1 py-1 md:flex-row md:justify-between">
+                  <p className="num text-xs text-muted-foreground" role="status">{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, rows.length)} of {rows.length}</p>
+                  <div className="flex flex-wrap items-center justify-center gap-1">
+                    <button type="button" aria-label="Previous page" onClick={() => set("page", String(page - 1))} disabled={page === 1} className="inline-flex h-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-sm font-medium transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 bg-muted"><ChevronLeft className="size-4" aria-hidden /></button>
+                    {pageLinks.map((n, i) => n === 0
+                      ? <span key={`gap-${i}`} aria-hidden className="px-1 text-muted-foreground">…</span>
+                      : <button key={n} type="button" aria-label={`Page ${n}`} aria-current={n === page ? "page" : undefined} onClick={() => set("page", String(n))} className={cn("num inline-flex h-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-sm font-medium transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40", n === page ? "bg-primary text-primary-foreground" : "bg-muted")}>{n}</button>)}
+                    <button type="button" aria-label="Next page" onClick={() => set("page", String(page + 1))} disabled={page === pageCount} className="inline-flex h-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-sm font-medium transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 bg-muted"><ChevronRight className="size-4" aria-hidden /></button>
+                  </div>
+                </nav>
+              )}
               </>
             )}
           </section>

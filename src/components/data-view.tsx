@@ -13,6 +13,7 @@ import { parseStoredState } from "@/lib/data/validate-state";
 import { InfoTip } from "@/components/ui/info-tip";
 import { Button, Modal } from "@/components/ui";
 import { decryptBackup, encryptBackup, isEncryptedBackup, MIN_PASSPHRASE } from "@/lib/crypto-backup";
+import { IndexExport } from "@/components/econ/index-export";
 import { auditAll } from "@/lib/data/selectors";
 import { buildManifest, findingsCsv } from "@/lib/export-pack";
 import { buildAuditReceipt, receiptJson } from "@/lib/audit-digest";
@@ -210,6 +211,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
         Browser storage: <strong className="text-foreground">{usedBytes === null ? "…" : `${(usedBytes / 1024).toFixed(0)} KB`}</strong> of about 5 MB{usedBytes === null ? "" : ` (${usedPct}%)`}.
         {usedPct >= 70 && <span className="text-warn"> Getting full: download a backup and archive old invoices. A second copy is kept in IndexedDB, which has more room.</span>}
       </p>
+      <IndexExport />
       <input ref={file} type="file" accept="application/json,.json" aria-label="Choose backup file" className="sr-only" onChange={(e) => restore(e.target.files?.[0])} />
       <div className="divide-y rounded-xl border">
         {rows.filter((r) => !(embedded && (r.title === "Erase everything" || r.title === "Download an encrypted backup"))).map((r) => (

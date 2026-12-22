@@ -22,6 +22,7 @@ export default function Privacy() {
       <Section title="What goes to our server">
         <ul>
           <li><strong>Dispute pack:</strong> what is printed on it (vendor, invoice number, amounts, the lines, your message and the original draft), your licence key if you have one and, if you hide names, the words to hide. The server builds the file, sends it back and does not save it. <strong>Medical bills are not sent:</strong> their pack is built in your browser.</li>
+          <li><strong>Vendor address lookup:</strong> only when you press the button, the vendor’s name is sent to find its dispute address. It is not saved. It is not offered for medical bills.</li>
           <li><strong>Leaked password check:</strong> when you choose a password, the first 5 characters of its SHA-1 fingerprint go through this app to Have I Been Pwned. The password itself is not sent. If the check cannot be reached, sign-up carries on.</li>
           <li><strong>Bills by email,</strong> only if you use it (see below).</li>
           <li><strong>Online accounts,</strong> only if they are switched on (see below).</li>
@@ -49,7 +50,7 @@ export default function Privacy() {
         <p>The page then loads Google’s sign-in script, so Google learns that you visited. Without online accounts, Google’s answer only fills in your local profile with your name, email and picture, which is loaded from Google’s servers. With online accounts, it can only sign in to an account you linked first; the server keeps Google’s ID for you, not the email in Google’s reply. Your bills are never sent to Google.</p>
       </Section>
       <Section title="Third parties">
-        <p>Overbill has no analytics, advertising or tracking scripts, and it never contacts your vendors, banks or payment services. If online sign-up has a bot check switched on, the sign-up page loads Cloudflare Turnstile, so Cloudflare sees that visit. Your bills are not used to train any AI model or sent to any public AI service.</p>
+        <p>Overbill has no advertising or tracking scripts. If the person running this site switches it on, the app sends four anonymous step names (landed, dropped a file, saw a result, copied a note) to count how many visits reach each step. Each is sent once per visit and stores only a day and a number: no cookie, IP address, account, device detail or bill content. It is skipped if your browser sends Do Not Track or Global Privacy Control. Overbill never contacts your vendors, banks or payment services. If online sign-up has a bot check switched on, the sign-up page loads Cloudflare Turnstile, so Cloudflare sees that visit. Your bills are not used to train any AI model or sent to any public AI service.</p>
       </Section>
       <Section title="Deleting and losing data">
         <p>Delete single bills in the app, or erase everything from <Link href="/data" className={link}>Your data</Link>. If you clear your browser data, everything saved here is lost and nobody can recover it for you, so make a backup first.</p>

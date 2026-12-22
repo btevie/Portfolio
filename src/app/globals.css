@@ -36,7 +36,7 @@
   --color-primary-hover: color-mix(in oklch, var(--primary), black 12%);
   --color-ember: var(--primary);
   --color-paper-on-pine: var(--primary-foreground);
-  --font-heading: var(--font-display), var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -136,40 +136,40 @@
 /* Light is the default; dark only when the person picks it. */
 :root[data-theme="light"] {
   color-scheme: light;
-  --selected: #1b2433;
-  --stripe-a: #3a5fe0;
-  --stripe-b: #6f8ef5;
-  --background: #f2f4f7;
-  --foreground: #1b2433;
+  --selected: #68e17a;
+  --stripe-a: #24574f;
+  --stripe-b: #3a7069;
+  --background: #f5f6f6;
+  --foreground: #111716;
   --card: #ffffff;
-  --card-foreground: #1b2433;
+  --card-foreground: #111716;
   --popover: #ffffff;
-  --popover-foreground: #1b2433;
-  --primary: #3a5fe0;
+  --popover-foreground: #111716;
+  --primary: #1f5a53;
   --primary-foreground: #ffffff;
-  --secondary: #e9edf2;
-  --secondary-foreground: #1b2433;
-  --muted: #e9edf2;
-  --muted-foreground: #4a5568;
-  --accent: #e2e8f0;
-  --accent-foreground: #1b2433;
+  --secondary: #eef1f1;
+  --secondary-foreground: #111716;
+  --muted: #eef1f1;
+  --muted-foreground: #5a6463;
+  --accent: #e6f8ea;
+  --accent-foreground: #111716;
   --destructive: oklch(0.55 0.15 30);
-  --border: #dde2ea;
-  --input: #7a8699;
-  --ring: #3a5fe0;
-  --chart-1: #3a5fe0;
+  --border: #e9ecec;
+  --input: #788482;
+  --ring: #1f5a53;
+  --chart-1: #1f5a53;
   --chart-2: #6b7680;
-  --chart-3: #e2ad55;
-  --chart-4: #5aa7c9;
+  --chart-3: #f4cb38;
+  --chart-4: #3f8fe8;
   --chart-5: #e9d9d3;
-  --sidebar: #f8f9fb;
-  --sidebar-foreground: #1b2433;
-  --sidebar-primary: #3a5fe0;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #111716;
+  --sidebar-primary: #1f5a53;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e9edf2;
-  --sidebar-accent-foreground: #1b2433;
-  --sidebar-border: #dde2ea;
-  --sidebar-ring: #3a5fe0;
+  --sidebar-accent: #e6f8ea;
+  --sidebar-accent-foreground: #111716;
+  --sidebar-border: #e9ecec;
+  --sidebar-ring: #1f5a53;
   --ok: oklch(0.5 0.1 142);
   --ok-bg: oklch(0.96 0.05 125);
   --ok-line: oklch(0.86 0.09 125);
@@ -184,7 +184,7 @@
   --hero-foreground: #4a3a14;
   --hero-muted: #6e5a22;
   --hero-clear: #e4f1c4;
-  --radius: 1.5rem;
+  --radius: 1.25rem;
   --shadow-pop: 0 0 0 1px rgb(30 40 70 / 0.04), 0 10px 24px -10px rgb(30 40 70 / 0.2);
 }
 
@@ -292,8 +292,8 @@ html { scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transpar
 @keyframes slide-in-l { from { transform: translate3d(-8%, 0, 0) scale(0.995); box-shadow: 8px 0 20px -10px rgb(4 8 20 / 0.08); } to { transform: none; box-shadow: 0 0 0 transparent; } }
 @keyframes slide-out-l { from { transform: none; opacity: 1; } to { transform: translate3d(-8%, 0, 0) scale(0.995); opacity: 0.85; } }
 @keyframes slide-out-r { from { transform: none; opacity: 1; } to { transform: translate3d(8%, 0, 0) scale(0.995); opacity: 0.85; } }
-.slide-in-r { animation: slide-in-r var(--dur-3) var(--ease-out); position: relative; z-index: 1; background: var(--color-background, transparent); }
-.slide-in-l { animation: slide-in-l var(--dur-3) var(--ease-out); position: relative; z-index: 1; background: var(--color-background, transparent); }
+.slide-in-r { animation: slide-in-r var(--dur-3) var(--ease-out); position: relative; z-index: 1; background: transparent; }
+.slide-in-l { animation: slide-in-l var(--dur-3) var(--ease-out); position: relative; z-index: 1; background: transparent; }
 .slide-out-l { animation: slide-out-l var(--dur-3) var(--ease-out) forwards; z-index: 0; }
 .slide-out-r { animation: slide-out-r var(--dur-3) var(--ease-out) forwards; z-index: 0; }
 
@@ -449,7 +449,6 @@ html { scroll-padding-top: calc(5rem + env(safe-area-inset-top)); scroll-padding
 
 /* Kawaii touches: sparkle on page titles, bouncy selection, a floating owl, soft selection colour. Reduced motion and Calm turn the movement off. */
 ::selection { background: color-mix(in oklch, var(--primary) 28%, transparent); }
-main h1:not(.sr-only):not(:has(> *))::after { content: "✦"; margin-left: 0.35em; font-size: 0.55em; vertical-align: 0.45em; color: var(--kawaii-accent, var(--primary)); opacity: 0.8; }
 /* Workspace accent (Settings > Profile > Your workspace). Lavender is the default and sets nothing. Only decoration uses it: title sparkles and the owl's sticker outline. */
 :root[data-accent="blush"] { --kawaii-accent: #e0788f; }
 :root[data-accent="mint"] { --kawaii-accent: #3f9d78; }
@@ -473,8 +472,8 @@ a:hover > .owl-mascot { animation-duration: 1.2s; }
 /* Clean and premium: a quiet pastel wash behind everything, hairline cards with a soft layered shadow, glassy floating nav, gently lit primary buttons, tidy type. */
 :root { --shadow-card: 0 1px 1px rgb(30 40 70 / 0.04), 0 6px 18px -8px rgb(30 40 70 / 0.14); }
 /* Cards: one visible lavender edge on every box, plus a soft shadow. Rings are kept where a box already has one. */
-:root { --card-edge: transparent; --hairline: #e2efe3; --card-spacing-lg: 1.5rem; }
-:root:not([data-theme="light"]) { --card-edge: transparent; --hairline: #264236; }
+:root { --card-edge: transparent; --hairline: #e5e7eb; --card-spacing-lg: 1.5rem; }
+:root:not([data-theme="light"]) { --card-edge: transparent; --hairline: #9ca3af; }
 [data-slot="card"], section.rounded-3xl, section.rounded-2xl.bg-card, section.rounded-xl.bg-card, details.rounded-xl.bg-card { border: 1px solid var(--card-edge); }
 [data-slot="card"] { box-shadow: var(--shadow-card); --card-spacing: 1.5rem; }
 section[class*="ring-"] { border: 1px solid var(--tw-ring-color, var(--card-edge)); }
@@ -509,7 +508,8 @@ nav[aria-label="Main"] svg.lucide { stroke-width: 1.5 !important; transition: no
 body { line-height: 1.6; }
 [data-slot="card"] :is(.border-t, .border-b, .border-y) , section.rounded-xl.bg-card :is(.border-t, .border-b), details.rounded-xl :is(.border-t, .border-b) { border-color: var(--hairline); }
 [data-slot="card"] .divide-y > :not(:first-child), section.rounded-xl.bg-card .divide-y > :not(:first-child), section.rounded-3xl .divide-y > :not(:first-child) { border-color: var(--hairline); }
-[data-slot="card"] :is(div, section, details, p, li, a, article, ul):is(.border, .border-border, .border-line, .border-border\/50):not(.border-l-4):not(.border-dashed):not(.bg-primary) { border-color: transparent; background-color: color-mix(in oklch, var(--muted) 70%, transparent); }
+/* Divider-only rows (.border-t/.border-b with a border colour) are not boxes: no fill behind them. */
+[data-slot="card"] :is(div, section, details, p, li, a, article, ul):is(.border, .border-border, .border-line, .border-border\/50):not(.border-t):not(.border-b):not(.border-l-4):not(.border-dashed):not(.bg-primary) { border-color: transparent; background-color: color-mix(in oklab, var(--muted) 70%, transparent); }
 
 /* Room inside every box: text never sits against an edge. Small paddings on boxes are raised; buttons, inputs and tiny badges are left alone. */
 :is(div, section, details, article, p):is(.rounded-xl, .rounded-2xl, .rounded-3xl):is(.p-2, .p-3, .p-4) { padding: 1.25rem; }
@@ -565,9 +565,8 @@ nav[aria-label="Main"].fixed { box-shadow: 0 10px 30px -12px rgb(30 40 70 / 0.35
 :root:not([data-theme="light"]) nav[aria-label="Main"].fixed { box-shadow: 0 10px 30px -12px rgb(4 8 20 / 0.6); }
 
 /* Scenery, flat shapes only: sky, sun, three hills, a path and a few trees. It sits behind the page and never moves. */
-body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-repeat: no-repeat; background-size: 100% 100%; background-image: url(/scene/day-m.svg); }
-:root:not([data-theme="light"]) body::before { background-image: url(/scene/night-m.svg); }
-@media (min-width: 1024px) { body::before { background-image: url(/scene/day-d.svg); } :root:not([data-theme="light"]) body::before { background-image: url(/scene/night-d.svg); } }
+:root:not([data-theme="light"]) body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: url(/scene/night-m.svg) no-repeat; background-size: 100% 100%; }
+@media (min-width: 1024px) { :root:not([data-theme="light"]) body::before { background-image: url(/scene/night-d.svg); } }
 @media print { body::before { display: none; } }
 /* The page layer has no outgoing twin, so it needs no solid backing. Without this it hid the scenery behind one flat panel. */
 main > .slide-in-r { background: transparent; }
@@ -684,7 +683,11 @@ input[type="checkbox"]:not([role="switch"]):disabled { cursor: not-allowed; opac
 
 
 /* ---------- Gradient with grain: one deep diagonal blend (no glow, no blobs) with fine film grain over it. ---------- */
-.grain-gradient { isolation: isolate; background: linear-gradient(160deg, #0b1130 0%, #141d5c 32%, #2438a6 66%, #4f6fe0 100%); }
+.grain-gradient { isolation: isolate; background: linear-gradient(155deg, #0b1130 0%, #16248a 22%, #2f5be0 44%, #d4e1ff 62%, #ffeccc 74%, #ffb45c 100%) 0 0 / 100% 112%; animation: gradient-drift 16s ease-in-out infinite alternate; }
+/* Two cool colours set the mood; the warm amber at the far corner is the spark; the blend goes through pale sky so it never turns purple, and it drifts slowly so the panel feels alive. */
+@keyframes gradient-drift { to { background-position: 0 100%; } }
+@media (prefers-reduced-motion: reduce) { .grain-gradient { animation: none; } }
+:root[data-calm] .grain-gradient { animation: none; }
 .grain-gradient::after { content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit; pointer-events: none; opacity: 0.5; mix-blend-mode: overlay; background-size: 220px 220px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .grain-gradient:not(.absolute):not(.fixed):not(.sticky) { position: relative; }
 @media print { .grain-gradient::after { display: none; } }
@@ -697,8 +700,71 @@ input[type="checkbox"]:not([role="switch"]):disabled { cursor: not-allowed; opac
 :root[data-calm] :is(.px-back, .px-card, .px-chip) { transform: none; }
 @media (prefers-reduced-motion: reduce) { .px-back, .px-card, .px-chip { transform: none; } }
 
-/* Backdrop calm-down: the hills stay, but quieter, and they fade out toward the top where the headline and text sit, so the figures read against an almost flat ground. */
-body::before { opacity: 1; -webkit-mask-image: linear-gradient(to bottom, transparent 20%, #000 55%); mask-image: linear-gradient(to bottom, transparent 20%, #000 55%); }
-:root:not([data-theme="light"]) body::before { opacity: 1; }
-@media (min-width: 1024px) { body::before { -webkit-mask-image: linear-gradient(to bottom, transparent 20%, #000 50%); mask-image: linear-gradient(to bottom, transparent 20%, #000 50%); } }
+/* Buttons: a bright green fill with near-black text. Links and icons use the deep teal primary so they stay readable on white. */
+:root[data-theme="light"] { --btn-blue: #68e17a; --btn-blue-fg: #0d2414; }
 
+/* Magnetic: returns home on a spring. */
+.magnetic { transition: translate 0.45s cubic-bezier(.34,1.5,.5,1); }
+:root[data-calm] .magnetic { translate: none !important; }
+@media (prefers-reduced-motion: reduce) { .magnetic { translate: none !important; } }
+
+/* Mouse spotlight: a soft light that follows the pointer inside a clickable card. Mouse and hover devices only. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-calm]) .spotlight { position: relative; }
+  :root:not([data-calm]) .spotlight::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; background: radial-gradient(14rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklab, var(--primary) 12%, transparent), transparent 70%); transition: opacity 0.25s; }
+  :root:not([data-calm]) .spotlight:hover::after { opacity: 1; }
+}
+
+/* Expandable button: an icon that opens out to its word on hover or focus. */
+.expand-label { display: inline-block; max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; margin-left: 0; transition: max-width 0.3s var(--ease-spring, ease), opacity 0.2s, margin 0.3s; }
+.expand:is(:hover, :focus-visible) .expand-label { max-width: 6rem; opacity: 1; margin-left: 0.375rem; }
+@media (hover: none), (prefers-reduced-motion: reduce) { .expand-label { display: none; } }
+:root[data-calm] .expand-label { display: none; }
+
+/* Undo timer bar and the "restored" beat. */
+@keyframes toast-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.toast-timer { transform-origin: left; animation: toast-drain linear forwards; }
+@keyframes undo-spin { from { rotate: 0deg; } to { rotate: -360deg; } }
+.undo-spin { animation: undo-spin 0.5s var(--ease-out, ease-out); }
+@media (prefers-reduced-motion: reduce) { .toast-timer, .undo-spin { animation: none; } }
+:root[data-calm] :is(.toast-timer, .undo-spin) { animation: none; }
+
+
+
+
+
+
+
+/* Spinner and pulsing button. Both slow or stop for reduced motion and Settings > Reduce motion. */
+@keyframes spin-around { to { rotate: 360deg; } }
+.spin { animation: spin-around 0.8s linear infinite; }
+@keyframes btn-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--btn-blue, var(--primary)) 45%, transparent); } 70%, 100% { box-shadow: 0 0 0 12px transparent; } }
+.btn-pulse { animation: btn-pulse 2s ease-out infinite; }
+.btn-pulse:hover, .btn-pulse:focus-visible, .btn-pulse:active { animation: none; }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } .btn-pulse { animation: none; } }
+:root[data-calm] .spin { animation-duration: 2.4s; }
+:root[data-calm] .btn-pulse { animation: none; }
+
+/* ---------- Cute layer: floating sparkles, bobbing owl, bubbly pills ---------- */
+/* The owl bobs; its sparkles twinkle */
+img[src*="owl"], svg[aria-label*="owl" i] { animation: kawaii-bob 4.5s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes kawaii-bob { 0%,100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-2px) rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { img[src*="owl"], svg[aria-label*="owl" i] { animation: none; } }
+:root[data-calm] :is(img[src*="owl"], svg[aria-label*="owl" i]) { animation: none; }
+/* decorations removed */
+/* dots removed */
+
+/* decor restored */
+
+/* floating decorations removed */
+/* recompile */
+
+/* Home board: chart series, the blue change chip and the dark floating tab bar. */
+:root { --series-1: #3fa89b; --series-2: #f4cb38; --series-3: #5aa2f0; --series-4: #ef5545; --series-green: #5cd96f; --chip: #1d2c40; --chip-ink: #9cc9ff; --nav: #232b2a; --nav-muted: #c3cccb; --btn-ink: var(--primary-foreground); }
+:root[data-theme="light"] { --series-1: #24574f; --chip: #e9f3fd; --chip-ink: #1565ab; --nav: #1b2423; --nav-muted: #c3cccb; --btn-ink: #0d2414; }
+@theme inline { --color-series-1: var(--series-1); --color-series-2: var(--series-2); --color-series-3: var(--series-3); --color-series-4: var(--series-4); --color-series-green: var(--series-green); --color-chip: var(--chip); --color-chip-ink: var(--chip-ink); --color-nav: var(--nav); --color-nav-muted: var(--nav-muted); --color-btn-ink: var(--btn-ink); }
+.board-card { background: var(--card); border-radius: 1rem; padding: 1.25rem; min-width: 0; }
+/* One board look everywhere: flat white boxes, no edge or shadow, green selection with dark ink, figures that wrap when they are part of a sentence. */
+:root[data-theme="light"] :is([data-slot="card"], section.rounded-3xl, section.rounded-2xl.bg-card, section.rounded-xl.bg-card, details.rounded-xl.bg-card) { box-shadow: none; border-color: transparent; border-radius: 1rem; }
+:root[data-theme="light"] :is(.bg-selected, .\!bg-selected).text-background, :root[data-theme="light"] .\!bg-selected.\!text-background { color: var(--btn-ink) !important; }
+span.num.break-words { white-space: normal; }

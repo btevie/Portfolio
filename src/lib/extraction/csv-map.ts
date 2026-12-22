@@ -40,14 +40,18 @@ export interface CsvAnalysis {
   /** First few data rows, so the user can see what each column holds. */
   sample: string[][];
   map: CsvMap;
-  /** Why confirmation is needed, or "remembered" / "exact" when it is not. */
-  basis: "exact" | "remembered" | "inferred" | "guessed";
+  /** Why confirmation is needed, or "remembered" / "exact" / "layout" (a known accounting-package bill file) when it is not. */
+  basis: "exact" | "remembered" | "inferred" | "guessed" | "layout";
   signature: string;
   /** The file exactly as read. `map` indexes columns of this text, never of a remembered mapping's rewritten `text`. */
   source: string;
   /** The original text. */
   text: string;
+  /** Set when a package file's dates read both ways and nothing in it settles which: the user is asked. */
+  dates?: DateQuestion;
 }
+export type DateOrder = "dmy" | "mdy";
+export interface DateQuestion { layout: string; example: string; usual: DateOrder; columns: number[] }
 
 const KEY = "overbill:csv-maps";
 /** Saved column mappings, checked strictly: a signature maps to {field key -> normalised header name}, nothing else survives. Unknown fields, non-text names and oversized entries are dropped. */
@@ -101,6 +105,24 @@ export function analyzeCsv(text: string, savedMaps?: SavedMaps): CsvAnalysis {
     for (const f of CSV_FIELDS) { const name = saved[f.key]; const i = name === undefined ? -1 : heads.indexOf(name); m[f.key] = i >= 0 ? i : null; }
     if (requiredOk(m)) return { ...base, status: "ready", map: m, basis: "remembered", text: applyCsvMapping(text, headers, rows, m) };
   }
+  const known = knownLayout(heads);
+  if (known && rows.length >= 2) {
+    const m: CsvMap = {};
+    for (const f of CSV_FIELDS) { const i = known.cols[f.key] ? heads.indexOf(known.cols[f.key]) : -1; m[f.key] = i >= 0 ? i : null; }
+    // The package layouts name only the columns they define; tax and totals columns in the same file are kept too.
+    for (const f of CSV_FIELDS) {
+      if (m[f.key] !== null || !["tax_rate", "tax", "discounts", "subtotal", "invoice_total"].includes(f.key)) continue;
+      const i = heads.findIndex((h, n) => (h === f.key || f.aliases.includes(h)) && !Object.values(m).includes(n));
+      if (i >= 0) m[f.key] = i;
+    }
+    if (neededKeys(m).length === 0) {
+      // The package's date order is known, so the dates are rewritten as year-month-day here instead of guessed later.
+      const fix = [m.invoice_date, m.due_date].filter((i): i is number => typeof i === "number");
+      const order = fileOrder(rows.slice(1).flatMap((r) => fix.map((i) => r[i] ?? "")), known.order);
+      if (typeof order === "object") return { ...base, status: "confirm", map: m, basis: "layout", dates: { layout: known.name, example: order.ask, usual: known.order, columns: fix } };
+      return { ...base, status: "ready", map: m, basis: "layout", text: order === "both" ? applyCsvMapping(text, headers, rows, m) : datedText(base, m, fix, order) };
+    }
+  }
   // Not Overbill's own names and not seen before: work the columns out from their header words and what is in them. Only a clear answer is used silently.
   const inf = inferColumns(rows);
   // Columns the inference does not model (discounts, subtotal, kind and so on) are kept when their header is one of Overbill's own names.
@@ -120,6 +142,35 @@ export function analyzeCsv(text: string, savedMaps?: SavedMaps): CsvAnalysis {
   }
   for (const f of CSV_FIELDS) { const i = inf.map[f.key]; if (guess[f.key] === null && i !== null && i !== undefined && !taken.has(i)) { guess[f.key] = i; taken.add(i); } }
   return { ...base, status: "confirm", map: guess, basis: "guessed" };
+}
+
+/** Bill files from Xero and QuickBooks Online. Their column names are fixed, so they are read without asking. `cols` names the normalised header of each field. */
+const LAYOUTS: { name: string; order: DateOrder; need: string[]; cols: Record<string, string> }[] = [
+  { name: "Xero", order: "dmy", need: ["contactname", "invoicenumber", "unitamount"], cols: { description: "description", quantity: "quantity", unit_price: "unitamount", vendor: "contactname", invoice_number: "invoicenumber", invoice_date: "invoicedate", due_date: "duedate", currency: "currency" } },
+  { name: "QuickBooks", order: "mdy", need: ["bill_no", "supplier", "line_amount"], cols: { description: "line_description", line_total: "line_amount", vendor: "supplier", invoice_number: "bill_no", invoice_date: "bill_date", due_date: "due_date", currency: "currency" } },
+];
+function knownLayout(heads: string[]) { return LAYOUTS.find((l) => l.need.every((h) => heads.includes(h))); }
+/** Both packages follow the organisation's regional setting. A day above 12 in the file settles the order, and a file that shows both is left as written. */
+function fileOrder(values: string[], usual: DateOrder): DateOrder | "both" | { ask: string } {
+  let dmy = false, mdy = false, example = "";
+  for (const v of values) {
+    const m = /^\s*(\d{1,2})\/(\d{1,2})\/\d{4}\s*$/.exec(v);
+    if (!m) continue;
+    if (+m[1] > 12) dmy = true;
+    else if (+m[2] > 12) mdy = true;
+    else if (+m[1] !== +m[2]) example ||= v.trim(); // 03/04 reads two ways; 04/04 does not
+  }
+  if (dmy && mdy) return "both";
+  if (dmy) return "dmy";
+  if (mdy) return "mdy";
+  return example ? { ask: example } : usual;
+}
+/** 31/05/2026 or 05/31/2026 (in the package's own order) to 2026-05-31. Anything else is left as written. */
+function slashDate(v: string, order: DateOrder): string {
+  const m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*$/.exec(v);
+  if (!m) return v;
+  const [d, mo] = order === "dmy" ? [+m[1], +m[2]] : [+m[2], +m[1]];
+  return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? `${m[3]}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}` : v;
 }
 
 const quote = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
@@ -196,9 +247,28 @@ export function splitInvoices(csv: string): { label: string; csv: string }[] {
   });
 }
 
+const sourceRows = (source: string) => {
+  const content = source.replace(/^\uFEFF/, "");
+  return splitCsv(content, detectDelimiter(content)).filter((r) => r.some((c) => c.trim() !== ""));
+};
+
+/** The mapped file with its slash dates, read in `order`, rewritten as year-month-day. */
+export function datedText(a: Pick<CsvAnalysis, "source" | "headers">, map: CsvMap, columns: number[], order: DateOrder): string {
+  const [head, ...body] = sourceRows(a.source);
+  return applyCsvMapping(a.source, a.headers, [head, ...body.map((r) => r.map((c, i) => (columns.includes(i) ? slashDate(c, order) : c)))], map);
+}
+
+const ORDER_KEY = "overbill:csv-date-order";
+/** The answer the user gave for this package's files before. A later file with a day above 12 still overrides it. */
+export function readDateOrder(layout: string): DateOrder | null {
+  try { const v = (safeJsonParse(localStorage.getItem(ORDER_KEY) ?? "{}") as Record<string, unknown>)[layout]; return v === "dmy" || v === "mdy" ? v : null; } catch { return null; }
+}
+export function rememberDateOrder(layout: string, order: DateOrder) {
+  try { localStorage.setItem(ORDER_KEY, JSON.stringify({ ...(safeJsonParse(localStorage.getItem(ORDER_KEY) ?? "{}") as object), [layout]: order })); } catch { /* not remembered: asked again next time */ }
+}
+
 export function mappedText(a: CsvAnalysis, map: CsvMap): string {
-  const content = a.source.replace(/^﻿/, "");
-  const rows = splitCsv(content, detectDelimiter(content)).filter((r) => r.some((c) => c.trim() !== ""));
+  const rows = sourceRows(a.source);
   return applyCsvMapping(a.source, a.headers, rows, map);
 }
 

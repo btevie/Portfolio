@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- tests feed deliberately malformed data */
 import { describe, expect, it } from "vitest";
 import { bill } from "./pro/fixtures";
 import type { RecoveryRecord } from "./types";

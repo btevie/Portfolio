@@ -73,10 +73,19 @@ export function invoiceNumberBase(n: string): string {
 
 // The same descriptions are normalised over and over (every earlier invoice, for every later one), so results are remembered.
 const DESC_CACHE = new Map<string, string>();
+/** A table's own row numbers, "1. Hosting", "2) Support". "1.5 TB" has no space after the dot and is left alone. */
+export const ROW_NUMBER = /^(\d{1,3})[.)]\s+(?=\S)/;
+/** "1. Quartal", "2. Etage": there the number is part of the name. */
+export const ORDINAL_NOUN = /^\d{1,3}\.\s+(?:quart[ae]l|quarter|halbjahr|kwartaal|half|rate|termijn|etage|stock|verdieping|mahnung)\b/i;
+/** A column heading that came along with the name: "Compute Cluster — Qty". The dash is required, so "Minimum qty" stays. */
+export const COLUMN_LABEL = /\s+[—–-]\s*(?:qty|quantity|aantal)\s*:?\s*$/i;
+
+/** The key two lines are compared by. Neither a row number nor a stray column heading makes it a different service. */
 export function normalizeDescription(d: string): string {
   const hit = DESC_CACHE.get(d);
   if (hit !== undefined) return hit;
-  const key = d.normalize("NFKC").toLowerCase().replace(NON_ALNUM, " ").replace(/\s+/g, " ").trim();
+  const t = d.normalize("NFKC").trim().replace(COLUMN_LABEL, "");
+  const key = (ORDINAL_NOUN.test(t) ? t : t.replace(ROW_NUMBER, "")).toLowerCase().replace(NON_ALNUM, " ").replace(/\s+/g, " ").trim();
   const out = keyOr(key, d);
   if (DESC_CACHE.size >= 20_000) DESC_CACHE.clear();
   DESC_CACHE.set(d, out);

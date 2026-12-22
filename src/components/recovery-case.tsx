@@ -1,8 +1,10 @@
 "use client";
+import { Owl } from "@/components/ui/owl";
 import { senderName } from "@/lib/sender";
 import { CaseClockPanel } from "@/components/parity/case-clock-panel";
 import { CaseProgress } from "@/components/insights/case-progress";
 import { ToneExport } from "@/components/quant/tone-export";
+import { ShareProof } from "@/components/odds/share-proof";
 import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useState } from "react";
@@ -24,7 +26,6 @@ import { OutcomePanel } from "@/components/dispute-outcome-panel";
 import { escalationFor } from "@/lib/escalation";
 import { disputeAging, STAGE_LABEL } from "@/lib/dispute-aging";
 import { Button, Field, fieldClass, Pill } from "@/components/ui";
-import { Owl } from "@/components/ui/owl";
 import { LoopSteps } from "@/components/loop-steps";
 import { loopStage } from "@/lib/loop";
 
@@ -158,6 +159,7 @@ export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another
         {r.status !== "dismissed" && (f.applied.gt(0) || f.received.gt(0)) && <CorrectionForm key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
 
         {!done && <ToneExport r={r} sender={userName} />}
+        <ShareProof r={r} />
         {act && (
           <section aria-label="Next action" className={`rounded-xl border p-3.5 ${act.tone === "bad" ? "border-bad/40 bg-bad-bg" : "bg-muted/40"}`}>
             <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><CalendarClock className="size-3.5" aria-hidden />Next action{act.overdueDays > 0 && <span className="text-bad">({act.overdueDays} day{act.overdueDays === 1 ? "" : "s"} overdue)</span>}</p>

@@ -12,3 +12,6 @@ export const STATUS_LABEL = {
 
 /** Up to two capital letters from a name; tolerates empty or double spaces. */
 export const initials = (name: string) => name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+
+/** A share of a whole as text. Something small but real never reads as 0%. */
+export const sharePct = (ratio: number): string => (ratio > 0 && ratio < 0.01 ? "<1%" : `${Math.round(ratio * 100)}%`);

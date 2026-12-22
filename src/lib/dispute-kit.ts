@@ -1,4 +1,5 @@
 import { D, formatMoney } from "./audit/money";
+import { vendorExplanation, withoutAdvice } from "./vendor-voice";
 import { RULE_META } from "./audit/engine";
 import { fmtDate } from "./format";
 import { citationLines, citationsFor, type Citation, type CiteContext } from "./citations";
@@ -81,7 +82,7 @@ export function verifiedRecordFor(invoice: Invoice, f: AuditFinding, kit: Pick<D
     corpus: [
       invoice.number, invoice.vendorName, invoice.date, invoice.dueDate, invoice.total, invoice.subtotal, invoice.taxAmount, invoice.discounts,
       ...invoice.lineItems.flatMap((l) => [l.description, l.quantity, l.unitPrice, l.total]),
-      f.id, f.title, f.explanation, f.expected, f.actual, f.difference, f.amountAtRisk, ...f.evidence, f.uncertainty,
+      f.id, f.title, f.explanation, vendorExplanation(f), f.expected, f.actual, f.difference, f.amountAtRisk, ...f.evidence, f.uncertainty,
       ...kit.lines.flatMap((l) => [l.description, l.quantity, l.unitPrice, l.total]), ...kit.calculation.flat(), ...kit.invoiceFacts.flat(),
       ...kit.evidence, kit.why, ...citationLines(kit.citations), trapSpecificGuidance(f) ?? "",
       ...(r.contractRates ?? []).filter((x) => x.vendorId === invoice.vendorId).flatMap((x) => [x.match, x.unitPrice, x.unit, x.note ?? ""]),
@@ -182,11 +183,11 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
     // Reference block first: a billing team can find the invoice and the ask without reading the paragraph.
     ...referenceBlock(invoice, request, amountAtStake, opts.tone, money),
     "",
-    `${lines.length === 1 ? `On the line "${lines[0].description}": ` : ""}${confirmed ? "Our records show" : "It appears that"}: ${f.explanation}`,
+    `${lines.length === 1 ? `On the line "${lines[0].description}": ` : ""}${confirmed ? "Our records show" : "It appears that"}: ${vendorExplanation(f)}`,
     ...(legalNote ? ["", `For reference, my understanding of the rules (please correct me if I have this wrong): ${legalNote}`] : []),
     ...table,
     ...(amountAtStake ? ["", `The amount in question is up to ${amountAtStake} including tax.`] : []),
-    ...(citations.length ? [`Where to check it: ${citationLines(citations).slice(0, 2).join("; ")}.`] : []),
+    ...(citations.length ? [`For reference: ${citationLines(citations).slice(0, 2).join("; ")}.`] : []),
     "",
     requestSentence(request, invoice, amountAtStake, confirmed),
     ...closing,
@@ -278,11 +279,11 @@ export function disputePackHtml(invoice: Pick<Invoice, "number" | "vendorName" |
       { title: "Message", body: `<pre>${e(message)}</pre>` },
       { title: "Invoice", body: facts(kit.invoiceFacts) },
       { title: kit.lines.length ? "Line in question" : "Scope", body: lines },
-      { title: `Calculation (${kit.rule} check)`, body: `${facts(kit.calculation)}<p>${e(kit.why)}</p>` },
+      { title: `Calculation (${kit.rule} check)`, body: `${facts(kit.calculation)}<p>${e(withoutAdvice(kit.why))}</p>` },
       ...(kit.citations.length ? [{ title: "Where to check it", body: table(["Source", "What it shows"], kit.citations.map((c) => [c.label, c.detail])) }] : []),
       { title: `Evidence (amounts in ${invoice.currency})`, body: `<ul>${kit.evidence.map((x) => `<li>${e(x)}</li>`).join("")}</ul>` },
     ],
-    note: `This pack comes from an automated check (${finding.confidence} confidence) and is ${kit.confirmed ? "confirmed by the sender" : "not a confirmed error"}. ${kit.uncertainty} Overbill prepared this document but did not send it.`,
+    note: `This pack comes from an automated check (${finding.confidence} confidence) and is ${kit.confirmed ? "confirmed by the sender" : "not a confirmed error"}. ${withoutAdvice(kit.uncertainty)} Overbill prepared this document but did not send it.`,
   });
 }
 

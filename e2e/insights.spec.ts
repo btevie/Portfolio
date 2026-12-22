@@ -26,7 +26,7 @@ test("dashboard forecast runs in a worker; invoice shows tones, what-if and trac
   await page.waitForSelector("html[data-hydrated]");
   await page.getByRole("button", { name: /Audit health and insights/ }).click(); // the forecast sits inside this folded section
   await page.getByRole("button", { name: /Spend forecast/ }).click();
-  await expect(page.getByText("Middle (P50) month")).toBeVisible();
+  await expect(page.getByText("Middle month")).toBeVisible();
   await page.goto("/invoices/inv-meridian-4?dispute=1");
   await page.getByRole("radio", { name: "Final Notice" }).click();
   await expect(page.getByLabel(/Draft note/)).toHaveValue(/Final notice: disputed invoice/);

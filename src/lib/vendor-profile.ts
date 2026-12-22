@@ -51,7 +51,7 @@ export function billingProfiles(vendor: Vendor, invoices: Invoice[]): BillingPro
       if (points.length < 2 || D(last.price).lte(first.price)) continue;
       const rises = points.slice(1).filter((p, i) => D(p.price).gt(points[i].price));
       const pct = D(last.price).minus(first.price).div(first.price).times(100).toDecimalPlaces(1).toString();
-      items.push({ id: `price:${key}`, kind: first.fee ? "fee" : "price", text: `“${last.name}” went from ${m(first.price)} to ${m(last.price)} (+${pct}%) in ${rises.length} step${rises.length === 1 ? "" : "s"} since ${first.b.date}.`, invoiceIds: [first.b.id, ...rises.map((p) => p.b.id)] });
+      items.push({ id: `price:${key}`, kind: first.fee ? "fee" : "price", text: `“${last.name}” went from ${m(first.price)} to ${m(last.price)} (+${pct}%) in ${rises.length} step${rises.length === 1 ? "" : "s"} since ${first.b.date}.`, invoiceIds: [...new Set([first.b.id, ...rises.map((p) => p.b.id), last.b.id])] });
     }
     return { currency, bills: bills.length, cadenceDays, termsDays, items };
   });

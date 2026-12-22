@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- tests feed deliberately malformed data */
 import { expect, it } from "vitest";
 import { adjustmentChecks } from "./adjustments";
 import { statementLevelMinor } from "./checks";
