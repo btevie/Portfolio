@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 export function LocalBadge({ className }: { className?: string }) {
   return (
     <Link href="/privacy" className={cn("inline-flex min-h-11 w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground", className)}>
-      Read on this device. Bill files are never uploaded.
+      Read on this device. Files you add are never uploaded.
     </Link>
   );
 }

@@ -80,9 +80,9 @@ function compute(inv: Invoice): Hold | null {
   if (!residual && toMinor(inv.total || "0", inv.currency) !== BigInt(0)) add("no_lines", "lines", "Line items", "No lines were read, so the total cannot be checked against anything.");
   if (!confirmed) {
     if (residual && residual.residualMinor !== BigInt(0)) add("mismatch", "total", "Total", `The lines come to ${residual.expected}, the bill reads ${residual.stated}.`);
-    if (inv.extraction === "ocr") {
+    if (inv.extraction === "ocr" || inv.extraction === "pdf") {
       if (inv.ocrConfidence !== undefined && inv.ocrConfidence < OCR_MIN_CONFIDENCE) add("low_ocr", "photo", "Photo", `Read with ${inv.ocrConfidence}% confidence.`);
-      // A misread unit price leaves the total intact but would still feed a price comparison.
+      // A misread unit price (a smudged photo, or columns run together in a PDF) leaves the total intact but would still feed a price comparison.
       for (const [i, l] of inv.lineItems.entries()) {
         if (mulMinor(l.quantity, l.unitPrice, inv.currency) !== toMinor(l.total, inv.currency)) add("line_math", `line:${l.id}`, `Line ${i + 1} "${l.description}"`, `${l.quantity} × ${l.unitPrice} is not ${l.total}.`);
       }

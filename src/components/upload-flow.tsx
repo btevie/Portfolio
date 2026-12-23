@@ -623,7 +623,7 @@ export function UploadFlow() {
         <aside className="space-y-3 sm:space-y-4">
           <Card className="p-4 sm:p-5">
             <h2 id="privacy-demo-limits" className="display flex items-center gap-2 text-base font-semibold"><ShieldCheck className="size-4 text-primary" aria-hidden />Private on this device</h2>
-            <p className="mt-2 text-sm text-muted-foreground">Bills you add on this screen are read in your browser and never uploaded. What we read from them is saved on this device only, unencrypted unless you turn on the lock.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Bills you add on this screen are read in your browser and never uploaded. What we read from them is saved on this device only, unencrypted unless you turn on the lock. Bills you email in or fetch from Gmail wait on our server first.</p>
           </Card>
           <details className="rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-line max-sm:hidden sm:p-5">
             <summary className="cursor-pointer text-base font-semibold text-ink">Using a spreadsheet (CSV)?</summary>

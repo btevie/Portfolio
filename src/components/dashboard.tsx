@@ -119,7 +119,7 @@ export function Dashboard() {
           <div>
             <h2 id="first-h" className="text-2xl font-semibold tracking-tight sm:text-3xl">Check your first bill</h2>
             <p className="mt-2 max-w-[40ch] text-base text-muted-foreground">Drop a PDF, photo or spreadsheet. Any overcharge shows up in seconds.</p>
-            <HeroDrop className="mt-6" label="Choose a bill" sampleLabel="Try sample data" note="Your files stay in your browser." />
+            <HeroDrop className="mt-6" label="Choose a bill" sampleLabel="Try sample data" note="Files you add here are read in your browser." />
             <ul aria-label="Try an example" className="mt-5 flex flex-wrap gap-2">
               {MESSY_EXAMPLES.map((x, i) => <li key={x.label}><Link href={`/invoices/new?example=${i}`} className="inline-flex min-h-11 items-center rounded-full bg-card px-4 text-sm font-medium ring-1 ring-border transition-colors hover:bg-muted">{x.label}</Link></li>)}
             </ul>

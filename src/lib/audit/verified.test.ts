@@ -27,6 +27,11 @@ describe("the verified gate names the field", () => {
     expect(fields(i)).toEqual(["line:l1"]);
     expect(holdOf({ ...i, figuresConfirmed: holdOf(i)!.residual!.stamp })).toBeNull();
   });
+  it("holds a PDF line whose unit price does not give its total", () => {
+    const i = bill({ lineItems: [{ id: "l1", description: "Hosting", quantity: "1", unitPrice: "700.00", total: "100.00", kind: "item" }] });
+    expect(fields(i)).toEqual(["line:l1"]);
+    expect(holdOf({ ...i, figuresConfirmed: holdOf(i)!.residual!.stamp })).toBeNull();
+  });
   it("holds a total with no lines behind it, and a field nobody checked", () => {
     expect(fields(bill({ lineItems: [] }))).toEqual(["lines"]);
     expect(fields(bill({ unconfirmedFields: ["total"] }))).toEqual(["total"]);

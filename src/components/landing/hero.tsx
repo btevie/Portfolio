@@ -14,7 +14,7 @@ import { ParallaxRoot } from "@/components/landing/parallax";
 
 const LINES = [["Catch", "the"], ["overcharge"], ["before", "you", "pay", "it."]];
 const NAV = [["How it works", "/how-it-works", ""], ["Pricing", "/pricing", ""], ["Privacy", "/privacy", ""]] as const;
-const TRUST = [[Calculator, "See the exact sum behind every flag"], [ShieldCheck, "Your files never leave this browser"], [FileText, "Copy a ready-to-send dispute note"]] as const;
+const TRUST = [[Calculator, "See the exact sum behind every flag"], [ShieldCheck, "Files you add are read in your browser"], [FileText, "Copy a ready-to-send dispute note"]] as const;
 
 export function Hero() {
   const launched = useDemoLaunched();

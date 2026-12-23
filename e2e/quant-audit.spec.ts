@@ -1,9 +1,16 @@
 import { expect, test } from "@playwright/test";
 
 test("all checks run in a worker, show proofs, and are served from the cache the second time", async ({ page }) => {
-  const errors: string[] = [], workers: string[] = [];
+  const errors: string[] = [];
+  await page.addInitScript(() => { // count the audit's own worker replies: a production build gives every worker file the same name
+    const post = Worker.prototype.postMessage as (this: Worker, ...a: unknown[]) => void;
+    Worker.prototype.postMessage = function (this: Worker, ...a: unknown[]) {
+      const job = a[0] as { id?: number; input?: unknown; hash?: string } | null;
+      if (job?.input && job.hash) this.addEventListener("message", (e) => { if (e.data?.id === job.id && e.data.ok) document.documentElement.dataset.quantReplies = "yes"; });
+      post.apply(this, a);
+    } as Worker["postMessage"];
+  });
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("worker", (w) => workers.push(w.url()));
   const run = async () => {
     await page.goto("/invoices/inv-northwind-7?proof=1");
     await page.waitForSelector("html[data-hydrated]");
@@ -16,7 +23,7 @@ test("all checks run in a worker, show proofs, and are served from the cache the
   await expect(panel).not.toContainText(/could not run|NaN/);
   await panel.getByText(/Technical proof/).first().click();
   await expect(panel.locator("pre").first()).toBeVisible();
-  expect(workers.some((u) => /quant/.test(u)), workers.join("\n")).toBe(true);
+  await expect(page.locator("html[data-quant-replies]")).toHaveCount(1);
   const stored = await page.evaluate(() => localStorage.getItem("overbill:quant-cache"));
   expect(stored).toContain('"invoiceId":"inv-northwind-7"');
   expect(stored).not.toContain('"status":"error"');

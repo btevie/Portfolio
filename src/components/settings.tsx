@@ -237,7 +237,7 @@ export function SettingsView() {
               {tab === "privacy" && (<>
                 <div>
                   <DataFacts invoices={s.invoices.length} sample={s.invoices.filter((i) => i.source !== "upload").length} />
-                  <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">Stored unencrypted unless you turn the lock on.<InfoTip label="how your data is handled">Files are never uploaded; only the extracted fields are kept. Overbill never contacts vendors or banks, and has no analytics or tracking.</InfoTip></p>
+                  <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">Stored unencrypted unless you turn the lock on.<InfoTip label="how your data is handled">Files you add here are never uploaded; only the extracted fields are kept. Bills you email in or fetch from Gmail wait on our server first. Overbill never contacts vendors or banks, and has no advertising or tracking.</InfoTip></p>
                 </div>
 
                 <Group title="Backups">

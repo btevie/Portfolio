@@ -889,7 +889,7 @@ test("a medical bill is highlighted, always confirmed, and held out of the clear
   await page.getByRole("checkbox", { name: /please confirm/ }).click();
   await page.locator("#rv-due").fill("2026-12-03");
   await page.getByRole("button", { name: "Check this bill" }).click();
-  await page.getByRole("link", { name: /See what we found|Open invoice/ }).click();
+  await page.waitForURL(/\/invoices\/inv-up-/); // the first clean bill opens by itself
   await expect(page.getByText("Medical bill: take extra care")).toBeVisible();
   await page.goto("/pay-run");
   await expect(page.getByText(/Medical bill, wai/)).toBeVisible(); // held until its checks are done
