@@ -25,7 +25,7 @@ export function PrimarySignalCard({ inv }: { inv: Invoice }) {
   const hold = s.stance === "hold";
   const more = s.supporting.length;
   return (
-    <Card className={cn("mb-4 rounded-xl border p-5 sm:mb-6 sm:p-6", hold ? "border-bad-line bg-bad-bg/40" : "border-warn-line bg-warn-bg/40")} data-testid="primary-signal">
+    <Card className={cn("mb-4 rounded-xl border p-5 sm:p-6", hold ? "border-bad-line bg-bad-bg/40" : "border-warn-line bg-warn-bg/40")} data-testid="primary-signal">
       <p className={cn("hidden items-center gap-2 text-xs font-semibold sm:flex", hold ? "text-bad" : "text-warn")}><ShieldAlert className="size-4" aria-hidden />{hold ? "Hold payment" : "Check before you pay"}</p>
       <div className="mt-1.5 hidden flex-wrap items-start justify-between gap-x-6 gap-y-1 sm:flex">
         <h2 className="font-heading text-base font-semibold text-balance sm:text-lg">{s.headline}</h2>

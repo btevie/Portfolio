@@ -1,6 +1,7 @@
 import { ruleCoverage, type RuleCoverage } from "./coverage";
 import type { AuditResult } from "./audit/types";
 import type { AppState, Invoice } from "./types";
+import { vendorHref } from "./private-ref";
 
 export interface Need { label: string; why: string; fix?: { label: string; href: string } }
 export interface BillCoverage {
@@ -20,7 +21,7 @@ function extraNeeds(inv: Invoice, state: AppState): Need[] {
   const out: Need[] = [];
   const vendor = state.vendors.find((v) => v.id === inv.vendorId);
   if (inv.fxCharged && !inv.fxCharged.refRate) out.push({ label: "Reference exchange rate", why: "The conversion markup check needs the market rate for the bill's date.", fix: { label: "Add a rate", href: `/invoices/${inv.id}` } });
-  if (vendor?.contract?.renewalDate && vendor.contract.noticeDays === undefined) out.push({ label: "Notice period", why: "A one-month notice is assumed for the renewal window until you enter the real one.", fix: { label: "Add notice days", href: `/vendors/${vendor.id}` } });
+  if (vendor?.contract?.renewalDate && vendor.contract.noticeDays === undefined) out.push({ label: "Notice period", why: "A one-month notice is assumed for the renewal window until you enter the real one.", fix: { label: "Add notice days", href: vendorHref(vendor.id) } });
   return out;
 }
 

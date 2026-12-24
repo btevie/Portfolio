@@ -269,9 +269,9 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     return withPageNotes({ ...withCredit(canonicalizeText(text), (t) => parseText(t, ctx.defaultCurrency, "pdf")), rawText: text.slice(0, MAX_TEXT_CHARS) }, groups[0]);
   }
   if (IMAGE.test(input.name) && input.data) {
-    const type = /\.png$/i.test(input.name) ? "image/png" : /\.webp$/i.test(input.name) ? "image/webp" : "image/jpeg";
-    assertFileSize(input.data.byteLength);
-    const o = await ocrRead([new Blob([input.data], { type })]);
+    const pages = [{ name: input.name, data: input.data }, ...(input.more ?? [])];
+    for (const p of pages) assertFileSize(p.data.byteLength);
+    const o = await ocrRead(pages.map((p) => new Blob([p.data], { type: /\.png$/i.test(p.name) ? "image/png" : /\.webp$/i.test(p.name) ? "image/webp" : "image/jpeg" })));
     return { ...parseOcr(canonicalizeText(o.text), o.rows, ctx.defaultCurrency, o.bound), ocrConfidence: o.confidence, rawText: o.text.slice(0, MAX_TEXT_CHARS) };
   }
   throw new Error("This file type can't be read. Use a PDF, photo, CSV or saved email, or paste the text.");

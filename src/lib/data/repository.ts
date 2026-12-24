@@ -1,6 +1,6 @@
 import type { AppState } from "../types";
 import { createSeedState } from "./seed";
-import { mirrorClear, mirrorSave } from "./idb-mirror";
+import { mirrorClear, mirrorSave, mirrorSnapshot } from "./idb-mirror";
 import { isLocked, sealSoon, vaultEnabled } from "./vault-session";
 import { noteWriteFailure } from "./storage-health";
 import { parseStoredState } from "./validate-state";
@@ -33,11 +33,16 @@ let backupTimer: ReturnType<typeof setTimeout> | null = null;
 /** The newest state waiting for the upgrade backup to finish. */
 let held: AppState | null = null;
 
+/** The day the last snapshot of big data was taken: one a day, since each is a full copy. */
+let snapshotDay = "";
+
 /** After a big save: tell other tabs to reload from IndexedDB, and refresh the backup file if the person chose one. */
 function afterBigSave(state: AppState) {
   channel?.postMessage("saved");
+  const day = new Date().toISOString().slice(0, 10);
+  if (snapshotDay !== day) { snapshotDay = day; void mirrorSnapshot(JSON.stringify(state), day); }
   if (backupTimer) clearTimeout(backupTimer);
-  backupTimer = setTimeout(() => { backupTimer = null; void import("../file-backup").then((m) => m.writeBackupFile(JSON.stringify(state))).catch(() => {}); }, 2000);
+  backupTimer = setTimeout(() => { backupTimer = null; void import("../file-backup").then((m) => m.writeBackupFile(() => JSON.stringify(state))).catch(() => {}); }, 2000);
 }
 /** Another tab saved big data: run `fn` so this tab adopts it instead of overwriting it later. */
 export function onBigDataChanged(fn: () => void) { channel?.addEventListener("message", fn); return () => channel?.removeEventListener("message", fn); }
@@ -128,7 +133,7 @@ export const localRepository: Repository = {
     const json = JSON.stringify(state);
     if (json.length > limit() && typeof indexedDB !== "undefined") {
       // Outgrew localStorage: move to IndexedDB. The marker is set only after everything has been written there.
-      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep the old copy */ } reportSave(true); void mirrorClear(); afterBigSave(state); }, (e) => { noteWriteFailure(e); reportSave(false); }); // on failure the localStorage copy stays
+      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep the old copy */ } reportSave(true); void mirrorClear(true); afterBigSave(state); }, (e) => { noteWriteFailure(e); reportSave(false); }); // on failure the localStorage copy stays
       return true;
     }
     mirrorSave(json); // second copy in IndexedDB, written even when localStorage is full
@@ -141,7 +146,7 @@ export const localRepository: Repository = {
       noteWriteFailure(e); // a full localStorage is remembered and shown, even though IndexedDB may take the save
       // localStorage is full: IndexedDB has far more room, so move there instead of losing the save.
       if (typeof indexedDB === "undefined") return false; // the store surfaces this to the user
-      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep going */ } reportSave(true); void mirrorClear(); }, (e) => { noteWriteFailure(e); reportSave(false); }); // on failure the older localStorage copy stays
+      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep going */ } reportSave(true); void mirrorClear(true); afterBigSave(state); }, (e) => { noteWriteFailure(e); reportSave(false); }); // on failure the older localStorage copy stays
       return true;
     }
   },

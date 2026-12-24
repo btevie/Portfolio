@@ -9,6 +9,7 @@ import { chiSquareP, pText } from "@/lib/quant/stats-core";
 import { BENFORD_MIN, CENTS_MIN, portfolio, type Benford } from "@/lib/portfolio";
 import { Disclosure } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { vendorHref } from "@/lib/private-ref";
 
 const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n * 100)}%`);
 
@@ -65,12 +66,12 @@ export function BillPatterns() {
         {tab === "mix" && <>
           <dl className="grid grid-cols-2 gap-3"><div><dt className="text-xs text-muted-foreground">Recurring ({p.mix.recurringBills} bills)</dt><dd className="num text-lg font-semibold">{money(p.mix.recurring)}</dd></div><div><dt className="text-xs text-muted-foreground">One-off or irregular ({p.mix.oneOffBills})</dt><dd className="num text-lg font-semibold">{money(p.mix.oneOff)}</dd></div></dl>
           <p className="text-xs text-muted-foreground">Recurring means a vendor’s bills arrive at a steady monthly, quarterly or yearly gap. Re-sent copies count once and confirmed credits are taken off.</p>
-          <ul className="divide-y divide-border text-sm">{p.mix.series.map((s) => <li key={s.vendorId} className="flex justify-between gap-3 py-2"><Link href={`/vendors/${s.vendorId}`} className="min-w-0 truncate hover:underline">{s.vendorName} <span className="text-xs text-muted-foreground">{s.cadence}, {s.bills} bills</span></Link><span className="num font-medium">{money(s.total)}</span></li>)}</ul>
+          <ul className="divide-y divide-border text-sm">{p.mix.series.map((s) => <li key={s.vendorId} className="flex justify-between gap-3 py-2"><Link href={vendorHref(s.vendorId)} className="min-w-0 truncate hover:underline">{s.vendorName} <span className="text-xs text-muted-foreground">{s.cadence}, {s.bills} bills</span></Link><span className="num font-medium">{money(s.total)}</span></li>)}</ul>
         </>}
         {tab === "spread" && (p.dispersion.length === 0 ? <p className="text-sm text-muted-foreground">Needs 3 bills from one vendor.</p> : (
           <table className="num w-full text-sm"><caption className="mb-2 text-left text-xs text-muted-foreground">How far a vendor’s bills sit from their middle bill, on average. Usage-based bills vary naturally.</caption>
             <thead><tr className="text-left text-xs text-muted-foreground"><th scope="col">Vendor</th><th scope="col" className="text-right">Middle</th><th scope="col" className="hidden text-right sm:table-cell">Lowest to highest</th><th scope="col" className="text-right">Spread</th></tr></thead>
-            <tbody className="divide-y divide-border">{p.dispersion.map((d) => <tr key={d.vendorId}><th scope="row" className="py-2 text-left font-medium"><Link href={`/vendors/${d.vendorId}`} className="hover:underline">{d.vendorName}</Link></th><td className="text-right">{money(d.median)}</td><td className="hidden text-right text-muted-foreground sm:table-cell">{money(d.min)} to {money(d.max)}</td><td className="text-right font-semibold">±{d.spreadPct}%</td></tr>)}</tbody>
+            <tbody className="divide-y divide-border">{p.dispersion.map((d) => <tr key={d.vendorId}><th scope="row" className="py-2 text-left font-medium"><Link href={vendorHref(d.vendorId)} className="hover:underline">{d.vendorName}</Link></th><td className="text-right">{money(d.median)}</td><td className="hidden text-right text-muted-foreground sm:table-cell">{money(d.min)} to {money(d.max)}</td><td className="text-right font-semibold">±{d.spreadPct}%</td></tr>)}</tbody>
           </table>
         ))}
         {tab === "cents" && (p.cents.n < CENTS_MIN ? <p className="text-sm text-muted-foreground">Needs {CENTS_MIN} line amounts; there are {p.cents.n}.</p> : <>
@@ -106,7 +107,7 @@ export function DisputeOutcomes() {
   const money = (v: string) => formatMoney(v, s.currency);
   const t = s.total;
   return (
-    <Disclosure className="mt-3" title="How disputes turn out" subtitle={`${t.cases} case${t.cases === 1 ? "" : "s"} in ${s.currency}, ${pct(t.yield)} of claims back`}>
+    <Disclosure title="How disputes turn out" subtitle={`${t.cases} case${t.cases === 1 ? "" : "s"} in ${s.currency}, ${pct(t.yield)} of claims back`}>
       <div className="space-y-4" data-testid="dispute-outcomes">
         {all.length > 1 && <Choice label="Currency" value={s.currency} options={all.map((x) => ({ value: x.currency, label: x.currency }))} onChange={setCur} />}
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">

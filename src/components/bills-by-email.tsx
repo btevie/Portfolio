@@ -12,6 +12,20 @@ const ago = (t: number) => { const d = Math.max(0, Math.round((Date.now() - t) /
 const GMAIL_NOTES: Record<string, string> = { connected: "Gmail connected. Press “Scan Gmail now” to look for bills.", declined: "Gmail was not connected: you chose not to allow it.", scope: "Gmail was not connected: read-only access to mail was not allowed.", failed: "Gmail could not be connected. Try again.", busy: "Too many attempts. Try again in a few minutes." };
 
 /** Bills by email: a private forwarding address, an optional read-only Gmail scan, and a button that moves what arrived onto this device to be checked. */
+/** True when there is an email intake to point at: signed in, and this server has an inbox or Gmail set up (or could not say). */
+export function useEmailIntake(): boolean {
+  const session = useServerSession();
+  const signedIn = session?.enabled === true && session.stage === "full";
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    void inboxPost("inbox", "status").then((r) => { if (live) setOn(!r.ok || Boolean(r.enabled || r.gmail?.configured)); });
+    return () => { live = false; };
+  }, [signedIn]);
+  return signedIn && on;
+}
+
 export function BillsByEmail() {
   const session = useServerSession();
   const router = useRouter();

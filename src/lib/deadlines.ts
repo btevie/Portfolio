@@ -1,4 +1,5 @@
 import type { AppState } from "./types";
+import type { Sub } from "./subs/engine";
 import type { Audits } from "./data/selectors";
 import { isOpen } from "./data/selectors";
 import { isSimulated } from "./evidence";
@@ -12,7 +13,7 @@ const DAY = 86_400_000;
 const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** Dates derived only from data the user entered: unpaid invoices with open findings, contract notice dates, and follow-ups on disputes. */
-export function upcomingDeadlines(state: AppState, audits: Audits, now = Date.now()): Deadline[] {
+export function upcomingDeadlines(state: AppState, audits: Audits, now = Date.now(), subs: Sub[] = []): Deadline[] {
   const out: Deadline[] = [];
   const notify = (vendorId: string) => state.vendors.find((v) => v.id === vendorId)?.monitoring.notify !== false;
   for (const i of state.invoices) {
@@ -26,6 +27,11 @@ export function upcomingDeadlines(state: AppState, audits: Audits, now = Date.no
     const renew = c?.renewalDate ? parseISO(c.renewalDate) : null;
     if (!c || renew === null || !notify(v.id)) continue;
     out.push({ uid: `notice-${v.id}-${c.renewalDate}`, date: ymd(renew - (c.noticeDays ?? 0) * DAY), title: `Decide: ${v.name} renewal notice`, note: `Renews ${c.renewalDate}. Last day to cancel or renegotiate.` });
+  }
+  for (const s of subs) {
+    if (s.mark === "cancelled" || s.lapsed) continue;
+    if (s.trialEnds && parseISO(s.trialEnds) !== null) out.push({ uid: `trial-${s.key}-${s.trialEnds}`, date: s.trialEnds, title: `Trial ends: ${s.name}`, note: "Cancel before today if you don't want to be charged." });
+    if (s.mark === "cancel" && parseISO(s.cutoffDate) !== null) out.push({ uid: `cancel-${s.key}-${s.cutoffDate}`, date: s.cutoffDate, title: `Last day to cancel: ${s.name}`, note: `Next charge ${s.nextDate}.` });
   }
   const wait = state.settings.reminders.replyAfterDays;
   for (const c of state.recovery) {

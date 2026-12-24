@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { D } from "../audit/money";
 import { sideStore } from "../data/side-store";
+import { notify } from "../toast";
 import { parseISO } from "../audit/normalize";
 import type { StatementLink } from "./grouping";
 import type { RateHold } from "./hold";
@@ -68,18 +69,39 @@ function save(next: ReconStore) {
 }
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 const id = () => crypto.randomUUID();
+/** Goes up when the store is erased or replaced: an Undo from before that must not bring anything back. */
+let generation = 0;
+const LIMIT = { quotes: 200, statements: 100, holds: 100, rates: 500 } as const;
+type Listed = "quotes" | "statements" | "holds" | "rates";
+/** Removes one saved entry and offers to put it back where it was. */
+function removeWithUndo(kind: Listed, rid: string, what: string) {
+  const cur = load(), at = cur[kind].findIndex((x) => x.id === rid);
+  if (at < 0) return;
+  const gone = cur[kind][at];
+  const links = kind === "statements" ? cur.links.filter((l) => l.statementId === rid) : [];
+  save({ ...cur, [kind]: cur[kind].filter((x) => x.id !== rid) });
+  const since = generation;
+  notify({ message: `${what} removed.`, actionLabel: "Undo", restore: () => {
+    const now = load();
+    if (generation !== since || now[kind].some((x) => x.id === rid)) return;
+    if (now[kind].length >= LIMIT[kind]) { notify({ tone: "bad", message: `${what} was not put back: the list is full.` }); return; }
+    const list: { id: string }[] = [...now[kind]];
+    list.splice(at, 0, gone);
+    save({ ...now, [kind]: list, links: [...now.links, ...links] } as ReconStore);
+  } });
+}
 /** For one-off reads outside a render (exports). */
 export const loadStatements = () => load().statements;
 export const useReconStore = () => useSyncExternalStore(subscribe, load, () => EMPTY_RECON);
 export const reconActions = {
   addQuote: (q: Omit<Quote, "id">) => save({ ...load(), quotes: [...load().quotes, { ...q, id: id() }] }),
-  removeQuote: (qid: string) => save({ ...load(), quotes: load().quotes.filter((q) => q.id !== qid) }),
+  removeQuote: (qid: string) => removeWithUndo("quotes", qid, "Quote"),
   addStatement: (s: Omit<Statement, "id">) => save({ ...load(), statements: [...load().statements, { ...s, id: id() }] }),
-  removeStatement: (sid: string) => save({ ...load(), statements: load().statements.filter((s) => s.id !== sid) }),
+  removeStatement: (sid: string) => removeWithUndo("statements", sid, "Statement"),
   addHold: (h: Omit<RateHold, "id">) => save({ ...load(), holds: [...load().holds, { ...h, id: id() }] }),
-  removeHold: (hid: string) => save({ ...load(), holds: load().holds.filter((h) => h.id !== hid) }),
+  removeHold: (hid: string) => removeWithUndo("holds", hid, "Rate hold"),
   addRate: (r: Omit<RateRule, "id">) => save({ ...load(), rates: [...load().rates, { ...r, id: id() }] }),
-  removeRate: (rid: string) => save({ ...load(), rates: load().rates.filter((r) => r.id !== rid) }),
+  removeRate: (rid: string) => removeWithUndo("rates", rid, "Rate"),
   /** Confirms a proposed group, or saves one you built by hand. A row belongs to one group: confirming another takes it over. */
   addLink: (l: Omit<StatementLink, "id"> & { id?: string }) => { const cur = load(), taken = new Set(l.lineIds); save({ ...cur, links: [...cur.links.filter((k) => k.statementId !== l.statementId || !k.lineIds.some((x) => taken.has(x))), { ...l, id: l.id ?? id() }] }); },
   removeLink: (lid: string) => save({ ...load(), links: load().links.filter((l) => l.id !== lid) }),
@@ -93,3 +115,13 @@ export const reconActions = {
   dismiss: (findingId: string) => save({ ...load(), dismissed: [...new Set([...load().dismissed, findingId])] }),
   restore: (findingId: string) => save({ ...load(), dismissed: load().dismissed.filter((d) => d !== findingId) }),
 };
+
+/** After "Erase everything": drop what is held in memory, so nothing erased is shown or written out again. */
+export function forgetRecon(): void { generation++; cache = EMPTY_RECON; loaded = false; listeners.forEach((l) => l()); }
+/** For backups: the whole store, or undefined when there is nothing in it (so an empty one adds nothing to a file). */
+export function reconSnapshot(): ReconStore | undefined {
+  const s = load();
+  return Object.values(s).some((v) => v.length) ? s : undefined;
+}
+/** A restored backup replaces the store, after the same cleaning as anything read from storage. */
+export const restoreRecon = (raw: unknown): void => { generation++; save(cleanRecon(raw)); };

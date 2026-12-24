@@ -50,7 +50,7 @@ export function TimingOptimizer({ invoices }: { invoices: Invoice[] }) {
         <Button type="submit" size="sm">Save</Button>
         {err && <p role="alert" className="basis-full text-xs text-bad">{err}</p>}
       </form>
-      <ul className="mt-3 space-y-2">
+      <ul className="mt-3 space-y-4">
         {notable.map(({ plan, invoice: i }) => (
           <li key={i.id} className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">

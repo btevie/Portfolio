@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { corruptStored, damagedData, needsHydration, safeReset } from "@/lib/data/repository";
 import { downloadBlob } from "@/lib/download";
 import { mirrorLoad } from "@/lib/data/idb-mirror";
+import { openBackup } from "@/lib/open-backup";
 import { parseStoredState } from "@/lib/data/validate-state";
 import { salvageTruncated, type Salvage } from "@/lib/data/salvage";
 import { CORRUPT_KEY } from "@/lib/data/snapshot";
@@ -29,15 +30,18 @@ function RecoveryScreen() {
     })();
     return () => { live = false; };
   }, []);
-  const restoreRaw = (raw: string) => {
-    if (!parseStoredState(raw)) { setMsg("That file is not a readable Overbill backup."); return; }
-    try { window.localStorage.setItem("overbill:v1", raw); window.location.reload(); } catch { setMsg("The browser would not save it. Free some space and try again."); }
+  const restoreRaw = async (raw: string) => {
+    const backup = openBackup(raw);
+    if (!backup) { setMsg("That file is not a readable Overbill backup."); return; }
+    try { window.localStorage.setItem("overbill:v1", backup.state); } catch { setMsg("The browser would not save it. Free some space and try again."); return; }
+    try { await backup.applySideStores(); } catch { setMsg("Your bills are back, but subscriptions, money or evidence from that file could not all be restored. Try again, or reload to carry on."); return; }
+    window.location.reload();
   };
   const recover = (c: Salvage) => {
     let kept = false;
     try { kept = window.localStorage.getItem(CORRUPT_KEY) === damagedData(); } catch { /* storage blocked */ }
     if (!kept) { setMsg("Download the damaged data first, so nothing is lost, then try again."); return; }
-    restoreRaw(c.json);
+    void restoreRaw(c.json);
   };
   return (
     <main className="grid min-h-dvh place-items-center px-4">
@@ -46,7 +50,7 @@ function RecoveryScreen() {
         <p className="text-sm text-muted-foreground">Overbill could not read what is saved in this browser. Nothing has been deleted. Download a copy first, then restore or start again.</p>
         <div className="grid gap-2">
           <Button variant="primary" onClick={downloadDamaged}>Download the damaged data</Button>
-          {good && <Button onClick={() => restoreRaw(good)}>Restore the last readable copy</Button>}
+          {good && <Button onClick={() => void restoreRaw(good)}>Restore the last readable copy</Button>}
           {cut && <Button onClick={() => recover(cut)}>{`Recover the ${cut.state.invoices.length} bill${cut.state.invoices.length === 1 ? "" : "s"} that can be read`}</Button>}
           {cut && cut.lost.length > 0 && <p className="text-xs text-muted-foreground">The save was cut off. Not recoverable: {cut.lost.join(", ")}. The damaged copy stays in this browser.</p>}
           <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border px-3.5 text-sm font-medium hover:bg-muted focus-within:ring-2 focus-within:ring-ring">Restore from backup file<input type="file" accept="application/json,.json" aria-label="Choose backup file" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(restoreRaw, () => setMsg("That file could not be read.")); e.target.value = ""; }} /></label>
@@ -70,9 +74,11 @@ export function StorageGate({ children }: { children: ReactNode }) {
     if (!f) return;
     try {
       const text = f.size > 50_000_000 ? "" : await f.text();
-      if (!parseStoredState(text)) { setMsg("That file is not a readable Overbill backup."); return; }
+      const backup = openBackup(text);
+      if (!backup) { setMsg("That file is not a readable Overbill backup."); return; }
       safeReset(); // the unread large copy would otherwise block saving, and the restore would be lost on reload
-      actions.restore(text);
+      actions.restore(backup.state);
+      await backup.applySideStores().catch(() => {});
       setFailed(false); setDone(true);
     } catch { setMsg("That file could not be read."); }
   }

@@ -8,6 +8,7 @@ import { today } from "@/lib/data/selectors";
 import { billVaR, MIN_MONTHS, monthlyTotals, steadiness } from "@/lib/odds/bill-risk";
 import { ChartCard } from "@/components/charts/kpi-charts";
 import type { Currency, Invoice, Vendor } from "@/lib/types";
+import { vendorHref } from "@/lib/private-ref";
 
 export function BillRiskPanel({ invoices, vendors, currency: preferred }: { invoices: Invoice[]; vendors: Vendor[]; currency: Currency }) {
   // Fall back to the currency most bills are in when none are in the preferred one.
@@ -42,7 +43,7 @@ export function BillRiskPanel({ invoices, vendors, currency: preferred }: { invo
           <thead><tr className="eyebrow text-left"><th scope="col" className="pb-1 font-semibold">Vendor</th><th scope="col" className="pb-1 pl-3 text-right font-semibold">Average ± swing</th><th scope="col" className="pb-1 pl-3 text-right font-semibold">Predictability</th></tr></thead>
           <tbody className="divide-y divide-line">{rows.map((s) => (
             <tr key={s.vendorId}>
-              <th scope="row" className="py-1.5 text-left font-medium"><Link href={`/vendors/${s.vendorId}`} className="hover:underline">{s.vendorName}</Link></th>
+              <th scope="row" className="py-1.5 text-left font-medium"><Link href={vendorHref(s.vendorId)} className="hover:underline">{s.vendorName}</Link></th>
               <td className="py-1.5 pl-3 text-right">{m(s.mean)}{s.ratio !== null && <span className="text-muted-foreground"> ± {m(s.spread)}</span>}</td>
               <td className="py-1.5 pl-3 text-right">{s.label}{s.ratio !== null && <span className="block text-xs text-muted-foreground">score {s.ratio.toFixed(1)}</span>}</td>
             </tr>

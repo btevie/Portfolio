@@ -37,6 +37,7 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
 /** Small side values kept beside the mirror (such as the chosen backup file). Never used for invoice data. */
 export const kvGet = async <T,>(key: string): Promise<T | undefined> => { try { return (await tx("readonly", (s) => s.get(key))) as T | undefined; } catch { return undefined; } };
 export const kvSet = (key: string, value: unknown) => tx("readwrite", (s) => s.put(value, key));
+export const kvKeys = async (): Promise<string[]> => (await tx("readonly", (s) => s.getAllKeys())).map(String);
 export const kvDelete = (key: string) => tx("readwrite", (s) => s.delete(key));
 
 export const mirrorSupported = () => typeof indexedDB !== "undefined";
@@ -69,8 +70,8 @@ export async function mirrorLoad(): Promise<string | null> {
   try { return ((await tx("readonly", (s) => s.get(KEY))) as string | undefined) ?? null; } catch { return null; }
 }
 
-/** Resolves false if the copy may still be there. */
-export async function mirrorClear(): Promise<boolean> {
+/** Resolves false if the copy may still be there. `keepDays` retires only the mirror (the data moved), not the daily history. */
+export async function mirrorClear(keepDays = false): Promise<boolean> {
   if (timer) { clearTimeout(timer); timer = null; } // a pending write must not bring back what was just deleted
   if (!mirrorSupported()) return true;
   // Delete the snapshot and advance the revision in one transaction. A save that another tab queued before this moment carries an
@@ -86,7 +87,7 @@ export async function mirrorClear(): Promise<boolean> {
         get.onsuccess = () => {
           const current = get.result as string | undefined;
           if (current && current > deletedAt) return; // a newer snapshot was saved after this clear was requested: keep it
-          store.delete(KEY); store.delete(DAY_KEY); store.put(deletedAt, REV_KEY);
+          store.delete(KEY); if (!keepDays) store.delete(DAY_KEY); store.put(deletedAt, REV_KEY);
         };
         t.oncomplete = () => resolve();
         t.onabort = () => reject(t.error ?? new Error("IndexedDB transaction aborted"));
@@ -119,12 +120,14 @@ const KEEP_DAYS = 7;
 const DAY_KEY = "days";
 
 /** One rolling copy per day (the last 7), so a bad edit or restore can be undone. Held as one record, so it is cleared in one write. */
-export async function mirrorSnapshot(json: string, day: string): Promise<void> {
-  if (!mirrorSupported()) return;
+/** False when the copy could not be written. */
+export async function mirrorSnapshot(json: string, day: string): Promise<boolean> {
+  if (!mirrorSupported()) return false;
   try {
     const all = (await kvGet<{ day: string; json: string }[]>(DAY_KEY)) ?? [];
     await kvSet(DAY_KEY, [{ day, json }, ...all.filter((d) => d.day !== day)].slice(0, KEEP_DAYS));
     dailyOk = true; report();
-  } catch (e) { noteWriteFailure(e); dailyOk = false; report(); }
+    return true;
+  } catch (e) { noteWriteFailure(e); dailyOk = false; report(); return false; }
 }
 export const mirrorSnapshots = async (): Promise<{ day: string; json: string }[]> => (mirrorSupported() ? (await kvGet<{ day: string; json: string }[]>(DAY_KEY)) ?? [] : []);

@@ -6,6 +6,7 @@ import { useAppState } from "@/lib/data/store";
 import { today } from "@/lib/data/selectors";
 import { expectedBills } from "@/lib/pro/cadence";
 import { Card, Pill, SectionHeader, fieldClass } from "@/components/ui";
+import { vendorHref } from "@/lib/private-ref";
 
 /** Bills that usually arrive and have not, as of today or before a month is closed. */
 export function ExpectedBillsPanel({ period, onPeriod }: { period: string; onPeriod?: (p: string) => void }) {
@@ -21,7 +22,7 @@ export function ExpectedBillsPanel({ period, onPeriod }: { period: string; onPer
           <ul className="divide-y divide-border/60">
             {rows.map((r) => (
               <li key={`${r.vendorId}|${r.currency}`} className="flex flex-wrap items-start justify-between gap-2 py-2 text-sm">
-                <div className="min-w-0"><Link href={`/vendors/${r.vendorId}`} className="font-medium text-primary hover:underline">{r.vendorName}</Link><p className="text-xs text-muted-foreground">{r.basis}</p></div>
+                <div className="min-w-0"><Link href={vendorHref(r.vendorId)} className="font-medium text-primary hover:underline">{r.vendorName}</Link><p className="text-xs text-muted-foreground">{r.basis}</p></div>
                 <div className="num text-right"><p>{r.daysLate > 0 ? `${r.daysLate} day${r.daysLate === 1 ? "" : "s"} late` : `due ${r.expectedOn}`}</p><p className="text-xs text-muted-foreground">usually {formatMoney(r.typicalAmount, r.currency)}</p>{r.confidence === "medium" && <Pill>fewer bills to go on</Pill>}</div>
               </li>
             ))}

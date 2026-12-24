@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/audit/money";
 import { fmtDate } from "@/lib/format";
 import { confirmedCases, confirmedOn } from "@/lib/recon/hold";
 import { linkFor, nearMatchText } from "@/lib/recon/near-match";
-import { parseStatement } from "@/lib/recon/reconcile";
+import { parseStatement, vendorCurrencies, vendorCurrency } from "@/lib/recon/reconcile";
 import { reconActions } from "@/lib/recon/store";
 import type { ReconFinding, ReconKind } from "@/lib/recon";
 import type { Currency } from "@/lib/types";
@@ -116,6 +116,14 @@ function Findings({ go }: { go: (t: Tab) => void }) {
   );
 }
 
+/** Only shown for a vendor that bills in more than one currency. */
+export function CurrencyPick({ id, vendorId, value, onChange }: { id: string; vendorId: string; value: string; onChange: (v: string) => void }) {
+  const { state } = useRecon();
+  const all = vendorCurrencies(state.invoices, vendorId);
+  if (all.length < 2) return null;
+  return <Field label="Currency" htmlFor={id}><select id={id} className={fieldClass} value={all.includes(value as typeof all[number]) ? value : all[0]} onChange={(e) => onChange(e.target.value)}>{all.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>;
+}
+
 function VendorSelect({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   const { state } = useRecon();
   return (
@@ -129,12 +137,14 @@ function VendorSelect({ id, value, onChange }: { id: string; value: string; onCh
 function Quotes() {
   const { store, state } = useRecon();
   const [v, setV] = useState({ vendorId: "", label: "", match: "", unitPrice: "", qty: "", unit: "", validTo: "" }), [msg, setMsg] = useState("");
+  const [picked, setPicked] = useState("");
+  const currency = vendorCurrencies(state.invoices, v.vendorId).find((c) => c === picked) ?? vendorCurrency(state.invoices, v.vendorId, state.settings.currency);
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   function add(e: React.FormEvent) {
     e.preventDefault(); const price = v.unitPrice.replace(",", "."), qty = v.qty.replace(",", ".");
     if (!v.vendorId) return setMsg("Pick the vendor."); if (!v.match.trim()) return setMsg("Enter the word the bill line uses, such as hosting.");
     if (!AMT.test(price) || Number(price) <= 0) return setMsg("Enter the quoted unit price, such as 100.00."); if (qty && (!AMT.test(qty) || Number(qty) <= 0)) return setMsg("Quantity must be a plain number.");
-    reconActions.addQuote({ vendorId: v.vendorId, label: v.label.trim(), match: v.match.trim(), unitPrice: price, currency: state.settings.currency as string, ...(qty ? { qty } : {}), ...(v.unit.trim() ? { unit: v.unit.trim() } : {}), ...(v.validTo ? { validTo: v.validTo } : {}) });
+    reconActions.addQuote({ vendorId: v.vendorId, label: v.label.trim(), match: v.match.trim(), unitPrice: price, currency, ...(qty ? { qty } : {}), ...(v.unit.trim() ? { unit: v.unit.trim() } : {}), ...(v.validTo ? { validTo: v.validTo } : {}) });
     setV({ ...v, label: "", match: "", unitPrice: "", qty: "", unit: "" }); setMsg("Quote saved.");
   }
   return (
@@ -144,9 +154,10 @@ function Quotes() {
         <button type="button" aria-label="Remove quote" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted" onClick={() => reconActions.removeQuote(q.id)}><Trash2 className="size-4" aria-hidden /></button></li>)}</ul>
       <form onSubmit={add} noValidate className="grid gap-4 border-t border-border/50 p-4 sm:grid-cols-3 sm:p-6">
         <Field label="Vendor" htmlFor="qt-v"><VendorSelect id="qt-v" value={v.vendorId} onChange={(x) => setV({ ...v, vendorId: x })} /></Field>
+        <CurrencyPick id="qt-c" vendorId={v.vendorId} value={picked} onChange={setPicked} />
         <Field label="Quote name (optional)" htmlFor="qt-l"><input id="qt-l" className={fieldClass} maxLength={80} value={v.label} onChange={set("label")} /></Field>
         <Field label="Word on the bill line" htmlFor="qt-m"><input id="qt-m" className={fieldClass} maxLength={80} value={v.match} onChange={set("match")} /></Field>
-        <Field label="Quoted unit price" htmlFor="qt-p"><input id="qt-p" inputMode="decimal" className={fieldClass} value={v.unitPrice} onChange={set("unitPrice")} /></Field>
+        <Field label={v.vendorId ? `Quoted unit price (${currency})` : "Quoted unit price"} htmlFor="qt-p"><input id="qt-p" inputMode="decimal" className={fieldClass} value={v.unitPrice} onChange={set("unitPrice")} /></Field>
         <Field label="Agreed quantity (optional)" htmlFor="qt-q"><input id="qt-q" inputMode="decimal" className={fieldClass} value={v.qty} onChange={set("qty")} /></Field>
         <Field label="Valid until (optional)" htmlFor="qt-t"><input id="qt-t" type="date" className={fieldClass} value={v.validTo} onChange={set("validTo")} /></Field>
         <div className="flex items-center gap-3 sm:col-span-3"><Button type="submit" variant="primary">Save quote</Button><span role="status" className="text-sm text-muted-foreground">{msg}</span></div>
@@ -158,10 +169,12 @@ function Quotes() {
 function Statements() {
   const { store, state } = useRecon();
   const [v, setV] = useState({ vendorId: "", label: "", text: "" }), [msg, setMsg] = useState("");
+  const [picked, setPicked] = useState("");
+  const currency = vendorCurrencies(state.invoices, v.vendorId).find((c) => c === picked) ?? vendorCurrency(state.invoices, v.vendorId, state.settings.currency);
   function add(e: React.FormEvent) {
     e.preventDefault();
     if (!v.vendorId) return setMsg("Pick the vendor."); const r = parseStatement(v.text); if (r.error) return setMsg(r.error);
-    reconActions.addStatement({ vendorId: v.vendorId, label: v.label.trim() || "Statement", currency: state.settings.currency as string, lines: r.lines, ...(r.opening !== undefined ? { opening: r.opening } : {}), ...(r.closing !== undefined ? { closing: r.closing } : {}) }); setV({ ...v, text: "", label: "" }); setMsg(`Saved ${r.lines.length} lines.`);
+    reconActions.addStatement({ vendorId: v.vendorId, label: v.label.trim() || "Statement", currency, lines: r.lines, ...(r.opening !== undefined ? { opening: r.opening } : {}), ...(r.closing !== undefined ? { closing: r.closing } : {}) }); setV({ ...v, text: "", label: "" }); setMsg(`Saved ${r.lines.length} lines.`);
   }
   return (
     <Card>
@@ -170,8 +183,9 @@ function Statements() {
         <button type="button" aria-label="Remove statement" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted" onClick={() => reconActions.removeStatement(s.id)}><Trash2 className="size-4" aria-hidden /></button></li>)}</ul>
       <form onSubmit={add} noValidate className="grid gap-4 border-t border-border/50 p-4 sm:grid-cols-2 sm:p-6">
         <Field label="Vendor" htmlFor="st-v"><VendorSelect id="st-v" value={v.vendorId} onChange={(x) => setV({ ...v, vendorId: x })} /></Field>
+        <CurrencyPick id="st-c" vendorId={v.vendorId} value={picked} onChange={setPicked} />
         <Field label="Name (optional)" htmlFor="st-l"><input id="st-l" className={fieldClass} maxLength={80} value={v.label} onChange={(e) => setV({ ...v, label: e.target.value })} /></Field>
-        <div className="sm:col-span-2"><Field label="Lines: date, reference, description, amount" htmlFor="st-t" hint="A negative amount is a payment or a credit."><textarea id="st-t" rows={6} className={`${fieldClass} h-auto py-2 font-mono`} placeholder={"2026-10-05, INV-1001, Hosting October, 120.00\n2026-10-09, , Payment received, -120.00"} value={v.text} onChange={(e) => setV({ ...v, text: e.target.value })} /></Field></div>
+        <div className="sm:col-span-2"><Field label="Lines: date, reference, description, amount" htmlFor="st-t" hint="A negative amount is a payment or a credit. If your amounts use commas (1.234,56), separate the columns with ; or paste from a spreadsheet."><textarea id="st-t" rows={6} className={`${fieldClass} h-auto py-2 font-mono`} placeholder={"2026-10-05, INV-1001, Hosting October, 120.00\n2026-10-09, , Payment received, -120.00"} value={v.text} onChange={(e) => setV({ ...v, text: e.target.value })} /></Field></div>
         <div className="flex items-center gap-3 sm:col-span-2"><Button type="submit" variant="primary">Save statement</Button><span role="status" className="text-sm text-muted-foreground">{msg}</span></div>
       </form>
     </Card>

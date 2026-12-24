@@ -48,7 +48,7 @@ export interface ExtractedInvoice {
 }
 
 export type ExtractionInput =
-  | { kind: "file"; name: string; type: string; size: number; text?: string; data?: ArrayBuffer }
+  | { kind: "file"; name: string; type: string; size: number; text?: string; data?: ArrayBuffer; /** Further photos of the same bill. */ more?: { name: string; data: ArrayBuffer }[] }
   | { kind: "text"; text: string };
 
 /**

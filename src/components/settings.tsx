@@ -21,7 +21,7 @@ import { SelectMenu } from "@/components/ui/select-menu";
 import { EncryptedBackup } from "@/components/encrypted-backup";
 import { LockSettings } from "@/components/lock-settings";
 import { ServerSecurity } from "@/components/server-security";
-import { BillsByEmail } from "@/components/bills-by-email";
+import { BillsByEmail, useEmailIntake } from "@/components/bills-by-email";
 import { useUrlParam } from "@/lib/url-state";
 import { notify } from "@/lib/toast";
 import { setDensity, setRedact, useDensity, useRedact } from "@/lib/prefs";
@@ -40,6 +40,7 @@ import { Button, Disclosure, Field, fieldClass, Modal, Toggle } from "@/componen
 import { DarkModeRow } from "@/components/theme-toggle";
 import { cn } from "@/lib/cn";
 import { InfoTip } from "@/components/ui/info-tip";
+import { revealSetting, SettingsSearch } from "@/components/settings-search";
 import { Group, menuRow, MenuRowBody, Row, Segmented, SettingsNav } from "@/components/settings-parts";
 import { QuantControls } from "@/components/quant/quant-controls";
 import { DiagnosticsPanel } from "@/components/diagnostics-panel";
@@ -80,7 +81,7 @@ function LocalAiGroup() {
       </div>
       {on && <p role="status" className="px-4 py-3 text-sm text-muted-foreground">{status || "On. It only works if the helper is installed (see the steps below). If it isn't, Overbill carries on without it."}</p>}
     </Group>
-    <div className="mt-3"><LocalAiHelp /></div>
+    <div className="mt-4 [&>div]:border-t-0 [&>div]:pt-0"><LocalAiHelp /></div>
     </div>
   );
 }
@@ -107,8 +108,10 @@ export function SettingsView() {
   const setProfile = (p: typeof profile) => setDraft(p);
   const [view, setView] = useUrlParam<Tab | "menu">("tab", VIEWS, "menu"); // the open section survives a refresh and can be linked
   const tab: Tab = view === "menu" ? "account" : view;
+  const emailIntake = useEmailIntake();
   const current = TABS.find((t) => t.value === tab)!;
   const pushed = useRef(false);
+  const [query, setQuery] = useState("");
   useEffect(() => { // "/settings#backup" links land on the backup tools
     if (window.location.hash !== "#backup") return;
     setView("privacy");
@@ -155,6 +158,8 @@ export function SettingsView() {
       )}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-8">
         <div className={cn("grid min-w-0 gap-5", view !== "menu" && "max-lg:hidden")}>
+          <SettingsSearch value={query} onChange={setQuery} links={MORE} onShortcuts={openShortcuts} onPick={(t, find) => { setQuery(""); openSection(t); revealSetting(find); }} />
+          {!query.trim() && <>
           <SettingsNav items={TABS} value={tab} onChange={openSection} />
           <div>
             <p className="mb-2 px-1 text-sm text-muted-foreground">More</p>
@@ -164,11 +169,12 @@ export function SettingsView() {
               {MORE.map((m) => <li key={m.href}><Link href={m.href} className={cn(menuRow, "rounded-none! [li:last-child>&]:rounded-b-xl!")}><MenuRowBody icon={m.icon} label={m.label} /></Link></li>)}
             </ul>
           </div>
+          </>}
         </div>
 
-        <div className={cn("min-w-0 max-w-2xl lg:-mt-14", view === "menu" && "max-lg:hidden")}>
+        <div data-settings-content className={cn("min-w-0 max-w-2xl lg:-mt-14", view === "menu" && "max-lg:hidden")}>
           <AnimatePresence mode="wait">
-            <motion.div key={tab} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }} className="space-y-10">
+            <motion.div key={tab} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }} className="space-y-4">
               {tab === "account" && (<>
                 <Group title="Your details" onSubmit={(e) => { e.preventDefault(); actions.updateUser(profile); setDraft({}); saved("Profile saved."); }}>
                   <div className="grid gap-4 px-4 py-4 sm:grid-cols-2">
@@ -240,12 +246,20 @@ export function SettingsView() {
                   <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">Stored unencrypted unless you turn the lock on.<InfoTip label="how your data is handled">Files you add here are never uploaded; only the extracted fields are kept. Bills you email in or fetch from Gmail wait on our server first. Overbill never contacts vendors or banks, and has no advertising or tracking.</InfoTip></p>
                 </div>
 
+                <Group title="Lock">
+                  <LockSettings />
+                  <ServerSecurity />
+                </Group>
+
                 <Group title="Backups">
                   <Row label="Export a copy" hint="Download everything as a JSON file."><Button onClick={exportData}><Download className="size-4" aria-hidden />Export JSON</Button></Row>
                   <EncryptedBackup state={s} />
                   <div id="backup"><BackupExtras /></div>
                   <div className="px-4"><MutedChecks /></div>
                 </Group>
+
+                <RestoreSnapshots />
+                <Disclosure title="Restore from a backup or export a CSV"><DataView embedded /></Disclosure>
 
                 <Group title="Sample data">
                   <Row label="Fictional example bills" hint={hasSample ? "Takes the examples out. Your own records stay." : "Loads a made-up set so you can try things out."}>
@@ -264,20 +278,12 @@ export function SettingsView() {
 
                 <SovereigntyCard onErase={() => setConfirm("clear")} />
 
-                <RestoreSnapshots />
 
                 <Disclosure title="Export a filtered list"><FilteredExport /></Disclosure>
 
-                <Group title="Bills by email">
+                {emailIntake && <Group title="Bills by email">
                   <BillsByEmail />
-                </Group>
-
-                <Group title="Lock">
-                  <LockSettings />
-                  <ServerSecurity />
-                </Group>
-
-                <Disclosure title="Restore from a backup or export a CSV"><DataView embedded /></Disclosure>
+                </Group>}
 
                 <Disclosure title="Diagnostics">
                   <Row label="Storage and error report" hint="For working out why something misbehaves on this device."><DiagnosticsPanel /></Row>

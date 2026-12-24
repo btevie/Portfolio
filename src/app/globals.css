@@ -473,7 +473,7 @@ a:hover > .owl-mascot { animation-duration: 1.2s; }
 :root { --shadow-card: 0 1px 1px rgb(30 40 70 / 0.04), 0 6px 18px -8px rgb(30 40 70 / 0.14); }
 /* Cards: one visible lavender edge on every box, plus a soft shadow. Rings are kept where a box already has one. */
 :root { --card-edge: transparent; --hairline: #e5e7eb; --card-spacing-lg: 1.5rem; }
-:root:not([data-theme="light"]) { --card-edge: transparent; --hairline: #9ca3af; }
+:root:not([data-theme="light"]) { --card-edge: transparent; --hairline: var(--border); }
 [data-slot="card"], section.rounded-3xl, section.rounded-2xl.bg-card, section.rounded-xl.bg-card, details.rounded-xl.bg-card { border: 1px solid var(--card-edge); }
 [data-slot="card"] { box-shadow: var(--shadow-card); --card-spacing: 1.5rem; }
 section[class*="ring-"] { border: 1px solid var(--tw-ring-color, var(--card-edge)); }
@@ -484,7 +484,7 @@ section[class*="ring-"] { border: 1px solid var(--tw-ring-color, var(--card-edge
 h1, h2, h3, .font-heading { letter-spacing: -0.012em; }
 /* Design tokens, Data + Quiet + Character (docs/DESIGN.md): one numeral rule, one hairline, one sticker edge. */
 .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; letter-spacing: -0.01em; }
-hr, .divide-y > :not(:first-child) { border-color: color-mix(in oklch, var(--border) 35%, transparent); }
+hr, .divide-y > :not(:first-child) { border-block-color: color-mix(in oklch, var(--border) 35%, transparent); }
 /* Fewer lines: section rules inside cards and the pill outlines on filter chips fade to a whisper. */
 [data-slot="card"] :is(.border-t, .border-b) { border-color: color-mix(in oklch, var(--border) 35%, transparent); }
 .soft-pill, .soft { box-shadow: 0 1px 2px rgb(30 40 70 / 0.06); }
@@ -507,7 +507,10 @@ nav[aria-label="Main"] svg.lucide { stroke-width: 1.5 !important; transition: no
 :root { --text-xs: 0.8125rem; --text-sm: 0.9375rem; }
 body { line-height: 1.6; }
 [data-slot="card"] :is(.border-t, .border-b, .border-y) , section.rounded-xl.bg-card :is(.border-t, .border-b), details.rounded-xl :is(.border-t, .border-b) { border-color: var(--hairline); }
-[data-slot="card"] .divide-y > :not(:first-child), section.rounded-xl.bg-card .divide-y > :not(:first-child), section.rounded-3xl .divide-y > :not(:first-child) { border-color: var(--hairline); }
+[data-slot="card"] .divide-y > :not(:first-child), section.rounded-xl.bg-card .divide-y > :not(:first-child), section.rounded-3xl .divide-y > :not(:first-child) { border-block-color: var(--hairline); } /* block sides only: a divider must never outline a whole row */
+/* Sections stacked in a divided list are rows, not boxes: no outline or shadow of their own, just one line between them. A box here would have its corners cut by the list's rounded edge. */
+.divide-y > section.rounded-xl.bg-card { border-width: 0; box-shadow: none; }
+.divide-y > section.rounded-xl.bg-card + section.rounded-xl.bg-card { border-top-width: 1px; }
 /* Divider-only rows (.border-t/.border-b with a border colour) are not boxes: no fill behind them. */
 [data-slot="card"] :is(div, section, details, p, li, a, article, ul):is(.border, .border-border, .border-line, .border-border\/50):not(.border-t):not(.border-b):not(.border-l-4):not(.border-dashed):not(.bg-primary) { border-color: transparent; background-color: color-mix(in oklab, var(--muted) 70%, transparent); }
 

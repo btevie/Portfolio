@@ -1,3 +1,4 @@
+import type { Sub } from "../subs/engine";
 import { billPaymentDays, inTransit } from "../timing";
 import { watchlist } from "../watchlist";
 import { caseAging, caseFigures, localDay, nextAction as caseNextAction } from "../recovery";
@@ -15,6 +16,8 @@ import { compareToHistory, isDuplicateCopy, netOf } from "../audit/history";
 import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../audit/normalize";
 import type { AuditContext, AuditResult, BaselinePolicy } from "../audit/types";
 import type { AppState, AuditFinding, Classification, Currency, Invoice, RecoveryRecord, Vendor } from "../types";
+import { findingHref } from "../private-ref";
+import { vendorHref } from "../private-ref";
 
 /** Date-only invoice fields are calendar dates, so compare them in the user's local calendar. */
 export const today = () => todayISO();
@@ -71,6 +74,12 @@ export function auditAllFast(state: AppState, asOf = today()): Audits {
   const full = auditAllUncached(state, baselinePolicy(state), asOf, undefined, "fast");
   for (const id of Object.keys(full)) out[id] = full[id];
   return out;
+}
+
+/** The same quick verdicts for a few named bills only. */
+export function auditFast(state: AppState, ids: string[], asOf = today()): Audits {
+  const baseline = baselinePolicy(state);
+  return Object.assign({}, ...ids.map((id) => auditAllUncached(state, baseline, asOf, id, "fast"))) as Audits;
 }
 
 export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf = today(), only?: string, stage: "full" | "fast" = "full"): Audits {
@@ -269,7 +278,7 @@ export function dashboardMetrics(input: AppState, audits: Audits, monthCount = 6
   const stake = atStakeByCurrency(state, audits);
   const potential = stake.totals.find((t) => t.currency === currency)?.amount ?? D(0);
   const excluded = stake.totals.filter((t) => t.currency !== currency).reduce((n, t) => n + t.invoices, 0);
-  const rec = recoveryStats(state.recovery, currency);
+  const rec = recoveryStats(state.recovery, currency, state);
   const needsReview = state.invoices
     .filter((i) => !i.isCredit && !isSimulated(i) && !i.voided && effectiveClassification(state, audits[i.id], audits) !== "CLEAR")
     .sort(invoiceSort);
@@ -396,13 +405,36 @@ export interface RecoveryStats {
   won: number;
 }
 
+const FURTHEST = ["credit_issued", "vendor_responded", "disputed", "flagged"];
+/**
+ * What each open case may still add to the totals. Findings on one bill can overlap (a repeat bill and a price rise on it), so the cases on a
+ * bill never add up to more than that bill, counted from the furthest along. A case never raised whose finding you have since called fine or
+ * settled adds nothing. The cases themselves are not changed.
+ */
+function openLeft(figs: { r: RecoveryRecord; f: ReturnType<typeof caseFigures> }[], state?: Pick<AppState, "invoices" | "decisions">): Map<string, Decimal> {
+  const totals = new Map((state?.invoices ?? []).map((i) => [i.id, D(i.total)]));
+  const room = new Map<string, Decimal>();
+  for (const { r, f } of figs) { const t = r.invoiceId ? totals.get(r.invoiceId) : undefined; if (t?.gt(0)) room.set(r.invoiceId!, Decimal.max((room.get(r.invoiceId!) ?? t).minus(f.resolved), 0)); }
+  const out = new Map<string, Decimal>();
+  for (const { r, f } of [...figs].sort((a, b) => FURTHEST.indexOf(a.r.status) - FURTHEST.indexOf(b.r.status))) {
+    const decided = r.findingId ? state?.decisions[r.findingId] : undefined;
+    if (!FURTHEST.includes(r.status) || (r.status === "flagged" && (decided === "dismissed" || decided === "resolved"))) continue;
+    let left = Decimal.max(f.claimed.minus(f.resolved), 0);
+    const cap = r.invoiceId ? room.get(r.invoiceId) : undefined;
+    if (cap) { left = Decimal.min(left, cap); room.set(r.invoiceId!, cap.minus(left)); }
+    out.set(r.id, left);
+  }
+  return out;
+}
+
 /** Single source of truth for recovery figures. The dashboard and the tracker must both use this. */
-export function recoveryStats(records: RecoveryRecord[], currency: Currency): RecoveryStats {
+export function recoveryStats(records: RecoveryRecord[], currency: Currency, state?: Pick<AppState, "invoices" | "decisions">): RecoveryStats {
   const mine = records.filter((r) => r.currency === currency);
   const figs = mine.map((r) => ({ r, f: caseFigures(r) }));
   const OPEN = ["flagged", "disputed", "vendor_responded", "credit_issued"];
   // Open cases count only what has not arrived yet; whatever arrived (applied credit or refund) moves to "recovered".
-  const left = (st: string[]) => sum(figs.filter(({ r }) => st.includes(r.status)).map(({ f }) => Decimal.max(f.claimed.minus(f.resolved), 0)));
+  const counted = openLeft(figs, state);
+  const left = (st: string[]) => sum(figs.filter(({ r }) => st.includes(r.status)).map(({ r }) => counted.get(r.id) ?? D(0)));
   const won = mine.filter((r) => r.status === "recovered").length;
   const resolved = won + mine.filter((r) => r.status === "dismissed").length;
   return {
@@ -496,7 +528,7 @@ export function nextActions(state: AppState, audits: Audits, now = Date.now()): 
       reason: `${top.title}${more}`,
       amount: exposure.gt(0) ? { value: exposure.toFixed(2), currency: inv.currency } : null,
       days, findings: open.length,
-      href: `/invoices/${inv.id}?finding=${encodeURIComponent(top.id)}`,
+      href: findingHref(inv.id, top.id),
       cta: urgency === "paid" ? "Review and ask for a refund" : "Review before paying",
     });
   }
@@ -523,7 +555,7 @@ export function nextActions(state: AppState, audits: Audits, now = Date.now()): 
     if (c.status === "dismissed" || c.status === "recovered") continue;
     const href = `/disputes?case=${encodeURIComponent(c.id)}`;
     const figs = caseFigures(c);
-    const owed = figs.outstanding.gt(0) ? figs.outstanding : D(c.amount);
+    const owed = figs.outstanding.gt(0) ? figs.outstanding : Decimal.max(figs.claimed.minus(figs.resolved), 0);
     const amount = owed.gt(0) ? { value: owed.toFixed(2), currency: c.currency } : null;
     // A follow-up date the user set (or an expected refund date that passed) comes first.
     const step = caseNextAction(c, today());
@@ -646,7 +678,7 @@ const fmtShortDate = (t: number) => new Date(t).toISOString().slice(0, 10);
 export interface Reminder { id: string; kind: "review" | "due" | "reply" | "renewal" | "credit"; text: string; href: string }
 
 /** In-app reminders only (nothing is emailed or pushed). Each type honours its Settings toggle. */
-export function activeReminders(state: AppState, audits: Audits, now = Date.now()): Reminder[] {
+export function activeReminders(state: AppState, audits: Audits, now = Date.now(), subs: Sub[] = []): Reminder[] {
   const r = state.settings.reminders;
   const out: Reminder[] = [];
   const day = 86_400_000;
@@ -683,7 +715,16 @@ export function activeReminders(state: AppState, audits: Audits, now = Date.now(
       const toNotice = toRenewal - notice;
       if (toRenewal < 0 || toNotice > 30) continue;
       const when = toNotice > 0 ? `Decide by ${fmtShortDate(renew - notice * day)} (${toNotice} day${toNotice === 1 ? "" : "s"})` : `The notice period has started; renewal is in ${toRenewal} day${toRenewal === 1 ? "" : "s"}`;
-      out.push({ id: `renewal:${v.id}:${c.renewalDate}`, kind: "renewal", text: `${v.name} renews on ${c.renewalDate}. ${when} if you want to cancel or renegotiate.`, href: `/vendors/${v.id}` });
+      out.push({ id: `renewal:${v.id}:${c.renewalDate}`, kind: "renewal", text: `${v.name} renews on ${c.renewalDate}. ${when} if you want to cancel or renegotiate.`, href: vendorHref(v.id) });
+    }
+  }
+  if (r.upcomingDue) {
+    // Trials about to turn into a charge, and plans you want to cancel whose last day is near.
+    for (const s of subs) {
+      if (s.mark === "cancelled" || s.lapsed) continue;
+      if (s.trialDaysLeft !== undefined && s.trialDaysLeft >= 0 && s.trialDaysLeft <= 7) out.push({ id: `trial:${s.key}:${s.trialEnds}`, kind: "renewal", text: `${s.name} trial ends ${s.trialDaysLeft === 0 ? "today" : `on ${s.trialEnds}`}. Cancel first if you don't want to be charged.`, href: "/subscriptions" });
+      const left = Math.round(((parseISO(s.cutoffDate) ?? 0) - (parseISO(today()) ?? 0)) / day);
+      if (s.mark === "cancel" && left >= 0 && left <= r.dueWithinDays) out.push({ id: `cancel:${s.key}:${s.cutoffDate}`, kind: "renewal", text: `Cancel ${s.name} by ${s.cutoffDate} to avoid the next charge`, href: "/subscriptions" });
     }
   }
   if (r.vendorReply) {

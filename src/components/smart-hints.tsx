@@ -15,6 +15,7 @@ import { disputeStats } from "@/lib/dispute-analytics";
 import { expectedBills, intervalWords } from "@/lib/expected-bills";
 import { fmtDate } from "@/lib/format";
 import type { AuditFinding, ExceptionRuleId } from "@/lib/types";
+import { vendorHref } from "@/lib/private-ref";
 
 /** Checks that can be switched off per vendor, so a repeat "this is fine" can become a standing rule. */
 const REMEMBERABLE = new Set<string>(["price_history", "unexpected_fee"]);
@@ -63,7 +64,7 @@ export function MissingBillNote() {
   return (
     <p className="mx-auto flex w-fit max-w-full items-center gap-2 rounded-full bg-card/80 px-4 py-2 text-center text-xs text-muted-foreground" data-testid="missing-bill">
       <BellRing className="size-3.5 shrink-0 text-warn" aria-hidden />
-      <span><Link href={`/vendors/${top.vendorId}`} className="font-medium text-foreground underline-offset-4 hover:underline">{top.vendorName}</Link> usually bills {intervalWords(top.intervalDays)}. The one due {fmtDate(top.expectedOn)} has not arrived{late.length > 1 ? `, and ${late.length - 1} more ${late.length === 2 ? "is" : "are"} late` : ""}.</span>
+      <span><Link href={vendorHref(top.vendorId)} className="font-medium text-foreground underline-offset-4 hover:underline">{top.vendorName}</Link> usually bills {intervalWords(top.intervalDays)}. The one due {fmtDate(top.expectedOn)} has not arrived{late.length > 1 ? `, and ${late.length - 1} more ${late.length === 2 ? "is" : "are"} late` : ""}.</span>
     </p>
   );
 }

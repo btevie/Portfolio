@@ -78,7 +78,7 @@ export function CycleAnalytics() {
   const cells = (r: CycleRow, name: string) => [name, r.cases, days(r.responseDays), days(r.settleDays), pct(r.realization), pct(r.netYield), formatMoney(r.back, cur)];
   const head = ["", "Cases", "Reply", "Settled", "Promise kept", "Net yield", "Back"];
   return (
-    <Disclosure className="mt-3" title="Recovery analytics" subtitle={`Reply times, settlement and yield (${cur})`}>
+    <Disclosure title="Recovery analytics" subtitle={`Reply times, settlement and yield (${cur})`}>
       <div className="space-y-5">
         <Table caption="By vendor" head={["Vendor", ...head.slice(1)]} rows={[cells(a.overall, a.overall.key), ...a.byVendor.map((r) => cells(r, r.key))]} />
         <Table caption="By finding type" head={["Finding type", ...head.slice(1)]} rows={a.byType.map((r) => cells(r, typeName(r.key)))} />

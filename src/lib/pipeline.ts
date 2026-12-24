@@ -23,16 +23,17 @@ const memo = new WeakMap<AppState, Analysis>();
 export function analyze(state: AppState): Analysis {
   const hit = memo.get(state);
   if (hit) return hit;
-  const audits = auditAll(state);
+  let audited: Audits | null = null; // screens that only need coverage or dates never pay for the audit
+  const audit = () => (audited ??= auditAll(state));
   const signals = new Map<string, PrimarySignal | null>();
   const maps = new Map<string, CoverageRow[]>();
   let cliffs: { asOf: string; list: Cliff[] } | null = null;
   const a: Analysis = {
-    audits,
+    get audits() { return audit(); },
     signalFor(id) {
       if (signals.has(id)) return signals.get(id)!;
-      const inv = state.invoices.find((i) => i.id === id), audit = audits[id];
-      const sig = inv && audit && !inv.isCredit ? primarySignal(inv, audit.findings.filter((f) => isOpen(state, f, audits)), { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices }) : null;
+      const audits = audit(), inv = state.invoices.find((i) => i.id === id), own = audits[id];
+      const sig = inv && own && !inv.isCredit ? primarySignal(inv, own.findings.filter((f) => isOpen(state, f, audits)), { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices }) : null;
       signals.set(id, sig);
       return sig;
     },

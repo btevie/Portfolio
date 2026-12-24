@@ -9,8 +9,6 @@ import { cleanText } from "./sanitize";
 import { buildOrigin } from "./origin";
 import { MAX_NUMBER_CHARS, MAX_VENDOR_CHARS, type ExtractedInvoice, MAX_DESC_CHARS } from "./types";
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-
 /** Turns reviewed extraction output into a stored Invoice, matching or creating the vendor. */
 export function buildInvoice(e: ExtractedInvoice, state: AppState, createdAt = Date.now(), fileName = ""): { invoice: Invoice; newVendor?: Vendor } {
   // The review form can hand back edited text, so sanitize here as well as in the parsers.
@@ -19,7 +17,7 @@ export function buildInvoice(e: ExtractedInvoice, state: AppState, createdAt = D
   let vendor = resolveVendor(vendorName, state.vendors);
   let newVendor: Vendor | undefined;
   if (!vendor) {
-    vendor = newVendor = { id: `v-${slug(vendorName)}-${createdAt.toString(36)}-${newId().slice(0, 6)}`, name: vendorName, category: "Other", billing: "fixed", monitoring: { enabled: true, notify: true } };
+    vendor = newVendor = { id: `v-${createdAt.toString(36)}-${newId().slice(0, 6)}`, name: vendorName, category: "Other", billing: "fixed", monitoring: { enabled: true, notify: true } };
   }
   const aliasNote = vendorName && normalizeVendor(vendorName) !== normalizeVendor(vendor.name) ? `The document names the vendor "${vendorName}"; it is filed under ${vendor.name}, which you linked it to.` : "";
   const id = `inv-up-${createdAt.toString(36)}-${newId().slice(0, 8)}`;

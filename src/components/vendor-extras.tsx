@@ -8,6 +8,7 @@ import { vendorScorecard } from "@/lib/insights";
 import { linkSuggestions } from "@/lib/ap/vendor-links";
 import type { Vendor } from "@/lib/types";
 import { Button, fieldClass } from "@/components/ui";
+import { vendorHref } from "@/lib/private-ref";
 
 /** What the findings on this vendor add up to, in numbers. Never a verdict on the vendor. */
 export function VendorScorecard({ vendor }: { vendor: Vendor }) {
@@ -37,7 +38,7 @@ export function DuplicateVendors() {
           const key = `${p.keep.id}:${p.drop.id}`;
           return (
             <li key={key} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-              <span className="min-w-0"><Link href={`/vendors/${p.drop.id}`} className="font-medium hover:underline">{p.drop.name}</Link> → <Link href={`/vendors/${p.keep.id}`} className="font-medium hover:underline">{p.keep.name}</Link>{p.reasons.map((r) => <span key={r} className={`block text-xs ${p.strength === "check" ? "text-warn" : "text-muted-foreground"}`}>{r}</span>)}</span>
+              <span className="min-w-0"><Link href={vendorHref(p.drop.id)} className="font-medium hover:underline">{p.drop.name}</Link> → <Link href={vendorHref(p.keep.id)} className="font-medium hover:underline">{p.keep.name}</Link>{p.reasons.map((r) => <span key={r} className={`block text-xs ${p.strength === "check" ? "text-warn" : "text-muted-foreground"}`}>{r}</span>)}</span>
               {asking === key
                 ? <span className="flex gap-2"><Button size="sm" variant="primary" onClick={() => { const e = actions.mergeVendors(p.keep.id, p.drop.id); setMergeErr(e ?? ""); setAsking(null); }}>Yes, merge into {p.keep.name}</Button><Button size="sm" onClick={() => setAsking(null)}>Cancel</Button></span>
                 : <Button size="sm" onClick={() => setAsking(key)}>Merge…</Button>}

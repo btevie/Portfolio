@@ -4,6 +4,7 @@ import { paymentStatusAt } from "./data/selectors";
 import { cadenceOf, type Cadence } from "./subs/engine";
 import { realBills } from "./parity/bills";
 import type { AppState, Currency, Invoice, ISODate } from "./types";
+import { vendorHref } from "./private-ref";
 
 /**
  * Vendor and cycle coverage: for each vendor that bills on a rhythm, which months were billed, how much of each was settled,
@@ -68,7 +69,7 @@ export function cliffsFor(state: AppState, vendorId: string, asOf: ISODate, hori
     const t = date ? parseISO(date) : null, now = parseISO(asOf);
     if (!date || t === null || now === null) return;
     const d = daysBetween(now, t);
-    if (d >= 0 && d <= horizon) out.push({ kind, date, daysUntil: d, label, href: `/vendors/${vendorId}` });
+    if (d >= 0 && d <= horizon) out.push({ kind, date, daysUntil: d, label, href: vendorHref(vendorId) });
   };
   push("renewal", c.renewalDate, `${v.name} renews`);
   if (c.renewalDate && c.noticeDays) {

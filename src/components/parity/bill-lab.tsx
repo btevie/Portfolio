@@ -20,7 +20,7 @@ export function BillLab({ inv }: { inv: Invoice }) {
   const open = findings.filter((f) => !f.informational && isOpen(state, f, audits));
   const category = billCategory(inv, state.vendors.find((v) => v.id === inv.vendorId));
   return (
-    <div className="mb-4 space-y-3">
+    <div className="mb-4 space-y-4">
       <Disclosure title="Compare rates and usage" subtitle="What-if: earlier, agreed or tariff prices. Nothing is saved"><Simulator inv={inv} /></Disclosure>
       <Disclosure title="Forensic X-ray: proof breakdown" subtitle="Every sum recomputed, plus a summary safe to share"><XRay inv={inv} findings={findings} open={open} /></Disclosure>
       <Disclosure title="Letters, scripts and cancellation" subtitle={`${CATEGORY_LABEL[category]} · ${open.length ? `${open.length} open finding${open.length === 1 ? "" : "s"}` : "no open findings"}`}><Scripts inv={inv} open={open} /></Disclosure>

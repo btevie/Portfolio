@@ -1,4 +1,5 @@
 "use client";
+import { stillClaimed } from "@/lib/recovery";
 import { useAudited } from "@/lib/data/hooks";
 import { DisputeOutcomes } from "@/components/insights-panels";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
@@ -47,7 +48,7 @@ function CreditWaitList({ records }: { records: RecoveryRecord[] }) {
   if (!waits.length) return null;
   const aged = waits.filter((w) => w.band !== "waiting").length;
   return (
-    <Disclosure className="mb-3 ring-1 ring-line" title={`Waiting on a credit or refund (${waits.length})`} subtitle={aged ? `${aged} promised more than ${CREDIT_WAIT_NUDGE} days ago` : "Promised, not received yet"} defaultOpen={aged > 0}>
+    <Disclosure className="mb-4 ring-1 ring-line" title={`Waiting on a credit or refund (${waits.length})`} subtitle={aged ? `${aged} promised more than ${CREDIT_WAIT_NUDGE} days ago` : "Promised, not received yet"} defaultOpen={aged > 0}>
       <ul data-testid="credit-waits" className="divide-y divide-border/60 px-4 pb-3 text-sm">
         {waits.map((w) => (
           <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -85,7 +86,7 @@ const PAGE_SIZE = 8;
 export function Recovery() {
   const state = useAppState();
   const cur = state.settings.currency;
-  const stats = useMemo(() => recoveryStats(state.recovery, cur), [state.recovery, cur]);
+  const stats = useMemo(() => recoveryStats(state.recovery, cur, state), [state, cur]);
   function openReport(redact: boolean) {
     openBlobInTab(savingsReportHtml(state, auditAll(state), { redact }));
   }
@@ -120,13 +121,13 @@ export function Recovery() {
   const at = Math.min(page, pages);
   const list = matched.slice((at - 1) * size, at * size);
   const show = (f: Filter) => { setFilter(f); setLateOnly(false); setPage(1); };
-  const otherCur = open.filter((r) => r.currency !== cur);
+  const otherCur = open.filter((r) => r.currency !== cur && r.status !== "recovered");
   const money = (v: { toFixed: (n: number) => string }) => formatMoney(v.toFixed(2), cur);
   const held = pendingWithVendor(state.recovery, state.invoices, cur);
 
   return (
     <div className="mx-auto max-w-xl lg:max-w-none">
-      <div className="mb-5">
+      <div className="mb-4">
         <h1 className="text-3xl font-semibold tracking-tight">Disputes</h1>
         <p className="mt-1 text-sm text-muted-foreground">See what you have asked for and what you got back.</p>
       </div>
@@ -135,8 +136,8 @@ export function Recovery() {
       <ClawbackWatch />
       <CaseChainPanel />
       <CreditWaitList records={state.recovery} />
-      <div className="grid grid-cols-1 gap-3">
-        <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4">
+        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
           <div role="group" aria-label="Dispute counts" className={cn("grid grid-cols-3 gap-1 rounded-[1.5rem] bg-muted p-1.5", state.recovery.length === 0 && "lg:col-span-2")}>
             {([FILTERS[0], FILTERS[2], FILTERS[1]] as const).map((f) => (
               <motion.button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => show(f.value)} whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }}
@@ -185,7 +186,7 @@ export function Recovery() {
 
           {otherCur.length > 0 && (
             <p role="note" className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground lg:col-span-2">
-              {otherCur.length} open case{otherCur.length === 1 ? " is" : "s are"} in other currencies, so {otherCur.length === 1 ? "it isn't" : "they aren't"} in the {cur} totals: {[...new Set(otherCur.map((r) => r.currency))].map((c) => `${formatMoney(otherCur.filter((r) => r.currency === c).reduce((t, r) => t.plus(D(r.amount)), D(0)), c)}`).join(", ")}. Overbill never converts currencies.
+              {otherCur.length} open case{otherCur.length === 1 ? " is" : "s are"} in other currencies, so {otherCur.length === 1 ? "it isn't" : "they aren't"} in the {cur} totals: {[...new Set(otherCur.map((r) => r.currency))].map((c) => `${formatMoney(otherCur.filter((r) => r.currency === c).reduce((t, r) => t.plus(stillClaimed(r).left), D(0)), c)}`).join(", ")}. Overbill never converts currencies.
             </p>
           )}
         </div>
@@ -219,11 +220,11 @@ export function Recovery() {
           {sel.on && <BulkBar selected={picked.length} total={matched.length} onAll={sel.all} onClear={sel.clear} actions={bulkActions} />}
 
           {state.recovery.length === 0 ? (
-            <Card className="mt-3"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
+            <Card className="mt-4"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
           ) : list.length === 0 ? (
             <div className="mt-3 space-y-3 rounded-xl bg-card px-4 py-6"><p className="text-center text-sm text-muted-foreground">{lateOnly ? "No overdue follow-ups here." : `No ${filter === "resolved" ? "resolved" : "open"} disputes.`}</p><ContinueOn bare title="Try this instead" steps={[...(lateOnly ? [{ id: "all-open", label: "Show every case in this list", count: groups[filter].length, onClick: () => setLateOnly(false) }] : []), ...(filter !== "all" && groups.all.length ? [{ id: "all", label: "Show all disputes", count: groups.all.length, onClick: () => show("all") }] : []), ...(filter === "resolved" && groups.pending.length ? [{ id: "pending", label: "See your open disputes", count: groups.pending.length, onClick: () => show("pending") }] : []), ...(filter === "pending" && groups.resolved.length ? [{ id: "resolved", label: "Look back at closed cases", count: groups.resolved.length, onClick: () => show("resolved") }] : []), { id: "upload", label: "Check another bill", href: "/invoices/new" }].slice(0, 3)} /></div>
           ) : (
-            <div className="mt-3 rounded-xl bg-card px-4">
+            <div className="mt-4 rounded-xl bg-card px-4">
               <ul aria-label="Cases" className="divide-y divide-border">
                 <AnimatePresence mode="popLayout" initial={false}>{list.map((r) => <CaseRow key={r.id} r={r} onOpen={() => setOpenId(r.id)} select={sel.on ? <RowCheck checked={sel.ids.has(r.id)} onChange={() => sel.toggle(r.id)} label={`Select case ${r.title}`} /> : null} />)}</AnimatePresence>
               </ul>
@@ -243,7 +244,7 @@ export function Recovery() {
           )}
 
           {dismissed.length > 0 && (
-            <Disclosure className="mt-3" title="Dismissed" subtitle="Cases that turned out to be fine" aside={<span className="num text-sm text-muted-foreground">{dismissed.length}</span>}>
+            <Disclosure className="mt-4" title="Dismissed" subtitle="Cases that turned out to be fine" aside={<span className="num text-sm text-muted-foreground">{dismissed.length}</span>}>
               <ul className="divide-y divide-line">
                 {dismissed.map((r) => (
                   <li key={r.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">

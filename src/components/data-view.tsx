@@ -1,4 +1,5 @@
 "use client";
+import { keepPreRestoreCopy } from "@/lib/pre-restore";
 import { withBom } from "@/lib/download";
 import { readSnapshot, type Snapshot } from "@/lib/data/snapshot";
 import { downloadBlob } from "@/lib/download";
@@ -20,6 +21,7 @@ import { buildAuditReceipt, receiptJson } from "@/lib/audit-digest";
 import { exportFixture } from "@/lib/sanitized-fixture";
 import { exceptionPack } from "@/lib/exception-export";
 import { inspectWorkspace, workspaceFile } from "@/lib/guard/sovereignty";
+import { restoreRecon } from "@/lib/recon/store";
 import { subActions, useSubStore } from "@/lib/subs/store";
 import { moneyActions, useMoneyStore } from "@/lib/money/store";
 import { restoreLeverage, useLeverage, useRateCards, useSeals, useTimeline } from "@/lib/leverage-store";
@@ -133,7 +135,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
     setMsg({ ok: true, text: `Review copy downloaded: ${r.copy.bills.length} bill${r.copy.bills.length === 1 ? "" : "s"}, names and numbers masked.${r.leftOut.medical ? ` ${r.leftOut.medical} medical bill${r.leftOut.medical === 1 ? " was" : "s were"} left out.` : ""} It cannot be imported back.` });
   }
 
-  const workspaceExtras = useRef<{ subscriptions?: unknown; money?: unknown; leverage?: unknown } | null>(null);
+  const workspaceExtras = useRef<{ subscriptions?: unknown; money?: unknown; leverage?: unknown; recon?: unknown } | null>(null);
   const selection = useRef(0); // each file choice gets a number; a read that finishes after a newer choice is ignored
   const unlockRun = useRef(0); // bumped on cancel so a decryption that finishes afterwards is ignored
   function cancelUnlock() { unlockRun.current++; setLocked(null); setUnlockWith(""); }
@@ -152,7 +154,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
     const insp = inspectWorkspace(raw);
     if (!insp.ok && insp.reason !== "not-a-workspace") { setMsg({ ok: false, text: insp.message }); return; }
     const ws = insp.ok ? insp.ws : null;
-    workspaceExtras.current = ws ? { subscriptions: ws.subscriptions, money: ws.money, leverage: ws.leverage } : null;
+    workspaceExtras.current = ws ? { subscriptions: ws.subscriptions, money: ws.money, leverage: ws.leverage, recon: ws.recon } : null;
     if (ws) raw = ws.state;
     const parsed = parseStoredState(raw);
     const note = ws ? [ws.integrity === "verified" ? "Checksum verified." : "This older backup has no checksum to verify.", ws.exportedAt ? `Saved ${ws.exportedAt.slice(0, 10)}.` : "", ws.problem ?? ""].filter(Boolean).join(" ") : undefined;
@@ -171,7 +173,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
     const insp = inspectWorkspace(raw);
     if (!insp.ok && insp.reason !== "not-a-workspace") { setMsg({ ok: false, text: insp.message }); return; }
     const ws = insp.ok ? insp.ws : null;
-    workspaceExtras.current = ws ? { subscriptions: ws.subscriptions, money: ws.money, leverage: ws.leverage } : null;
+    workspaceExtras.current = ws ? { subscriptions: ws.subscriptions, money: ws.money, leverage: ws.leverage, recon: ws.recon } : null;
     if (ws) raw = ws.state;
     const parsed = parseStoredState(raw);
     const note = ws ? [ws.integrity === "verified" ? "Checksum verified." : "This older backup has no checksum to verify.", ws.exportedAt ? `Saved ${ws.exportedAt.slice(0, 10)}.` : "", ws.problem ?? ""].filter(Boolean).join(" ") : undefined;
@@ -235,7 +237,7 @@ export function DataView({ embedded }: { embedded?: boolean }) {
         <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
           <Button onClick={() => setPending(null)}>Cancel</Button>
           <Button onClick={() => backup()}>Download current data first</Button>
-          <Button variant="primary" onClick={() => { if (!pending) return; const res = actions.importBackup(pending.raw); const extra = workspaceExtras.current; if (res && extra) { if (extra.subscriptions !== undefined && extra.subscriptions !== null) subActions.replace(extra.subscriptions); if (extra.money !== undefined) moneyActions.replace(extra.money); if (extra.leverage !== undefined) void restoreLeverage(extra.leverage); } workspaceExtras.current = null; setMsg(res ? { ok: true, text: res.dropped ? `Backup restored. ${res.dropped} invalid or repeated record${res.dropped === 1 ? " was" : "s were"} skipped.` : "Backup restored." } : { ok: false, text: "That file is not an Overbill backup. Nothing was changed." }); setPending(null); }}>Replace my data</Button>
+          <Button variant="primary" onClick={async () => { if (!pending) return; const raw = pending.raw, extra = workspaceExtras.current; setPending(null); if (!(await keepPreRestoreCopy())) { setPending(pending); return; } const res = actions.importBackup(raw); if (res && extra) { if (extra.subscriptions !== undefined && extra.subscriptions !== null) subActions.replace(extra.subscriptions); if (extra.money !== undefined) moneyActions.replace(extra.money); if (extra.leverage !== undefined) void restoreLeverage(extra.leverage); if (extra.recon !== undefined) restoreRecon(extra.recon); } workspaceExtras.current = null; setMsg(res ? { ok: true, text: res.dropped ? `Backup restored. ${res.dropped} invalid or repeated record${res.dropped === 1 ? " was" : "s were"} skipped.` : "Backup restored." } : { ok: false, text: "That file is not an Overbill backup. Nothing was changed." }); setPending(null); }}>Replace my data</Button>
         </div>
       </Modal>
       <Modal open={confirmSnapshot && !exportWarn} onClose={() => setConfirmSnapshot(false)} title="Replace your data with the earlier copy?">

@@ -1,11 +1,21 @@
 /* Overbill service worker: lets the app open offline. It only caches pages and static files from this same origin,
  * never anything you typed or uploaded (that lives in the browser's own storage, not in these caches). */
-const VERSION = "overbill-v5"; // bumped so every older cache is deleted on activate
+const VERSION = "overbill-v7"; // bumped so every older cache is deleted on activate
 const PAGES = `${VERSION}-pages`;
 const STATIC = `${VERSION}-static`;
 
+// Each saved page is useless without its scripts and styles, so the ones it names are saved with it.
+const precache = async (path) => {
+  const res = await fetch(path);
+  if (!res.ok) return;
+  const html = await res.clone().text();
+  await (await caches.open(PAGES)).put(path, res);
+  const files = await caches.open(STATIC);
+  await Promise.all([...new Set(html.match(/\/_next\/static\/[^"'\\\s]+\.(?:js|css|woff2)/g) || [])].map((u) => files.add(u).catch(() => {})));
+};
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(PAGES).then((c) => Promise.all(["/dashboard", "/invoices", "/invoices/new", "/disputes", "/vendors"].map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
+  event.waitUntil(Promise.all(["/dashboard", "/invoices", "/invoices/new", "/disputes", "/vendors", "/todo", "/findings", "/triage", "/pay-run", "/payments", "/reconcile", "/subscriptions", "/settings", "/data", "/outlook", "/offline.html"].map((u) => precache(u).catch(() => {}))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -30,7 +40,7 @@ self.addEventListener("fetch", (event) => {
         const saved = new Promise((resolve) => setTimeout(async () => { const hit = await caches.match(req); if (hit) resolve(hit); }, 2500));
         return Promise.race([live, saved]);
       })()
-        .catch(async () => (await caches.match(req)) || (await caches.match("/dashboard")) || new Response("You are offline, and this page has not been opened before.", { status: 503, headers: { "content-type": "text/plain" } })),
+        .catch(async () => (await caches.match(req)) || (await caches.match(req, { ignoreSearch: true })) || (await caches.match("/offline.html")) || new Response("You are offline, and this page has not been opened before.", { status: 503, headers: { "content-type": "text/plain" } })),
     );
     return;
   }

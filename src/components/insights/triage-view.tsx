@@ -1,4 +1,5 @@
 "use client";
+import { QueueTabs } from "@/components/queue-tabs";
 import Link from "next/link";
 import { isTypingTarget } from "@/lib/keys";
 import { useCallback, useEffect, useState } from "react";
@@ -49,6 +50,7 @@ export function TriageView() {
   return (
     <>
       <PageHeader title="Triage" description="A approve · D dispute · S snooze 7 days · E edit. Approving records your decision; it pays nothing." />
+      <QueueTabs current="/triage" />
       <p role="status" className="mb-3 min-h-11 text-sm">{last && <>{last.text}. <button type="button" className="min-h-11 font-semibold text-primary hover:underline" onClick={() => { actions.setTriage(last.id, null); setLast(null); }}>Undo</button></>}</p>
       {!inv ? <Card><EmptyState icon={Inbox} title={total ? `All ${total} decided or snoozed` : "Nothing to decide"} action={<div className="flex w-full flex-col items-center gap-3"><LinkButton href="/pay-run">Go to Pay run</LinkButton><ContinueFromData ctx={{ skip: ["/triage", "/pay-run"] }} bare /></div>}>Nothing is waiting for a decision.</EmptyState></Card> : (
         <Card className="p-5" data-testid="triage-card">

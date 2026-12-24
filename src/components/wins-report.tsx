@@ -23,7 +23,7 @@ export function WinsReport() {
     const currency = state.settings.currency;
     const cases = state.recovery.filter((r) => (sample ? true : r.source !== "demo"));
     const scoped = { ...state, invoices: state.invoices.filter((i) => i.isCredit || ids.has(i.id)), recovery: cases };
-    const stats = recoveryStats(cases, currency);
+    const stats = recoveryStats(cases, currency, state);
     const noCase = stakeSplit(scoped, audits).find((t) => t.currency === currency)?.noCase ?? D(0);
     const wins = actionQueue(scoped, audits).filter((q) => ids.has(q.invoice.id) && q.invoice.currency === currency && D(q.finding.amountAtRisk).gt(0))
       .sort((a, b) => D(b.finding.amountAtRisk).comparedTo(D(a.finding.amountAtRisk))).slice(0, 3)

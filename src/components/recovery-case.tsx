@@ -1,4 +1,6 @@
 "use client";
+import { copySensitive } from "@/lib/clipboard";
+import { useAudited } from "@/lib/data/hooks";
 import { Owl } from "@/components/ui/owl";
 import { senderName } from "@/lib/sender";
 import { CaseClockPanel } from "@/components/parity/case-clock-panel";
@@ -14,7 +16,7 @@ import { formatMoney } from "@/lib/audit/money";
 import { today } from "@/lib/data/selectors";
 import { actions, useAppState } from "@/lib/data/store";
 import { fmtDate, STATUS_LABEL } from "@/lib/format";
-import { caseAging, caseFigures, MILESTONES, nextAction, suggestedUpdate, type EventInput } from "@/lib/recovery";
+import { caseAging, caseFigures, MILESTONES, nextAction, suggestedUpdate, type EventInput, formalNoticeOn } from "@/lib/recovery";
 import type { RecoveryEvent, RecoveryRecord } from "@/lib/types";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,11 +25,15 @@ import { readReply } from "@/lib/reply-coach";
 import { SettlementPanel } from "@/components/domain/settlement-panel";
 import { CaseProofs } from "@/components/case-proofs";
 import { OutcomePanel } from "@/components/dispute-outcome-panel";
-import { escalationFor } from "@/lib/escalation";
+import { bodyFor } from "@/lib/escalation";
 import { disputeAging, STAGE_LABEL } from "@/lib/dispute-aging";
-import { Button, Field, fieldClass, Pill } from "@/components/ui";
+import { Button, Disclosure, Field, fieldClass, Pill } from "@/components/ui";
+import { caseFileText } from "@/lib/case-file";
+import { downloadBlob } from "@/lib/download";
 import { LoopSteps } from "@/components/loop-steps";
 import { loopStage } from "@/lib/loop";
+import { findingHref } from "@/lib/private-ref";
+import { vendorHref } from "@/lib/private-ref";
 
 type Kind = "contacted" | "reply" | "counter" | "promise" | "applied" | "received";
 const KINDS: { id: Kind; label: string; icon: typeof Send }[] = [
@@ -44,8 +50,50 @@ const EVENT_LABEL: Record<RecoveryEvent["kind"], string> = {
 };
 const TONE: Record<string, "ok" | "warn" | "info" | "neutral"> = { recovered: "ok", credit_issued: "ok", dismissed: "neutral", flagged: "warn" };
 
+/** One suggested letter per case, for the rung the recorded dates put it on. */
+/** A copy button that says whether it worked. */
+function CopyText({ text, children, className, variant }: { text: string; children: string; className?: string; variant?: "secondary" }) {
+  const [said, setSaid] = useState("");
+  return <><Button size="sm" variant={variant} className={className} onClick={() => { void copySensitive(text).then(() => setSaid("Copied"), () => setSaid("Could not copy")); }}>{children}</Button><span role="status" className="ml-2 text-xs text-muted-foreground">{said}</span></>;
+}
+
+function NextLetter({ r, sender }: { r: RecoveryRecord; sender: string }) {
+  const app = useAppState();
+  const [noticeDate, setNoticeDate] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const ag = disputeAging(r, today(), { invoice: app.invoices.find((i) => i.id === r.invoiceId), sender });
+  if (!ag) return null;
+  const tone = ag.tone === "bad" ? "bg-bad-bg text-bad ring-bad-line" : ag.tone === "warn" ? "bg-warn-bg text-warn ring-warn-line" : "bg-ok-bg text-ok ring-ok-line";
+  const notice = formalNoticeOn(r);
+  const promised = r.status === "credit_issued";
+  const body = ag.template.route === "ombudsman" ? bodyFor(r.vendorName, r.title) : null;
+  const line = promised ? "The vendor has promised a refund. No escalation is needed; record the money when it arrives."
+    : ag.replied && ag.stage !== "initial" ? "The vendor has replied. Read and record it before you escalate."
+    : ag.nextIn !== null && ag.nextIn > 0 ? `Next step, ${STAGE_LABEL[ag.stage === "initial" ? "formal_demand" : "chargeback_ombudsman"].toLowerCase()}, opens in ${ag.nextIn} day${ag.nextIn === 1 ? "" : "s"}.`
+    : ag.sentOn ? `Recommended now: ${STAGE_LABEL[ag.stage].toLowerCase()}.` : "Record the date you first contacted them to start the clock.";
+  return (
+    <section aria-label="Next letter" className="rounded-xl border border-line bg-card p-3 text-sm">
+      <p><span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${tone}`}>{ag.badge}</span></p>
+      <p className="mt-2 text-muted-foreground">{line}</p>
+      {!promised && <>
+        {body && <p className="mt-1"><a href={body.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{body.name}</a></p>}
+        <CopyText className="mt-2" text={`To: ${ag.template.to}\nSubject: ${ag.template.subject}\n\n${ag.template.body}`}>{`Copy the ${STAGE_LABEL[ag.stage].toLowerCase()} letter`}</CopyText>
+        {ag.template.notes.map((n) => <p key={n} className="mt-1 text-xs text-muted-foreground">{n}</p>)}
+        {ag.stage !== "initial" && (notice ? <p className="mt-2 text-xs text-muted-foreground">Formal notice recorded as sent on {fmtDate(notice)}.</p> : noticeDate === null
+          ? <Button size="sm" variant="secondary" className="mt-2" onClick={() => setNoticeDate(today())}>I sent the formal notice</Button>
+          : <div className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="min-w-0 flex-1 text-xs text-muted-foreground">Date you sent the notice<input type="date" max={today()} className={fieldClass} value={noticeDate} onChange={(e) => setNoticeDate(e.target.value)} /></label>
+              <Button size="sm" variant="primary" onClick={() => { const error = actions.recordRecoveryEvent(r.id, { kind: "contacted", date: noticeDate, formal: true, text: "Formal notice sent" }); setProblem(error ?? ""); if (!error) setNoticeDate(null); }}>Record</Button>
+            </div>)}
+        <p role="status" className="text-xs text-bad">{problem}</p>
+      </>}
+    </section>
+  );
+}
+
 function ReplyCoach({ r, sender }: { r: RecoveryRecord; sender: string }) {
   const [text, setText] = useState("");
+  const [note, setNote] = useState("");
   const reading = text.trim() ? readReply(text, r, sender) : null;
   return (
     <section aria-label="Vendor reply helper" className="rounded-xl border border-line bg-card p-3 text-sm">
@@ -55,9 +103,11 @@ function ReplyCoach({ r, sender }: { r: RecoveryRecord; sender: string }) {
         <div role="status" className="mt-2">
           <p className="font-medium">{reading.label}</p>
           <p className="text-muted-foreground">{reading.advice}</p>
-          {reading.draft && <Button size="sm" className="mt-2" onClick={() => { void navigator.clipboard?.writeText(`Subject: ${reading.draft!.subject}\n\n${reading.draft!.body}`); }}>Copy suggested reply</Button>}
+          <Button size="sm" variant="primary" className="mt-2 mr-2" onClick={() => { const error = actions.recordRecoveryEvent(r.id, { kind: "reply", date: today(), text: text.trim().slice(0, 1000) }); if (error) setNote(error); else { setNote(text.trim().length > 1000 ? "Saved the first 1,000 characters to the timeline." : "Saved to the timeline."); setText(""); } }}>Save this reply</Button>
+          {reading.draft && <CopyText className="mt-2" text={`Subject: ${reading.draft.subject}\n\n${reading.draft.body}`}>Copy suggested reply</CopyText>}
         </div>
       )}
+      <p role="status" className="mt-1 text-xs text-muted-foreground">{note}</p>
     </section>
   );
 }
@@ -67,6 +117,7 @@ const reveal = (el: HTMLElement | null) => { el?.scrollIntoView({ block: "neares
 
 export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another case, so a finished one leads on to the next. */ onNext?: (id: string) => void }) {
   const app = useAppState();
+  const { audits } = useAudited();
   const userName = senderName(app.user);
   const vendorExists = app.vendors.some((v) => v.id === r.vendorId); // removing sample data can leave a case whose vendor page no longer exists
   const f = caseFigures(r);
@@ -92,8 +143,8 @@ export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another
         <Pill tone={TONE[r.status] ?? "info"} className="w-fit">{STATUS_LABEL[r.status]}</Pill>
         <SheetTitle className="text-base leading-snug">{r.title}</SheetTitle>
         <SheetDescription>
-          {r.vendorId && vendorExists ? <Link href={`/vendors/${r.vendorId}`} className="text-primary hover:underline">{r.vendorName}</Link> : r.vendorName}
-          {r.invoiceId && <>, <Link href={`/invoices/${r.invoiceId}${r.findingId ? `?finding=${encodeURIComponent(r.findingId)}` : ""}`} className="text-primary hover:underline">View invoice and finding</Link></>}
+          {r.vendorId && vendorExists ? <Link href={vendorHref(r.vendorId)} className="text-primary hover:underline">{r.vendorName}</Link> : r.vendorName}
+          {r.invoiceId && <>, <Link href={r.findingId ? findingHref(r.invoiceId, r.findingId) : `/invoices/${r.invoiceId}`} className="text-primary hover:underline">View invoice and finding</Link></>}
           {!r.invoiceId && <>, Added by hand, not linked to a finding</>}
         </SheetDescription>
       </SheetHeader>
@@ -106,31 +157,7 @@ export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another
         {r.status === "recovered" && f.outstanding.lte(0) && (next && onNext
           ? <Button variant="primary" className="h-auto min-h-11 w-full py-2 whitespace-normal" onClick={() => onNext(next.id)}>Next case: {next.vendorName}, {formatMoney(next.amount, next.currency)}</Button>
           : !next && <p className="text-sm text-muted-foreground">No other cases are open.</p>)}
-        {(() => {
-          const ag = disputeAging(r, today(), { invoice: app.invoices.find((i) => i.id === r.invoiceId), sender: userName });
-          if (!ag) return null;
-          const tone = ag.tone === "bad" ? "bg-bad-bg text-bad ring-bad-line" : ag.tone === "warn" ? "bg-warn-bg text-warn ring-warn-line" : "bg-ok-bg text-ok ring-ok-line";
-          return (
-            <section aria-label="Dispute age" className="rounded-xl border border-line bg-card p-3 text-sm">
-              <p><span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${tone}`}>{ag.badge}</span></p>
-              <p className="mt-2 text-muted-foreground">{ag.nextIn !== null && ag.nextIn > 0 ? `Next step, ${STAGE_LABEL[ag.stage === "initial" ? "formal_demand" : "chargeback_ombudsman"].toLowerCase()}, opens in ${ag.nextIn} day${ag.nextIn === 1 ? "" : "s"}.` : ag.sentOn ? `Recommended now: ${STAGE_LABEL[ag.stage].toLowerCase()}.` : "Record the date you first contacted them to start the clock."}</p>
-              <Button size="sm" className="mt-2" onClick={() => { void navigator.clipboard?.writeText(`To: ${ag.template.to}\nSubject: ${ag.template.subject}\n\n${ag.template.body}`); }}>Copy the {STAGE_LABEL[ag.stage].toLowerCase()} letter</Button>
-              {ag.template.notes.map((n) => <p key={n} className="mt-1 text-xs text-muted-foreground">{n}</p>)}
-            </section>
-          );
-        })()}
-        {(() => {
-          const esc = escalationFor(r, today(), userName);
-          if (!esc || esc.stage === "closed") return null;
-          return (
-            <section aria-label="Escalation" className="rounded-xl border border-line bg-card p-3 text-sm">
-              <p className="font-semibold">{esc.headline}</p>
-              <p className="mt-1 text-muted-foreground">{esc.detail}</p>
-              {esc.body && <p className="mt-1"><a href={esc.body.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{esc.body.name}</a></p>}
-              {esc.letter && <Button size="sm" className="mt-2" onClick={() => { void navigator.clipboard?.writeText(`Subject: ${esc.letter!.subject}\n\n${esc.letter!.body}`); }}>Copy this letter</Button>}
-            </section>
-          );
-        })()}
+        <NextLetter r={r} sender={userName} />
         <LoopSteps stage={loopStage(r)} showCount />
         <CaseClockPanel r={r} />
         {r.status !== "recovered" && r.status !== "dismissed" && <ReplyCoach r={r} sender={userName} />}
@@ -158,7 +185,9 @@ export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another
 
         {r.status !== "dismissed" && (f.applied.gt(0) || f.received.gt(0)) && <CorrectionForm key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
 
-        {!done && <ToneExport r={r} sender={userName} />}
+        {r.sentMessage && <Disclosure title="Message you sent" subtitle="As it was when you recorded it"><p className="text-sm break-words whitespace-pre-wrap">{r.sentMessage}</p></Disclosure>}
+        <Button onClick={() => downloadBlob(caseFileText(r, app.invoices.find((i) => i.id === r.invoiceId), audits[r.invoiceId ?? ""]?.findings.find((x) => x.id === r.findingId)), "overbill-case.txt", "text/plain")}>Download case evidence</Button>
+        {!done && <Disclosure title="Other wordings" subtitle="The same ask in another tone"><ToneExport r={r} sender={userName} /></Disclosure>}
         <ShareProof r={r} />
         {act && (
           <section aria-label="Next action" className={`rounded-xl border p-3.5 ${act.tone === "bad" ? "border-bad/40 bg-bad-bg" : "bg-muted/40"}`}>
@@ -197,7 +226,7 @@ export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another
               {events.map((e) => (
                 <li key={e.id} className="relative">
                   <span aria-hidden className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-card bg-primary" />
-                  <p className="text-sm font-medium">{EVENT_LABEL[e.kind]}{e.amount && <span className="num ml-2 font-semibold text-ok">{formatMoney(e.amount, r.currency)}</span>}</p>
+                  <p className="text-sm font-medium">{e.formal ? "You sent a formal notice" : EVENT_LABEL[e.kind]}{e.amount && <span className="num ml-2 font-semibold text-ok">{formatMoney(e.amount, r.currency)}</span>}</p>
                   <p className="text-xs text-muted-foreground">{fmtDate(e.date ?? localISODate(new Date(e.at)))}{!e.date && !Number.isNaN(Date.parse(e.at)) ? `, ${new Date(e.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}{e.kind === "credit_issued" && e.date ? " (expected)" : ""}{e.reference ? `, Ref ${e.reference}` : ""}</p>
                   {e.text && e.kind !== "status" && <p className="mt-1 text-sm break-words whitespace-pre-wrap">{e.text}</p>}
                   {e.kind === "status" && <p className="mt-0.5 text-xs text-muted-foreground">{e.text}</p>}

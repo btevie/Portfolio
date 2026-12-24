@@ -15,7 +15,7 @@ export function SavingsCard() {
   const cur = state.settings.currency;
   // Scripted demo cases are not the person's money: leave them out so a card is never shared with example figures.
   const mine = useMemo(() => state.recovery.filter((r) => r.source !== "demo"), [state.recovery]);
-  const stats = useMemo(() => recoveryStats(mine, cur), [mine, cur]);
+  const stats = useMemo(() => recoveryStats(mine, cur, state), [mine, cur, state]);
   const real = state.invoices.filter((i) => i.source === "upload" && !i.isCredit);
   // Cases already include what is disputed; add only the flagged money that has no case, so nothing is counted twice.
   const { audits } = useAudited();

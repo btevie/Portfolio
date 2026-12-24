@@ -11,10 +11,11 @@ import { FeedbackLink } from "@/components/feedback-link";
 import { setDemoLaunched, useDemoLaunched } from "@/lib/demo-flag";
 import { actions, useAppState } from "@/lib/data/store";
 import { ParallaxRoot } from "@/components/landing/parallax";
+import { HERO_SUMMARY, HERO_TRUST } from "@/components/landing/copy";
 
 const LINES = [["Catch", "the"], ["overcharge"], ["before", "you", "pay", "it."]];
 const NAV = [["How it works", "/how-it-works", ""], ["Pricing", "/pricing", ""], ["Privacy", "/privacy", ""]] as const;
-const TRUST = [[Calculator, "See the exact sum behind every flag"], [ShieldCheck, "Files you add are read in your browser"], [FileText, "Copy a ready-to-send dispute note"]] as const;
+const TRUST = [[Calculator, HERO_TRUST[0]], [ShieldCheck, HERO_TRUST[1]], [FileText, HERO_TRUST[2]]] as const;
 
 export function Hero() {
   const launched = useDemoLaunched();
@@ -61,7 +62,7 @@ export function Hero() {
             ))}
           </h1>
           <motion.p {...rise(0.85)} className="mt-5 max-w-[46ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">
-            For freelancers and small businesses: catch double charges, wrong rates and VAT errors on supplier invoices, to the cent, with the dispute note written for you. Read in your browser: no upload, no account.
+            {HERO_SUMMARY} Files you add here are read in your browser, no account needed. <Link href="/privacy" className="underline underline-offset-4">What does reach our server</Link>.
           </motion.p>
 
           <motion.div {...rise(1)} className="mt-8 max-w-[34rem] sm:mt-10">

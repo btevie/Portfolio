@@ -3,7 +3,7 @@ import { daysBetween, parseISO } from "./audit/normalize";
 import { REFUND_WINDOW_DAYS } from "./direct-debit";
 import { bodyFor } from "./escalation";
 import { reviewCase } from "./parity/case-clock";
-import { eventDay } from "./recovery";
+import { eventDay, FORMAL_NOTICE_DATE, formalNoticeOn, stillClaimed } from "./recovery";
 import type { ISODate, Invoice, RecoveryRecord } from "./types";
 
 /** Days since first contact at which the next rung opens. Suggested rhythm, not legal deadlines. */
@@ -69,31 +69,35 @@ export function disputeAging(r: RecoveryRecord, asOf: ISODate, opts: { invoice?:
 }
 
 function templateFor(r: RecoveryRecord, stage: AgingStage, sentOn: ISODate | null, inv: Invoice | undefined, sender: string, rail: PayRail | undefined, asOf: ISODate): AgingTemplate {
-  const amount = formatMoney(r.amount, r.currency);
+  const { left: owed, returned } = stillClaimed(r);
+  const amount = formatMoney(owed.toFixed(2), r.currency);
+  const partly = returned.gt(0) ? ` (${formatMoney(returned.toFixed(2), r.currency)} of the ${formatMoney(r.amount, r.currency)} I claimed has already been returned)` : "";
   const sign = sender ? `\n\nKind regards,\n${sender}` : "\n\nKind regards";
   const ref = inv ? ` (invoice ${inv.number} dated ${inv.date})` : "";
   const first = sentOn ?? "[date of first message]";
+  const notice = formalNoticeOn(r) ?? FORMAL_NOTICE_DATE;
   if (stage === "initial") {
     return { route: "initial", to: r.vendorName, subject: `Please check ${inv ? `invoice ${inv.number}` : "a charge"}: ${r.title}`,
-      body: `Dear ${r.vendorName},\n\nI checked my bill${ref} and found a possible error: ${r.title}. The amount at stake is ${amount}.\n\nPlease review it and send a corrected invoice or credit note, or explain the charge in writing.${sign}`,
+      body: `Dear ${r.vendorName},\n\nI checked my bill${ref} and found a possible error: ${r.title}. The amount at stake is ${amount}${partly}.\n\nPlease review it and send a corrected invoice or credit note, or explain the charge in writing.${sign}`,
       notes: ["Send by email and keep a copy. Record the date in the case so the clock starts."] };
   }
   if (stage === "formal_demand") {
     return { route: "formal", to: r.vendorName, subject: `Formal notice (ingebrekestelling): ${r.title}`,
-      body: `Dear ${r.vendorName},\n\nOn ${first} I disputed a charge of ${amount}${ref}: ${r.title}. I have not received a satisfactory answer.\n\nI hereby formally put you in default (ingebrekestelling). Please correct the invoice or refund the amount within 14 days of this message. If you do not, I will take the matter to my bank or the competent dispute body and reserve all my rights, including statutory interest and reasonable collection costs.${sign}`,
+      body: `Dear ${r.vendorName},\n\nOn ${first} I disputed a charge${ref}: ${r.title}. The amount still owed to me is ${amount}${partly}. I have not received a satisfactory answer.\n\nI hereby formally put you in default (ingebrekestelling). Please correct the invoice or refund the amount within 14 days of this message. If you do not, I will take the matter to my bank or the competent dispute body and reserve all my rights, including statutory interest and reasonable collection costs.${sign}`,
       notes: ["Set a firm 14-day deadline in the message.", "Attach the first message, the invoice and any reply."] };
   }
-  if (rail) {
+  const unpaid = Boolean(inv && inv.paymentStatus !== "paid" && !inv.paidOn);
+  if (rail && !unpaid) {
     const sepa = rail === "sepa_dd";
     const paid = inv?.paidOn ?? null;
     const left = sepa && paid ? REFUND_WINDOW_DAYS - Math.max(0, daysBetween(parseISO(paid) ?? 0, parseISO(asOf) ?? 0)) : null;
     return { route: "chargeback", to: sepa ? "My bank (direct debit refund request)" : "My card issuer (chargeback request)",
       subject: `${sepa ? "Refund request for a direct debit" : "Chargeback request"}: ${r.vendorName}, ${amount}`,
-      body: `Dear bank,\n\nI dispute a payment of ${amount} to ${r.vendorName}${ref}. Reason: ${r.title}.\n\nI contacted the merchant on ${first} and sent a formal notice of default on [date of formal notice]. The matter is still not resolved. I enclose the invoice and my correspondence.\n\nPlease ${sepa ? "refund the debit" : "start a chargeback"} for ${amount}.${sign}`,
+      body: `Dear bank,\n\nI dispute ${amount} of a payment to ${r.vendorName}${ref}${partly}. Reason: ${r.title}.\n\nI contacted the merchant on ${first} and sent a formal notice of default on ${notice}. The matter is still not resolved. I enclose the invoice and my correspondence.\n\nPlease ${sepa ? "refund the debit" : "start a chargeback"} for ${amount}.${sign}`,
       notes: [sepa ? `A SEPA Core debit can usually be refunded within ${REFUND_WINDOW_DAYS} days of the debit, no reason needed.${left !== null && left < 0 ? " That window looks closed for this payment, so ask for a dispute review instead." : ""}` : "Card issuers set their own dispute window; ask yours how long you have.", "Overbill does not send this. Check the wording with your bank."] };
   }
   const body = bodyFor(r.vendorName, r.title);
   return { route: "ombudsman", to: body.name, subject: `Complaint about ${r.vendorName}: ${r.title}`,
-    body: `Dear ${body.name.split(" (")[0]},\n\nI am asking for your help with a dispute with ${r.vendorName}.\n\nWhat happened: ${r.title}. Amount in dispute: ${amount}${ref}.\nI first contacted the company on ${first} and sent a formal notice of default after 14 days. The matter is still not resolved.\n\nI enclose my correspondence and the invoice. Please tell me how to proceed.${sign}`,
-    notes: [body.note] };
+    body: `Dear ${body.name.split(" (")[0]},\n\nI am asking for your help with a dispute with ${r.vendorName}.\n\nWhat happened: ${r.title}. Amount still in dispute: ${amount}${ref}${partly}.\nI first contacted the company on ${first} and sent a formal notice of default on ${notice}. The matter is still not resolved.\n\nI enclose my correspondence and the invoice. Please tell me how to proceed.${sign}`,
+    notes: [body.note, ...(rail && unpaid ? ["This bill is not marked as paid, so there is nothing for your bank to reverse. If you did pay it, mark it paid to get a bank letter."] : [])] };
 }

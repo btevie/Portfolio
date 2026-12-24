@@ -39,8 +39,14 @@ export function caseFigures(r: RecoveryRecord): CaseFigures {
   return { claimed, promised, applied, received, resolved, outstanding, legacy };
 }
 
+/** What a letter may still ask for: the claim less whatever has already been credited or refunded. */
+export function stillClaimed(r: RecoveryRecord): { left: Decimal; returned: Decimal } {
+  const f = caseFigures(r);
+  return { left: Decimal.max(f.claimed.minus(f.resolved), 0), returned: f.resolved };
+}
+
 export type EventInput =
-  | { kind: "contacted"; date: ISODate; text: string; followUpDate?: ISODate }
+  | { kind: "contacted"; date: ISODate; text: string; followUpDate?: ISODate; formal?: boolean }
   | { kind: "reply"; date: ISODate; text: string; followUpDate?: ISODate; rejected?: boolean }
   | { kind: "counter"; date: ISODate; amount: string; text: string; followUpDate?: ISODate }
   | { kind: "promise"; date?: ISODate; amount: string; text?: string; reference?: string }
@@ -123,7 +129,7 @@ export function applyEvent(r: RecoveryRecord, e: EventInput, asOf: ISODate): Rec
     }
     else if (r.status === "recovered") { move(after.promised ? "credit_issued" : "vendor_responded"); next.nextStep = after.promised ? "Waiting for the rest" : "Confirm what remains outstanding with the vendor"; }
   } else if (e.kind === "contacted") {
-    events.push(ev("disputed", e.text.trim() || "Contacted the vendor", { date: e.date }));
+    events.push(ev("disputed", e.text.trim() || "Contacted the vendor", { date: e.date, ...(e.formal ? { formal: true as const } : {}) }));
     if (r.status === "flagged") move("disputed");
     next.followUpDate = e.followUpDate || addDays(e.date, 7);
     next.nextStep = "Follow up if the vendor hasn't replied";
@@ -253,3 +259,10 @@ export function caseAging(r: RecoveryRecord, asOf: ISODate): { milestone: Milest
     : r.status === "flagged" ? "drafted" : r.status === "disputed" && daysQuiet === 0 ? "sent" : "awaiting";
   return { milestone, since, daysOpen, daysQuiet, contacted: latest !== undefined };
 }
+
+/** The day the person says they sent a formal notice, or undefined when none is recorded. Letters never claim one that is not. */
+export const formalNoticeOn = (r: Pick<RecoveryRecord, "events">): ISODate | undefined =>
+  (r.events ?? []).filter((e) => e.kind === "disputed" && e.formal).map(eventDay).sort()[0];
+
+/** Placeholder for a formal notice the person has not recorded. */
+export const FORMAL_NOTICE_DATE = "[date of formal notice]";

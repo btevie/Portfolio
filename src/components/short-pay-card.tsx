@@ -30,10 +30,10 @@ export function ShortPayCard({ inv }: { inv: Invoice }) {
   const plan = credits.length && !manualBad ? buildShortPay(inv, credits, { paidOn: todayISO() }) : null;
   const after = plan && !("error" in plan) ? netOpen(state, inv, [plan]) : null;
   if (inv.isCredit || inv.paymentStatus === "paid" || D(inv.total).lte(0)) return null;
-  if (!shown) return <div><Button size="sm" variant="secondary" onClick={() => setShown(true)}>Pay short by a disputed overcharge</Button></div>;
+  if (!shown) return <div className="mb-4"><Button size="sm" variant="secondary" onClick={() => setShown(true)}>Pay short by a disputed overcharge</Button></div>;
 
   return (
-    <Card className="space-y-3 p-4" data-testid="short-pay">
+    <Card className="mb-4 space-y-3 p-4" data-testid="short-pay">
       <div><h3 className="font-heading text-base font-semibold">Pay short by a disputed overcharge</h3><p className="text-sm text-muted-foreground">Take an overcharge you are still disputing off this bill, and send the vendor the sum so their accounts team can see why.</p></div>
       {open.length > 0 && <fieldset className="space-y-1"><legend className="text-xs text-muted-foreground">Your open disputes with {inv.vendorName}</legend>
         {open.map((r) => <label key={r.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!picked[r.id]} onChange={(e) => setPicked({ ...picked, [r.id]: e.target.checked })} /><span>{r.title}</span><span className="num ml-auto">{m(caseFigures(r).outstanding.toFixed(2))}</span></label>)}

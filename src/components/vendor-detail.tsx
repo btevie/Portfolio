@@ -1,6 +1,5 @@
 "use client";
 import { isVerified } from "@/lib/audit/verified";
-import { usePageTitle } from "@/lib/use-page-title";
 import { NicheTermsCard } from "@/components/niche/niche-terms-card";
 import { isSimulated } from "@/lib/evidence";
 import { VendorDiagnostics } from "@/components/vendor-diagnostics";
@@ -26,7 +25,7 @@ import { buildNegotiationPlaybook } from "@/lib/negotiation-intel";
 import { VendorRules } from "@/components/quant/quant-controls";
 import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus, Store, Trash2 } from "lucide-react";
 import { D, formatMoney, isValidDecimal } from "@/lib/audit/money";
 import { amountOrRaw, localISODate } from "@/lib/parse-guards";
@@ -42,13 +41,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LineChart, sampleHistory } from "@/components/charts";
 import { vendorCategory } from "@/lib/vendor-category";
 import { statusTone } from "@/components/vendor-list";
+import { findingHref, vendorAddress, vendorFromAddress, vendorHref } from "@/lib/private-ref";
 
 const CATEGORIES: VendorCategory[] = ["Medical", "Infrastructure", "Cloud usage", "Telecom", "Workspace", "Software", "Professional services", "Other"];
 
-export function VendorDetail({ id }: { id: string }) {
-  usePageTitle(useAppState().vendors.find((v) => v.id === id)?.name, "Vendor");
+export function VendorDetail({ id: address }: { id: string }) {
   const { state, audits, stats } = useVendorStats();
+  const id = vendorFromAddress(address, state.vendors);
   const s = stats.find((x) => x.vendor.id === id);
+  useEffect(() => { if (id && vendorAddress(id) !== address) window.history.replaceState(null, "", vendorHref(id) + window.location.search + window.location.hash); }, [id, address]);
   const [expected, setExpected] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
   const [sample, setSample] = useState(false);
@@ -153,7 +154,7 @@ export function VendorDetail({ id }: { id: string }) {
             <SectionHeader title="Detected anomalies" description="Anomalies are not confirmed errors." />
             {s.openFindings.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">Nothing flagged. That is not a guarantee.</p> : (
               <ul className="divide-y divide-line">{s.openFindings.map((f) => (
-                <li key={f.id}><Link href={`/invoices/${f.invoiceId}?finding=${encodeURIComponent(f.id)}`} className="block px-5 py-3 hover:bg-canvas"><p className="text-sm font-medium">{f.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{f.actual} vs expected {f.expected}</p></Link></li>
+                <li key={f.id}><Link href={findingHref(f.invoiceId, f.id)} className="block px-5 py-3 hover:bg-canvas"><p className="text-sm font-medium">{f.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{f.actual} vs expected {f.expected}</p></Link></li>
               ))}</ul>
             )}
           </Card>

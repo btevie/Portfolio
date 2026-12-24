@@ -1,4 +1,5 @@
 "use client";
+import { QueueTabs } from "@/components/queue-tabs";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
@@ -26,6 +27,7 @@ export function Todo() {
   return (
     <>
       <PageHeader title="To do" />
+      <QueueTabs current="/todo" />
       <p className="mb-4 text-sm text-muted-foreground">
         Everything waiting for you. Amounts are not confirmed.{" "}
         <Link href="/pay-run" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Bills to pay</Link>, <Link href="/disputes" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Disputes</Link>

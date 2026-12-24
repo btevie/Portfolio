@@ -36,7 +36,7 @@ export function CatchBoard({ findings, currency }: { findings: readonly AuditFin
   if (!groups.length) return null;
   const severe = groups.some((g) => g.severe);
   return (
-    <section aria-label="Kinds of problem found" data-testid="catch-board" className="mb-4 sm:mb-6">
+    <section aria-label="Kinds of problem found" data-testid="catch-board" className="mb-4">
       <h2 className="mb-3 flex items-center gap-2 font-heading text-base font-semibold tracking-tight"><Owl size={26} mood={severe ? "alert" : "win"} sparkles={false} />What kind of problem</h2>
       <ul className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {groups.map((g, i) => {

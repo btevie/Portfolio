@@ -386,6 +386,8 @@ export interface RecoveryEvent {
   /** Credit note number, refund reference, ticket id… the evidence behind a recorded credit. */
   reference?: string;
   date?: ISODate;
+  /** On a contact: this was the formal notice of default (ingebrekestelling), as the person reported. */
+  formal?: true;
   /** On a vendor reply: the vendor refused the claim. */
   outcome?: "rejected";
 }

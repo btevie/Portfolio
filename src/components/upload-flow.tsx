@@ -10,7 +10,8 @@ import { notify } from "@/lib/toast";
 import { pushBack } from "@/lib/push-back";
 import { blendedPct, encouragement } from "@/lib/progress";
 import { ScanSweep } from "@/components/scan-sweep";
-import { isOpen } from "@/lib/data/selectors";
+import { invoiceExposure, isOpen } from "@/lib/data/selectors";
+import { holdOf } from "@/lib/audit/reconcile-gate";
 import { D, formatMoney } from "@/lib/audit/money";
 import { ImportDiffBanner } from "@/components/import-diff-banner";
 import type { AppState } from "@/lib/types";
@@ -19,12 +20,14 @@ import { useUrlParam } from "@/lib/url-state";
 import { celebrate, haptic } from "@/lib/celebrate";
 import { catchMoment } from "@/lib/catch-kinds";
 import { useRouter, useSearchParams } from "next/navigation";
+import { PasteButton } from "@/components/paste-button";
+import { useEmailIntake } from "@/components/bills-by-email";
 import { PastePreview } from "@/components/paste-preview";
 import { taxBasisCheck } from "@/lib/extraction/multi-invoice";
 import { useSessionDraft } from "@/lib/use-session-draft";
 import { onResume, trackWork } from "@/lib/app-lifecycle";
 import { vaultEnabled } from "@/lib/data/vault-session";
-import { kvDelete, kvGet, kvSet } from "@/lib/data/idb-mirror";
+import { claimAbandonedIntake, keepIntake } from "@/lib/ingest/intake-keep";
 import { splitBills } from "@/lib/extraction/split";
 import { shrinkIfHuge } from "@/lib/extraction/shrink-image";
 import { PhoneLink } from "@/components/phone-link";
@@ -37,6 +40,7 @@ import { expandBundle } from "@/lib/ingest/expand";
 import { prepareBatch } from "@/lib/ingest/prepare";
 import { explain, type FixAction } from "@/lib/ingest/problems";
 import { INTAKE_STEPS, stepStates } from "@/lib/ingest/stages";
+import { routeDrop } from "@/lib/drop-route";
 import { INTAKE_ACCEPT } from "@/lib/ingest/convert";
 import { handOverStatement } from "@/lib/ingest/statement-handoff";
 import { alreadyRecorded, matchReply, replyEvent, type Mail } from "@/lib/ingest/reply-link";
@@ -57,7 +61,7 @@ import { CURRENCIES, currencyName, isCurrency } from "@/lib/currencies";
 import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
 import { buildInvoice } from "@/lib/extraction/build";
 import { extractInvoice, splitPdfInvoices } from "@/lib/extraction";
-import { CSV_TEMPLATE, MESSY_EXAMPLES, SAMPLE_TEXT } from "@/lib/extraction/parsers";
+import { CSV_TEMPLATE, isExampleText, MESSY_EXAMPLES, SAMPLE_TEXT } from "@/lib/extraction/parsers";
 import { analyzeCsvOffThread } from "@/lib/compute-offthread";
 import { CSV_FIELDS, datedText, readDateOrder, rememberDateOrder, mappedText, missingRequired, neededKeys, rememberMapping, splitInvoices, type CsvAnalysis, type CsvMap, type DateOrder } from "@/lib/extraction/csv-map";
 import { confirmedOf, MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey, MAX_DESC_CHARS } from "@/lib/extraction/types";
@@ -87,11 +91,16 @@ const isReviewDraft = (x: unknown): x is ReviewDraft => {
 };
 const isPasteDraft = (x: unknown): x is { text: string } => !!x && typeof x === "object" && typeof (x as { text?: unknown }).text === "string" && (x as { text: string }).text.length <= 20_000;
 
+/** Photos of the pages of one bill, read as one: the same limit as a scanned PDF. */
+const MAX_PHOTO_PAGES = 5;
+const IS_PHOTO = /\.(png|jpe?g|webp)$/i;
 type JobState = "ready" | "invalid" | "running" | "review" | "done" | "failed" | "mapping" | "duplicate" | "skipped" | "linked" | "cancelled";
 interface Job {
   id: string; name: string; size?: number; type?: string; file?: File; text?: string;
   /** The file as the person added it, kept in this tab only (never saved or sent) so it can be viewed and downloaded next to its result. */
   blob?: Blob;
+  /** Further photos of the same bill, after `file`. */
+  pages?: File[];
   /** Read notes carried over from the step that made this job (one invoice out of a multi-invoice PDF), and whether the total must be confirmed. */
   readNotes?: string[]; confirmTotal?: boolean;
   /** CSV text of one invoice split off a multi-invoice sheet. */
@@ -146,6 +155,7 @@ export function UploadFlow() {
   // Links like /invoices/new?example=1 open the paste box with one of the messy examples filled in.
   const exampleParam = useSearchParams().get("example"); // null when absent: Number(null) would wrongly be 0
   const example = exampleParam === null ? undefined : MESSY_EXAMPLES[Number(exampleParam)];
+  const wantsRun = useSearchParams().get("run") === "1";
   const [tab, setTab] = useUrlParam<"files" | "text">("tab", ["files", "text"], example ? "text" : "files");
   const [text, setText] = useState(example?.text ?? "");
   const [pasted, setPasted] = useState(false);
@@ -222,12 +232,12 @@ export function UploadFlow() {
     setJobs((js) => js.filter((j) => j.intake !== batch));
   }
 
-  async function addFiles(list: FileList | File[], opts: { auto?: boolean; medical?: boolean; total?: number } = {}) {
+  async function addFiles(list: FileList | File[], opts: { auto?: boolean; medical?: boolean; total?: number; hold?: boolean } = {}) {
     const dropped = Array.from(list);
     if (!dropped.length) return;
     const medical = Boolean(opts.medical); // belongs to this drop's jobs: a later drop must not change it
     // More files while a batch is running, or after one finished: carry straight on, no second button to press.
-    const auto = opts.auto || busy || jobs.some((j) => j.state === "done") || ((opts.total ?? dropped.length) === 1 && jobs.length === 0); // one bill needs no second button; several wait, so the list can be pruned first
+    const auto = !opts.hold && (opts.auto || busy || jobs.some((j) => j.state === "done") || ((opts.total ?? dropped.length) === 1 && jobs.length === 0)); // one bill needs no second button; several wait, so the list can be pruned first
     const batch = newId();
     const ac = new AbortController();
     intakes.current.set(batch, ac);
@@ -336,27 +346,39 @@ export function UploadFlow() {
   // they are picked up again on the next start. Not with the lock on: nothing readable is left on disk then. Gone once they are done, and on erase.
   const kept = useRef("");
   useEffect(() => {
-    const open = jobs.filter((j) => (j.state === "running" || j.state === "ready") && j.file).slice(0, 20);
-    const sig = vaultEnabled() ? "" : open.map((j) => j.id).join(",");
+    // One bill cut out of a PDF or sheet keeps only its own text: its `blob` is still the whole file.
+    const open = jobs.filter((j) => ["ready", "running", "review", "mapping", "duplicate"].includes(j.state))
+      .map((j) => ({ j, file: j.text !== undefined || j.csvText !== undefined ? undefined : j.file ?? (j.blob instanceof File ? j.blob : undefined) }))
+      .filter((x) => x.file || x.j.text !== undefined || x.j.csvText !== undefined).slice(0, MAX_FILES);
+    // While a drop is still being opened its rows hold nothing yet: the record already saved must stay.
+    if (!open.length && jobs.some((j) => j.intake)) return;
+    const sig = vaultEnabled() ? "" : open.map((x) => `${x.j.id}:${x.j.pages?.length ?? 0}`).join(",");
     if (sig === kept.current) return;
     kept.current = sig;
-    if (!sig) void kvDelete("intake-files").catch(() => {});
-    else void kvSet("intake-files", open.map((j) => ({ name: j.name, type: j.file!.type, blob: j.file!, medical: Boolean(j.medical) }))).catch(() => { kept.current = ""; /* no room or no database: tried again on the next change */ });
+    const bills = !sig ? [] : open.map(({ j, file }) => (file
+      ? { name: j.pages ? file.name : j.name, type: file.type, blob: file, medical: Boolean(j.medical), ...(j.pages ? { pages: j.pages } : {}) }
+      : { name: j.name, type: j.csvText !== undefined ? "text/csv" : "text/plain", text: j.text, csvText: j.csvText, medical: Boolean(j.medical), readNotes: j.readNotes, confirmTotal: j.confirmTotal }));
+    void keepIntake(bills).catch(() => { kept.current = ""; /* no room or no database: tried again on the next change */ });
   }, [jobs]);
   const picked = useRef(false);
   useEffect(() => {
     if (picked.current) return;
     picked.current = true;
     void (async () => {
-      const found = await kvGet<{ name: string; type: string; blob: Blob; medical?: boolean }[]>("intake-files");
-      if (!Array.isArray(found) || !found.length || vaultEnabled()) return;
-      const restored = found.filter((f) => f && typeof f.name === "string" && f.blob instanceof Blob).map((f) => ({ medical: f.medical === true, file: new File([f.blob], f.name.slice(0, 200), { type: typeof f.type === "string" ? f.type : "" }) }));
-      const files = restored.map((r) => r.file);
-      await kvDelete("intake-files").catch(() => {});
-      if (!files.length) return;
-      setNotice(`Overbill was closed before ${files.length === 1 ? "this file was" : "these files were"} checked. ${files.length === 1 ? "It is" : "They are"} back in the list: ${files.slice(0, 5).map((f) => f.name).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}.`);
-      // Medical bills keep that mark, so they still have to be confirmed by hand.
+      if (vaultEnabled()) return;
+      const found = await claimAbandonedIntake();
+      if (!found.length) return;
+      // A joined bill comes back with all its pages, each as a photo to be joined again. Medical bills keep that mark, so they are still confirmed by hand.
+      const restored = found.flatMap((f) => [
+        ...(f.blob ? [{ medical: f.medical === true, file: new File([f.blob], f.name.slice(0, 200), { type: f.type }) }] : []),
+        ...(f.pages ?? []).map((file) => ({ medical: f.medical === true, file })),
+      ]);
+      const names = [...restored.map((r) => r.file.name), ...found.filter((f) => !f.blob).map((f) => f.name)];
+      setNotice(`Overbill was closed before ${names.length === 1 ? "this bill was" : "these bills were"} checked. ${names.length === 1 ? "It is" : "They are"} back in the list: ${names.slice(0, 5).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}.`);
       for (const medical of [false, true]) { const group = restored.filter((r) => r.medical === medical).map((r) => r.file); if (group.length) void addFiles(group, { medical, total: restored.length }); }
+      // Bills that were text (pasted, or cut out of a longer file) come back as they were, and are read one after another.
+      const texts: Job[] = found.filter((f) => !f.blob).map((f) => { const body = f.csvText ?? f.text ?? ""; return { id: newId(), name: f.name, text: f.csvText === undefined ? f.text : undefined, csvText: f.csvText, blob: new Blob([body], { type: f.type }), type: f.type, medical: f.medical === true, readNotes: f.readNotes, confirmTotal: f.confirmTotal, state: "ready", progress: 0, stage: "" }; });
+      if (texts.length) { setJobs((js) => [...js, ...texts]); begin(); const q = queue.current; void (async () => { for (const j of texts) { if (queue.current !== q) break; await process(j); } })().finally(end); }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -421,13 +443,13 @@ export function UploadFlow() {
           }
         }
         const xmlText = job.file && /\.xml$/i.test(job.name) ? await job.file.text() : undefined; // structured e-invoice: read exactly, never sent to an AI reader
-        const fileData = pdfData ?? (job.file && /\.(pdf|eml|png|jpe?g|webp)$/i.test(job.name) ? await job.file.arrayBuffer() : undefined);
+        const fileData = pdfData ?? (job.file && /\.(pdf|eml|png|jpe?g|webp)$/i.test(job.file.name) ? await job.file.arrayBuffer() : undefined);
         upd(job.id, { progress: STAGES[1].at, stage: STAGES[1].label, step: 1 });
         if (!extracted) {
           // Photos and scans report how far the text reader has got, so the bar moves instead of sitting still.
           const onOcr = (e: Event) => { const d = (e as CustomEvent<{ fraction: number; stage: string }>).detail; upd(job.id, { progress: Math.round(12 + d.fraction * 33), stage: d.stage }); };
           window.addEventListener("overbill:ocr-progress", onOcr);
-          try { extracted = await extractInvoice(job.text !== undefined ? { kind: "text", text: job.text } : { kind: "file", name: job.name, type: job.type ?? "", size: job.size ?? 0, text: fileText ?? xmlText, data: fileData }, { defaultCurrency: state.settings.currency, medical: job.medical }); } finally { window.removeEventListener("overbill:ocr-progress", onOcr); }
+          try { extracted = await extractInvoice(job.text !== undefined ? { kind: "text", text: job.text } : { kind: "file", name: job.pages && job.file ? job.file.name : job.name, type: job.type ?? "", size: job.size ?? 0, text: fileText ?? xmlText, data: fileData, ...(job.pages ? { more: await Promise.all(job.pages.map(async (p) => ({ name: p.name, data: await p.arrayBuffer() }))) } : {}) }, { defaultCurrency: state.settings.currency, medical: job.medical }); } finally { window.removeEventListener("overbill:ocr-progress", onOcr); }
         }
         if (job.readNotes?.length || job.confirmTotal) extracted = { ...extracted, notes: [...new Set([...(job.readNotes ?? []), ...(extracted.notes ?? [])])], ...(job.confirmTotal ? { lowConfidence: [...new Set([...extracted.lowConfidence, "total" as const])] } : {}) };
         extracted = applyVendorMemory(extracted, getSnapshotState());
@@ -438,6 +460,8 @@ export function UploadFlow() {
         if (suggestVendor(extracted.vendorName, [...getSnapshotState().vendors.flatMap((x) => [x.name, ...(x.aliases ?? [])]), ...KNOWN_UTILITIES]) && !extracted.lowConfidence.includes("vendorName")) extracted = { ...extracted, lowConfidence: [...extracted.lowConfidence, "vendorName"] };
         // Nothing left to check by eye: the total is in the text and the lines add up to it to the cent.
         if (!job.confirmTotal && !job.readNotes?.length) extracted = autoConfirmTotal(extracted, extracted.rawText ?? job.text ?? fileText);
+        // The one-tap example on the empty dashboard goes straight to its result: it is our own made-up bill, so there is nothing of the person's to confirm.
+        if (wantsRun && job.text !== undefined && isExampleText(job.text)) extracted = { ...extracted, lowConfidence: [] };
         if (extracted.lowConfidence.length) { upd(job.id, { state: "review", step: 2, progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
       }
       if (!alive()) return;
@@ -451,10 +475,13 @@ export function UploadFlow() {
       // Built from the saved state with nothing awaited before the save, so two bills from one new vendor cannot each create it.
       const built = buildInvoice(extracted, getSnapshotState(), undefined, job.name);
       const { newVendor } = built;
-      const invoice = sha ? { ...built.invoice, sourceSha256: sha } : built.invoice;
+      // A made-up example is sample data, never one of the person's own bills: it stays out of their totals and "Remove sample data" takes it away.
+      const example = job.text !== undefined && isExampleText(job.text);
+      const invoice = { ...built.invoice, ...(sha ? { sourceSha256: sha } : {}), ...(example ? { source: "demo" as const } : {}) };
       // The same bill arriving twice is the person's call, never a silent second record. Nothing is awaited between this check and the save.
       if (choice !== "keep") {
         const dupe = findImportDupe(invoice, getSnapshotState().invoices, sha);
+        if (dupe && example) { upd(job.id, { state: "done", progress: 100, stage: "", invoiceId: dupe.match.id, extracted: undefined, file: undefined }); return; } // tried before: show that result again
         if (dupe) { upd(job.id, { state: "duplicate", progress: 100, stage: "Already saved?", dupe, extracted, file: undefined }); return; }
       }
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
@@ -480,19 +507,44 @@ export function UploadFlow() {
     const t = text.trim();
     if (!t) return;
     if (t.length > MAX_TEXT_CHARS) { setNotice(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`); return; }
+    if (addBills(t)) setText("");
+  }
+
+  /** Text from any source. False (with the reason shown) when there is nothing in it to check. */
+  function addBills(t: string, medical = false): boolean {
     // No digit at all means no amounts to check. Say what to add instead of running a check that cannot work.
-    if (!/\d/.test(t)) { setNotice("There are no amounts in that text yet. Add the vendor, one or two lines with prices and the total, or tap Try a sample bill to see the format."); return; }
+    if (!/\d/.test(t)) { setNotice("There are no amounts in that text yet. Add the vendor, one or two lines with prices and the total, or tap Try a sample bill to see the format."); return false; }
     // One paste may hold several bills (divider lines, or "Vendor:" repeated): check each as its own invoice.
     const bills = splitBills(t);
-    const made: Job[] = bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `Pasted bill ${n + 1} of ${bills.length}` : "Pasted invoice text", text: b, blob: new Blob([b], { type: "text/plain" }), type: "text/plain", state: "ready", progress: 0, stage: "" }));
+    const made: Job[] = bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `Pasted bill ${n + 1} of ${bills.length}` : "Pasted invoice text", text: b, blob: new Blob([b], { type: "text/plain" }), type: "text/plain", state: "ready", medical, progress: 0, stage: "" }));
     setJobs((js) => [...js, ...made]);
-    setText("");
     begin();
     const q = queue.current;
     (async () => { for (const j of made) { if (queue.current !== q) break; await process(j); } })().finally(end);
+    return true;
   }
 
+  // An example chip on the empty dashboard is a request to see a check, not to fill in a box: run it on arrival, once.
+  const ranExample = useRef(false);
+  useEffect(() => {
+    if (!wantsRun || !example || ranExample.current) return;
+    const t = setTimeout(() => { ranExample.current = true; if (addBills(example.text)) setText(""); }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, [wantsRun, example]);
+
   const ready = jobs.filter((j) => j.state === "ready");
+  const emailIntake = useEmailIntake();
+  // Several photos waiting are often the pages of one bill, so they can be read together.
+  const photos = ready.filter((j) => j.file && IS_PHOTO.test(j.name));
+  const joinPhotos = () => {
+    const [first, ...rest] = photos.slice(0, MAX_PHOTO_PAGES);
+    const joined: Job = { ...first, id: newId(), name: `${first.name} and ${rest.length} more page${rest.length === 1 ? "" : "s"}`, pages: rest.map((j) => j.file!), medical: photos.some((j) => j.medical) };
+    const used = new Set([first.id, ...rest.map((j) => j.id)]);
+    setJobs((js) => [joined, ...js.filter((j) => !used.has(j.id))]);
+    begin();
+    process(joined).finally(end);
+  };
 
   // Paste / drop from anywhere in the app lands here and is checked straight away.
   const intake = useRef<(d: Dropped) => void>(() => {});
@@ -501,10 +553,7 @@ export function UploadFlow() {
     const t = d.text.trim();
     if (!t) return;
     if (t.length > MAX_TEXT_CHARS) { setNotice(`Pasted text is longer than ${MAX_TEXT_CHARS.toLocaleString()} characters.`); return; }
-    const job: Job = { id: newId(), name: "Pasted invoice text", medical: Boolean(d.medical), text: t, state: "ready", progress: 0, stage: "" };
-    setJobs((js) => [...js, job]);
-    begin();
-    process(job).finally(end);
+    addBills(t, Boolean(d.medical));
   };
   useEffect(() => { intake.current = handleDrop; });
   useEffect(() => {
@@ -554,12 +603,17 @@ export function UploadFlow() {
                 <Camera className="size-5" aria-hidden />Snap a bill
                 <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of an invoice" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
+              <label className="pointer-fine:hidden -mt-2 inline-flex min-h-11 cursor-pointer items-center justify-center text-sm font-medium underline underline-offset-4">
+                Several pages? Photograph them one by one
+                <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Photograph one page of a longer bill" onChange={(e) => { if (e.target.files) void addFiles(e.target.files, { hold: true }); e.target.value = ""; }} />
+              </label>
+              <PasteButton onPasted={(d) => handleDrop({ ...d, medical: routeDrop(d.files, d.text) === "medical" })} />
               <FileDropzone
-                onFiles={(l) => void addFiles(l)} accept={INTAKE_ACCEPT} inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
+                onFiles={(l) => { const all = Array.from(l); void addFiles(all, { auto: !(all.length > 1 && all.every((f) => IS_PHOTO.test(f.name))) }); /* several photos may be pages of one bill, so they wait to be joined */ }} accept={INTAKE_ACCEPT} inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
                 hint={`PDF, photo or scan, spreadsheet, bank file, Word, email or ZIP, mixed together · up to ${MAX_FILES} files`}
               />
               <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Your file is read in this browser. We check totals, line items, tax and price changes; you review any flagged charges before acting.</p>
-              <p className="px-1 text-xs text-muted-foreground" data-testid="auto-intake">Tired of uploading? <Link href="/settings" className="font-medium text-foreground underline-offset-4 hover:underline">Have bills sent to Overbill by email</Link>. Unlike files you add here, emailed bills go to our server and wait there, encrypted, for up to 14 days until you move them to this device to be checked. Medical bills are not kept there.</p>
+              {emailIntake && <p className="px-1 text-xs text-muted-foreground" data-testid="auto-intake">Tired of uploading? <Link href="/settings?tab=privacy" className="font-medium text-foreground underline-offset-4 hover:underline">Have bills sent to Overbill by email</Link>. Unlike files you add here, emailed bills go to our server and wait there, encrypted, for up to 14 days until you move them to this device to be checked. Medical bills are not kept there.</p>}
               <details className="rounded-lg bg-muted/60 px-3 py-2 text-sm" data-testid="email-tip">
                 <summary className="min-h-9 cursor-pointer font-medium">Tip: check a whole year of bills in seconds</summary>
                 <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
@@ -613,6 +667,12 @@ export function UploadFlow() {
               <ul className="divide-y divide-line">
                 <AnimatePresence initial={false}>{jobs.map((j) => <JobRow key={j.id} job={j} busy={busy} onRemove={() => remove(j.id)} onRetry={() => retry(j)} onCancel={() => (j.intake ? stopIntake(j.intake) : cancel(j))} onPaste={() => { remove(j.id); setTab("text"); setTimeout(() => document.getElementById("paste")?.focus(), 50); }} onConfirm={(e) => process(j, e)} onDupe={(c) => resolveDupe(j, c)} onDateOrder={(order) => { const a = j.csv; if (!a?.dates) return; rememberDateOrder(a.dates.layout, order); process(j, undefined, datedText(a, a.map, a.dates.columns, order)); }} onMap={(map) => { const a = j.csv; if (!a) return; rememberMapping(a, map); process(j, undefined, mappedText(a, map)); }} />)}</AnimatePresence>
               </ul>
+              {photos.length > 1 && !busy && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3 max-sm:px-3">
+                  <p className="text-sm text-muted-foreground">Are these photos pages of one bill?</p>
+                  <Button size="sm" className="min-h-11" onClick={joinPhotos}>Read {Math.min(photos.length, MAX_PHOTO_PAGES)} photos as one bill</Button>
+                </div>
+              )}
               {ready.length > 0 && (
                 <div className="flex justify-end border-t border-line p-4"><Button variant="primary" disabled={busy} onClick={runAll}>{busy ? <LoaderCircle className="ig-spin size-4" aria-hidden /> : null}Read and check {ready.length} invoice{ready.length === 1 ? "" : "s"}</Button></div>
               )}
@@ -791,7 +851,7 @@ function JobRow({ job, busy, onRemove, onRetry, onCancel, onPaste, onConfirm, on
             <ScanProgress job={job} />
           )}
           {job.state === "mapping" && job.csv && (job.csv.dates ? <DateOrderForm q={job.csv.dates} onPick={onDateOrder} /> : <MappingForm a={job.csv} onMap={onMap} />)}
-          {job.state === "review" && job.extracted && <div className="max-sm:-ml-[3.25rem]"><SourceCheck blob={job.blob} name={job.name} extracted={job.extracted} /><ReviewForm e={job.extracted} onConfirm={onConfirm} /></div>}
+          {job.state === "review" && job.extracted && <div className="max-sm:-ml-[3.25rem]">{vaultEnabled() && <p className="mt-2 text-xs text-muted-foreground">Confirm before you leave this page. With the lock on, unfinished bills are not stored.</p>}<SourceCheck blob={job.blob} pages={job.pages} name={job.name} extracted={job.extracted} /><ReviewForm e={job.extracted} onConfirm={onConfirm} /></div>}
           {job.state === "duplicate" && job.dupe && <DupePrompt dupe={job.dupe} onChoose={onDupe} />}
           {job.state === "skipped" && <p role="status" className="mt-1 text-sm text-muted-foreground">Skipped. Nothing was added: you already have this bill.</p>}
           {job.state === "linked" && <p role="status" className="mt-1 text-sm text-muted-foreground">{job.dupe?.linkAs === "revision" ? "Linked as a revision of the bill you already have. The saved bill is unchanged and nothing was counted twice." : "Linked as a re-sent copy of the bill you already have. Nothing was added or counted twice."}</p>}
@@ -869,6 +929,13 @@ function Handoff({ jobs, onMore }: { jobs: Job[]; onMore: () => void }) {
     const t = setTimeout(() => router.push(`/invoices/${firstId}`), 500);
     return () => clearTimeout(t);
   }, [firstId, router]);
+  // An example opens its result too. Replace, so Back does not run it again.
+  const exampleId = settled && jobs.length === 1 && done.length === 1 && state.invoices.find((i) => i.id === done[0].invoiceId)?.source === "demo" ? done[0].invoiceId : undefined;
+  useEffect(() => {
+    if (!exampleId) return;
+    const t = setTimeout(() => router.replace(`/invoices/${exampleId}`), 500);
+    return () => clearTimeout(t);
+  }, [exampleId, router]);
   // The end of the visit: a calm closing line, held back so a catch (the peak) is seen first. No confetti, since "nothing flagged" is not a guarantee.
   const finished = settled ? done.length : 0;
   useEffect(() => {
@@ -879,13 +946,22 @@ function Handoff({ jobs, onMore }: { jobs: Job[]; onMore: () => void }) {
   if (!settled) return null;
   const withFindings = done.filter((j) => (audits[j.invoiceId!]?.findings ?? []).some((f) => !f.informational && isOpen(state, f)));
   const count = withFindings.reduce((n, j) => n + audits[j.invoiceId!].findings.filter((f) => !f.informational && isOpen(state, f)).length, 0);
+  // The money first: what may be overcharged, per currency (never added across currencies).
+  const atStake = new Map<string, ReturnType<typeof D>>();
+  for (const j of withFindings) {
+    const inv = state.invoices.find((i) => i.id === j.invoiceId);
+    if (!inv || inv.isCredit || isSimulated(inv) || holdOf(inv) !== null) continue;
+    const x = invoiceExposure(audits[inv.id].findings.filter((f) => !f.informational && isOpen(state, f, audits)), inv.total);
+    if (D(x).gt(0)) atStake.set(inv.currency, D(x).plus(atStake.get(inv.currency) ?? 0));
+  }
+  const stake = [...atStake].map(([currency, v]) => formatMoney(v.toFixed(2), currency)).join(" + ");
   // "All lines add up" is only said when they do, to the cent, even if the person confirmed the bill prints other figures.
   const only = done.length === 1 ? state.invoices.find((i) => i.id === done[0].invoiceId) : undefined;
   const offBy = only ? residualOf(only)?.residualMinor !== BigInt(0) : false;
   const href = withFindings.length === 1 ? `/invoices/${withFindings[0].invoiceId}` : withFindings.length > 1 ? "/findings" : done.length === 1 ? `/invoices/${done[0].invoiceId}` : "/invoices";
   return (
     <div role="status" data-testid="handoff" className="flex flex-wrap items-center gap-3 rounded-xl bg-card p-3 text-sm ring-1 ring-border">
-      <p className="min-w-0 flex-1 basis-48"><strong className="font-semibold">{done.length} bill{done.length === 1 ? "" : "s"} checked.</strong> {count ? `${count} finding${count === 1 ? " needs" : "s need"} your eye.` : done.length === 1 ? offBy ? "Unreconciled: the total does not match its lines. Needs review." : `All ${only?.lineItems.length ?? 0} lines add up. No overcharge found (not a guarantee).` : "Nothing to review right now (not a guarantee)."}</p>
+      <p className="min-w-0 flex-1 basis-48"><strong className="font-semibold">{done.length} bill{done.length === 1 ? "" : "s"} checked.</strong> {stake && <strong className="num font-semibold text-warn">Possible overcharge: {stake}. </strong>}{count ? `${count} finding${count === 1 ? " needs" : "s need"} your eye.` : done.length === 1 ? offBy ? "Unreconciled: the total does not match its lines. Needs review." : `All ${only?.lineItems.length ?? 0} lines add up. No overcharge found (not a guarantee). Open it to check the price against what you agreed.` : "Nothing to review right now (not a guarantee)."}</p>
       <Link href={href} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90">{count ? (withFindings.length === 1 ? "Open the bill" : "Review findings") : done.length === 1 ? "Open the bill" : "See your bills"}<ArrowRight className="size-4" aria-hidden /></Link>
       <button type="button" onClick={onMore} className="min-h-11 cursor-pointer rounded-full px-3 font-medium text-muted-foreground hover:bg-muted">Add more files</button>
     </div>
@@ -1078,6 +1154,10 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
         <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" checked={false} onChange={() => setConfirmedCurrency(v.currency)} className="size-5 shrink-0 accent-[var(--primary)]" /><span>This bill is in {v.currency}. It does not say so clearly, so please confirm.</span></label>
       )}
       {missing.length > 0 && <p role="status" data-testid="medical-missing" className="mt-2 text-sm text-warn">A medical bill needs these from you before it can be checked: {missing.join(", ")}.</p>}
+      {!ready && !missing.length && <p role="status" data-testid="why-not-yet" className="mt-2 text-sm text-warn">Before this can be checked: {[
+        !v.vendorName.trim() && "enter the vendor", !dateOk && "fix the invoice date", !dueOk && "fix the due date", !isCurrency(v.currency) && "choose a currency",
+        (!isValidDecimal(totalClean) || (totalClean.startsWith("-") && !e.total.startsWith("-"))) && "enter the total as a number", !rowsOk && "fix the line items", !checked && "tick the box above",
+      ].filter(Boolean).join(", ")}.</p>}
       <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!ready || done} onClick={() => { if (!ready || done) return; setDone(true); clearDraft(); onConfirm(finish()); }}>{done ? "Checking…" : "Check this bill"}</Button></div>
     </form>
   );

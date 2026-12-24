@@ -27,15 +27,18 @@ import { Levels58Panel } from "./levels58-panel";
 import { Fingerprint, MathTelemetry, OutlierTelemetry, RuleTelemetry } from "./telemetry";
 import { ForensicTelemetry } from "./forensic-telemetry";
 
-import { OPEN_AUDIT_PROOF } from "./audit-proof-open";
+import { auditProofAsked, OPEN_AUDIT_PROOF } from "./audit-proof-open";
+import { setStatistics, useStatistics } from "@/lib/prefs";
 
 export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; invoices: Invoice[]; settings: Parameters<typeof configFromSettings>[0]; open: AuditFinding[] }) {
   const search = useSearchParams();
   const wantsProof = search.get("proof") === "1";
-  const [proofOpen, setProofOpen] = useState(wantsProof);
+  const [proofOpen, setProofOpen] = useState(() => wantsProof || auditProofAsked());
   const [seenProof, setSeenProof] = useState(wantsProof); // a link to the proof from this same bill: adjusted while rendering, not in an effect
   if (wantsProof !== seenProof) { setSeenProof(wantsProof); if (wantsProof) setProofOpen(true); }
   useEffect(() => { const open = () => setProofOpen(true); window.addEventListener(OPEN_AUDIT_PROOF, open); return () => window.removeEventListener(OPEN_AUDIT_PROOF, open); }, []);
+  const chosen = useStatistics();
+  const stats = chosen || wantsProof; // asking for the proof by link or command is asking for the workings too
   if (isSimulated(inv)) return null;
   // Every check below reads the figures, so none of them runs on figures that are not verified yet.
   if (holdOf(inv)) return (
@@ -59,18 +62,20 @@ export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; in
     <Disclosure title="Audit Proof & Technical Details" subtitle="Automatic arithmetic, history, integrity and advanced pattern checks" open={proofOpen} onOpenChange={setProofOpen} keepMounted className="mb-4 ring-1 ring-border">
       <div className="space-y-5">
         <p className="text-xs text-muted-foreground">These checks run automatically on this device. Statistical signals are prompts to review a bill, not proof of an error.</p>
-        <AuditSummary inv={inv} open={open} panels={panels} />
-        <OutlierTelemetry inv={inv} /><MathTelemetry inv={inv} /><RuleTelemetry inv={inv} />
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={stats} disabled={wantsProof} onChange={(e) => setStatistics(e.target.checked)} />Show statistics</label>
+        {stats && <><AuditSummary inv={inv} open={open} panels={panels} />
+        <OutlierTelemetry inv={inv} /><MathTelemetry inv={inv} /><RuleTelemetry inv={inv} /></>}
         {bridge && <section><h3 className="mb-2 text-sm font-semibold">Change from the previous bill</h3><ul className="space-y-2">{bar("Previous total", money(bridge.from), Number(bridge.from))}{bridge.steps.map((s) => bar(s.label, formatMoney(s.delta, inv.currency, { signed: true }), Number(s.delta)))}{bar("This total", money(bridge.to), Number(bridge.to))}</ul></section>}
         <section><h3 className="mb-1 text-sm font-semibold">Usual bill range</h3><p className="text-sm text-muted-foreground">{base ? `Normal range ${money(Math.max(0, priceBand(base)[0]))} to ${money(priceBand(base)[1])}, based on ${history.length} earlier bills.` : "Needs at least 3 earlier bills from this vendor."}</p></section>
         {ranked.length > 0 && <section><h3 className="mb-1 text-sm font-semibold">Recovery priority estimate</h3><p className="mb-2 text-xs text-muted-foreground">Amount × how often this kind of finding has been right in the audit’s own backtest (lower end of its 95% interval) × how often vendors concede it × how well the evidence supports it. A guide to where to start, not a promise.</p><ol className="list-decimal space-y-1 pl-5 text-sm">{ranked.map((r) => <li key={r.finding.id}>{r.finding.title}: about {money(r.expected)} for ~{r.minutes} min</li>)}</ol></section>}
-        <ForensicTelemetry key={inv.id} inv={inv} open={open} /><ExtraChecks inv={inv} />
+        <ExtraChecks inv={inv} />
+        {stats && <><ForensicTelemetry key={inv.id} inv={inv} open={open} />
         {panels.l1 && <FrontierPanel inv={inv} open={open} />}{panels.l2 && <Frontier2Panel inv={inv} />}{panels.l3 && <Frontier3Panel inv={inv} open={open} />}{panels.l4 && <Frontier4Panel inv={inv} open={open} />}
         <Levels16Panel inv={inv} />
         <Levels58Panel inv={inv} open={open} panels={panels} />
         <LevelsPanel inv={inv} />
         <Frontier5Panel inv={inv} open={open} />
-        <Fingerprint inv={inv} />
+        <Fingerprint inv={inv} /></>}
         <section><h3 className="mb-1 text-sm font-semibold">Capture details</h3><p className="text-xs text-muted-foreground">Read from: {inv.extraction ?? "manual entry"}.{inv.uncertainFields?.length ? ` Uncertain fields: ${uncertainFieldLabels(inv).join(", ")}.` : ""}</p>
           <ul className="mt-2 space-y-2 text-xs">{open.map((f) => <li key={f.id}><span className="font-medium">{f.ruleId} · {f.confidence} confidence</span><ul className="list-disc pl-5 text-muted-foreground">{f.evidence.map((e, n) => <li key={n}>{e}</li>)}</ul></li>)}</ul></section>
       </div>

@@ -8,6 +8,7 @@ import { balanceDue } from "./bill-ops";
 import { isSnoozed } from "./polish";
 import { caseFigures } from "./recovery";
 import type { AppState, ISODate } from "./types";
+import { vendorHref } from "./private-ref";
 
 export interface Alert { id: string; kind: "due" | "reply" | "credit" | "renewal"; text: string; href: string }
 
@@ -33,7 +34,7 @@ export function watchlist(state: AppState, asOf: ISODate, skipDue: ReadonlySet<s
     if (due.length) out.push({ id: `due-other:${due.map((i) => i.id).sort().join(",")}`, kind: "due", href: "/pay-run",
       text: due.length === 1 ? `${due[0].vendorName} ${formatMoney(balanceDue(due[0]), due[0].currency)} is due ${due[0].dueDate}` : `${due.length} other unpaid bills are due soon or overdue` });
     for (const s of promosEnding(state.vendors, asOf)) {
-      if (!quiet.has(s.vendorId)) out.push({ id: s.id, kind: "renewal", href: `/vendors/${s.vendorId}`, text: `${s.vendorName}: ${s.headline}` });
+      if (!quiet.has(s.vendorId)) out.push({ id: s.id, kind: "renewal", href: vendorHref(s.vendorId), text: `${s.vendorName}: ${s.headline}` });
     }
   }
 

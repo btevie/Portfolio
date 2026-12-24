@@ -91,7 +91,8 @@ export function clearLeverage(): void {
 export async function restoreLeverage(v: unknown): Promise<{ timeline: number; cards: number; skipped: string[] }> {
   const out = { timeline: 0, cards: 0, skipped: [] as string[] }, gen = eraseGen;
   const x = (v ?? {}) as Record<string, unknown>;
-  if (Array.isArray(x.timeline) && x.timeline.length) {
+  if (Array.isArray(x.timeline) && !x.timeline.length) timelineStore.set("[]"); // the backup had none, so none stays
+  else if (Array.isArray(x.timeline)) {
     const { verifyEntries } = await import("@/lib/tamper-log");
     const verified = (await verifyEntries(x.timeline)) === -1;
     if (gen !== eraseGen) { out.skipped.push("everything (the data was erased while this was restoring)"); return out; }

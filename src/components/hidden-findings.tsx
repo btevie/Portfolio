@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/audit/money";
 import { REF_LABEL, REF_TITLE, type HiddenSummary, type RefKind, type Trap } from "@/lib/hidden-findings";
 import type { Currency } from "@/lib/types";
+import { findingHref } from "@/lib/private-ref";
 
 /** The plain reason a line looks off, then what it was checked against. Words carry the meaning; colour only repeats it. */
 export function CuePills({ trap, refs, className }: { trap?: Trap | null; refs: readonly RefKind[]; className?: string }) {
@@ -33,7 +34,7 @@ export function HiddenFindings({ invoiceId, summary, currency, className }: { in
       <ul className="space-y-2 border-t border-warn-line px-2.5 py-2">
         {preview.map((p) => (
           <li key={p.id} className="min-w-0">
-            <Link href={`/invoices/${invoiceId}?finding=${encodeURIComponent(p.id)}`} className="flex items-baseline justify-between gap-3 text-foreground hover:underline">
+            <Link href={findingHref(invoiceId, p.id)} className="flex items-baseline justify-between gap-3 text-foreground hover:underline">
               <span className="min-w-0 break-words font-medium">{p.title}</span>
               {Number(p.amountAtRisk) > 0 && <span className="num shrink-0 font-semibold">{formatMoney(p.amountAtRisk, currency)}</span>}
             </Link>

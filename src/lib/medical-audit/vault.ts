@@ -121,15 +121,22 @@ export class MedicalVault {
   }
 
   /** Browser wiring: lock on idle (via `touch`), when the tab is hidden, and when the page is closed or put in the back/forward cache. */
-  attachAutoLock(win: Pick<Window, "addEventListener" | "removeEventListener"> = window, doc: Pick<Document, "addEventListener" | "removeEventListener" | "hidden"> = document): () => void {
+  attachAutoLock(win: Pick<Window, "addEventListener" | "removeEventListener"> = window, doc: Pick<Document, "addEventListener" | "removeEventListener" | "hidden"> = document, grace: () => number = () => 0): () => void {
     this.detach?.();
-    const act = () => this.touch(), hide = () => { if (doc.hidden) this.lock(); }, gone = () => this.lock();
+    let wait: ReturnType<typeof setTimeout> | null = null;
+    const act = () => this.touch(), gone = () => this.lock();
+    const hide = () => {
+      if (wait) { clearTimeout(wait); wait = null; }
+      if (!doc.hidden) return;
+      const ms = grace();
+      if (ms > 0) wait = setTimeout(() => this.lock(), ms); else this.lock();
+    };
     const events = ["pointerdown", "keydown", "touchstart", "scroll"] as const;
     events.forEach((e) => win.addEventListener(e, act, { passive: true } as AddEventListenerOptions));
     doc.addEventListener("visibilitychange", hide);
     win.addEventListener("pagehide", gone);
     win.addEventListener("beforeunload", gone);
-    const off = () => { events.forEach((e) => win.removeEventListener(e, act)); doc.removeEventListener("visibilitychange", hide); win.removeEventListener("pagehide", gone); win.removeEventListener("beforeunload", gone); this.detach = null; };
+    const off = () => { if (wait) clearTimeout(wait); events.forEach((e) => win.removeEventListener(e, act)); doc.removeEventListener("visibilitychange", hide); win.removeEventListener("pagehide", gone); win.removeEventListener("beforeunload", gone); this.detach = null; };
     this.detach = off;
     return off;
   }

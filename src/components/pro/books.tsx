@@ -21,7 +21,7 @@ export function Books() {
   const [period, setPeriod] = useState(() => today().slice(0, 7));
   const hasBills = useMemo(() => state.invoices.some((i) => i.source !== "demo"), [state.invoices]);
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader title="Books and controls" description="Retainers, expected bills, the change log, accounting exports, separate workspaces and saved CSV layouts. All kept in this browser." />
       <ClientOnly><WorkspacesPanel /></ClientOnly>
       <ExpectedBillsPanel period={period} onPeriod={setPeriod} />

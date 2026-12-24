@@ -1,6 +1,6 @@
 import { D, formatMoney } from "./audit/money";
 import { STATUS_LABEL } from "./format";
-import { atStakeByCurrency, type Audits } from "./data/selectors";
+import { atStakeByCurrency, recoveryStats, type Audits } from "./data/selectors";
 import { caseFigures } from "./recovery";
 import type { AppState, Currency, RecoveryRecord } from "./types";
 
@@ -26,10 +26,8 @@ export function savingsReportHtml(state: AppState, audits: Audits, opts: { redac
   const stake = atStakeByCurrency(state, audits).totals.map((t) => formatMoney(t.amount, t.currency)).join(" · ") || "—";
   const moneyRecovered = byCurrency(state.recovery, (r) => r.status !== "dismissed", (r) => caseFigures(r).resolved);
   const pendingCredit = byCurrency(state.recovery, (r) => r.status === "credit_issued", (r) => caseFigures(r).outstanding);
-  const stillOpen = byCurrency(state.recovery, (r) => ["flagged", "disputed", "vendor_responded"].includes(r.status), (r) => {
-    const f = caseFigures(r);
-    return f.claimed.minus(f.resolved).gt(0) ? f.claimed.minus(f.resolved) : D(0);
-  });
+  // The same figure the Disputes page shows: capped at each bill, without cases you dropped before raising them.
+  const stillOpen = [...new Set(state.recovery.map((r) => r.currency))].map((c) => ({ c, v: recoveryStats(state.recovery, c, state).potential })).filter((x) => x.v.gt(0)).map((x) => formatMoney(x.v.toFixed(2), x.c)).join(" · ") || "—";
   const cases = state.recovery.filter((r) => r.status !== "dismissed");
   // A case about a medical bill never names the provider or the case: that is health information.
   const isMedical = (r: RecoveryRecord) => Boolean(r.invoiceId && state.invoices.find((i) => i.id === r.invoiceId)?.medical);

@@ -13,6 +13,6 @@ export function moneyStrip(input: AppState, audits: Audits): MoneyStrip {
   const splits = stakeSplit(state, audits);
   const currency = splits[0]?.currency ?? state.settings.currency;
   const split = splits.find((s) => s.currency === currency);
-  const rec = recoveryStats(state.recovery, currency);
+  const rec = recoveryStats(state.recovery, currency, state);
   return { currency, flagged: split ? split.total.minus(split.disputed) : D(0), disputed: rec.potential.minus(rec.notRaised), saved: rec.recovered };
 }

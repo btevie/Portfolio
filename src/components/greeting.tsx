@@ -9,7 +9,7 @@ export function Greeting({ className, short = false }: { className?: string; /**
   const first = useAppState().user.name?.trim().split(/\s+/)[0];
   return (
     <p className={className}>
-      <span className="block text-[0.8125em] leading-tight font-normal text-muted-foreground">{!short && isPersonalised(ws) && first ? "Welcome back to your workspace" : "Welcome back"} <span aria-hidden>👋</span></span>
+      <span className="block truncate text-[0.8125em] leading-tight font-normal text-muted-foreground">{!short && isPersonalised(ws) && first ? "Welcome back to your workspace" : "Welcome back"}{!short && <span aria-hidden> 👋</span>}</span>
       <span data-private className="block truncate text-[1.125em] leading-tight font-medium">{first || "Your bills"}</span>
     </p>
   );

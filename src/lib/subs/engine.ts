@@ -37,7 +37,7 @@ export interface Hike { prior: number; current: number; startDate: ISODate; cycl
 export interface Sub {
   key: string; source: "bills" | "manual"; name: string; currency: string; cadence: Cadence; amount: number;
   /** Cost per month and per year at the latest amount. */
-  monthly: number; yearly: number; nextDate: ISODate; /** The date the rhythm is counted from, so a 31st survives a short month. */ anchor?: ISODate; daysUntil: number; category: BillCategory | "manual";
+  monthly: number; yearly: number; nextDate: ISODate; /** Set when bills stopped arriving: the last one seen. Not counted or predicted until you mark it "keep". */ lapsed?: ISODate; /** The date the rhythm is counted from, so a 31st survives a short month. */ anchor?: ISODate; daysUntil: number; category: BillCategory | "manual";
   series: { date: ISODate; amount: number }[];
   /** Latest amount against the previous one, and against the first one saved. Null when there is only one bill. */
   lastChangePct: number | null; sinceFirstPct: number | null;
@@ -126,6 +126,8 @@ export function rollForward(from: ISODate, cadence: Cadence, asOf: ISODate, minN
   return iso(nth(d, cadence, n));
 }
 
+const PERIOD_DAYS: Record<Cadence, number> = { weekly: 7, monthly: 31, quarterly: 92, yearly: 366 };
+
 export function detectSubs(invoices: Invoice[], vendors: Vendor[], asOf: ISODate): Sub[] {
   const vendorOf = new Map(vendors.map((v) => [v.id, v]));
   const groups = new Map<string, Invoice[]>();
@@ -154,7 +156,7 @@ export function detectSubs(invoices: Invoice[], vendors: Vendor[], asOf: ISODate
       key, source: "bills", name: last.vendorName, currency: last.currency, cadence, amount, monthly: r2(amount * PER_MONTH[cadence]), yearly: r2(amount * PER_MONTH[cadence] * 12),
       nextDate: rollForward(last.date, cadence, asOf, 1), anchor: last.date, daysUntil: 0, category, series,
       lastChangePct: prev === null ? null : pct(amount, prev), sinceFirstPct: series.length > 1 ? pct(amount, series[0].amount) : null,
-      confidence, invoiceId: last.id, vendorId: last.vendorId, rail: railOf(last), railLabel: railLabelOf(last, railOf(last)), hike: hikeOf(series),
+      confidence, ...(daysBetween(parseISO(last.date) ?? 0, parseISO(asOf) ?? 0) > PERIOD_DAYS[cadence] * 2 + 15 ? { lapsed: last.date } : {}), invoiceId: last.id, vendorId: last.vendorId, rail: railOf(last), railLabel: railLabelOf(last, railOf(last)), hike: hikeOf(series),
       noticeDays: DEFAULT_NOTICE[cadence], noticeAssumed: true, cutoffDate: "",
     });
   }
@@ -180,7 +182,7 @@ export function allSubs(invoices: Invoice[], vendors: Vendor[], store: SubStore,
     const since = store.since[s.key];
     const late = since && store.marks[s.key] === "cancelled" ? (s.source === "bills" ? s.series.filter((p) => p.date > since) : []) : [];
     const zombie = late.length ? { count: late.length, amount: fromCents(late.reduce((a, p) => a + cents(p.amount), 0)), since } : undefined;
-    return { ...s, noticeDays, noticeAssumed: set === undefined && s.noticeAssumed, cutoffDate: addDaysIso(s.nextDate, -noticeDays), ...(zombie ? { zombie } : {}), mark: store.marks[s.key], usage: store.usage?.[s.key], daysUntil: n === null ? 0 : Math.round((n - now) / DAY), ...(t !== null ? { trialDaysLeft: Math.round((t - now) / DAY) } : {}) };
+    return { ...s, ...(store.marks[s.key] === "keep" ? { lapsed: undefined } : {}), noticeDays, noticeAssumed: set === undefined && s.noticeAssumed, cutoffDate: addDaysIso(s.nextDate, -noticeDays), ...(zombie ? { zombie } : {}), mark: store.marks[s.key], usage: store.usage?.[s.key], daysUntil: n === null ? 0 : Math.round((n - now) / DAY), ...(t !== null ? { trialDaysLeft: Math.round((t - now) / DAY) } : {}) };
   }).sort((a, b) => a.daysUntil - b.daysUntil);
 }
 
@@ -193,13 +195,13 @@ export interface SubSummary {
 /** Totals are per currency: amounts in different currencies are never added together. */
 export function summarize(subs: Sub[], currency: string, soonDays = 14): SubSummary {
   const mine = subs.filter((s) => s.currency === currency);
-  const live = mine.filter((s) => s.mark !== "cancelled");
+  const live = mine.filter((s) => s.mark !== "cancelled" && !s.lapsed);
   const sum = (l: Sub[], f: (s: Sub) => number) => r2(l.reduce((a, s) => a + f(s), 0));
   const cats = new Map<string, number>();
   for (const s of live) cats.set(s.category, (cats.get(s.category) ?? 0) + s.monthly);
   const hikes = live.filter(isHike);
   const hikeYearly = sum(hikes, (s) => hikeDelta(s).perYear);
-  const toCancelYearly = sum(mine.filter((s) => s.mark === "cancel"), (s) => s.yearly);
+  const toCancelYearly = sum(mine.filter((s) => s.mark === "cancel" && !s.lapsed), (s) => s.yearly);
   return {
     hikeYearly, recoverableYearly: r2(sum(hikes.filter((s) => s.mark !== "cancel"), (s) => hikeDelta(s).perYear) + toCancelYearly), retroExcess: sum(live, (s) => s.hike?.excess ?? 0),
     zombies: mine.filter((s) => s.zombie), next: [...live].filter((s) => s.daysUntil >= 0).sort((a, b) => a.daysUntil - b.daysUntil)[0],
@@ -218,7 +220,7 @@ export function upcomingRenewals(subs: Sub[], asOf: ISODate, days = 60): { date:
   const end = (parseISO(asOf) ?? 0) + days * DAY;
   const out: { date: ISODate; sub: Sub }[] = [];
   for (const s of subs) {
-    if (s.mark === "cancelled") continue;
+    if (s.mark === "cancelled" || s.lapsed) continue;
     const anchor = parseISO(s.anchor ?? s.nextDate);
     if (anchor === null) continue;
     const from = parseISO(s.nextDate) ?? anchor; // renewals start at the next one, not at the bill the rhythm was counted from
@@ -253,7 +255,7 @@ export function subsCsv(subs: Sub[]): string {
 function renewalsBetween(subs: Sub[], start: number, end: number): { date: ISODate; sub: Sub }[] {
   const out: { date: ISODate; sub: Sub }[] = [];
   for (const s of subs) {
-    if (s.mark === "cancelled") continue;
+    if (s.mark === "cancelled" || s.lapsed) continue;
     const anchor = parseISO(s.anchor ?? s.nextDate);
     if (anchor === null) continue;
     for (let n = -80; n <= 80; n++) { const d = nth(anchor, s.cadence, n); if (d >= start && d < end) out.push({ date: iso(d), sub: s }); }

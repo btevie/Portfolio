@@ -31,6 +31,7 @@ export function GlobalDrop() {
       const text = e.clipboardData?.getData("text/plain").trim() ?? "";
       const kind = files.length ? "file" : detectPaste(text);
       if (!kind) return; // ordinary text: leave it alone
+      if (!files.length && path === "/invoices/new") return; // that page puts pasted text in its own box, to check when you say so
       e.preventDefault();
       send(files, files.length ? "" : text);
     };

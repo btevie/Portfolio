@@ -1,4 +1,5 @@
 "use client";
+import { caseFigures } from "@/lib/recovery";
 import { Owl } from "@/components/ui/owl";
 import { senderName } from "@/lib/sender";
 
@@ -17,10 +18,10 @@ import { VendorMemoryLines } from "@/components/vendor-memory";
 import { chaseAfterDays, ordinal, timesFlagged, vendorMemory } from "@/lib/vendor-memory";
 import { UpgradeCard } from "@/components/upgrade";
 import { celebrate } from "@/lib/celebrate";
-import { D } from "@/lib/audit/money";
+import { D, formatMoney } from "@/lib/audit/money";
 import { useAudited } from "@/lib/data/hooks";
 import { actions } from "@/lib/data/store";
-import { today } from "@/lib/data/selectors";
+import { invoiceExposure, today } from "@/lib/data/selectors";
 import { draftNote } from "@/lib/dispute";
 import { followUpCalendar } from "@/lib/calendar";
 import { plainText } from "@/lib/plain-text";
@@ -70,8 +71,22 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const [letter, setLetter] = useState<OpzegReason | null>(null);
   const activeLetter = rise ? letter : null;
   const key = `${stage}|${activeLetter ? `opzeg|${activeLetter}` : `${scope}|${finding ? `${request}|` : ""}${tone}`}`;
-  const stageFinding = finding ?? findings[0];
-  const later = useMemo(() => (stage === "day0" || !stageFinding ? null : stageLetter(stage, inv, stageFinding, sender, state.recovery.find((r) => r.findingId === stageFinding.id))), [stage, inv, stageFinding, sender, state.recovery]);
+  // A later letter covers everything selected: with "All", one claim that lists each charge, with overlaps counted once.
+  const stageClaim = useMemo(() => {
+    if (finding) return finding;
+    const owed = findings.filter((f) => !D(f.amountAtRisk).isZero());
+    if (owed.length < 2) return owed[0] ?? findings[0];
+    return { ...owed[0], title: `${owed.length} charges on invoice ${inv.number}: ${owed.map((f) => `${f.title} (${formatMoney(f.amountAtRisk, inv.currency)})`).join("; ")}`, amountAtRisk: invoiceExposure(owed, inv.total).toFixed(2) };
+  }, [finding, findings, inv]);
+  const later = useMemo(() => {
+    if (stage === "day0" || !stageClaim) return null;
+    const ids = new Set((finding ? [finding] : findings).map((f) => f.id));
+    const cases = state.recovery.filter((r) => r.findingId && ids.has(r.findingId));
+    const logged = cases.find((r) => (r.events ?? []).some((e) => e.kind === "disputed")) ?? cases[0];
+    // What already came back on any of these cases comes off what the letter asks for.
+    const returned = cases.reduce((sum, r) => sum.plus(caseFigures(r).resolved), D(0));
+    return stageLetter(stage, inv, stageClaim, sender, logged && { ...logged, title: stageClaim.title, amount: stageClaim.amountAtRisk, appliedAmount: "0.00", recoveredAmount: returned.toFixed(2) });
+  }, [stage, inv, stageClaim, finding, findings, sender, state.recovery]);
   const ws = useWorkspace();
   const kit = useMemo(() => (finding ? buildDisputeKit(inv, finding, state.decisions[finding.id], sender, request, { tone, sepa: true, cite: { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices } }) : null), [inv, finding, state.decisions, state.contractRates, state.vendors, state.invoices, sender, request, tone]);
   const opzeg = useMemo(() => (activeLetter ? draftOpzegbrief(inv, rise, sender, activeLetter) : null), [activeLetter, inv, rise, sender]);
@@ -91,6 +106,9 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const held = !!gate && !gate.allowed && ackText !== text;
   const [copied, setCopied] = useState<"idle" | "ok" | "fail" | "evidence">("idle");
   const [logged, setLogged] = useState(false);
+  // Copying or opening a mail app is not sending: the case is recorded only once the person says they sent it, with the date.
+  const [asking, setAsking] = useState<{ text: string; date: string } | null>(null);
+  const [logProblem, setLogProblem] = useState("");
   const [armCancel, setArmCancel] = useState(false); // a second tap is needed before edited wording is thrown away
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const inScope = finding ? [finding] : findings;
@@ -179,19 +197,35 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
     if (html) openBlobInTab(html); // if the browser blocks the tab after the wait, "Save pack" still works
   }
 
-  function logDisputed() {
+  function askIfSent() {
     if (logged) return;
-    if (stage !== "day0") { setLogged(true); setStep(3); return; } // later rungs follow a dispute that is already logged
+    setLogProblem("");
+    setAsking({ text: plainText(text), date: today() });
+    setStep(2);
+  }
+
+  function logDisputed() {
+    if (logged || !asking) return;
+    const { date } = asking;
+    const external = stage === "day28", formal = stage === "day14";
+    const followUpDate = chaseDays ? new Date(Date.parse(`${date}T00:00:00Z`) + chaseDays * 86_400_000).toISOString().slice(0, 10) : undefined;
+    const problems: string[] = [];
+    let recorded = 0;
     for (const f of inScope) {
       if (D(f.amountAtRisk).isZero()) continue; // nothing to recover: nothing to track
-      const existing = state.recovery.find((r) => r.findingId === f.id);
-      // "contacted" moves a flagged case to disputed (never backwards) and sets a 7-day follow-up reminder.
-      const rec = existing ?? actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" });
-      const followUpDate = chaseDays ? new Date(Date.parse(`${today()}T00:00:00Z`) + chaseDays * 86_400_000).toISOString().slice(0, 10) : undefined;
-      actions.recordRecoveryEvent(rec.id, { kind: "contacted", date: today(), text: "Dispute note sent (drafted in Overbill)", followUpDate });
-      if (!opzeg) actions.setSentMessage(rec.id, plainText(text));
+      const existing = state.recovery.find((r) => r.findingId === f.id) ?? actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" });
+      // "contacted" moves a flagged case to disputed (never backwards) and sets a follow-up reminder. A complaint to an outside body is a note: the vendor was not contacted.
+      const error = actions.recordRecoveryEvent(existing.id, external
+        ? { kind: "note", text: `Complaint sent to ${later?.regulator?.name ?? "a dispute body"} on ${date} (drafted in Overbill)` }
+        : { kind: "contacted", date, formal, text: formal ? "Formal notice sent (drafted in Overbill)" : "Dispute note sent (drafted in Overbill)", followUpDate });
+      if (error) { problems.push(`${f.title}: ${error}`); continue; }
+      recorded++;
+      if (!opzeg && !external) actions.setSentMessage(existing.id, asking.text);
     }
-    celebrate({ kind: "step", message: "Dispute logged" });
+    if (problems.length && !recorded) { setLogProblem(`Nothing was recorded. ${problems.join(" ")}`); return; }
+    setLogProblem(problems.length ? `Not recorded: ${problems.join(" ")}` : "");
+    if (recorded) celebrate({ kind: "step", message: "Dispute logged" });
+    setAsking(null);
     setLogged(true);
     setStep(3);
   }
@@ -211,7 +245,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           <VendorMemoryLines memory={memory} />
         </div>
       )}
-      <StageTabs stage={stage} onChange={(st) => { setStage(st); setCopied("idle"); setLogged(false); }} />
+      <StageTabs stage={stage} onChange={(st) => { setStage(st); setCopied("idle"); setLogged(false); setAsking(null); }} />
       {later?.regulator && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground"><strong className="font-semibold text-foreground">Send this to {later.regulator.name}.</strong> {later.regulator.note}</p>}
       {stage !== "day0" && !later && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground">This rung is not available for this finding.</p>}
       {!activeLetter && stage === "day0" && (
@@ -311,17 +345,26 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
       {step === 2 && (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Overbill never sends anything for you, and this is information, not legal advice. Pick how you want to send it. We’ll move this bill to Disputes, and you can add a follow-up to your calendar.</p>
+          <p className="text-sm text-muted-foreground">Overbill never sends anything for you, and this is information, not legal advice. Pick how you want to send it. Once you say it has gone, we’ll record it in Disputes and you can add a follow-up to your calendar.</p>
+          {asking && asking.text === plainText(text) && (
+            <section aria-label="Did you send it?" className="rounded-xl border border-primary/30 bg-primary/5 p-3">
+              <p className="text-sm font-semibold">Did you send it?</p>
+              <p className="mt-1 text-xs text-muted-foreground">Nothing is recorded until you say so, so no date is ever claimed for a message you did not send.</p>
+              <label className="mt-2 block text-xs text-muted-foreground">Date you sent it<input type="date" max={today()} value={asking.date} onChange={(e) => setAsking({ ...asking, date: e.target.value })} className="mt-1 h-11 w-full rounded-xl border bg-card px-3 text-sm text-foreground" /></label>
+              {logProblem && <p role="alert" className="mt-2 text-sm text-bad">{logProblem}</p>}
+              <div className="mt-3 flex flex-wrap gap-2"><Button variant="primary" className="min-h-11" disabled={!asking.date || asking.date > today()} onClick={logDisputed}>Yes, record it</Button><Button className="min-h-11" onClick={() => setAsking(null)}>Not yet</Button></div>
+            </section>
+          )}
           {!canSend && <UpgradeCard feature="dispute-send" />}
           <VendorContact vendorName={inv.vendorName} medical={Boolean(inv.medical || state.medicalBills?.[inv.id])} onUseEmail={canSend ? setTo : undefined} />
-          {!canSend && <CopyMorph done={copied === "ok"} className={cn("min-h-11", held && "pointer-events-none opacity-50")} onClick={async () => { if (held) return; if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>}
+          {!canSend && <CopyMorph done={copied === "ok"} className={cn("min-h-11", held && "pointer-events-none opacity-50")} onClick={async () => { if (held) return; if (await copyText(text, "ok")) askIfSent(); }}>Copy</CopyMorph>}
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap gap-2">
             {canSend && <>
             <label className="w-full text-xs text-muted-foreground">Their email address (optional, it’s usually printed on the bill)<input type="email" autoComplete="off" value={to} onChange={(e) => setTo(e.target.value)} placeholder="billing@…" className="mt-1 h-11 w-full rounded-xl border bg-card px-3 text-sm text-foreground" /></label>
-            <a href={held ? undefined : mailto} aria-disabled={held || undefined} onClick={(e) => { if (held) { e.preventDefault(); return; } logDisputed(); }} className={cn("inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground", held && "pointer-events-none opacity-50")}><MailPlus className="size-4" aria-hidden />Open in Mail</a>
+            <a href={held ? undefined : mailto} aria-disabled={held || undefined} onClick={(e) => { if (held) { e.preventDefault(); return; } askIfSent(); }} className={cn("inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground", held && "pointer-events-none opacity-50")}><MailPlus className="size-4" aria-hidden />Open in Mail</a>
             <MoreOptions label="Share or copy instead">
-            {canShare && <Button className="min-h-11" onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") logDisputed(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
-            <CopyMorph done={copied === "ok"} className={cn("min-h-11", held && "pointer-events-none opacity-50")} onClick={async () => { if (held) return; if (await copyText(text, "ok")) logDisputed(); }}>Copy</CopyMorph>
+            {canShare && <Button className="min-h-11" disabled={Boolean(held)} onClick={async () => { if (await shareText(kit?.subject ?? `Invoice ${inv.number}`, text) === "shared") askIfSent(); }}><Share2 className="size-4" aria-hidden />Share (Mail, WhatsApp…)</Button>}
+            <CopyMorph done={copied === "ok"} className={cn("min-h-11", held && "pointer-events-none opacity-50")} onClick={async () => { if (held) return; if (await copyText(text, "ok")) askIfSent(); }}>Copy</CopyMorph>
             </MoreOptions>
             </>}
             <Button className="min-h-11" onClick={() => setStep(1)}>Back</Button>
@@ -332,7 +375,8 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
       {step === 3 && (
         <div role="status" className="space-y-3">
-          <p className="flex items-center gap-2 text-base font-semibold text-ok"><Owl size={36} mood="win" /><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. Keep a copy of what you sent and the date." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
+          <p className="flex items-center gap-2 text-base font-semibold text-ok"><Owl size={36} mood="win" /><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. It is on the case timeline." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
+          {logProblem && <p role="alert" className="text-sm text-bad">{logProblem}</p>}
           {stage === "day0" && <p className="text-sm text-muted-foreground">Add a reminder to your calendar, so you hear about it if the vendor doesn’t reply within a week. Overbill can’t message you while it’s closed.</p>}
           <div className="flex flex-wrap gap-2"><a href="/disputes" className="inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (7 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>
           <ContinueFromData ctx={{ invoiceId: inv.id, skip: ["/disputes"] }} title="While you wait for a reply" className="mt-2 max-w-none" />

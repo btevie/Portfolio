@@ -12,6 +12,8 @@ import { subActions } from "@/lib/subs/store";
 import { notify } from "@/lib/toast";
 import { isTypingTarget } from "@/lib/keys";
 import { useRouter } from "next/navigation";
+import { ROUTES } from "@/lib/nav";
+import { setSearch } from "@/lib/search-intent";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCheck, Download, FileSpreadsheet, FileText, Filter, LayoutDashboard, ListChecks, Lock, PiggyBank, Search, Settings, Store, type LucideIcon, Upload, Wallet } from "lucide-react";
 import { openAuditProof } from "@/components/quant/audit-proof-open";
@@ -20,8 +22,15 @@ import { openFrontier4 } from "@/components/quant/frontier4-open";
 import { useAppState } from "@/lib/data/store";
 import { cn } from "@/lib/cn";
 import { requestPaid } from "@/components/pay-guard";
+import { vendorHref } from "@/lib/private-ref";
 
 type Item = { id: string; label: string; hint?: string; /** Extra words that find this command without being shown. */ keywords?: string; icon: LucideIcon; run: () => void };
+
+const OPEN = "overbill:palette";
+/** Opens search from a button, with any words already typed. */
+export const openPalette = (words = "") => window.dispatchEvent(new CustomEvent(OPEN, { detail: words }));
+
+const ICONS: Record<string, LucideIcon | typeof CuteScan> = { check: CuteScan, home: LayoutDashboard, bills: FileText, todo: ListChecks, triage: ListChecks, findings: ListChecks, vendors: Store, disputes: PiggyBank, pay: Wallet, close: Wallet, settings: Settings, forensics: FileSpreadsheet, books: FileSpreadsheet };
 
 /** ⌘K / Ctrl+K: jump to a page, vendor or invoice, check a bill, or mark one paid. */
 export function CommandPalette() {
@@ -32,6 +41,11 @@ export function CommandPalette() {
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    const show = (e: Event) => { setQ((e as CustomEvent<string>).detail ?? ""); setAt(0); setOpen(true); };
+    window.addEventListener(OPEN, show);
+    return () => window.removeEventListener(OPEN, show);
+  }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && !e.repeat && !e.isComposing && e.key.toLowerCase() === "k") {
@@ -53,18 +67,7 @@ export function CommandPalette() {
   const items = useMemo<Item[]>(() => {
     const go = (href: string) => () => router.push(href);
     const pages: Item[] = [
-      { id: "p-new", label: "Check a bill", hint: "Paste or upload", icon: CuteScan, run: go("/invoices/new") },
-      { id: "p-dash", label: "Home", icon: LayoutDashboard, run: go("/dashboard") },
-      { id: "p-inv", label: "Invoices", icon: FileText, run: go("/invoices") },
-      { id: "p-ven", label: "Vendors", icon: Store, run: go("/vendors") },
-      { id: "p-rec", label: "Disputes", icon: PiggyBank, run: go("/disputes") },
-      { id: "p-pay", label: "Bills to pay", icon: Wallet, run: go("/pay-run") },
-      { id: "p-close", label: "Month-end close", icon: Wallet, run: go("/close") },
-      { id: "p-forensics", label: "Forensic review", hint: "Contract limits, payment-rail signals, cross-entity checks, clawback dossier", icon: FileSpreadsheet, run: go("/forensics") },
-      { id: "p-books", label: "Books and controls", hint: "Retainers, exports, workspaces, change log", icon: FileSpreadsheet, run: go("/books") },
-      { id: "p-fq", label: "Findings: ranked list and bulk actions", icon: ListChecks, run: go("/findings") },
-      { id: "p-tri", label: "Review queue (triage)", icon: Wallet, run: go("/triage") },
-      { id: "p-set", label: "Settings", icon: Settings, run: go("/settings") },
+      ...ROUTES.map((r) => ({ id: `p-${r.id}`, label: r.label, keywords: r.keywords, icon: ICONS[r.id] ?? FileText, run: go(r.href) })),
       { id: "p-acc", label: "Export findings for your accountant", hint: "Data", icon: FileSpreadsheet, run: go("/data") },
       { id: "p-bak", label: "Download a backup", hint: "Data", icon: Download, run: go("/data") },
     ];
@@ -85,9 +88,9 @@ export function CommandPalette() {
     const lock: Item = vaultEnabled()
       ? { id: "a-lock", label: "Lock the vault", hint: "Security", keywords: "lock now password privacy", icon: Lock, run: () => void import("@/components/lock-gate").then((m) => m.lockNow()).then((ok) => { if (!ok) notify({ message: "Not locked: your latest changes could not be saved yet. Try again in a moment.", tone: "bad" }); }) }
       : { id: "a-lock", label: "Lock the vault", hint: "Set a password first", keywords: "lock now password privacy encrypt", icon: Lock, run: go("/settings?tab=privacy") };
-    const vendors: Item[] = state.vendors.map((v) => ({ id: `v-${v.id}`, label: `Go to ${v.name}`, hint: "Vendor", icon: Store, run: go(`/vendors/${v.id}`) }));
+    const vendors: Item[] = state.vendors.map((v) => ({ id: `v-${v.id}`, label: `Go to ${v.name}`, hint: "Vendor", icon: Store, run: go(vendorHref(v.id)) }));
     const bills = state.invoices.filter((i) => !i.isCredit);
-    const invoices: Item[] = bills.map((i) => ({ id: `i-${i.id}`, label: `${i.vendorName} ${i.number}`.trim(), hint: "Invoice", icon: FileText, run: go(`/invoices/${i.id}`) }));
+    const invoices: Item[] = bills.map((i) => ({ id: `i-${i.id}`, label: `${i.vendorName} ${i.number}`.trim(), hint: "Bill", icon: FileText, run: go(`/invoices/${i.id}`) }));
     const pay: Item[] = bills.filter((i) => i.paymentStatus !== "paid").map((i) => ({ id: `m-${i.id}`, label: `Mark paid: ${i.vendorName} ${i.number}`.trim(), hint: "Action", icon: CheckCheck, run: () => requestPaid(i.id) }));
     const cases: Item[] = state.recovery.filter((r) => r.status !== "dismissed").map((r) => ({ id: `c-${r.id}`, label: `Dispute: ${r.vendorName} ${r.title}`, hint: "Dispute", icon: PiggyBank, run: go(`/disputes?case=${encodeURIComponent(r.id)}`) }));
     // Technical proof is always running; these commands open it on a bill.
@@ -98,7 +101,8 @@ export function CommandPalette() {
       { id: "p-quant3", label: "Open detailed line-pattern checks", hint: "Audit", icon: FileText, run: () => { openFrontier3(); forensic("3"); } },
       { id: "p-quant4", label: "Open long-term billing checks", hint: "Audit", icon: FileText, run: () => { openFrontier4(); forensic("4"); } },
     );
-    return [...pages, ...filters, ...exports, lock, ...vendors, ...pay, ...cases, ...invoices];
+    // Bills come before "Mark paid": Enter on a name opens the bill, it does not record a payment.
+    return [...pages, ...filters, ...exports, lock, ...vendors, ...invoices, ...cases, ...pay];
   }, [state, router]);
 
   const shown = useMemo(() => {
@@ -111,11 +115,14 @@ export function CommandPalette() {
       const query = [pay && `pay=${pay}`, over && `min=${over}`].filter(Boolean).join("&");
       if (query) return [{ id: "p-filter", label: `Show ${[pay, over && `above ${over}`].filter(Boolean).join(", ")} bills`, icon: Search, run: () => router.push(`/invoices?${query}`) }];
     }
-    if (!t) { const first = ["p-new", "p-dash", "p-inv", "p-ven", "p-rec", "f-attention", "f-overdue", "x-bills", "a-lock"]; return first.map((id) => items.find((i) => i.id === id)).filter((i): i is Item => Boolean(i)); }
+    if (!t) { const first = ["p-check", "p-home", "p-bills", "p-todo", "p-vendors", "p-disputes", "f-attention", "f-overdue", "x-bills", "a-lock"]; return first.map((id) => items.find((i) => i.id === id)).filter((i): i is Item => Boolean(i)); }
     const words = t.split(/\s+/);
     const has = (text: string) => words.every((w) => text.toLowerCase().includes(w));
     // What the label says comes first; hidden keywords only fill in behind it.
-    return [...items.filter((i) => has(i.label)), ...items.filter((i) => !has(i.label) && i.keywords && has(`${i.label} ${i.keywords}`))].slice(0, 8);
+    const found = [...items.filter((i) => has(i.label)), ...items.filter((i) => !has(i.label) && i.keywords && has(`${i.label} ${i.keywords}`))].slice(0, 7);
+    // The list itself also matches amounts, dates and finding titles. The words stay in memory, never in the address.
+    const text = q.trim();
+    return [...found, { id: "s-bills", label: `Search bills for “${text}”`, icon: Search, run: () => { setSearch("invoices", text); router.push("/invoices"); } }];
   }, [items, q, router]);
 
   if (!open) return null;
@@ -125,7 +132,7 @@ export function CommandPalette() {
       <div role="dialog" aria-modal="true" aria-label="Command palette" className="w-full max-w-lg overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl">
         <div className="flex items-center gap-2 border-b px-3">
           <Search className="size-4 text-muted-foreground" aria-hidden />
-          <input ref={input} value={q} aria-label="Type a command" aria-controls="cmd-list" aria-activedescendant={shown[at] ? `cmd-${at}` : undefined} placeholder="Go to a page, vendor or invoice, or mark a bill paid"
+          <input ref={input} value={q} aria-label="Type a command" aria-controls="cmd-list" aria-activedescendant={shown[at] ? `cmd-${at}` : undefined} placeholder="Go to a screen, vendor or bill, or mark one paid"
             onChange={(e) => { setQ(e.target.value); setAt(0); }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return; // Enter that confirms Chinese/Japanese/Korean input must not run a command

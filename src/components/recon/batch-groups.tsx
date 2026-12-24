@@ -1,4 +1,5 @@
 "use client";
+import { vendorCurrencies, vendorCurrency } from "@/lib/recon/reconcile";
 import { useMemo, useState } from "react";
 import { FlaskConical, Trash2 } from "lucide-react";
 import { Button, Card, Field, fieldClass, Pill, SectionHeader } from "@/components/ui";
@@ -92,12 +93,14 @@ const AMT = /^\d{1,9}(\.\d{1,6})?$/;
 export function RateSchedule() {
   const { store, state, scheduleIssues } = useRecon();
   const [v, setV] = useState({ vendorId: "", label: "", match: "", price: "", unit: "", from: "", to: "" }), [msg, setMsg] = useState("");
+  const [picked, setPicked] = useState("");
+  const all = vendorCurrencies(state.invoices, v.vendorId), currency = all.find((c) => c === picked) ?? vendorCurrency(state.invoices, v.vendorId, state.settings.currency);
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   function add(e: React.FormEvent) {
     e.preventDefault(); const price = v.price.replace(",", ".");
     if (!v.vendorId) return setMsg("Pick the vendor."); if (!v.match.trim()) return setMsg("Enter the word the bill line uses."); if (!AMT.test(price) || Number(price) <= 0) return setMsg("Enter the unit price, such as 120.00.");
     if (v.from && v.to && v.to < v.from) return setMsg("The end day is before the start day.");
-    reconActions.addRate({ vendorId: v.vendorId, label: v.label.trim(), match: v.match.trim(), unitPrice: price, currency: state.settings.currency as string, ...(v.unit.trim() ? { unit: v.unit.trim() } : {}), ...(v.from ? { effectiveFrom: v.from } : {}), ...(v.to ? { effectiveTo: v.to } : {}) });
+    reconActions.addRate({ vendorId: v.vendorId, label: v.label.trim(), match: v.match.trim(), unitPrice: price, currency, ...(v.unit.trim() ? { unit: v.unit.trim() } : {}), ...(v.from ? { effectiveFrom: v.from } : {}), ...(v.to ? { effectiveTo: v.to } : {}) });
     setV({ ...v, label: "", match: "", price: "", unit: "", from: "", to: "" }); setMsg("Rate saved.");
   }
   const rules = [...store.rates].sort((a, b) => a.vendorId.localeCompare(b.vendorId) || a.match.localeCompare(b.match) || (a.effectiveFrom ?? "").localeCompare(b.effectiveFrom ?? ""));
@@ -112,6 +115,7 @@ export function RateSchedule() {
       {scheduleIssues.length > 0 && <ul className="space-y-1 border-t border-border/50 px-4 py-3 text-sm text-warn sm:px-6" data-testid="rate-issues">{scheduleIssues.map((i) => <li key={`${i.a}-${i.b}`}>{i.text}</li>)}</ul>}
       <form onSubmit={add} noValidate className="grid gap-4 border-t border-border/50 p-4 sm:grid-cols-3 sm:p-6">
         <Field label="Vendor" htmlFor="rs-v"><select id="rs-v" className={fieldClass} value={v.vendorId} onChange={set("vendorId")}><option value="">Pick a vendor</option>{state.vendors.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+        {all.length > 1 && <Field label="Currency" htmlFor="rs-c"><select id="rs-c" className={fieldClass} value={currency} onChange={(e) => setPicked(e.target.value)}>{all.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>}
         <Field label="Name (optional)" htmlFor="rs-l"><input id="rs-l" className={fieldClass} maxLength={80} value={v.label} onChange={set("label")} /></Field>
         <Field label="Word on the bill line" htmlFor="rs-m"><input id="rs-m" className={fieldClass} maxLength={80} value={v.match} onChange={set("match")} /></Field>
         <Field label="Unit price" htmlFor="rs-p"><input id="rs-p" inputMode="decimal" className={fieldClass} value={v.price} onChange={set("price")} /></Field>

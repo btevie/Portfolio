@@ -28,7 +28,9 @@ export function MedicalAuditApp() {
   const refresh = useCallback(async () => { setState(await v.state()); }, [v]);
   useEffect(() => {
     void v.state().then(setState);
-    const off = v.attachAutoLock();
+    // Something half typed gets a minute, so looking a figure up in another tab does not throw it away. Otherwise the lock is immediate.
+    const typing = () => (Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-medical-work] input:not([type=password]):not([type=file]):not([type=checkbox]):not([type=date]), [data-medical-work] textarea")).some((f) => f.value.trim()) ? 60_000 : 0);
+    const off = v.attachAutoLock(window, document, typing);
     // Everything decrypted is dropped from the page the moment the vault locks.
     const gone = v.onLock(() => { setBills([]); setOpen(null); setPass(""); void refresh(); });
     return () => { off(); gone(); v.lock(); };
@@ -44,7 +46,7 @@ export function MedicalAuditApp() {
     <div role="status" aria-label="Privacy status" className="flex flex-wrap items-center gap-2 text-xs">
       <Pill tone="ok"><ShieldCheck className="mr-1 inline size-3.5" aria-hidden />Sealed on this device: AES-256-GCM</Pill>
       <Pill tone="ok"><WifiOff className="mr-1 inline size-3.5" aria-hidden />No network use on this page</Pill>
-      <Pill tone={state === "unlocked" ? "warn" : "neutral"}><Lock className="mr-1 inline size-3.5" aria-hidden />{state === "unlocked" ? "Unlocked: locks after 2 min idle, or when you leave the tab" : state === "none" ? "No vault yet" : "Locked"}</Pill>
+      <Pill tone={state === "unlocked" ? "warn" : "neutral"}><Lock className="mr-1 inline size-3.5" aria-hidden />{state === "unlocked" ? "Unlocked: locks after 2 min idle, or when you leave the tab (1 min later if something is half typed)" : state === "none" ? "No vault yet" : "Locked"}</Pill>
       <Button size="sm" variant="secondary" aria-pressed={mask} onClick={() => setMask(!mask)}>{mask ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}{mask ? "Names and IDs hidden" : "Names and IDs shown"}</Button>
       {state === "unlocked" && <Button size="sm" variant="secondary" onClick={() => v.lock()}>Lock now</Button>}
     </div>
@@ -63,7 +65,7 @@ export function MedicalAuditApp() {
           <Button variant="primary" disabled={busy || !pass} onClick={() => void enter(state === "none")}>{state === "none" ? "Create private vault" : "Unlock"}</Button>
         </Card>
       ) : (
-        <Workspace v={v} bills={bills} open={open} setOpen={setOpen} mask={mask} reload={load} />
+        <div data-medical-work><Workspace v={v} bills={bills} open={open} setOpen={setOpen} mask={mask} reload={load} /></div>
       )}
     </div>
   );

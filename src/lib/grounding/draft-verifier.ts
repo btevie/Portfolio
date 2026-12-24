@@ -1,5 +1,6 @@
 import { extractFigures, type FigureKind } from "./figures";
 import { verifySpan, type SourceSpan } from "./span";
+import { vendorHref } from "../private-ref";
 
 /**
  * The last gate before a dispute draft is shown: every amount, date, reference code, statute reference and percentage in the text
@@ -53,7 +54,7 @@ export function verifyCitations<C extends CitationLike>(cites: readonly C[], rec
     if (c.kind === "line" && (line === null || !rec.lineIds.includes(line))) why = "It points at a line that is not on this bill.";
     else if (c.kind === "date" && !extractFigures(c.detail).some((f) => f.kind === "date" && f.readings.some((r) => rec.dates.includes(r)))) why = "That date is not on this bill.";
     else if (c.kind === "history" && !(c.href && rec.invoiceIds.some((id) => c.href === `/invoices/${id}`))) why = "That earlier bill is not in your records.";
-    else if (c.kind === "contract" && c.href && rec.vendorId && c.href !== `/vendors/${rec.vendorId}`) why = "That agreement belongs to another vendor.";
+    else if (c.kind === "contract" && c.href && rec.vendorId && c.href !== vendorHref(rec.vendorId)) why = "That agreement belongs to another vendor.";
     if (why) rejected.push({ cite: c, reason: why }); else valid.push(c);
   }
   return { valid, rejected };

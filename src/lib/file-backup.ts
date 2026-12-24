@@ -53,11 +53,13 @@ let writeQueue: Promise<void> = Promise.resolve();
 /** True once a backup written by this page held real bills: emptying the book afterwards is the person's deletion, so it must reach the file. */
 let backedUpRealBills = false;
 /** Runs after every saved change. Silently does nothing if no file was chosen or the browser needs permission again. */
-export async function writeBackupFile(json: string): Promise<void> {
+/** `data` may be a function, so a large book is only turned into text once there is a file to write it to. */
+export async function writeBackupFile(data: string | (() => string)): Promise<void> {
   if (vaultEnabled()) return;
   const task = writeQueue.then(async () => {
     const h = await kvGet<Handle>(HANDLE_KEY);
     if (!h || (await h.queryPermission?.({ mode: "readwrite" })) !== "granted") return;
+    const json = typeof data === "string" ? data : data();
     const [{ readWorkspace, workspaceFile }, { subActions }, { getMoneyState }, { leverageSnapshot }] = await Promise.all([
       import("./guard/sovereignty"), import("./subs/store"), import("./money/store"), import("./leverage-store"),
     ]);

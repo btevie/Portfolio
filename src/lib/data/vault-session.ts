@@ -1,4 +1,5 @@
 "use client";
+import { clearIntake } from "../ingest/intake-keep";
 import { limiter } from "../../security/backoff";
 import { clearSnapshot } from "./snapshot";
 import { reportSave } from "./save-status";
@@ -101,6 +102,7 @@ async function clearBigPlaintext(): Promise<boolean> {
 /** Removes every unsealed copy once the sealed one is stored. Success is only reported if the recovery copy is really gone. */
 async function removePlaintext() {
   window.localStorage.removeItem(PLAIN_KEY);
+  window.localStorage.removeItem("overbill:conflict-mine"); // another tab's unsaved copy, kept aside, is readable too
   const snapshotGone = await clearSnapshot();
   const mirrorGone = await mirrorClear();
   const recordsGone = await clearBigPlaintext();
@@ -130,7 +132,7 @@ const dropPlainDrafts = async () => {
   try { clearAllDrafts(window.localStorage); } catch { /* storage blocked */ }
   if (typeof indexedDB === "undefined") return;
   // Files kept for a restart are readable too, so success is only reported once they are gone.
-  try { await kvDelete("intake-files"); }
+  try { await clearIntake(); }
   catch { throw new Error("The lock is on, but an older unencrypted copy could not be removed. Download a backup, then clear this site's data in your browser."); }
 };
 
@@ -299,8 +301,13 @@ export async function disableVault(currentJson: string): Promise<void> {
   emit();
 }
 
+const ERASED_KEY = "overbill:erased";
+/** Tells other open tabs to let go of what they hold, so none of them writes erased data back (see the store's listener). */
+const announceErase = () => { try { window.localStorage.setItem(ERASED_KEY, String(Date.now())); } catch { /* storage blocked: nothing to tell */ } };
+
 /** Erases the locked data (the "forgot my passphrase" path). */
 export async function eraseVault(): Promise<boolean> {
+  announceErase();
   await kvDelete("backup-file-handle").catch(() => {}); // the automatic backup file must not receive what is left after an erase
   try { window.localStorage.removeItem(SEALED_KEY); window.localStorage.removeItem(PLAIN_KEY); for (const name of sideNames()) window.localStorage.removeItem(SIDE_PREFIX + name); } catch { /* ignore */ }
   const rest = Promise.all([clearSnapshot(), clearBigPlaintext(), mirrorClear(), typeof indexedDB !== "undefined" ? kvDelete(SEALED_IDB).then(() => true, () => false) : true]);
@@ -310,6 +317,7 @@ export async function eraseVault(): Promise<boolean> {
 
 /** Erases only the sealed copy and its side entries. Readable data kept without the lock is left alone. */
 export async function eraseSealedOnly(): Promise<boolean> {
+  announceErase();
   try { window.localStorage.removeItem(SEALED_KEY); for (const name of sideNames()) window.localStorage.removeItem(SIDE_PREFIX + name); } catch { return false; }
   dropKey(); pending = null; emit();
   return typeof indexedDB === "undefined" || kvDelete(SEALED_IDB).then(() => true, () => false);
@@ -318,6 +326,7 @@ export async function eraseSealedOnly(): Promise<boolean> {
 // With the lock on, two unlocked tabs each hold their own copy. When another tab saves, this one locks, so its older copy can never be sealed over the newer one.
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("storage", (e) => {
+    if (e.key === ERASED_KEY) { if (timer) { clearTimeout(timer); timer = null; } pending = null; dropKey(); emit(); return; }
     if (e.key === SEALED_KEY && e.oldValue !== null && e.newValue !== null && e.oldValue !== e.newValue && key !== null) {
       const lost = pending !== null;
       lockVault();

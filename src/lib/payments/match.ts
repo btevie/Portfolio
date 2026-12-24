@@ -64,7 +64,7 @@ const MONTH_NUM: Record<string, number> = { jan: 1, ene: 1, gen: 1, feb: 2, fev:
 
 /** Buddhist Era years (Thai statements write 2569 for 2026) and Minguo years are shown as the Gregorian year. */
 const gregorian = (y: number) => (y >= 2400 && y <= 2700 ? y - 543 : y);
-function toDate(raw: string | undefined): string {
+export function toDate(raw: string | undefined): string {
   let t = asciiDigits(raw ?? "").trim();
   const cjk = /^(\d{4})\s*[年\/.-]\s*(\d{1,2})\s*[月\/.-]\s*(\d{1,2})/.exec(t); // 2026年11月3日
   if (cjk) { const v = `${gregorian(+cjk[1])}-${cjk[2].padStart(2, "0")}-${cjk[3].padStart(2, "0")}`; if (parseISO(v) !== null) return v; }

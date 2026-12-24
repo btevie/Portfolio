@@ -8,6 +8,7 @@ import { today } from "@/lib/data/selectors";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CellState } from "@/lib/coverage-map";
+import { vendorHref } from "@/lib/private-ref";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** State is never colour alone: each has its own mark and word. */
@@ -30,7 +31,7 @@ export function CoverageMap() {
   const missing = rows.reduce((n, r) => n + r.missing.length, 0);
   const gapped = rows.filter((r) => Number(r.gap) > 0).length;
   return (
-    <Card className="mt-5 p-4 sm:p-5" data-testid="coverage-map">
+    <Card className="mt-4 p-4 sm:p-5" data-testid="coverage-map">
       <h2 className="font-heading text-base font-semibold tracking-tight">Billing coverage, last 12 months</h2>
       <p className="mt-0.5 text-sm text-muted-foreground" role="status">
         {missing === 0 && gapped === 0 ? "Every expected bill is here and settled." : `${missing} expected bill${missing === 1 ? "" : "s"} not found. ${gapped} vendor${gapped === 1 ? " has" : "s have"} billed more than was settled.`}
@@ -53,7 +54,7 @@ export function CoverageMap() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.vendorId}>
-                  <th scope="row" className="sticky left-0 max-w-40 truncate bg-card pr-3 text-left font-medium"><Link href={`/vendors/${r.vendorId}`} className="hover:underline">{r.vendorName}</Link></th>
+                  <th scope="row" className="sticky left-0 max-w-40 truncate bg-card pr-3 text-left font-medium"><Link href={vendorHref(r.vendorId)} className="hover:underline">{r.vendorName}</Link></th>
                   {r.cells.map((c) => {
                     const { Icon, cls, word } = CELL[c.state];
                     const label = `${r.vendorName}, ${c.month}: ${word}${c.state === "none" ? "" : c.state === "missing" ? "" : `, billed ${formatMoney(c.billed, r.currency)}, settled ${formatMoney(c.settled, r.currency)}`}`;

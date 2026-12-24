@@ -29,7 +29,7 @@ export function stageLetter(stage: Exclude<DisputeStage, "day0">, inv: Invoice, 
   const sent: ISODate = logged ?? asOf;
   const record: RecoveryRecord = existing && logged ? existing : {
     id: "preview", vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: finding.id, title: finding.title,
-    amount: finding.amountAtRisk, currency: inv.currency, status: "disputed", notes: "", createdAt: asOf, updatedAt: asOf,
+    amount: finding.amountAtRisk, appliedAmount: existing?.appliedAmount, recoveredAmount: existing?.recoveredAmount, currency: inv.currency, status: "disputed", notes: "", createdAt: asOf, updatedAt: asOf,
     events: [{ id: "preview-sent", at: `${sent}T00:00:00.000Z`, kind: "disputed", text: "", date: sent }],
   };
   const e = escalationFor({ ...record, status: record.status === "recovered" || record.status === "dismissed" ? "disputed" : record.status, events: (record.events ?? []).filter((ev) => ev.kind !== "vendor_response") }, addDays(sent, stage === "day14" ? 14 : 28), sender);

@@ -18,13 +18,13 @@ export function CashFlowView() {
   }, [state]);
   if (flows.length === 0) return null;
   return (
-    <section aria-labelledby="flow-h" className="mt-6" data-testid="cash-flow">
+    <section aria-labelledby="flow-h" className="mt-4" data-testid="cash-flow">
       <h2 id="flow-h" className="mb-1 text-sm font-semibold">What is due, and when</h2>
       <p className="mb-2 text-xs text-muted-foreground">Unpaid bills by due date, less part payments and credit you confirmed as applied. A re-sent copy counts once. Disputes are not subtracted, and currencies are never added together.</p>
       {flows.map((f) => {
         const max = Math.max(...f.buckets.map((b) => Number(b.total)), 1);
         return (
-          <div key={f.currency} className="mb-3 rounded-xl bg-card p-4 ring-1 ring-border">
+          <div key={f.currency} className="mb-4 rounded-xl bg-card p-4 ring-1 ring-border">
             <p className="mb-2 flex items-baseline justify-between text-sm"><span className="font-medium">{f.currency}</span><span className="num whitespace-nowrap font-semibold tabular-nums">{formatMoney(f.total, f.currency)} unpaid</span></p>
             <ul className="space-y-3">
               {f.buckets.map((b) => (

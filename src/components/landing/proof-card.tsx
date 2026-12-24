@@ -20,8 +20,8 @@ export function ProofCard({ className }: { className?: string }) {
   return (
     <figure className={className} aria-label="Example audit">
       <p className="text-sm font-semibold">Meridian Accounting, invoice MA-313</p>
-      <p className="text-sm text-muted-foreground">Example with made-up data</p>
-      <p className="mt-6 text-sm text-muted-foreground">Overcharged by</p>
+      <p className="text-sm text-muted-foreground">Example with made-up data, once you have added your agreed rate</p>
+      <p className="mt-6 text-sm text-muted-foreground">Possible overcharge</p>
       <p className="text-6xl font-semibold tracking-tight text-primary tabular-nums">{m(delta)}</p>
       <dl className="mt-8 grid grid-cols-2 gap-x-6">
         <div><dt className="text-sm text-muted-foreground">Billed</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{m(billed)}</dd><dd className="text-sm text-muted-foreground tabular-nums">{m(RATE_BILLED)}/h + 21% VAT</dd></div>

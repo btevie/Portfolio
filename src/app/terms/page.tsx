@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { publicPage } from "@/lib/seo";
 import Link from "next/link";
 import { PageShell, Section } from "@/components/site/page-shell";
 
-export const metadata: Metadata = { robots: { index: true, follow: true }, title: "Terms" };
+export const metadata: Metadata = { ...publicPage("/terms"), title: "Terms" };
 
 /** Who runs Overbill. Fill these in before launch: the page says it is a draft while any of them is empty. */
 const OPERATOR = { legalName: "", registrationNumber: "", registeredAddress: "", noticeAddress: "" };

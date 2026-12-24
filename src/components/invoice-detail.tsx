@@ -1,4 +1,5 @@
 "use client";
+import { billsListHref } from "@/lib/list-return";
 import { ReconciliationBanner } from "@/components/reconciliation-banner";
 import { holdOf, isVerified } from "@/lib/audit/reconcile-gate";
 import { BillDocument } from "@/components/bill-document";
@@ -8,8 +9,8 @@ import { lineCues, refsOf, trapOf } from "@/lib/hidden-findings";
 import { LifecyclePills } from "@/components/lifecycle-pills";
 import { ProofExport } from "@/components/proof-export";
 import { lineDeltas } from "@/lib/line-delta";
-import { usePageTitle } from "@/lib/use-page-title";
 import { senderName } from "@/lib/sender";
+import { findingRef, isFindingRef } from "@/lib/private-ref";
 import { PayloadPanel } from "@/components/niche/payload-panel";
 import { Scenarios } from "@/components/insights/scenarios";
 import { BillCoding, BillOrigin } from "@/components/bill-coding";
@@ -32,7 +33,7 @@ import { shareOfBill } from "@/lib/anchors";
 import { StarButton } from "@/components/pins";
 import { ForensicPill, MathTrailBar } from "@/components/forensic-trail";
 import { haptic } from "@/lib/celebrate";
-import { disputeMessageText, pushBack } from "@/lib/push-back";
+import { disputeMessageText } from "@/lib/push-back";
 import { triggerHaptic } from "@/lib/haptics";
 import { copySensitive } from "@/lib/clipboard";
 import { AiSecondOpinionCard } from "@/components/ai-second-opinion";
@@ -91,6 +92,7 @@ import { verifyInvoiceIntegrity } from "@/lib/invoice-integrity";
 import { InlineValue } from "@/components/inline-edit";
 import { CreditTracker, LinkedCredits } from "@/components/credit-tracker";
 import { Button, Card, ClassBadge, Disclosure, EmptyState, LinkButton, Modal, MotionBlock, PageHeader, Reveal, Pill, SectionHeader, SeverityPill, SPRING } from "@/components/ui";
+import { vendorHref } from "@/lib/private-ref";
 
 const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div><dt className="eyebrow">{label}</dt><dd className="num mt-1 text-sm font-semibold">{children}</dd></div>
@@ -100,7 +102,6 @@ const Fact = ({ label, children }: { label: string; children: React.ReactNode })
 const LINE_WINDOW = 60;
 
 export function InvoiceDetail({ id }: { id: string }) {
-  usePageTitle(useAppState().invoices.find((i) => i.id === id)?.number, "Invoice");
   const { state, audits } = useAudited();
   const router = useRouter();
   const inv = state.invoices.find((i) => i.id === id);
@@ -112,6 +113,8 @@ export function InvoiceDetail({ id }: { id: string }) {
   const [moreOpen, setMoreOpen] = useState(wantsProof); // the audit-proof links and palette commands open it, since the proof lives inside
   const [seenProof, setSeenProof] = useState(wantsProof); // a link to the proof from this same bill: adjusted while rendering, not in an effect
   if (wantsProof !== seenProof) { setSeenProof(wantsProof); if (wantsProof) setMoreOpen(true); }
+  const [mountedMore, setMountedMore] = useState(moreOpen); // some twenty tools live in there: none is worked out until it is first opened
+  if (moreOpen && !mountedMore) setMountedMore(true);
   useEffect(() => { const show = () => setMoreOpen(true); window.addEventListener(OPEN_AUDIT_PROOF, show); return () => window.removeEventListener(OPEN_AUDIT_PROOF, show); }, []);
   const [tab, setTab] = useState("findings");
   const [activeLine, setActiveLine] = useState<string | null>(null); // the line being pointed at, mirrored on the original bill
@@ -120,7 +123,7 @@ export function InvoiceDetail({ id }: { id: string }) {
   useSourceJump(showLines);
 
   if (!inv || !audit) {
-    return <Card><EmptyState icon={FileSearch} title="Invoice not found" action={<LinkButton href="/invoices">Back to invoices</LinkButton>}>It may have been deleted, or the demo data was reset.</EmptyState></Card>;
+    return <Card><EmptyState icon={FileSearch} title="Invoice not found" action={<LinkButton href={billsListHref()}>Back to bills</LinkButton>}>It may have been deleted, or the demo data was reset.</EmptyState></Card>;
   }
   const simulated = isSimulated(inv);
   // Figures nobody has verified get no verdict: no price-change badges, trends, recovery estimates or AI opinion until the named fields are settled.
@@ -140,11 +143,13 @@ export function InvoiceDetail({ id }: { id: string }) {
   const ok = !simulated && open.length === 0 && cls === "CLEAR";
   const exposure = invoiceExposure(open, inv.total);
   const ed = (field: string, label: string, kind: "text" | "date" | "amount" | "currency", shown: ReactNode, pencilOnly?: boolean) => simulated ? shown : <InlineValue inv={inv} field={field} label={label} kind={kind} pencilOnly={pencilOnly}>{shown}</InlineValue>;
+  const dispute = () => { for (const f of open) if (D(f.amountAtRisk).gt(0)) actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" }); setNoteFor(open); };
+  const biggest = open.filter((f) => !f.informational && D(f.amountAtRisk).gt(0)).sort((x, y) => D(y.amountAtRisk).comparedTo(D(x.amountAtRisk)))[0];
   const details = (
         <div>
       <Card className="mb-6 rounded-[28px] p-5">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
-          <Fact label="Vendor">{ed("vendorName", "vendor", "text", <Link href={`/vendors/${inv.vendorId}`} className="text-primary hover:underline">{inv.vendorName}</Link>, true)}</Fact>
+          <Fact label="Vendor">{ed("vendorName", "vendor", "text", <Link href={vendorHref(inv.vendorId)} className="text-primary hover:underline">{inv.vendorName}</Link>, true)}</Fact>
           <Fact label="Invoice number">{ed("number", "invoice number", "text", inv.number)}</Fact>
           <Fact label="Invoice date"><span id={anchorFor.issue}>{ed("date", "invoice date", "date", fmtDate(inv.date))}</span></Fact>
           <Fact label="Due date"><span id={anchorFor.due}>{ed("dueDate", "due date", "date", fmtDate(inv.dueDate))}</span></Fact>
@@ -233,7 +238,7 @@ export function InvoiceDetail({ id }: { id: string }) {
 
   return (
     <>
-      <p className="-mt-2 mb-4 text-sm"><Link href="/invoices" className="inline-flex min-h-11 items-center gap-0.5 rounded-full bg-card pr-3 pl-2 text-xs text-foreground ring-1 ring-border transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"><ChevronLeft className="size-3.5" aria-hidden />Invoices</Link></p>
+      <p className="-mt-2 mb-4 text-sm"><Link href={billsListHref()} className="inline-flex min-h-11 items-center gap-0.5 rounded-full bg-card pr-3 pl-2 text-xs text-foreground ring-1 ring-border transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"><ChevronLeft className="size-3.5" aria-hidden />Bills</Link></p>
       <PageHeader
         title={<span className="flex items-center gap-3"><VendorMark name={inv.vendorName} className="size-14 bg-accent text-lg ring-4 ring-card" /><span className="min-w-0"><span className="block">{inv.vendorName}<span aria-hidden className="ml-1.5 align-super text-[0.5em] text-primary">✦</span></span>{inv.number.trim() && <><span className="sr-only">, invoice </span><span className="mt-1.5 flex w-fit items-center gap-1 rounded-full bg-accent px-3 py-1 font-sans text-xs font-semibold tracking-normal text-accent-foreground"><span aria-hidden className="text-primary">#</span>{inv.number}</span></>}{integrityStatus === false && <span className="mt-1.5 block"><Pill tone="warn">Bill changed since capture</Pill></span>}</span></span>}
         description={inv.isCredit ? "Credit note, money owed to you, not a bill to pay" : cls === "CLEAR" ? (audit.findings.some((f) => !f.informational) ? "All findings are resolved or dismissed." : audit.findings.length ? "Nothing wrong found. One check could not run: see the notice below."  : "Everything looks consistent with the checks we ran. That is not a guarantee.") : undefined}
@@ -247,6 +252,17 @@ export function InvoiceDetail({ id }: { id: string }) {
 
       {!inv.isCredit && <SourceNotice inv={inv} />}
       {!simulated && <ReconciliationBanner inv={inv} onFix={showLines} />}
+      {/* The answer first: how much, why, and the note. Never for figures nobody has verified. */}
+      {!inv.isCredit && !simulated && !held && biggest && D(exposure).gt(0) && (
+        <section aria-label="What this may cost you" data-testid="headline-catch" className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-warn-line bg-warn-bg/50 p-5 sm:p-6">
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="text-sm font-medium text-muted-foreground">Possibly overcharged by</p>
+            <p className="num text-4xl font-semibold tracking-tight text-warn">{m(exposure.toFixed(2))}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{biggest.title}</p>
+          </div>
+          <Button variant="primary" className="min-h-11 w-full sm:w-fit" onClick={dispute}><MailPlus className="size-4" aria-hidden />Get the dispute note</Button>
+        </section>
+      )}
       {!inv.isCredit && !simulated && <EarlierReadNotice inv={inv} />}
       {!inv.isCredit && !simulated && <DisputeHistoryCue inv={inv} />}
       {!inv.isCredit && !simulated && inv.voided && <VoidedRefundCue inv={inv} />}
@@ -262,26 +278,30 @@ export function InvoiceDetail({ id }: { id: string }) {
       <TabsList variant="line" className="group-data-horizontal/tabs:h-11"><TabsTrigger value="findings">Findings</TabsTrigger><TabsTrigger value="lines">Line items</TabsTrigger><TabsTrigger value="notes">Medical &amp; notes</TabsTrigger></TabsList>
       <TabsContent value="findings" keepMounted>
       {simulated ? (
-        <motion.section aria-label="Verdict" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} className="mb-4 rounded-xl border border-warn-line bg-warn-bg/50 p-4 sm:mb-6 sm:p-6">
+        <motion.section aria-label="Verdict" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} className="mb-4 rounded-xl border border-warn-line bg-warn-bg/50 p-4 sm:p-6">
           <p className="flex items-center gap-2 font-heading text-lg font-semibold text-warn"><TriangleAlert className="size-6 shrink-0" aria-hidden />Demo example: not an audit of your bill</p>
           <p className="mt-2 text-sm text-muted-foreground">Overbill did not read your file, so there is no real result. The findings below only show what a check looks like on made-up figures. They are not counted in your totals, and you cannot dispute or track them.</p>
         </motion.section>
       ) : null}
-      <section aria-labelledby="findings-h" className="mb-4 sm:mb-6">
+      <section aria-labelledby="findings-h" className="mb-4">
         <h2 id="findings-h" className="mb-3 font-heading text-base font-semibold tracking-tight">Findings</h2>
         {audit.findings.length === 0 ? (
           <><p className="flex items-start gap-2 rounded-xl border border-border/50 bg-muted/60 px-4 py-3 text-sm text-muted-foreground"><Check className="mt-0.5 size-4 shrink-0" aria-hidden /><span><strong className="font-semibold text-foreground">No findings.</strong> That is not proof the invoice is right. Compare it with your contract or order if something feels off.</span></p>
-          {!simulated && !inv.isCredit && inv.source !== "demo" && <FirstBillHelp inv={inv} />}</>
+          </>
         ) : (
-          <div className="space-y-4 sm:space-y-6">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><div data-finding={simulated ? undefined : f.id} tabIndex={-1} className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"><FindingCard f={f} inv={inv} simulated={simulated} onNote={() => setNoteFor([f])} /></div></MotionBlock>)}</div>
+          <div className="space-y-4">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><div data-finding={simulated ? undefined : f.id} tabIndex={-1} className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"><FindingCard f={f} inv={inv} simulated={simulated} onNote={() => setNoteFor([f])} /></div></MotionBlock>)}</div>
         )}
       </section>
+      {/* A clean first bill is not a dead end: a notice that only says a check could not run must not hide the way on. */}
+      {!simulated && !inv.isCredit && inv.source !== "demo" && !audit.findings.some((f) => !f.informational) && <div className="mb-4"><FirstBillHelp inv={inv} /></div>}
       {!simulated && audit.findings.length > 1 && <CatchBoard findings={open} currency={inv.currency} />}
-      {!simulated && !inv.isCredit && <NextSteps inv={inv} open={open} exposure={exposure.toFixed(2)} ok={ok} paid={paymentStatus === "paid"} money={m} onDispute={() => { for (const f of open) if (D(f.amountAtRisk).gt(0)) actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" }); setNoteFor(open); }} onPaid={() => requestPaid(inv.id)} />}
+      {!simulated && !inv.isCredit && <NextSteps inv={inv} open={open} exposure={exposure.toFixed(2)} ok={ok} paid={paymentStatus === "paid"} money={m} onDispute={dispute} onPaid={() => requestPaid(inv.id)} />}
       <LinkedCredits bill={inv} />
+      {/* Outside "More details": its keyboard shortcuts must work from the moment the bill is open. */}
+      {!simulated && audit.findings.length > 0 && <FindingKeys inv={inv} />}
       <details className="mb-4" data-testid="more-details" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
         <summary className="flex min-h-12 cursor-pointer items-center rounded-xl border border-[var(--card-edge)] bg-card px-5 text-sm font-semibold">More details<span className="ml-2 font-normal text-muted-foreground">totals, proof, tools</span></summary>
-        <div className="mt-3">
+        {mountedMore && <div className="mt-3">
       {!simulated && !inv.isCredit && open.length > 0 && <SnoozeControl className="mb-4" itemKey={`inv:${inv.id}`} dueDate={inv.dueDate} what="this review" />}
       {!simulated && !inv.isCredit && <CostBar bills={[inv]} atRisk={() => exposure} />}
       {!simulated && !inv.isCredit && <BillDiff inv={inv} />}
@@ -291,7 +311,6 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!simulated && !inv.isCredit && !inv.voided && <PartialPayment key={inv.paidAmount ?? "none"} inv={inv} exposure={exposure.toFixed(2)} />}
       {!simulated && <Totals findings={audit.findings} inv={inv} />}
       {!simulated && !inv.isCredit && <TotalProofCard inv={inv} findings={audit.findings} />}
-      {!simulated && audit.findings.length > 0 && <FindingKeys inv={inv} />}
       {!simulated && !inv.isCredit && <Disclosure className="mb-4" title="Which checks ran" subtitle={limitedCount ? `${limitedCount} limited or off: fix them here` : "Coverage and the optional AI second opinion"}>
       {!inv.isCredit && !simulated && <Coverage inv={inv} />}
       {!inv.isCredit && !simulated && !held && (inv.medical ? <p className="border-t border-line pt-3 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />)}
@@ -302,7 +321,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!simulated && !inv.isCredit && <BillLab key={`lab-${inv.id}`} inv={inv} />}
       <QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} />
       {!simulated && !inv.isCredit && !held && <><div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div><div className="mt-4"><LineActions inv={inv} findings={open} /></div><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /></>}
-        </div>
+        </div>}
       </details>
       </TabsContent>
       <TabsContent value="lines" keepMounted>
@@ -344,8 +363,8 @@ function FirstBillHelp({ inv }: { inv: Invoice }) {
   if (!vendor || vendor.expectedAmount || invoices.some((i) => i.id !== inv.id && i.vendorId === inv.vendorId && !i.isCredit)) return null;
   return (
     <div data-testid="first-bill-help" className="mt-3 rounded-xl border border-border bg-card p-4 text-sm">
-      <p className="font-semibold">This is your first bill from {inv.vendorName}, so we can’t tell yet if it costs too much.</p>
-      <p className="mt-1 text-muted-foreground">Add an earlier bill from them and we’ll compare the two, or tell us what you expected to pay.</p>
+      <p className="font-semibold">What did you agree to pay {inv.vendorName}?</p>
+      <p className="mt-1 text-muted-foreground">This is your first bill from them, so we can’t tell yet if the price is too high. Enter what you expected, or add an earlier bill to compare.</p>
       <LinkButton href="/invoices/new" variant="secondary" size="sm" className="mt-3 flex min-h-11 w-fit">Add an earlier bill</LinkButton>
       <RateCapInput inv={inv} />
     </div>
@@ -357,7 +376,7 @@ function NextSteps({ inv, open, exposure, ok, paid, money, onDispute, onPaid }: 
   const locked = useSyncExternalStore(subscribeLock, vaultEnabled, () => false);
   const stake = D(exposure).gt(0);
   return (
-    <section aria-label="Next steps" data-testid="next-steps" className="mb-4 flex flex-col gap-3 rounded-xl border border-[var(--card-edge)] bg-card p-5 sm:mb-6 sm:p-6">
+    <section aria-label="Next steps" data-testid="next-steps" className="mb-4 flex flex-col gap-3 rounded-xl border border-[var(--card-edge)] bg-card p-5 sm:p-6">
       <h2 className="font-heading text-base font-semibold tracking-tight">{open.length > 0 ? "Next step" : "Keep this result"}</h2>
       <div className="flex flex-wrap items-center gap-2">
         {open.length > 0 ? (
@@ -471,7 +490,13 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
   const sp = useSearchParams();
   const [toggled, setExpanded] = useState<boolean | null>(null);
   const requested = sp.get("finding");
-  const expanded = toggled ?? (requested ? requested === f.id : false); // collapsed by default: headline, euro difference and bar read in three seconds // open the finding you came for, else the first open one; the user can still collapse it
+  useEffect(() => {
+    if (requested !== f.id) return;
+    const next = new URLSearchParams(window.location.search);
+    next.set("finding", findingRef(f.id));
+    window.history.replaceState(null, "", `${window.location.pathname}?${next}`);
+  }, [requested, f.id]);
+  const expanded = toggled ?? (requested ? isFindingRef(requested, f.id) : false); // collapsed by default: headline, euro difference and bar read in three seconds // open the finding you came for, else the first open one; the user can still collapse it
   const decision = state.decisions[f.id] ?? "open";
   const [asking, setAsking] = useState(false);
   
@@ -503,7 +528,7 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
                 <ComparisonBar f={f} tone={fixed ? "ok" : f.classification === "LIKELY_ERROR" ? "bad" : "warn"} />
         {!simulated && !f.informational && D(f.amountAtRisk).gt(0) && <LifecyclePills f={f} inv={inv} record={record} decision={decision} className="mt-3" />}
         {!simulated && !f.informational && decision === "open" && !dismissed && <Button size="sm" variant="secondary" className="mt-3 mr-2 min-h-11" onClick={() => { haptic([14, 40, 14]); actions.decideWithUndo(f.id, "confirmed"); }}><Check className="size-4" aria-hidden />Yes, this is wrong</Button>}
-        {!simulated && !f.informational && decision === "open" && !dismissed && D(f.amountAtRisk).gt(0) && <Button size="sm" variant="secondary" className="mt-3 mr-2 min-h-11" data-testid="push-back" onClick={() => { void pushBack(inv, f, senderName(state.user)); }}><MailPlus className="size-4" aria-hidden />Dispute this charge</Button>}
+        {!simulated && !f.informational && decision === "open" && !dismissed && D(f.amountAtRisk).gt(0) && <Button size="sm" variant="secondary" className="mt-3 mr-2 min-h-11" data-testid="push-back" onClick={onNote}><MailPlus className="size-4" aria-hidden />Dispute this charge</Button>}
         {!simulated && decision === "confirmed" && (stage === 0) && <ReadyMessage f={f} inv={inv} />}
         <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-muted/50 px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
           <Microscope className="size-4 text-primary" aria-hidden />{expanded ? "Hide the evidence" : "Show the evidence"}<ChevronDown className={cn("size-4 transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
@@ -551,14 +576,17 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
           <FindingExtras f={f} inv={inv} />
           <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 sm:flex sm:flex-wrap sm:pt-4 [&>*]:max-sm:min-h-11 [&>*]:max-sm:text-xs">
             {decision !== "confirmed" && (f.informational || decision !== "open" || dismissed) && <Button size="sm" className="max-sm:col-span-2" onClick={() => decide("confirmed")}>Yes, this is wrong</Button>}
-            {(f.ruleId === "price_history" || f.ruleId === "unexpected_fee") && !state.settings.exceptions.some((e) => e.vendorId === inv.vendorId && e.ruleId === f.ruleId) && <Button size="sm" onClick={() => { actions.addVendorException(inv.vendorId, f.ruleId as "price_history" | "unexpected_fee", `Expected from invoice ${inv.number}`); }}>Expected: don’t flag this for {inv.vendorName}</Button>}
             {decision !== "resolved" && decision !== "dismissed" && <Button size="sm" onClick={() => decide("resolved")}>Resolved with vendor</Button>}
-            {!f.informational && (decision === "open" || decision === "confirmed") && !dismissed && <Button size="sm" onClick={() => decide("held")}>Hold for now</Button>}
             {(decision === "resolved" || decision === "held" || suppressed) && <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>{decision === "held" ? "Take off hold" : "Reopen"}</Button>}
-            {decision !== "dismissed" ? <><Button size="sm" onClick={() => decide("dismissed")}>This is fine</Button><Button size="sm" onClick={() => setAsking(true)} aria-expanded={asking}>Fine, add a reason</Button></> : <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
-            <Button size="sm" onClick={onNote}><MailPlus className="size-3.5" aria-hidden />Draft note</Button>
+            {decision !== "dismissed" ? <Button size="sm" onClick={() => decide("dismissed")}>This is fine</Button> : <Button size="sm" onClick={() => actions.setDecision(f.id, "open")}>Reopen</Button>}
+            {!(decision === "open" && !dismissed && !f.informational && D(f.amountAtRisk).gt(0)) && <Button size="sm" onClick={onNote}><MailPlus className="size-3.5" aria-hidden />Draft note</Button>}
             {record ? <LinkButton href={`/disputes?case=${encodeURIComponent(record.id)}`} size="sm">Open case: {STATUS_LABEL[record.status]}{(() => { const a = nextAction(record, today()); return a && a.overdueDays > 0 ? ", follow-up overdue" : ""; })()}</LinkButton>
               : D(f.amountAtRisk).gt(0) && <Button size="sm" onClick={() => actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" })}>Track in Disputes</Button>}
+            <details className="col-span-2 w-full sm:basis-full" data-testid="more-choices"><summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium text-primary">More choices</summary><div className="flex flex-wrap gap-2">
+            {(f.ruleId === "price_history" || f.ruleId === "unexpected_fee") && !state.settings.exceptions.some((e) => e.vendorId === inv.vendorId && e.ruleId === f.ruleId) && <Button size="sm" onClick={() => { actions.addVendorException(inv.vendorId, f.ruleId as "price_history" | "unexpected_fee", `Expected from invoice ${inv.number}`); }}>Expected: don’t flag this for {inv.vendorName}</Button>}
+            {!f.informational && (decision === "open" || decision === "confirmed") && !dismissed && <Button size="sm" onClick={() => decide("held")}>Hold for now</Button>}
+            {decision !== "dismissed" && <Button size="sm" onClick={() => setAsking(true)} aria-expanded={asking}>Fine, add a reason</Button>}
+            </div></details>
           </div></>)}
         </div></Reveal>
       )}</AnimatePresence>

@@ -8,9 +8,15 @@ import { subscribeLock, vaultEnabled } from "@/lib/data/vault-session";
  * With server login on, invoices still live in this browser, where the server cannot protect them. So real bills are not shown
  * until the device lock, which encrypts them, is on. Settings stays open: that is where it is turned on and backups are made.
  */
-export function LockRequired({ active, children }: { active: boolean; children: React.ReactNode }) {
+/** True when real bills must stay hidden until the device lock is on. Anything that lists bills outside the page body asks this too. */
+export function useLockNeeded(active: boolean) {
   const locked = useSyncExternalStore(subscribeLock, vaultEnabled, () => false);
-  if (!active || locked) return <>{children}</>;
+  return active && !locked;
+}
+
+export function LockRequired({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const needed = useLockNeeded(active);
+  if (!needed) return <>{children}</>;
   return (
     <div className="mx-auto max-w-md rounded-xl bg-card p-6 ring-1 ring-line" data-testid="lock-required">
       <LockKeyhole className="size-7 text-primary" aria-hidden />

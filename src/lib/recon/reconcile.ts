@@ -1,6 +1,7 @@
+import { toAmount, toDate } from "../payments/match";
 import { D } from "../audit/money";
 import { governing } from "../engine/interval";
-import { normalizeDescription, normalizeInvoiceNumber, parseISO } from "../audit/normalize";
+import { normalizeDescription, normalizeInvoiceNumber } from "../audit/normalize";
 import { splitCsv } from "../extraction/parsers";
 import { realBills } from "../parity/bills";
 import type { Invoice, ISODate } from "../types";
@@ -65,14 +66,26 @@ export function parseStatement(text: string): { lines: StatementLine[]; error?: 
   for (const [n, r] of rows.entries()) {
     const [date = "", ref = "", description = "", amount = "", settled = ""] = r.map((c) => c.trim());
     // "Opening balance" / "Closing balance" rows carry the printed balances, not a charge. A zero balance is allowed.
-    const bal = BALANCE_ROW.test(description) || BALANCE_ROW.test(ref) ? /^(-?)(\d{1,10}(?:\.\d{1,2})?)$/.exec(amount.replace(",", ".")) : null;
+    const read = /^(-?)(\d{1,10}(?:\.\d{1,2})?)$/.exec(toAmount(amount) ?? ""); // 1.234,56 and 1,234.56 both read
+    const bal = BALANCE_ROW.test(description) || BALANCE_ROW.test(ref) ? read : null;
     if (bal) { const v = `${bal[1] && !D(bal[2]).isZero() ? "-" : ""}${bal[2]}`; if (OPENING_WORD.test(description) || OPENING_WORD.test(ref)) opening = v; else closing = v; continue; }
-    const m = /^(-?)(\d{1,10}(?:\.\d{1,2})?)$/.exec(amount.replace(",", "."));
-    if (parseISO(date) === null || !m || D(m[2]).isZero()) return { lines: [], error: `Row ${n + 1} should be: date (YYYY-MM-DD), reference, description, amount (negative for a payment or credit).` };
-    lines.push({ id: `l${n + 1}`, date, ref: ref.slice(0, 60), description: description.slice(0, 120), amount: m[2], kind: m[1] ? (CREDITISH.test(description) ? "credit" : "payment") : "charge", ...(settled && parseISO(settled) !== null ? { settled } : {}) });
+    const m = read, day = toDate(date);
+    if (!day || !m || D(m[2]).isZero()) return { lines: [], error: `Row ${n + 1} should be: date, reference, description, amount (negative for a payment or credit).` };
+    lines.push({ id: `l${n + 1}`, date: day, ref: ref.slice(0, 60), description: description.slice(0, 120), amount: m[2], kind: m[1] ? (CREDITISH.test(description) ? "credit" : "payment") : "charge", ...(settled && toDate(settled) ? { settled: toDate(settled) } : {}) });
   }
   if (!lines.length) return { lines: [], error: "Paste rows like: 2026-10-05, INV-1001, Hosting October, 120.00" };
   return { lines, ...(opening !== undefined ? { opening } : {}), ...(closing !== undefined ? { closing } : {}) };
+}
+
+/** Every currency a vendor has billed in, newest first. */
+export const vendorCurrencies = (invoices: Invoice[], vendorId: string): string[] =>
+  [...new Set(invoices.filter((i) => i.vendorId === vendorId).sort((a, b) => b.date.localeCompare(a.date)).map((i) => i.currency))];
+
+/** A vendor's quotes and statements are in the currency its bills are in; your own setting only when it has none. */
+export function vendorCurrency(invoices: Invoice[], vendorId: string, fallback: string): string {
+  let best: Invoice | undefined;
+  for (const i of invoices) if (i.vendorId === vendorId && (!best || i.date > best.date)) best = i;
+  return best?.currency ?? fallback;
 }
 
 /** Statement against the bills you saved: orphan charges, amounts that differ, payments that do not match, and credits that do not match. */

@@ -1,4 +1,5 @@
 "use client";
+import { keepPreRestoreCopy } from "@/lib/pre-restore";
 import { downloadBlob } from "@/lib/download";
 import { useRef, useState } from "react";
 import { Download, LockKeyhole, Share2, Upload } from "lucide-react";
@@ -10,6 +11,7 @@ import { decryptBackup, encryptBackup, MIN_PASSPHRASE } from "@/lib/vault";
 import { leverageSnapshot, restoreLeverage } from "@/lib/leverage-store";
 import type { AppState } from "@/lib/types";
 import { workspaceFile, readWorkspace } from "@/lib/guard/sovereignty";
+import { restoreRecon } from "@/lib/recon/store";
 import { subActions } from "@/lib/subs/store";
 import { getMoneyState, moneyActions } from "@/lib/money/store";
 import { InfoTip } from "@/components/ui/info-tip";
@@ -22,7 +24,7 @@ export function EncryptedBackup({ state }: { state: AppState }) {
   const [pass, setPass] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<{ json: string; invoices: number; cases: number; dropped: number; extras?: { subscriptions?: unknown; money?: unknown; leverage?: unknown } } | null>(null); // decrypted, waiting for the person to confirm
+  const [pending, setPending] = useState<{ json: string; invoices: number; cases: number; dropped: number; extras?: { subscriptions?: unknown; money?: unknown; leverage?: unknown; recon?: unknown } } | null>(null); // decrypted, waiting for the person to confirm
   const file = useRef<HTMLInputElement>(null);
   const gen = useRef(0); // only the latest restore may stage a backup
   const backupJson = () => workspaceFile(state, subActions.read(), getMoneyState(), leverageSnapshot());
@@ -73,23 +75,26 @@ export function EncryptedBackup({ state }: { state: AppState }) {
       const json = ws?.state ?? decrypted;
       const parsed = parseStoredState(json);
       if (mine !== gen.current) return;
-      if (parsed) setPending({ json, invoices: parsed.state.invoices.length, cases: parsed.state.recovery.length, dropped: parsed.dropped, ...(ws ? { extras: { subscriptions: ws.subscriptions, money: ws.money, leverage: ws.leverage } } : {}) });
+      if (parsed) setPending({ json, invoices: parsed.state.invoices.length, cases: parsed.state.recovery.length, dropped: parsed.dropped, ...(ws ? { extras: { subscriptions: ws.subscriptions, money: ws.money, leverage: ws.leverage, recon: ws.recon } } : {}) });
       else setMsg({ ok: false, text: explainBadBackup(decrypted) });
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Couldn't open the backup." }); }
     if (file.current) file.current.value = "";
     setBusy(false);
   }
 
-  function confirmRestore() {
+  async function confirmRestore() {
     if (!pending) return;
-    const r = actions.importBackup(pending.json);
-    setPending(null);
+    const chosen = pending;
+    setPending(null); // confirmed: nothing else can be staged over it or cancel it while the copy is saved
+    if (!(await keepPreRestoreCopy())) { setPending(chosen); return; }
+    const r = actions.importBackup(chosen.json);
     if (r) {
-      const extras = pending.extras;
+      const extras = chosen.extras;
       if (extras?.subscriptions !== undefined && extras.subscriptions !== null) subActions.replace(extras.subscriptions);
       if (extras?.money !== undefined) moneyActions.replace(extras.money);
+      if (extras?.recon !== undefined) restoreRecon(extras.recon);
       let legacyLeverage: unknown;
-      if (!extras) { try { legacyLeverage = (JSON.parse(pending.json) as { leverage?: unknown }).leverage; } catch { /* legacy backup has no side data */ } }
+      if (!extras) { try { legacyLeverage = (JSON.parse(pending.json) as { leverage?: unknown; recon?: unknown }).leverage; } catch { /* legacy backup has no side data */ } }
       void restoreLeverage(extras?.leverage ?? legacyLeverage);
     }
     setMsg(r ? { ok: true, text: `Restored${r.dropped ? ` (${r.dropped} invalid records skipped)` : ""}.` } : { ok: false, text: "That backup didn't contain valid Overbill data. Nothing was changed." });

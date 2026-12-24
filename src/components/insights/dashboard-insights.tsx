@@ -13,6 +13,7 @@ import { trackCap } from "@/lib/insights/out-of-pocket";
 import { vendorCategory } from "@/lib/vendor-category";
 import { renewalRadar } from "@/lib/insights/radar";
 import { Button, Disclosure, Field, fieldClass } from "@/components/ui";
+import { vendorHref } from "@/lib/private-ref";
 
 const WARN_DAYS = 60;
 
@@ -23,7 +24,7 @@ export function RadarBanner() {
   return (
     <>
       {soon.map((r) => <p key={r.vendorId} role="status" className="rounded-xl border-l-4 border-l-warn bg-card px-4 py-3 text-sm ring-1 ring-line">
-        <Link href={`/vendors/${r.vendorId}`} className="font-semibold hover:underline">{r.vendorName}</Link>: <span className="num">{r.daysLeft}</span> days {r.deadline ? `left to cancel or renegotiate (by ${fmtDate(r.deadline)})` : `until renewal on ${fmtDate(r.renewalDate!)}. Add the notice period to get your deadline`}.</p>)}
+        <Link href={vendorHref(r.vendorId)} className="font-semibold hover:underline">{r.vendorName}</Link>: <span className="num">{r.daysLeft}</span> days {r.deadline ? `left to cancel or renegotiate (by ${fmtDate(r.deadline)})` : `until renewal on ${fmtDate(r.renewalDate!)}. Add the notice period to get your deadline`}.</p>)}
     </>
   );
 }
@@ -35,7 +36,7 @@ export function DashboardInsights() {
     <>
       <Disclosure title="Renewal radar" subtitle="Billing rhythm and deadlines">
         {radar.length === 0 ? <p className="text-sm text-muted-foreground">Needs three regularly spaced bills, or a renewal date on a vendor.</p> : <ul className="divide-y text-sm">{radar.map((r) => (
-          <li key={r.vendorId} className="flex flex-wrap justify-between gap-2 py-2"><Link href={`/vendors/${r.vendorId}`} className="font-medium hover:underline">{r.vendorName}</Link>
+          <li key={r.vendorId} className="flex flex-wrap justify-between gap-2 py-2"><Link href={vendorHref(r.vendorId)} className="font-medium hover:underline">{r.vendorName}</Link>
             <span className="num text-muted-foreground">{r.cadence ?? "no clear rhythm"}{r.nextBill && ` · next bill about ${fmtDate(r.nextBill)}`}{r.deadline ? ` · decide by ${fmtDate(r.deadline)}` : r.renewalDate ? ` · renews ${fmtDate(r.renewalDate)}` : ""}</span></li>))}</ul>}
       </Disclosure>
       <Disclosure title="Spend forecast" subtitle="Likely range and open leakage"><ForecastPanel /></Disclosure>

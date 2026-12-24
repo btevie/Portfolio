@@ -430,6 +430,9 @@ export const MESSY_EXAMPLES: { label: string; hint: string; text: string }[] = [
   { label: "A phone plan with a new fee", hint: "Dutch: VAT charged above 21%", text: "Delta Mobiel\nFactuur nr: DM-2026-5530219\nDatum 14-11-2026 Vervaldatum 28-11-2026\nAbonnement Sim Only 12 GB 1 x 14,05 = 14,05\nServicekosten 1 x 2,07 = 2,07\nSubtotaal 16,12\nBTW 21% 4,39\nTotaal te betalen 20,51 EUR" },
 ];
 
+/** True for one of the built-in made-up bills, unchanged. An edited one is the person's own text. */
+export const isExampleText = (text: string) => [SAMPLE_TEXT, ...MESSY_EXAMPLES.map((x) => x.text)].some((t) => t.trim() === text.trim());
+
 /** A ready-to-fill CSV in the format `parseCsv` reads. Header + one example row per kind. */
 export const CSV_TEMPLATE = `description,quantity,unit_price,line_total,kind,vendor,invoice_number,invoice_date,due_date,currency,tax_rate,discounts,tax,total
 Business fibre 500/500,1,49.00,49.00,item,Example Telecom,INV-1001,2026-11-01,2026-11-15,EUR,21,0,11.34,65.34

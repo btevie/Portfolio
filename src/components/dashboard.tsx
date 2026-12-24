@@ -9,7 +9,7 @@ import { useMemo } from "react";
 import { AlertCircle, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, Clock3 } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
-import { hasOwnData } from "@/lib/data/store";
+import { actions as store, hasOwnData } from "@/lib/data/store";
 import { dashboardMetrics, nextActions, type NextAction } from "@/lib/data/selectors";
 import { VendorMark } from "@/components/vendor-mark";
 import { SnoozedList } from "@/components/snooze";
@@ -102,6 +102,9 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
   );
 }
 
+/** Positions in MESSY_EXAMPLES of the bills that are sure to catch something (examples-audit.test.ts), the plainest catch first. */
+const CATCHING = [3, 5, 4];
+
 export function Dashboard() {
   const { state, audits } = useVendorStats();
   const m = useMemo(() => dashboardMetrics(state, audits, 6), [state, audits]);
@@ -118,10 +121,10 @@ export function Dashboard() {
         <section aria-labelledby="first-h" data-testid="first-run" className="grid gap-8 lg:grid-cols-2 lg:items-center">
           <div>
             <h2 id="first-h" className="text-2xl font-semibold tracking-tight sm:text-3xl">Check your first bill</h2>
-            <p className="mt-2 max-w-[40ch] text-base text-muted-foreground">Drop a PDF, photo or spreadsheet. Any overcharge shows up in seconds.</p>
+            <p className="mt-2 max-w-[40ch] text-base text-muted-foreground">Drop a PDF, photo or spreadsheet. Sums, VAT and repeated lines are checked in seconds. Add the agreed price or an earlier bill to check prices.</p>
             <HeroDrop className="mt-6" label="Choose a bill" sampleLabel="Try sample data" note="Files you add here are read in your browser." />
             <ul aria-label="Try an example" className="mt-5 flex flex-wrap gap-2">
-              {MESSY_EXAMPLES.map((x, i) => <li key={x.label}><Link href={`/invoices/new?example=${i}`} className="inline-flex min-h-11 items-center rounded-full bg-card px-4 text-sm font-medium ring-1 ring-border transition-colors hover:bg-muted">{x.label}</Link></li>)}
+              {CATCHING.map((i) => { const x = MESSY_EXAMPLES[i]; return <li key={x.label}><Link href={`/invoices/new?example=${i}&run=1`} className="inline-flex min-h-11 items-center rounded-full bg-card px-4 text-sm font-medium ring-1 ring-border transition-colors hover:bg-muted">{x.label}</Link></li>; })}
             </ul>
           </div>
           <ProofCard className="mx-auto w-full max-w-md" />
@@ -133,14 +136,14 @@ export function Dashboard() {
   const top = m.atStake[0];
   const flagged = m.needsReview.length > 0;
   const green = "flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full border-0 bg-[var(--btn-blue,var(--primary))] px-4 text-sm font-medium text-[var(--btn-blue-fg,var(--primary-foreground))] transition-transform hover:brightness-95 active:scale-[0.98]";
-  const column = "flex min-w-0 flex-col gap-3 [&>:last-child]:flex-1";
+  const column = "flex min-w-0 flex-col gap-4 [&>:last-child]:flex-1";
 
   return (
-    <div className="grid w-full min-w-0 grid-cols-1 gap-3">
+    <div className="grid w-full min-w-0 grid-cols-1 gap-4">
       <h1 className="sr-only">Home</h1>
       <div className="hidden pb-2 lg:block"><Greeting className="text-xl" /></div>
-      {state.invoices.some((i) => i.source === "demo") && <p className="w-fit rounded-full bg-card px-3 py-1 text-xs font-medium lg:hidden" data-testid="sample-badge">{hasOwnData(state) ? "Includes sample data" : "Sample data, not your bills"}</p>}
-      <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
+      {state.invoices.some((i) => i.source === "demo") && <p className="flex w-fit items-center gap-2 rounded-full bg-card pl-3 text-xs font-medium lg:hidden" data-testid="sample-badge">{hasOwnData(state) ? "Includes sample data" : "Sample data, not your bills"}<button type="button" onClick={() => store.removeSample()} className="min-h-11 cursor-pointer rounded-full px-3 font-semibold text-primary underline underline-offset-2">Remove</button></p>}
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
         <div className={column}>
           <section aria-label="Key figures" className="board-card relative text-center">
             <div className="flex flex-col items-center">

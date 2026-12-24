@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { publicPage } from "@/lib/seo";
 import { PageShell, Section } from "@/components/site/page-shell";
 import { BIK_STAFFEL_DATA, EIGEN_RISICO_DATA, GAS_PRICE_DATA, INFLATION_DATA, INTEREST_DATA, type Dated } from "@/lib/rules-data";
 
-export const metadata: Metadata = { robots: { index: true, follow: true }, title: "Methodology" };
+export const metadata: Metadata = { ...publicPage("/methodology"), title: "Methodology" };
 
 interface Method { name: string; question: string; formulas: string[]; detail: string; limit: string }
 

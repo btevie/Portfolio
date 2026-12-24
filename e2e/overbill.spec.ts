@@ -73,9 +73,8 @@ test("3. upload validates files, lets you remove them, and runs the flow", async
 
   const csv = (n: string) => ({ name: n, mimeType: "text/csv", buffer: Buffer.from("vendor,invoice_number,date,description,quantity,unit_price\nAcme Supplies,AC-1,2026-11-25,Paper,2,10.00\n") });
   await input.setInputFiles([csv("one.csv"), csv("two.csv")]);
-  await page.getByRole("button", { name: "Remove two.csv" }).click();
-  await expect(page.getByRole("button", { name: /Read and check 1 invoice$/ })).toBeVisible();
-  await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
+  // picked files are read at once: no second button
+  await expect(page.getByRole("button", { name: /Read and check \d+ invoice/ })).toHaveCount(0);
   await expect(page.getByRole("progressbar").or(page.getByText(/couldn't be extracted confidently|See what we found/)).first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -683,7 +682,8 @@ test("quick search in the top bar opens the matching invoices", async ({ page })
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/dashboard");
   await page.getByLabel("Quick search").fill("Stackly");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter"); // opens search with the word already in it
+  await page.getByRole("button", { name: "Search bills for “Stackly”" }).click();
   await expect(page).toHaveURL(/\/invoices$/, { timeout: 20_000 }); // search text is kept out of the address bar
   await expect(page.getByLabel("Search invoices")).toHaveValue("Stackly");
 });
@@ -734,7 +734,7 @@ test("sample data can be removed from the banner, and loaded again from Settings
   await expect(page.getByText("Duplicate November invoice OW-2211")).toHaveCount(0);
   await page.goto("/settings?tab=privacy");
   await page.getByRole("button", { name: "Load sample data" }).click();
-  await expect(page.getByRole("button", { name: "Remove sample data" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Sample data" }).getByRole("button", { name: "Remove sample data" })).toBeVisible();
   await page.goto("/dashboard");
   await expect(page.getByTestId("demo-banner")).toBeVisible();
 });
@@ -742,7 +742,7 @@ test("sample data can be removed from the banner, and loaded again from Settings
 test("/demo asks before replacing data the person created", async ({ page }) => {
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
-  await page.getByRole("button", { name: "Try a sample bill" }).click();
+  await page.locator("#paste").fill(bill({ vendor: "Own Vendor", number: "OW-1", lines: ["Paper | 2 | 10.00"], subtotal: "20.00", tax: "4.20", total: "24.20" }));
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
   await page.goto("/demo");
@@ -1031,4 +1031,11 @@ test("a counter-offer is weighed against escalating, and the new invoice panels 
   await page.screenshot({ path: "test-results/settlement-375.png" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
+});
+
+test("an example chip catches something in one tap and stays out of your own bills", async ({ page }) => {
+  await page.goto("/invoices/new?example=3&run=1");
+  await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 20_000 });
+  await expect(page.getByTestId("headline-catch")).toContainText("Possibly overcharged by");
+  await expect(page.getByText("Demo invoice with a fictional vendor and amounts.")).toBeAttached();
 });

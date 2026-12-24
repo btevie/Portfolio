@@ -8,6 +8,7 @@ import { allPositions, billPosition } from "@/lib/ledger/position";
 import { lineageFor } from "@/lib/ledger/lineage";
 import { useReconStore } from "@/lib/recon/store";
 import type { AuditFinding, Invoice } from "@/lib/types";
+import { vendorHref } from "@/lib/private-ref";
 
 /** Shown only when something about this bill's payments, credits or copies does not add up. */
 export function MoneyTrail({ inv }: { inv: Invoice }) {
@@ -37,7 +38,7 @@ export function FindingRecords({ inv, f }: { inv: Invoice; f: AuditFinding }) {
         {l.lines.slice(0, 5).map((x) => <li key={x.id}>Line “{x.description}”: {x.quantity} × {x.unitPrice} = {x.computed}, billed {x.stated}</li>)}
         {l.copies.map((c) => <li key={c.id}><Link className={link} href={`/invoices/${c.id}`}>Copy {c.number}, {c.date}</Link> {c.total}</li>)}
         {l.history.slice(-3).map((h) => <li key={h.id}><Link className={link} href={`/invoices/${h.id}`}>Earlier bill {h.number}, {h.date}</Link> {h.matchingLines.length ? `unit price ${h.matchingLines.map((x) => x.unitPrice).join(", ")}` : `total ${h.total}`}</li>)}
-        {l.rules.rates.map((r) => <li key={r.id}><Link className={link} href={`/vendors/${inv.vendorId}`}>Agreed rate “{r.match}”</Link> {r.unitPrice} per {r.unit}{r.validFrom ? ` from ${r.validFrom}` : ""}{r.validTo ? ` to ${r.validTo}` : ""}</li>)}
+        {l.rules.rates.map((r) => <li key={r.id}><Link className={link} href={vendorHref(inv.vendorId)}>Agreed rate “{r.match}”</Link> {r.unitPrice} per {r.unit}{r.validFrom ? ` from ${r.validFrom}` : ""}{r.validTo ? ` to ${r.validTo}` : ""}</li>)}
         <li className="text-muted-foreground">{inv.currency}{l.tax.rate ? `, tax ${l.tax.rate}%` : ", no invoice tax rate stated"}{l.certainty.checkOriginal ? ". Read from a document: compare with the original." : ""}</li>
       </ul>
     </div>

@@ -42,6 +42,7 @@ import { cn } from "@/lib/cn";
 import type { Currency, Invoice } from "@/lib/types";
 import { Button, EmptyState, LinkButton } from "@/components/ui";
 import { ContinueFromData } from "@/components/continue-on";
+import { vendorHref } from "@/lib/private-ref";
 
 
 /** Per-currency totals as text. Currencies are never added together. */
@@ -165,7 +166,7 @@ export function PayRun() {
           )}
         </div>
         {ready.length === 0 ? <div className="mt-1"><p className="text-sm text-muted-foreground">{done ? doneText : "Nothing is clear to pay yet."}</p><ContinueFromData ctx={{ skip: ["/pay-run"] }} bare className="mt-2" title="While you wait" /></div> : (
-          <ul className="space-y-2">
+          <ul className="space-y-4">
             {ready.map(({ invoice: i }, k) => {
               const due = dueText(i.dueDate);
               return (
@@ -219,7 +220,7 @@ export function PayRun() {
             <h2 id="hold-h" className="flex items-center gap-2 text-sm font-semibold"><PauseCircle className="size-4 text-warn" aria-hidden />Don’t pay yet</h2>
             <button type="button" onClick={exportHold} className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-medium text-primary hover:underline sm:min-h-9"><Download className="size-3.5" aria-hidden />Hold list (CSV)</button>
           </div>
-          <ul className="space-y-2">
+          <ul className="space-y-4">
             {hold.map(({ invoice: i, open, exposure, wait, drift, timing, disputed }, k) => {
               const due = dueText(i.dueDate);
               return (
@@ -239,7 +240,7 @@ export function PayRun() {
 
       {readySection}
       {gates.length > 0 && (
-        <ul aria-label="Confirm before export" className="mt-3 space-y-2">
+        <ul aria-label="Confirm before export" className="mt-3 space-y-4">
           {gates.map((g) => (
             <li key={g.ref} className="rounded-xl bg-muted px-4 py-3 text-sm">
               <p className="font-medium">{g.vendorName} <span className="num font-normal text-muted-foreground">{g.invoiceNumber}</span>: {g.kinds.map((k) => GATE_LABEL[k]).join(", ")}</p>
@@ -253,8 +254,8 @@ export function PayRun() {
       )}
       {note && <p role="status" data-testid="export-note" className="mt-2 text-xs text-muted-foreground">{note}</p>}
 
-      <DiscountWatch invoices={[...ready, ...hold].map((r) => r.invoice)} className="mt-6" />
-      <div className="mt-6"><TimingOptimizer invoices={[...ready, ...hold].map((r) => r.invoice)} /></div>
+      <DiscountWatch invoices={[...ready, ...hold].map((r) => r.invoice)} className="mt-4" />
+      <div className="mt-4"><TimingOptimizer invoices={[...ready, ...hold].map((r) => r.invoice)} /></div>
       <details className="rounded-xl bg-card px-4 ring-1 ring-line" data-testid="pay-planning">
         <summary className="min-h-12 cursor-pointer content-center text-sm font-semibold">Cash flow and pay order</summary>
         <div className="pb-3">
@@ -267,13 +268,13 @@ export function PayRun() {
       </details>
 
       {watch.length > 0 && (
-        <details className="mt-6 rounded-xl bg-card px-4 ring-1 ring-line" data-testid="recurring-watch">
+        <details className="mt-4 rounded-xl bg-card px-4 ring-1 ring-line" data-testid="recurring-watch">
           <summary className="min-h-12 cursor-pointer content-center text-sm font-semibold">Recurring bills to double-check ({watch.length})</summary>
           <p className="mb-2 text-xs text-muted-foreground">Worked out from each vendor’s own bill dates and totals. These are prompts to look, not proof of a problem.</p>
-          <ul className="space-y-2 pb-3">
+          <ul className="space-y-4 pb-3">
             {watch.map((s) => (
               <li key={`${s.vendorId}-${s.currency}-${s.kind}`} className="rounded-lg bg-muted/60 px-4 py-3">
-                <Link href={`/vendors/${s.vendorId}`} className="block">
+                <Link href={vendorHref(s.vendorId)} className="block">
                   <p className="text-sm font-semibold">{s.vendorName} <span className="font-normal text-muted-foreground">: {s.headline}</span></p>
                   <p className="mt-1 text-xs text-muted-foreground">{s.detail}</p>
                   <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-3">{s.figures.map((f) => <div key={f.label}><dt className="text-muted-foreground">{f.label}</dt><dd className="num font-medium">{f.value}</dd></div>)}</dl>

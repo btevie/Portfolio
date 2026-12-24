@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { publicPage } from "@/lib/seo";
 import Link from "next/link";
+import { JsonLd } from "@/components/json-ld";
 import { PageShell } from "@/components/site/page-shell";
 import { accuracyScorecard } from "@/lib/quant/scorecard";
 
-export const metadata: Metadata = { robots: { index: true, follow: true }, title: "Help" };
+export const metadata: Metadata = { ...publicPage("/help"), title: "Help" };
 
 const FAQ: [string, string][] = [
   ["What files can I check?", "CSV files, pasted invoice text and PDFs with selectable text are read in your browser (PDF layout is matched by pattern, so check the figures). Photos and scanned PDFs use on-device text recognition (OCR), which can misread figures; confirm the highlighted fields before the audit runs. A file that cannot be opened is refused with a message; no example figures are filled in for your files."],
@@ -40,6 +42,8 @@ function Scorecard() {
 export default function Help() {
   return (
     <PageShell title="Help" intro="Short answers to the questions people ask first.">
+      <JsonLd id="ld-faq" data={{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } })) }} />
+      <div className="space-y-4">
       <div className="divide-y rounded-xl border">
         {FAQ.map(([q, a]) => (
           <details key={q} className="group px-5 py-1">
@@ -49,6 +53,7 @@ export default function Help() {
         ))}
       </div>
       <Scorecard />
+      </div>
       <p className="text-base text-muted-foreground">Want the details of each check? Read <Link href="/how-it-works" className="font-semibold text-primary underline">how it works</Link>.</p>
     </PageShell>
   );

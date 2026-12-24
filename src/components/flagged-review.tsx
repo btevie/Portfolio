@@ -12,6 +12,7 @@ import { DECISION_FOR, planBulk, rankFindings, type BulkKind } from "@/lib/findi
 import { flaggedQueue, reviewKey } from "@/lib/flagged-review";
 import { isTypingTarget } from "@/lib/keys";
 import { proofFor, varianceLine } from "@/lib/proof";
+import { findingHref } from "@/lib/private-ref";
 
 type Decide = Exclude<BulkKind, "export">;
 const DONE: Record<string, string> = { confirmed: "Approved", held: "On hold", dismissed: "Dismissed" };
@@ -75,7 +76,7 @@ function Review({ ids, onClose }: { ids: string[]; onClose: () => void }) {
           <p className="mt-1 text-xs text-muted-foreground">{proofFor(f, inv).atStakeNote}</p>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <CopyProof key={f.id} f={f} inv={inv} />
-            <Link href={`/invoices/${it.invoiceId}?finding=${encodeURIComponent(f.id)}`} onClick={onClose} className="inline-flex min-h-11 items-center text-sm font-medium text-primary">Open the bill</Link>
+            <Link href={findingHref(it.invoiceId, f.id)} onClick={onClose} className="inline-flex min-h-11 items-center text-sm font-medium text-primary">Open the bill</Link>
           </div>
         </div>
       ) : <p className="mt-3 text-sm text-muted-foreground">This finding no longer exists.</p>}

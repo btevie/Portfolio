@@ -1,4 +1,5 @@
 "use client";
+import { QueueTabs } from "@/components/queue-tabs";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ListChecks } from "lucide-react";
@@ -20,6 +21,7 @@ import { isHidden, refsOf, scanTiers, trapOf, type ScanTier } from "@/lib/hidden
 import { FlaggedReviewButton } from "@/components/flagged-review";
 import { cn } from "@/lib/cn";
 import { BestUseOfTime } from "@/components/smart-hints";
+import { findingHref } from "@/lib/private-ref";
 
 const VIEWS = [{ value: "decide" as const, label: "Decide now" }, { value: "held" as const, label: "On hold" }, { value: "all" as const, label: "All" }];
 const WORDS: Record<Exclude<BulkKind, "export">, { label: string; ask: string; done: string }> = {
@@ -109,6 +111,7 @@ export function FindingsQueue() {
   return (
     <div>
       <PageHeader title="Findings" description="Every open finding on every bill, biggest and most certain first. Each currency has its own list, and amounts are never added across currencies." />
+      <QueueTabs current="/findings" />
       <BestUseOfTime currency={state.settings.currency} />
       <PillTabs id="queue-view" label="Show" value={view} onChange={(v) => { setView(v); sel.clear(); }} items={VIEWS} />
       <FlaggedReviewButton />
@@ -121,7 +124,7 @@ export function FindingsQueue() {
       ) : lanes.map((lane) => { const tiers = scanTiers(lane.items), hidden = lane.items.filter((i) => isHidden(i.finding)).length; return (
         <section key={lane.currency} aria-label={`${lane.currency} findings`} className="mt-5">
           <h2 className="flex items-baseline justify-between gap-3 font-heading text-base font-semibold"><span>{lane.currency} · {lane.items.length} finding{lane.items.length === 1 ? "" : "s"}{hidden > 0 && <span data-testid="lane-hidden" className="ml-2 text-xs font-medium text-warn">{hidden} hidden</span>}</span><span className="num text-sm text-muted-foreground">{formatMoney(lane.atStake, lane.currency)} at stake</span></h2>
-          <ul className="mt-2 space-y-2">
+          <ul className="mt-2 space-y-4">
             {lane.items.map((it, n) => <Row key={it.id} it={it} tier={tiers.get(it.id) ?? "standard"} rank={n + 1} onApprove={() => actions.bulkDecide([it.id], "confirmed")} checked={sel.ids.has(it.id)} onToggle={() => sel.toggle(it.id)} proof={byInvoice.get(it.invoiceId) ? varianceLine(it.finding, byInvoice.get(it.invoiceId)!) : ""} />)}
           </ul>
         </section>
@@ -149,13 +152,13 @@ function Row({ it, tier, rank, checked, onToggle, proof, onApprove }: { it: Queu
             {tier === "top" && <Pill tone="bad" title="A large share of what is at stake in this list, or a payee-account change">Look first</Pill>}
           </div>
           <CuePills trap={trapOf(f)} refs={refsOf(f)} className="mt-1" />
-          <Link href={`/invoices/${it.invoiceId}?finding=${encodeURIComponent(f.id)}`} className="mt-1 block min-h-11 text-sm font-semibold hover:underline">{f.title}<span className="block text-xs font-normal text-muted-foreground">{it.vendorName} {it.number}</span></Link>
+          <Link href={findingHref(it.invoiceId, f.id)} className="mt-1 block min-h-11 text-sm font-semibold hover:underline">{f.title}<span className="block text-xs font-normal text-muted-foreground">{it.vendorName} {it.number}</span></Link>
           {proof && <p className="num text-xs text-muted-foreground">{proof}</p>}
         </div>
         <div className="shrink-0 py-1.5 text-right"><p title={it.weightNote} className={cn("num font-heading text-base font-semibold", tier === "top" ? "text-bad" : tier === "quiet" && "text-muted-foreground")}>{formatMoney(f.amountAtRisk, it.currency)}</p><p className="num text-xs text-muted-foreground" title="Amount at stake × confidence weight">score {it.score.replace(/\.?0+$/, "")}</p>
           {next.kind === "approve"
             ? <button type="button" onClick={onApprove} className={cn(buttonClass("primary", "sm"), "mt-2")}>{next.label}</button>
-            : <Link href={`/invoices/${it.invoiceId}?finding=${encodeURIComponent(f.id)}`} className={cn(buttonClass("primary", "sm"), "mt-2")}>{next.label}</Link>}</div>
+            : <Link href={findingHref(it.invoiceId, f.id)} className={cn(buttonClass("primary", "sm"), "mt-2")}>{next.label}</Link>}</div>
       </Card>
     </li>
   );

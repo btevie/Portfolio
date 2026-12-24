@@ -16,6 +16,7 @@ import { setSearch } from "@/lib/search-intent";
 import { Gauge } from "@/components/home-board";
 import { BillRiskPanel } from "@/components/odds/bill-risk-panel";
 import { DeductiblePanel } from "@/components/odds/deductible-panel";
+import { vendorHref } from "@/lib/private-ref";
 
 /** Detail panels are plain cards: the Outlook tab is already its own place, so no extra folding. */
 function Detail({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
@@ -57,7 +58,7 @@ export function OutlookView() {
                 <tbody className="divide-y divide-line">
                   {moved.map((s) => (
                     <tr key={s.vendor.id}>
-                      <th scope="row" className="py-1.5 text-left font-medium"><Link href={`/vendors/${s.vendor.id}`} className="hover:underline">{s.vendor.name}</Link></th>
+                      <th scope="row" className="py-1.5 text-left font-medium"><Link href={vendorHref(s.vendor.id)} className="hover:underline">{s.vendor.name}</Link></th>
                       <td className="num py-1.5 pl-2 text-right">{formatMoney(s.latest!.total, s.latest!.currency)}</td>
                       <td className="num py-1.5 pl-2 text-right text-muted-foreground">{s.average ? formatMoney(s.average, s.latest!.currency) : "—"}</td>
                       <td className={`pl-3 py-1.5 text-right font-semibold ${s.changePct! >= limit(s) ? "text-warn" : "text-muted-foreground"}`}>+{s.changePct}%{s.changePct! >= limit(s) ? <span className="sr-only"> (over threshold)</span> : null}</td>

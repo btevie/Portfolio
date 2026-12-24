@@ -1,4 +1,7 @@
 "use client";
+import { today } from "@/lib/data/selectors";
+import { allSubs } from "@/lib/subs/engine";
+import { useSubStore } from "@/lib/subs/store";
 import { downloadBlob } from "@/lib/download";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
@@ -29,7 +32,9 @@ export function NotificationBell({ className }: { className?: string }) {
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  const reminders = useMemo(() => now === null ? [] : activeReminders(state, audits, now), [state, audits, now]);
+  const subStore = useSubStore();
+  const subs = useMemo(() => now === null ? [] : allSubs(state.invoices, state.vendors, subStore, today()), [state, subStore, now]);
+  const reminders = useMemo(() => now === null ? [] : activeReminders(state, audits, now, subs), [state, audits, now, subs]);
   const readSet = useMemo(() => new Set(readIds), [readIds]);
   const unread = reminders.filter((n) => !readSet.has(n.id)).length;
 
@@ -76,7 +81,7 @@ export function NotificationBell({ className }: { className?: string }) {
   const markAllRead = () => persistRead(reminders.map((n) => n.id));
   const exportCalendar = () => {
     // Built on this device and handed to the OS calendar, which then delivers the reminders (no server, no push subscription).
-    downloadBlob(buildIcs(upcomingDeadlines(state, audits)), "overbill-deadlines.ics", "text/calendar");
+    downloadBlob(buildIcs(upcomingDeadlines(state, audits, Date.now(), subs)), "overbill-deadlines.ics", "text/calendar");
   };
   const icon = (kind: string) => kind === "due" ? Clock3 : kind === "reply" ? MessageCircle : Bell;
 

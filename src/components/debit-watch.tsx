@@ -59,7 +59,7 @@ export function DebitWatch({ bare = false }: { /** Inside a dropdown, which alre
           {alerts.map((a) => (
             <li key={`${a.counterparty}${a.date}`} className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-sm">
               <span className="min-w-0"><span className="font-medium">{a.counterparty}</span> took {formatMoney(a.amount, "EUR")} on {a.date}, up {formatMoney(a.increase, "EUR")} ({a.pct}%) from {formatMoney(a.previous, "EUR")}.
-                <span className="mt-0.5 block text-xs text-muted-foreground">Ask your bank for a refund (&ldquo;storneren&rdquo;) in its app by {a.refundBy}. Overbill can’t reverse it for you.</span></span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{a.confirmed ? "" : "Your file does not say how this was paid. If it was a direct debit: "}{a.confirmed ? "Ask" : "ask"} your bank for a refund (&ldquo;storneren&rdquo;) in its app by {a.refundBy}. Overbill can’t reverse it for you.</span></span>
               <Pill tone={a.urgent ? "bad" : "warn"}>{a.daysLeft} day{a.daysLeft === 1 ? "" : "s"} left</Pill>
             </li>
           ))}

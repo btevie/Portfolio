@@ -8,7 +8,7 @@ const DAY = 86_400_000;
 const days = (a: ISODate, b: ISODate) => Math.round(((parseISO(b) ?? 0) - (parseISO(a) ?? 0)) / DAY);
 const cents = (n: number) => Math.round(n * 100);
 const money2 = (c: number) => (c / 100).toFixed(2);
-const live = (s: Sub) => s.mark !== "cancelled";
+const live = (s: Sub) => s.mark !== "cancelled" && !s.lapsed;
 
 /* ---------- 1. Renewal airlock: the 72 hours before a charge ---------- */
 export const AIRLOCK_DAYS = 3;

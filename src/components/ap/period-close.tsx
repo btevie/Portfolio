@@ -56,7 +56,7 @@ export function PeriodClose() {
   const bills = valid ? state.invoices.filter((i) => !i.isCredit && i.date.startsWith(period)) : [];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 lg:max-w-4xl">
+    <div className="mx-auto max-w-3xl space-y-4 lg:max-w-4xl">
       <PageHeader title="Month-end close" description="What is still open before you call the month done, and the record of what was checked." />
       <p className="text-sm text-muted-foreground">Bills that have not arrived yet, accounting exports and the change log are on <Link href="/books" className="font-medium text-primary hover:underline">Books and controls</Link>.</p>
       <div className="flex flex-wrap items-center gap-2">

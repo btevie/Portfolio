@@ -8,6 +8,7 @@ import { dedupeCopies, type VendorStats } from "@/lib/data/selectors";
 import type { Currency } from "@/lib/types";
 import { initials, sharePct } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { vendorHref } from "@/lib/private-ref";
 
 const TINTS = ["bg-series-2/35", "bg-series-3/25", "bg-series-green/30", "bg-series-4/20", "bg-series-1/20"];
 const SERIES = [
@@ -74,7 +75,7 @@ export function VendorCards({ stats, currency }: { stats: VendorStats[]; currenc
       <ul className="mt-3 grid grid-cols-2 gap-3">
         {all.slice(0, 4).map((v, i) => (
           <li key={v.id} className="min-w-0">
-            <Link href={`/vendors/${v.id}`} className="block h-full rounded-xl border border-border p-3">
+            <Link href={vendorHref(v.id)} className="block h-full rounded-xl border border-border p-3">
               <span className="flex items-center justify-between gap-2">
                 <span className="truncate text-sm font-medium">{v.name}</span>
                 <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-full text-[0.625rem] font-semibold", TINTS[i % TINTS.length])}>{initials(v.name)}</span>
@@ -100,8 +101,8 @@ export function Gauge({ parts, total }: { parts: { name: string; amount: ReturnT
       <svg viewBox="0 0 200 200" aria-hidden className="block w-full -rotate-90">
         {shares.map((share, i) => {
           const offset = shares.slice(0, i).reduce((a, n) => a + n, 0);
-          const gap = parts.length > 1 ? 5 : 0;
-          return <circle key={parts[i].name} cx="100" cy="100" r="88" pathLength={100} fill="none" strokeWidth="18" strokeLinecap="round" className={SERIES[i].stroke} strokeDasharray={`${Math.max(0.1, share - gap)} 200`} strokeDashoffset={-(offset + gap / 2)} />;
+          const whole = parts.length === 1; // no dashes, so there is no seam anywhere on the circle
+          return <circle key={parts[i].name} cx="100" cy="100" r="88" pathLength={100} fill="none" strokeWidth="18" className={SERIES[i].stroke} strokeDasharray={whole ? undefined : `${share} 200`} strokeDashoffset={whole ? undefined : -offset} />;
         })}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">

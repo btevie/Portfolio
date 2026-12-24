@@ -38,7 +38,7 @@ function ColumnPreset({ text, preset, onSaved }: { text: string; preset?: Statem
   const [cols, setCols] = useState<Partial<StatementColumns>>(() => preset?.columns ?? guessColumns(heads));
   if (heads.length < 3) return null;
   return (
-    <details className="mt-3 rounded-xl bg-card p-4 ring-1 ring-border">
+    <details className="mt-4 rounded-xl bg-card p-4 ring-1 ring-border">
       <summary className="min-h-11 cursor-pointer text-sm font-medium">{preset ? `Columns: using your "${preset.name}" preset` : "Columns wrong? Save a preset for this bank"}</summary>
       <form className="grid gap-2 text-sm sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (cols.date && cols.description && cols.amount) { savePreset(text, { name: name.trim().slice(0, 40) || "My bank", columns: cols as StatementColumns }); onSaved(); } }}>
         <label className="grid gap-1">Preset name<input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="My bank" /></label>
@@ -159,7 +159,7 @@ export function PaymentsCheck() {
       </header>
 
       <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv,.ofx,.qbo,.qif,.xml,.sta,.mt940,.940,.xlsx,.xlsm,.xls,.ods" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional, or press Ctrl/Cmd+V to paste rows, up to 5 MB" />
-      <details className="mt-3 rounded-xl bg-card p-4 ring-1 ring-border">
+      <details className="mt-4 rounded-xl bg-card p-4 ring-1 ring-border">
         <summary className="min-h-11 cursor-pointer text-sm font-medium">Or paste rows from your bank’s website or a spreadsheet</summary>
         <label htmlFor="stmt-paste" className="sr-only">Statement rows</label>
         <Textarea id="stmt-paste" rows={6} value={pasteText} onChange={(e) => setPasteText(e.target.value)} placeholder={"03/11/2026   NORTHWIND HOSTING NW-47   -166.98\n10/11/2026   NORTHWIND HOSTING NW-47   -166.98"} className="mt-2 text-sm" />
@@ -168,9 +168,9 @@ export function PaymentsCheck() {
       </details>
       {fromClipboard && file && <p role="status" className="mt-2 inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-xs">Pasted from clipboard</p>}
       {reading && <p role="status" className="mt-3 animate-pulse rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">Reading the statement…</p>}
-      {note && <p role="status" className="mt-3 rounded-xl bg-muted px-4 py-3 text-sm">{note}</p>}
-      {error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}
-      {parsed?.error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{parsed.error}</p>}
+      {note && <p role="status" className="mt-4 rounded-xl bg-muted px-4 py-3 text-sm">{note}</p>}
+      {error && <p role="alert" className="mt-4 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}
+      {parsed?.error && <p role="alert" className="mt-4 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{parsed.error}</p>}
 
       {file && <ColumnPreset key={`${file.name}-${presetRev}`} text={file.text} preset={preset} onSaved={() => { setConvention(rememberedConvention(file.text)); setRemoved(new Set()); setRelinked(new Map()); setPresetRev((n) => n + 1); }} />}
 

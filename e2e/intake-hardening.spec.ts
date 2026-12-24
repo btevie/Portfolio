@@ -23,7 +23,6 @@ test("a locked PDF, an empty file and a good CSV in one drop: the good one is re
   await expect(page.locator('[data-code="locked"]')).toContainText(/password/i);
   await expect(page.locator('[data-code="locked"]').getByRole("button", { name: "Paste the text instead" })).toBeVisible();
   await expect(page.locator('[data-code="empty"]').getByRole("button", { name: "Remove" })).toBeVisible();
-  await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
   await confirm(page);
   await expect(page.getByRole("link", { name: /See what we found|Open invoice/ }).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("handoff")).toContainText(/1 bill checked/);

@@ -7,6 +7,7 @@ import { deliver } from "@/lib/drop-inbox";
 import { routeDrop } from "@/lib/drop-route";
 import { INTAKE_ACCEPT } from "@/lib/ingest/convert";
 import { track } from "@/lib/funnel";
+import { PasteButton } from "@/components/paste-button";
 
 /** The hero's drop zone: click to pick, drag a file onto it, or paste anywhere (the page-wide paste handler takes that). Hands the files to the upload flow and opens it. */
 export function HeroDrop({ className, label = "Check a bill, free", sampleLabel = "Try a sample bill", note }: { className?: string; label?: string; sampleLabel?: string; note?: string }) {
@@ -37,8 +38,9 @@ export function HeroDrop({ className, label = "Check a bill, free", sampleLabel 
         <Link href="/demo?to=top" className="inline-flex min-h-11 items-center justify-center text-base font-semibold underline underline-offset-4">{sampleLabel}</Link>
       </div>
       <p className="mt-6 text-base leading-relaxed text-muted-foreground">
-        {over ? "Drop it to check it." : (note ?? "PDF, CSV, XLSX, EML or a photo. Drag a file here or paste with Ctrl/Cmd+V.")}
+        {over ? "Drop it to check it." : (note ?? <>PDF, CSV, XLSX, EML or a photo.<span className="pointer-coarse:hidden"> Drag a file here or paste with Ctrl/Cmd+V.</span></>)}
       </p>
+      <PasteButton className="mt-3" onPasted={({ files, text }) => { track("dropped"); deliver({ files, text, medical: routeDrop(files, text) === "medical" }); router.push("/invoices/new"); }} />
     </div>
   );
 }

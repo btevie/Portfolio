@@ -4,6 +4,7 @@ import { windowLabel } from "./audit/clauses";
 import { ratesOn } from "./ledger/rates";
 import { centCheck } from "./evidence-bundle";
 import type { AuditFinding, ContractRate, Invoice, Vendor } from "./types";
+import { vendorHref } from "./private-ref";
 
 /**
  * Where a finding comes from, as pointers a person can check: the invoice line, the date, the agreed term, the earlier bill and the sum to the cent.
@@ -52,13 +53,13 @@ export function citationsFor(f: AuditFinding, inv: Invoice, ctx: CiteContext = {
   if (f.ruleId === "contract_rate" || f.ruleId === "price_history" || /:cap|dom-tariff|dom-promo|renewal/.test(f.id)) {
     const text = lines.map((l) => l.description.toLowerCase()).join(" ");
     const rates = ratesOn(ctx.contractRates ?? [], inv.date).filter((r) => r.vendorId === inv.vendorId && text.includes(r.match.toLowerCase()));
-    for (const r of rates) out.push({ kind: "contract", label: `Agreed rate “${r.match}”`, detail: `${r.unitPrice} ${r.currency} per ${r.unit}${r.note ? `, ${r.note}` : ""}`, href: `/vendors/${inv.vendorId}` });
+    for (const r of rates) out.push({ kind: "contract", label: `Agreed rate “${r.match}”`, detail: `${r.unitPrice} ${r.currency} per ${r.unit}${r.note ? `, ${r.note}` : ""}`, href: vendorHref(inv.vendorId) });
     const c = ctx.vendor?.contract;
-    if (c?.upliftCapPct && /:cap/.test(f.id)) out.push({ kind: "contract", label: "Price-rise cap", detail: `at most ${c.upliftCapPct}% at renewal${c.renewalDate ? `, renewal ${c.renewalDate}` : ""}`, href: `/vendors/${inv.vendorId}` });
+    if (c?.upliftCapPct && /:cap/.test(f.id)) out.push({ kind: "contract", label: "Price-rise cap", detail: `at most ${c.upliftCapPct}% at renewal${c.renewalDate ? `, renewal ${c.renewalDate}` : ""}`, href: vendorHref(inv.vendorId) });
     const t = ctx.vendor?.contract?.tariffs?.find((x) => text.includes(x.match.toLowerCase()) || f.title.toLowerCase().includes(x.match.toLowerCase()));
-    if (t && /dom-/.test(f.id)) out.push({ kind: "contract", label: `Agreed tariff “${t.match}”`, detail: `${t.tiers.map((x) => `${x.upTo ? `up to ${x.upTo}` : "above"} at ${x.price}`).join(", ")}${t.promoPrice ? `; promo ${t.promoPrice} until ${t.promoEnds ?? "unknown"}` : ""}`, href: `/vendors/${inv.vendorId}` });
+    if (t && /dom-/.test(f.id)) out.push({ kind: "contract", label: `Agreed tariff “${t.match}”`, detail: `${t.tiers.map((x) => `${x.upTo ? `up to ${x.upTo}` : "above"} at ${x.price}`).join(", ")}${t.promoPrice ? `; promo ${t.promoPrice} until ${t.promoEnds ?? "unknown"}` : ""}`, href: vendorHref(inv.vendorId) });
   }
-  for (const r of ctx.vendor?.contract?.feeRules ?? []) if (f.id.includes(`:rule-${r.id}-`)) out.push({ kind: "contract", label: `Fee rule “${r.match}”`, detail: `${r.allowed ? (r.maxAmount ? `allowed up to ${r.maxAmount} ${r.currency}` : "allowed") : "not allowed"}, ${windowLabel(r)}`, href: `/vendors/${inv.vendorId}` });
+  for (const r of ctx.vendor?.contract?.feeRules ?? []) if (f.id.includes(`:rule-${r.id}-`)) out.push({ kind: "contract", label: `Fee rule “${r.match}”`, detail: `${r.allowed ? (r.maxAmount ? `allowed up to ${r.maxAmount} ${r.currency}` : "allowed") : "not allowed"}, ${windowLabel(r)}`, href: vendorHref(inv.vendorId) });
   if (["price_history", "unexpected_fee", "duplicate_invoice"].includes(f.ruleId) || /cusum|holt|ols|forensic|quant/.test(f.id)) {
     const prior = (ctx.invoices ?? []).filter((o) => o.id !== inv.id && o.vendorId === inv.vendorId && o.currency === inv.currency && !o.isCredit && o.date <= inv.date)
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)[0];

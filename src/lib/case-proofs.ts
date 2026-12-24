@@ -3,12 +3,13 @@ import { windowLabel } from "./audit/clauses";
 import { D, formatMoney } from "./audit/money";
 import { caseFigures, eventDay } from "./recovery";
 import type { AppState, ProofRef, RecoveryRecord } from "./types";
+import { vendorHref } from "./private-ref";
 
 export interface Proof extends ProofRef { label: string; detail: string; href: string }
 
 /** Everything on record for this vendor that could back the case. */
 export function proofCandidates(state: Pick<AppState, "invoices" | "contractRates" | "vendors">, r: RecoveryRecord): Proof[] {
-  const href = `/vendors/${r.vendorId}`;
+  const href = vendorHref(r.vendorId);
   const bills: Proof[] = state.invoices.filter((i) => i.vendorId === r.vendorId && i.currency === r.currency && i.extraction !== "mock")
     .sort((a, b) => b.date.localeCompare(a.date))
     .map((i) => ({ kind: i.isCredit ? "credit" : "bill", id: i.id, label: `${i.isCredit ? "Credit note" : "Bill"} ${i.number}`, detail: `${i.date}, ${formatMoney(i.total, i.currency)}`, href: `/invoices/${i.id}` }));

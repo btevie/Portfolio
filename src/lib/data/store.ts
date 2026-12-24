@@ -244,6 +244,17 @@ function restoreConflict() {
     if (mine) { conflict = { mine, at: Date.now() }; }
   } catch { /* ignore */ }
 }
+const ERASED_KEY = "overbill:erased";
+function dropConflict() { conflict = null; stashConflict(); announceConflict(); }
+/** Another tab erased everything: nothing this tab still holds may be saved back. */
+function followErase() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  dirty = false;
+  clearHistory(); state = null;
+  dropConflict();
+  // A fresh page holds nothing in memory: no store, statements or key that a later edit could write back.
+  window.location.reload();
+}
 function adoptOtherTab() {
   const mine = dirty && state !== null ? state : null;
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
@@ -269,6 +280,7 @@ if (typeof window !== "undefined") {
   restoreConflict();
   // Another tab wrote new data: adopt it instead of overwriting it with a stale copy on the next save.
   window.addEventListener("storage", (e) => {
+    if (e.key === ERASED_KEY) { followErase(); return; }
     if (e.key === "overbill:v1" && !isKnownRaw(e.newValue)) {
       if (e.newValue && !parseStoredState(e.newValue)) return; // never adopt a damaged copy
       adoptOtherTab();
@@ -1177,6 +1189,8 @@ export const actions = {
   /** Resolves false if an older copy could not be removed. */
   clearAll(): Promise<boolean> {
     erases++;
+    dropConflict();
+    try { window.localStorage.setItem(ERASED_KEY, String(Date.now())); } catch { /* storage blocked: there is no other copy to tell about */ }
     clearHistory(); // erased data must not come back through undo
     forgetPins();
     const gone = clearSnapshot(); // "erase everything" must not leave an old copy behind

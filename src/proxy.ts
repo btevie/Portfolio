@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
  * those trusted scripts load their own chunks), so injected inline scripts and event handlers are blocked.
  * Styles keep 'unsafe-inline' because React and the chart library set style attributes; styles cannot run code.
  */
-const OPEN_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
+const OPEN_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing", "/methodology", "/robots.txt", "/sitemap.xml"]);
 
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");

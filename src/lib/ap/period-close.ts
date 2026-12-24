@@ -8,6 +8,7 @@ import type { AppState, AuditFinding, Invoice, ISODate } from "../types";
 import { priorPeriodAdjustments, isVoided } from "../ledger/adjustments";
 import { expectedBills, intervalWords } from "../expected-bills";
 import { isRemittanceHeld, remittanceScan } from "./remittance-alerts";
+import { vendorHref } from "../private-ref";
 
 export type CloseItemId = "unreviewed" | "disputes" | "credits" | "uncoded" | "payee" | "overdue" | "adjustments" | "expected";
 export interface CloseRow { id: string; label: string; detail: string; href: string }
@@ -56,7 +57,7 @@ export function closeChecklist(state: AppState, audits: Audits, period: string, 
     mk("payee", "Payment details to verify", "Bills whose bank details differ from the confirmed ones.", payee.map((i) => ({ id: i.id, label: label(i), detail: drift[i.id].headline, href: `/invoices/${i.id}` }))),
     mk("overdue", "Unpaid and due by month end", "Bills past their due date at the end of the month that are still unpaid.", overdue.map((i) => ({ id: i.id, label: label(i), detail: `${balanceDue(i)} ${i.currency} due ${i.dueDate}`, href: `/invoices/${i.id}` }))),
     mk("adjustments", "Corrections to earlier months", "Bills voided or credited after their month was signed off. Those months stay as signed; carry the change into this one.", adjustments.map((a) => ({ id: `${a.invoiceId}:${a.kind}`, label: a.text, detail: `${a.amount} ${a.currency} · ${a.on}`, href: `/invoices/${a.invoiceId}` }))),
-    mk("expected", "Bills that have not arrived", "Vendors that bill on a steady rhythm and have not sent this period's bill yet. Chase them or accrue it. Not a blocker.", expected.map((e) => ({ id: `${e.vendorId}:${e.currency}`, label: e.vendorName, detail: `${intervalWords(e.intervalDays)}; expected ${e.expectedOn}${e.state === "overdue" ? `, ${e.daysLate} days late` : ""}; last ${e.lastNumber} on ${e.lastDate}`, href: `/vendors/${e.vendorId}` }))),
+    mk("expected", "Bills that have not arrived", "Vendors that bill on a steady rhythm and have not sent this period's bill yet. Chase them or accrue it. Not a blocker.", expected.map((e) => ({ id: `${e.vendorId}:${e.currency}`, label: e.vendorName, detail: `${intervalWords(e.intervalDays)}; expected ${e.expectedOn}${e.state === "overdue" ? `, ${e.daysLate} days late` : ""}; last ${e.lastNumber} on ${e.lastDate}`, href: vendorHref(e.vendorId) }))),
   ];
   const openItems = items.reduce((a, i) => a + (i.id === "expected" ? 0 : i.count), 0); // a bill that has not arrived is a prompt, never a blocker
   return { period, items, openItems, ready: items.every((i) => i.id === "disputes" || i.id === "adjustments" || i.id === "expected" || i.done), billsInPeriod: inPeriod.length };

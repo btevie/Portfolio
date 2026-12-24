@@ -85,7 +85,7 @@ export function QuantControls() {
   const lookbackOptions = [{ value: "0", label: "All earlier bills" }, { value: "6", label: "Last 6 bills" }, { value: "12", label: "Last 12 bills" }, { value: "24", label: "Last 24 bills" }];
 
   return (
-    <div className="space-y-10" data-testid="quant-controls">
+    <div className="space-y-4" data-testid="quant-controls">
       <Group title="Sensitivity" description="One tap sets every control below. Balanced suits most people.">
         <div className="p-4">
           <Segmented name="quant-preset" label="Sensitivity preset" value={matched ?? "custom"}

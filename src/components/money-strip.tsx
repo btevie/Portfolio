@@ -15,11 +15,10 @@ export function MoneyStripBar({ state, audits, className }: { state: AppState; a
     { id: "disputed", label: "In dispute", hint: "not received yet", value: s.disputed, href: "/disputes", tone: "text-primary" },
     { id: "saved", label: "Money back", hint: "recorded as back", value: s.saved, href: "/disputes", tone: "text-ok" },
   ];
-  const shown = tiles.filter((t) => t.value.gt(0));
   return (
     <section aria-label="Recoverable and saved" data-testid="money-strip" className={cn("@container min-w-0", className)}>
       <ul className="grid grid-cols-2 gap-3 text-center">
-        {shown.map(({ id, label, hint, value, href, tone }) => (
+        {tiles.map(({ id, label, hint, value, href, tone }) => (
           <li key={id} className="min-w-0">
             <Link href={href} title={hint} data-testid={`money-strip-${id}`} className="block min-h-11 rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
               <span className="block text-sm text-muted-foreground">{label}</span>

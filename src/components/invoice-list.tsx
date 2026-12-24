@@ -1,4 +1,5 @@
 "use client";
+import { rememberBillsList } from "@/lib/list-return";
 import { BillPatterns } from "@/components/insights-panels";
 import { TriageButton } from "@/components/triage-deck";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -36,6 +37,7 @@ import { HiddenFindings } from "@/components/hidden-findings";
 import { hiddenSummary } from "@/lib/hidden-findings";
 import { DissolveGhost, GooeyPlus, useDissolveClear } from "@/components/ui/fx";
 import { buttonClass, ClassBadge, EmptyState, LinkButton, MotionItem, MotionRow, Pill } from "@/components/ui";
+import { categoryRef, refSalt, tagRef, vendorAddress, vendorFromAddress } from "@/lib/private-ref";
 
 const noSubscribe = () => () => {};
 
@@ -54,6 +56,13 @@ const FILTERS = [
 ] as const;
 
 /** The one figure that matters on this screen, centred, with what needs doing and one button. */
+/** Puts a tag or category into the address as a ref, never as words. Undefined keeps what the address already says. */
+function hideWords(next: URLSearchParams, tag = next.get("tag") ?? undefined, cat = next.get("cat") ?? undefined) {
+  if (tag !== undefined) { if (tag) next.set("tagref", tagRef(tag)); else next.delete("tagref"); }
+  if (cat !== undefined) { if (cat) next.set("catref", categoryRef(cat)); else next.delete("catref"); }
+  next.delete("tag"); next.delete("cat");
+}
+
 function BillHealth({ clear, review, overdue, stake, split, others, onReview }: { clear: number; review: number; overdue: number; stake: string | null; split: string | null; others: string[]; onReview: () => void }) {
   const total = clear + review + overdue, flagged = review + overdue;
   const [, whole = "", cents = ""] = stake?.match(/^(.*?)([.,]\d{2})?$/) ?? [];
@@ -146,31 +155,35 @@ function InvoiceBulkBar({ state, audits, listed, sel }: { state: AppState; audit
 export function InvoiceList() {
   const { state, audits } = useAudited();
   const sp = useSearchParams();
+  const listQuery = sp.toString();
+  useEffect(() => rememberBillsList(listQuery), [listQuery]); // "back" from a bill returns to these filters and this page
   const q = useSearch("invoices"), dq = useDeferredValue(q); // the box stays instant; the heavy filter follows a frame behind
   // in memory only: search text never goes into the address bar or history
   const status = sp.get("status") ?? "all";
   const requestedVendor = sp.get("vendor") ?? "";
   const payFilter = sp.get("pay") ?? "";
-  const vendorFilter = state.vendors.some((v) => v.id === requestedVendor) ? requestedVendor : ""; // one value for the control and the filter, so a stale link cannot filter invisibly
+  const vendorFilter = vendorFromAddress(requestedVendor, state.vendors); // one value for the control and the filter, so a stale link cannot filter invisibly
   const requestedSort = sp.get("sort") ?? "date_desc";
   const sort = Object.prototype.hasOwnProperty.call(SORTS, requestedSort) ? (requestedSort as keyof typeof SORTS) : "date_desc";
   const requestedPeriod = sp.get("period") ?? "";
   const period = PERIODS.some((p) => p.value === requestedPeriod) ? requestedPeriod : "";
   const catOptions = useMemo(() => categoryOptions(state), [state]);
   const tagChoices = useMemo(() => tagOptions(state), [state]);
-  const requestedTag = sp.get("tag") ?? "";
-  const tagFilter = tagChoices.find((t) => t.toLowerCase() === requestedTag.toLowerCase()) ?? "";
-  const requestedCat = sp.get("cat") ?? "";
-  const catFilter = requestedCat === UNCODED || catOptions.some((o) => o.toLowerCase() === requestedCat.toLowerCase()) ? requestedCat : ""; // a stale link cannot filter invisibly
+  const salt = useSyncExternalStore(noSubscribe, refSalt, () => ""); // empty while hydrating, so server and browser first agree
+  const tagAsked = sp.get("tagref");
+  const tagFilter = (salt && tagAsked && tagChoices.find((t) => tagRef(t) === tagAsked)) || "";
+  const catAsked = sp.get("catref");
+  const catFilter = (salt && catAsked && [UNCODED, ...catOptions].find((o) => categoryRef(o) === catAsked)) || ""; // a stale link cannot filter invisibly
   const minText = sp.get("min") ?? "";
   const min = normalizeAmountInput(minText);
   const minCur = `${sp.get("cur") || state.settings.currency}`;
   const printing = usePrinting();
-  const pageSize = 8;
+  const pageSize = 25;
   const requestedPage = Math.max(1, Math.floor(Number(sp.get("page") ?? 1)) || 1); // a fractional page would slice from the middle of a page
 
-  // Update the current URL so search, filters, and sorting remain shareable.
+  // Filters and sorting live in the URL; search text stays in memory, and tags and categories appear only as refs (URLs end up in history).
   const set = (key: string, value: string) => {
+    if (key === "tag" || key === "cat") { setMany({ [key]: value }); return; }
     const next = new URLSearchParams(window.location.search);
     if (key !== "page") next.delete("page");
     if (value && !(key === "status" && value === "all") && !(key === "sort" && value === "date_desc")) next.set(key, value);
@@ -185,9 +198,19 @@ export function InvoiceList() {
   const setMany = (patch: Record<string, string>) => {
     const next = new URLSearchParams(window.location.search);
     next.delete("page");
-    for (const [k, v] of Object.entries(patch)) if (v && !(k === "status" && v === "all") && !(k === "sort" && v === "date_desc")) next.set(k, v); else next.delete(k);
+    hideWords(next, patch.tag, patch.cat);
+    for (const [k, v] of Object.entries(patch)) if (k !== "tag" && k !== "cat") if (v && !(k === "status" && v === "all") && !(k === "sort" && v === "date_desc")) next.set(k, v); else next.delete(k);
     window.history.replaceState(null, "", `/invoices${next.toString() ? `?${next}` : ""}`);
   };
+  // ?tag=, ?cat= and a vendor id that holds the name come from links saved earlier: swap them as soon as the list opens
+  const oldLink = sp.has("tag") || sp.has("cat") || (vendorFilter !== "" && vendorAddress(vendorFilter) !== requestedVendor);
+  useEffect(() => {
+    if (!oldLink) return;
+    const next = new URLSearchParams(window.location.search);
+    hideWords(next);
+    if (vendorFilter) next.set("vendor", vendorAddress(vendorFilter));
+    window.history.replaceState(null, "", `/invoices${next.toString() ? `?${next}` : ""}`);
+  }, [oldLink, vendorFilter]);
   const clearFilters = () => { setQ(""); setMany({ status: "", vendor: "", pay: "", period: "", min: "", cur: "", quick: "", cat: "", tag: "" }); };
 
   const creditPos = useMemo(() => new Map(allCreditPositions(state).map((p) => [p.credit.id, p])), [state]);
@@ -314,7 +337,7 @@ export function InvoiceList() {
         <EmptyState icon={FileText} title="No bills yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>Your bill history starts here. Add a bill to start checking for overcharges.</EmptyState>
       ) : (
         <>
-          <div className="mb-5">
+          <div className="mb-4">
             <BillHealth clear={counts.clear} review={counts.attention - counts.overdue} overdue={counts.overdue} stake={stake.top ? formatMoney(stake.top[1], stake.top[0]) : null} split={split} others={stake.others} onReview={() => set("status", "attention")} />
           </div>
 
@@ -357,7 +380,7 @@ export function InvoiceList() {
 
             <div className="mt-2 grid grid-cols-2 gap-2 lg:flex lg:[&>label]:w-56">
               <label className="min-w-0"><span className="sr-only">Filter by vendor</span>
-                <SelectMenu compact label="Filter by vendor" value={vendorFilter} onChange={(v) => set("vendor", v)} options={[{ value: "", label: "All vendors" }, ...[...state.vendors].sort((a, b) => a.name.localeCompare(b.name)).map((v) => ({ value: v.id, label: v.name }))]} /></label>
+                <SelectMenu compact label="Filter by vendor" value={vendorFilter} onChange={(v) => set("vendor", v && vendorAddress(v))} options={[{ value: "", label: "All vendors" }, ...[...state.vendors].sort((a, b) => a.name.localeCompare(b.name)).map((v) => ({ value: v.id, label: v.name }))]} /></label>
               <label className="min-w-0"><span className="sr-only">Filter by category</span>
                 <SelectMenu compact label="Filter by category" value={catFilter} onChange={(v) => set("cat", v)} options={[{ value: "", label: "All categories" }, { value: UNCODED, label: "No category yet" }, ...catOptions.map((o) => ({ value: o, label: o }))]} /></label>
               {tagChoices.length > 0 && <label className="min-w-0"><span className="sr-only">Filter by tag</span>

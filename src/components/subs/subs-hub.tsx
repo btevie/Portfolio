@@ -97,6 +97,7 @@ function SubRow({ s, sender, focus }: { s: Sub; sender: string; focus?: number }
             {s.trialDaysLeft !== undefined && s.trialDaysLeft >= 0 && <Pill tone={s.trialDaysLeft <= 3 ? "bad" : "warn"}>Trial ends {when(s.trialDaysLeft)}</Pill>}
             {open && s.confidence === "low" && <Pill title="Based on one bill, or an uneven rhythm. Check the date.">Estimate</Pill>}
             {wantCancel && <Pill tone="primary">To cancel</Pill>}
+            {s.lapsed && <Pill title="Not counted in your totals. Choose Keep if you still pay it.">No bill since {fmtDate(s.lapsed)}</Pill>}
             {s.zombie && <Pill tone="bad"><Ghost className="mr-1 size-3" aria-hidden />Charged after cancelling</Pill>}
           </p>
           <p className={cn("mt-0.5 text-[0.8rem] text-muted-foreground", !open && "truncate")}>{gone ? (s.zombie ? `${s.zombie.count} bill${s.zombie.count === 1 ? "" : "s"} since ${fmtDate(s.zombie.since)}: ${money(s.zombie.amount, s.currency)}` : "Cancelled, no longer counted.") : <>{when(s.daysUntil).replace(/^./, (c) => c.toUpperCase())} · {CADENCE_LABEL[s.cadence].toLowerCase()}{open && <> · {fmtDate(s.nextDate)}{s.railLabel ?? s.rail ? ` · ${s.railLabel ?? s.rail}` : ""} · cancel by {fmtDate(s.cutoffDate)} ({s.noticeDays}d notice{s.noticeAssumed ? ", assumed" : ""})</>}</>}</p>
@@ -248,7 +249,7 @@ export function SubsHub() {
   const dealAlerts = useMemo(() => openDealAlerts(state, day), [state, day]);
   const shown = useMemo(() => subs.filter((s) => s.currency === currency), [subs, currency]);
   const test: Record<Filter, (x: Sub) => boolean> = {
-    all: () => true, hikes: isHike, lowvalue: isLowValue, soon: (x) => x.mark !== "cancelled" && x.daysUntil >= 0 && x.daysUntil <= 14,
+    all: () => true, hikes: isHike, lowvalue: isLowValue, soon: (x) => x.mark !== "cancelled" && !x.lapsed && x.daysUntil >= 0 && x.daysUntil <= 14,
     cancel: (x) => x.mark === "cancel", zombie: (x) => !!x.zombie,
   };
   // Counts follow the category pick, so a filter chip's number is always the number of rows it would show.
@@ -301,14 +302,14 @@ export function SubsHub() {
         </Fold>
       ) : <AirlockPanel subs={shown} asOf={day} sender={senderName(state.user)} />}
       {subs.length > 0 && <>
-      <section aria-label="This month" className="mb-2 rounded-3xl bg-card px-4 py-2.5 shadow-[var(--shadow-sm)]">
+      <section aria-label="This month" className="mb-4 rounded-3xl bg-card px-4 py-2.5 shadow-[var(--shadow-sm)]">
         <MonthPill year={ym.y} month={ym.m} onMove={moveMonth} />
         <div className="mt-2">
           <RingHero fraction={ring.fraction} label={ring.label} value={ring.remaining} sub={ring.sub} currency={currency} ideaLabel="See price watch" addLabel="Add a subscription" onIdea={() => setTab("price")} onAdd={() => setTab("add")} />
         </div>
         <p className="num mt-2 text-center text-sm text-muted-foreground"><strong className="text-foreground">{fmt(sum.monthly)}</strong> a month · <strong className="text-foreground">{fmt(sum.yearly)}</strong> a year</p>
       </section>
-      {sum.next && <p className="mb-3 rounded-2xl bg-card px-4 py-3 text-sm shadow-[var(--shadow-sm)]"><span className="text-muted-foreground">Next charge: </span><strong>{sum.next.name}</strong>, <span className="num">{money(sum.next.amount, currency)}</span> {when(sum.next.daysUntil)} ({fmtDate(sum.next.nextDate)})</p>}
+      {sum.next && <p className="mb-4 rounded-2xl bg-card px-4 py-3 text-sm shadow-[var(--shadow-sm)]"><span className="text-muted-foreground">Next charge: </span><strong>{sum.next.name}</strong>, <span className="num">{money(sum.next.amount, currency)}</span> {when(sum.next.daysUntil)} ({fmtDate(sum.next.nextDate)})</p>}
       </>}
       <div className="mb-4"><PillTabs id="subs" label="Subscription views" value={tab} onChange={setTab} items={[{ value: "all", label: "Subscriptions", count: shown.length, icon: Repeat }, { value: "calendar", label: "Calendar", icon: CalendarDays }, { value: "price", label: "Price watch", icon: PriceHike }, { value: "deals", label: "Deals", count: dealAlerts.length || undefined, icon: Handshake }]} /></div>
       <SlideView value={tab} order={TAB_ORDER}>

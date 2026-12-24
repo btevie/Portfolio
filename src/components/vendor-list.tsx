@@ -20,6 +20,7 @@ import { VendorMatrixChart } from "@/components/quant/vendor-matrix-chart";
 import { Sparkline } from "@/components/charts";
 import { spendDrift } from "@/lib/vendors/drift";
 import type { VendorStats } from "@/lib/data/selectors";
+import { vendorHref } from "@/lib/private-ref";
 
 const SORTS = { name: "Name", change: "Price change", recent: "Last invoice", average: "Average charge" } as const;
 const VENDOR_WINDOW = 48;
@@ -80,8 +81,8 @@ export function VendorList() {
             <Search className="pointer-events-none absolute top-3 left-3 size-4 text-subtle" aria-hidden />
             <input aria-label="Search vendors" enterKeyHint="search" placeholder="Search vendors" value={q} onChange={(e) => setSearch("vendors", e.target.value)} className={`${fieldClass} pl-9`} />
           </div>
-          <SelectMenu label="Filter by category" value={category} onChange={(v) => set("category", v)} className="hidden w-48 sm:block" options={[{ value: "all", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))]} />
-          <SelectMenu label="Sort vendors" value={sort} onChange={(v) => set("sort", v)} className="hidden w-52 sm:block" options={Object.entries(SORTS).map(([k, v]) => ({ value: k, label: `Sort: ${v}` }))} />
+          <SelectMenu label="Filter by category" value={category} onChange={(v) => set("category", v)} className="w-full sm:w-48" options={[{ value: "all", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))]} />
+          <SelectMenu label="Sort vendors" value={sort} onChange={(v) => set("sort", v)} className="w-full sm:w-52" options={Object.entries(SORTS).map(([k, v]) => ({ value: k, label: `Sort: ${v}` }))} />
           <div role="group" aria-label="View" className="hidden rounded-lg border bg-card p-0.5 sm:flex">{([["grid", LayoutGrid, "Cards"], ["table", Rows3, "Table"]] as const).map(([v, Icon, label]) => <button key={v} type="button" aria-pressed={view === v} aria-label={`${label} view`} onClick={() => setView(v)} className={cn("grid size-8 cursor-pointer place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}><Icon className="size-4" aria-hidden /></button>)}</div>
         </div>
         {state.vendors.length === 0 ? (
@@ -101,8 +102,8 @@ export function VendorList() {
                 {shown.map((s, i) => {
                   const cur = s.latest?.currency ?? state.settings.currency;
                   return (
-                    <MotionRow key={s.vendor.id} i={i} href={`/vendors/${s.vendor.id}`} className="cursor-pointer transition-colors duration-150 hover:bg-primary-soft/50">
-                      <td className="py-3 pr-3 pl-5 font-semibold"><Link href={`/vendors/${s.vendor.id}`} className="flex items-center gap-2.5 hover:underline" onClick={(e) => e.stopPropagation()}><VendorMark name={s.vendor.name} className="size-8 text-xs" />{s.vendor.name}</Link></td>
+                    <MotionRow key={s.vendor.id} i={i} href={vendorHref(s.vendor.id)} className="cursor-pointer transition-colors duration-150 hover:bg-primary-soft/50">
+                      <td className="py-3 pr-3 pl-5 font-semibold"><Link href={vendorHref(s.vendor.id)} className="flex items-center gap-2.5 hover:underline" onClick={(e) => e.stopPropagation()}><VendorMark name={s.vendor.name} className="size-8 text-xs" />{s.vendor.name}</Link></td>
                       <td className="px-3 py-3 text-muted-foreground"><span className="flex flex-wrap items-center gap-1.5">{vendorCategory(s.vendor, state.invoices)}<RulesBadge vendor={s.vendor} /></span></td>
                       <td className="num px-3 py-3 text-right">{s.invoiceCount}</td>
                       <td className="num px-3 py-3 text-right">{s.average ? formatMoney(s.average, cur) : "—"}</td>
@@ -132,7 +133,7 @@ function VendorCard({ s, fallback, category }: { s: VendorStats; fallback: strin
   const drift = spendDrift(s.unique);
   return (
     <li className="group relative">
-      <Link href={`/vendors/${s.vendor.id}`} className="flex items-center gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:hidden">
+      <Link href={vendorHref(s.vendor.id)} className="flex items-center gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:hidden">
         <VendorMark name={s.vendor.name} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[0.9375rem] font-semibold">{s.vendor.name}</span>
@@ -145,7 +146,7 @@ function VendorCard({ s, fallback, category }: { s: VendorStats; fallback: strin
           {drift && <span className="num block text-[11px] text-muted-foreground">{drift}</span>}
         </span>
       </Link>
-      <Link href={`/vendors/${s.vendor.id}`} className="hidden h-full rounded-xl bg-card p-4 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring sm:block">
+      <Link href={vendorHref(s.vendor.id)} className="hidden h-full rounded-xl bg-card p-4 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring sm:block">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <VendorMark name={s.vendor.name} />

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { auditAll, auditAllFast, peekAudit, primeAudit, vendorStats, type Audits } from "./selectors";
+import { auditAll, auditAllFast, auditFast, peekAudit, primeAudit, vendorStats, type Audits } from "./selectors";
 import { auditStateOffThread } from "../audit/audit-offthread";
 import { useAppState } from "./store";
 import { analyze } from "../pipeline";
@@ -15,10 +15,11 @@ const fastFor = (state: AppState) => { let a = fastCache.get(state); if (!a) fas
 // The newest full result. While a new one is being worked out, bills that have not changed keep their full findings, so totals do not dip and bounce back.
 let last: { invoices: Map<string, object>; audits: Audits; settings: object; vendors: object; rates: object; medical: object | undefined } | null = null;
 function whilePending(state: AppState): Audits {
-  const fast = fastFor(state);
   // The findings depend on settings, vendors, rates and medical bills too: a change to any of them makes the old per-bill findings stale.
-  if (!last || last.settings !== state.settings || last.vendors !== state.vendors || last.rates !== state.contractRates || last.medical !== state.medicalBills) return fast;
-  const out: Audits = { ...fast };
+  if (!last || last.settings !== state.settings || last.vendors !== state.vendors || last.rates !== state.contractRates || last.medical !== state.medicalBills) return fastFor(state);
+  const changed = state.invoices.filter((i) => last!.invoices.get(i.id) !== i || !last!.audits[i.id]);
+  // After a small edit only the edited bills are checked again; re-checking hundreds of untouched ones would stall the page.
+  const out: Audits = changed.length > 5 ? { ...fastFor(state) } : auditFast(state, changed.map((i) => i.id));
   for (const i of state.invoices) if (last.invoices.get(i.id) === i && last.audits[i.id]) out[i.id] = last.audits[i.id];
   return out;
 }

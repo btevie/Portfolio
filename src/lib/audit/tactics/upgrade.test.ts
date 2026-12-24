@@ -124,7 +124,7 @@ describe("dispute aging", () => {
     expect(at("2026-11-29").nextIn).toBeNull();
   });
   it("uses a chargeback letter when the bill was paid by card, and keeps the claim to the cent", () => {
-    const inv = invoice({ id: "i", number: "N-9", payDetails: { method: "card" } });
+    const inv = invoice({ id: "i", number: "N-9", payDetails: { method: "card" }, paymentStatus: "paid" });
     const a = at("2026-11-29", rec(), { invoice: inv, sender: "Sam" });
     expect(a.template.route).toBe("chargeback");
     expect(a.template.body).toMatch(/50[.,]00/);
