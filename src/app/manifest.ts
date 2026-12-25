@@ -12,6 +12,13 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#020617",
     theme_color: "#020617",
     orientation: "portrait",
+    // Android: "Share" a photo or PDF from another app straight into Overbill. public/sw.js receives it, so it never leaves the device.
+    share_target: {
+      action: "/share-target",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: { files: [{ name: "files", accept: ["application/pdf", "image/jpeg", "image/png", "image/webp", ".pdf", ".jpg", ".png", ".webp", ".eml", ".csv"] }] },
+    },
     shortcuts: [
       { name: "Check a bill", url: "/invoices/new" },
       { name: "Bills to pay", url: "/pay-run" },

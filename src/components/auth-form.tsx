@@ -12,6 +12,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { authPost, passkeySignIn, useServerSession } from "@/lib/server-auth";
 import { BotCheck, botCheckKey } from "@/components/bot-check";
 import { guessablePassword, hasPassword, setPassword as savePassword, verifyPassword, waitSeconds } from "@/lib/local-auth";
+import { hasSensitiveData } from "@/lib/data/sensitive";
+import { setSignedOut } from "@/lib/data/signed-out";
 import { enableVault, sealOnSignIn, vaultEnabled } from "@/lib/data/vault-session";
 import { leakedPassword } from "@/lib/breach";
 import { getSnapshotState } from "@/lib/data/store";
@@ -20,7 +22,7 @@ import { MIN_PASSPHRASE, passphraseProblem } from "@/lib/vault";
 /** The token from an emailed password-reset link (/log-in#reset=...), or "". */
 const resetLinkToken = () => /^#reset=([\w-]+)$/.exec(window.location.hash)?.[1] ?? "";
 
-/** Log in / sign up for a browser-only app: the "account" is the profile saved on this device. Signing up turns on the lock: the data is encrypted with the password, and the app asks for it again after a reload or a while away. There is no recovery, so sign-up makes the person confirm that. */
+/** Log in / sign up for a browser-only app: the "account" is the profile saved on this device. The lock is turned on only when there is something sensitive saved (a medical bill): the data is then encrypted with the password, and the app asks for it again after a reload or a while away. There is no recovery, so sign-up makes the person confirm that. */
 const onHash = (cb: () => void) => { window.addEventListener("hashchange", cb); return () => window.removeEventListener("hashchange", cb); };
 /** The token from an emailed confirmation link (/log-in#confirm=...), or "". */
 const linkToken = () => /^#confirm=([\w-]+)$/.exec(window.location.hash)?.[1] ?? "";
@@ -32,7 +34,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
   const [ask, setAsk] = useState(false);
   // Nothing but the fictional sample set is saved here: ask before showing it, instead of just showing it.
   const sampleOnly = appState.invoices.length > 0 && appState.invoices.every((i) => i.source === "demo");
-  const finish = () => { startGetStarted(); if (sampleOnly) setAsk(true); else router.push("/dashboard"); };
+  const finish = () => { setSignedOut(false); startGetStarted(); if (sampleOnly) setAsk(true); else router.push("/dashboard"); };
   const up = mode === "sign-up";
   const [name] = useState("");
   const [email, setEmail] = useState("");
@@ -88,7 +90,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
       try {
         actions.updateUser({ name: name.trim() || clean.split("@")[0], email: clean, company: user.company });
         await savePassword(password);
-        await enableVault(password, () => JSON.stringify(getSnapshotState())); // encrypts everything saved here
+        if (hasSensitiveData(getSnapshotState())) await enableVault(password, () => JSON.stringify(getSnapshotState())); // encrypts everything saved here
         setPassword("");
       } catch (err) { setError(err instanceof Error ? err.message : "Could not secure your data. Please try again."); setBusy(false); return; }
       setBusy(false);
@@ -99,7 +101,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
       const known = clean.toLowerCase() === user.email.toLowerCase();
       if (!known || !hasPassword() || !(await verifyPassword(password))) { setError("Email or password is incorrect. New on this device? Sign up first."); return; }
       setBusy(true);
-      try { await sealOnSignIn(password, () => JSON.stringify(getSnapshotState())); setPassword(""); }
+      try { if (hasSensitiveData(getSnapshotState())) await sealOnSignIn(password, () => JSON.stringify(getSnapshotState())); setPassword(""); }
       catch (err) { setError(err instanceof Error ? err.message : "Could not secure your data. Please try again."); setBusy(false); return; }
       setBusy(false);
     }
@@ -243,7 +245,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
         ) : <CleanMinimalSignIn
           mode={mode}
           title={up ? "Sign up now. It’s free!" : "Welcome back"}
-          subtitle={!up || !server ? undefined : server.enabled ? "Save your own bills and come back to them." : "A password you set here locks the bills on this device. We can’t reset it."}
+          subtitle={!up || !server ? undefined : server.enabled ? "Save your own bills and come back to them." : "If you save a medical bill, this password encrypts your bills on this device. We can’t reset it."}
           notice={notice}
           fields={[
                         { id: "a-email", label: "Email", placeholder: "name@company.com", type: "email", inputMode: "email" as const, autoComplete: "username", value: email, icon: "mail" as const, onChange: (v: string) => { setEmail(v); setError(""); } },
@@ -263,7 +265,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
           ) : undefined}{up && (
             <fieldset className="space-y-2 text-sm">
               <legend className="sr-only">Before you sign up</legend>
-              <p className="text-xs text-muted-foreground">By signing up you agree to the <Link href="/terms" className="font-medium underline underline-offset-2">Terms</Link> and <Link href="/privacy" className="font-medium underline underline-offset-2">Privacy Policy</Link>.{!server?.enabled && <> A password you set here locks the bills on this device. Nobody, including us, can reset it.</>}</p>
+              <p className="text-xs text-muted-foreground">By signing up you agree to the <Link href="/terms" className="font-medium underline underline-offset-2">Terms</Link> and <Link href="/privacy" className="font-medium underline underline-offset-2">Privacy Policy</Link>.{!server?.enabled && <> If you save a medical bill, this password encrypts your bills on this device. Nobody, including us, can reset it.</>}</p>
               <p className="text-xs text-muted-foreground">Overbill gives information only, not legal, tax or financial advice.</p>
             </fieldset>
           )}</>}

@@ -26,6 +26,9 @@ const CLASS_WORD = /\b(?:hoog|laag|high|low|standard|reduced|zero|normal|erm[aä
 /** A column header for a table whose rows give the rate without a percent sign. */
 const HEADER = /^(?=.*\b(?:vat|btw|mwst|tax|tva)\b)(?=.*(?:%|\b(?:rate|tarief|satz|taux)\b))(?=.*\b(?:net|netto|base|basis|grondslag|taxable|amount|bedrag|over)\b)/i;
 
+/** "100,-" and "€ 5.—" are whole amounts. */
+const wholeAmounts = (row: string) => row.replace(/(\d)([.,])(?:-{1,2}|—|–)(?!\d)/g, "$1$200");
+
 export const rateKey = (r: string): bigint => rescale(...exact(r.replace(",", ".")), 2);
 export const rateText = (rate: bigint) => `${fromMinor(rate, "EUR").replace(/\.?0+$/, "")}%`;
 /** base × rate, rounded half away from zero. */
@@ -35,7 +38,8 @@ export const taxOn = (base: bigint, rate: bigint): bigint => { const n = abs(bas
 export function readTaxBuckets(text: string, currency: string, locale?: NumberLocale): TaxBucket[] {
   const found = new Map<bigint, TaxBucket>();
   let underHeader = false;
-  for (const row of text.split(/\r?\n/).slice(0, 600)) {
+  for (const line of text.split(/\r?\n/).slice(0, 600)) {
+    const row = wholeAmounts(line);
     const printed = RATE.exec(row);
     const bare = underHeader && !printed ? /^\s*(?:[A-Z]\s+)?(\d{1,2}(?:[.,]\d{1,2})?)(?=\s)/.exec(row) : null;
     const r = printed ?? bare;
@@ -59,14 +63,49 @@ export function readTaxBuckets(text: string, currency: string, locale?: NumberLo
       else if (amounts.length === 2 && /^\W*(?:vat|btw|mwst|ust|tva|iva|gst|tax|\d{1,2}(?:[.,]\d{1,2})?\s?%)/i.test(row) && sorted[1] * BigInt(2) < sorted[0]) Object.assign(b, { base: sorted[0], tax: sorted[1] });
       else continue;
     } else if (BASE_LABEL.test(row)) b.base = amounts[0];
-    else if (taxed && !/\b(?:over|on|auf|sur)\b/i.test(row)) b.tax = amounts[0];
+    else if (taxed && !/\b(?:over|on|auf|sur|of|van het)\b/i.test(row)) b.tax = amounts[0];
     else continue;
     found.set(rate, b);
   }
   return [...found.values()].sort((a, b) => (a.rate < b.rate ? -1 : a.rate > b.rate ? 1 : 0));
 }
 
+/**
+ * True when the bill prints tax rows for two or more rates and they could not be read into a table. Said to the person, so an
+ * unchecked table is never taken for a checked one.
+ */
+export function unreadTaxTable(text: string, buckets: readonly TaxBucket[]): boolean {
+  if (buckets.filter((b) => b.tax !== undefined).length >= 2) return false;
+  const rates = new Set<bigint>();
+  for (const line of text.split(/\r?\n/).slice(0, 600)) {
+    const row = wholeAmounts(line), r = RATE.exec(row);
+    if (r && row.length <= 200 && /^\W*(?:vat|btw|mwst|ust|tva|iva|gst|tax)\b/i.test(row) && new RegExp(MONEY.source).test(row.replace(r[0], " "))) rates.add(rateKey(r[1]));
+  }
+  return rates.size >= 2;
+}
+
 const MAX_STATES = 20_000;
+/** Tax contained in a price that includes it. */
+const taxWithin = (gross: bigint, rate: bigint): bigint => { const d = BigInt(10000) + rate, q = (abs(gross) * rate * BigInt(2) + d) / (d * BigInt(2)); return gross < ZERO ? -q : q; };
+
+/**
+ * Two rates and only the tax per rate printed (most till receipts): whether the lines can be divided so each rate's tax comes out.
+ * Undefined when there are too many sums to try.
+ */
+function divideByTax(buckets: readonly TaxBucket[], lines: readonly BucketLine[], currency: string): boolean | undefined {
+  const [a, b] = buckets, slack = BigInt(Math.max(1, Math.floor(lines.length / 2)));
+  let fixedA = ZERO, fixedB = ZERO, freeTotal = ZERO;
+  const reach = new Set<bigint>([ZERO]);
+  for (const l of lines) {
+    const v = toMinor(l.total, currency);
+    if (l.taxRate !== undefined) { if (rateKey(l.taxRate) === a.rate) fixedA += v; else fixedB += v; continue; }
+    freeTotal += v;
+    for (const s of [...reach]) reach.add(s + v);
+    if (reach.size > MAX_STATES) return undefined;
+  }
+  return [taxOn, taxWithin].some((of) => [...reach].some((s) => abs(of(fixedA + s, a.rate) - a.tax!) <= slack && abs(of(fixedB + freeTotal - s, b.rate) - b.tax!) <= slack));
+}
+
 /** Whether some of `amounts` add up to exactly `target`; returns their positions, null if none, undefined if too large to search. */
 function pick(amounts: bigint[], target: bigint): number[] | null | undefined {
   let reach = new Map<bigint, number[]>([[ZERO, []]]);
@@ -132,7 +171,13 @@ export function checkTaxBuckets(buckets: readonly TaxBucket[], lines: readonly B
   const unlisted = opts.fees ? toMinor(opts.fees, currency) !== ZERO && !lines.some((l) => l.kind === "fee") : false;
   // One summary line cannot cover two rates, and a line with a rate the table does not print leaves nothing exact to test.
   const foreign = lines.some((l) => l.taxRate !== undefined && !buckets.some((b) => b.rate === rateKey(l.taxRate!)));
-  if (discounted || unlisted || foreign || lines.length < buckets.length || !buckets.every((b) => b.base !== undefined && b.tax !== undefined)) return { status: problems.length ? "mismatch" : "unchecked", problems };
+  const testable = !discounted && !unlisted && !foreign && lines.length >= buckets.length;
+  if (testable && buckets.length === 2 && buckets.every((b) => b.base === undefined && b.tax !== undefined)) {
+    const fits = divideByTax(buckets, lines, currency);
+    if (fits === false) problems.push(`The lines cannot be divided over the tax rows: no split gives ${buckets.map((b) => `${money(b.tax!)} tax at ${rateText(b.rate)}`).join(" and ")}.`);
+    return { status: problems.length ? "mismatch" : fits ? "verified" : "unchecked", problems };
+  }
+  if (!testable || !buckets.every((b) => b.base !== undefined && b.tax !== undefined)) return { status: problems.length ? "mismatch" : "unchecked", problems };
 
   // Prices may be before tax (lines add to the base) or with tax included (lines add to base plus tax).
   const tries = [buckets.map((b) => b.base!), buckets.map((b) => b.base! + b.tax!)].map((targets) => {

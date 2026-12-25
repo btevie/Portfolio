@@ -28,6 +28,7 @@ test("dashboard forecast runs in a worker; invoice shows tones, what-if and trac
   await page.getByRole("button", { name: /Spend forecast/ }).click();
   await expect(page.getByText("Middle month")).toBeVisible();
   await page.goto("/invoices/inv-meridian-4?dispute=1");
+  await page.getByRole("button", { name: /Change tone, language/ }).click();
   await page.getByRole("radio", { name: "Final Notice" }).click();
   await expect(page.getByLabel(/Draft note/)).toHaveValue(/Final notice: disputed invoice/);
   await page.keyboard.press("Escape");

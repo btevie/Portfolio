@@ -110,6 +110,8 @@ export interface Invoice {
   /** The earlier balance the bill prints (signed) and the payments it shows against it. */
   priorBalance?: string;
   priorPayments?: string;
+  /** Unpaid money from an earlier bill that this bill's amount due includes. Not part of `total`, never a charge. See lib/carried.ts. */
+  carriedDue?: string;
   /** What a medical bill says about charges, insurer payment and your share. */
   patientFigures?: PatientFigures;
   /** A credit note: the vendor owes you this amount. Amounts are stored positive; it is tracked, not audited, and never counted as spend or money at stake. */

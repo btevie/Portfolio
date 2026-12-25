@@ -50,7 +50,7 @@ import { alreadyRecorded, matchReply, replyEvent, type Mail } from "@/lib/ingest
 import { today } from "@/lib/data/selectors";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/cn";
-import { reconcile } from "@/lib/extraction/reconcile";
+import { reviewReconcile } from "@/lib/extraction/reconcile";
 import { Camera, AlertCircle, Check, CheckCircle2, Download, Eye, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, RefreshCw, ShieldCheck, X, ClipboardPaste, ArrowRight } from "lucide-react";
 import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification } from "@/lib/data/selectors";
@@ -371,7 +371,7 @@ export function UploadFlow() {
     picked.current = true;
     void (async () => {
       if (vaultEnabled()) return;
-      const found = await claimAbandonedIntake();
+      const found = await claimAbandonedIntake().catch(() => []); // storage blocked: there is nothing to bring back
       if (!found.length) return;
       // A joined bill comes back with all its pages, each as a photo to be joined again. Medical bills keep that mark, so they are still confirmed by hand.
       const restored = found.flatMap((f) => [
@@ -543,6 +543,25 @@ export function UploadFlow() {
 
   const ready = jobs.filter((j) => j.state === "ready");
   const emailIntake = useEmailIntake();
+  // Files shared into the installed app (see public/sw.js): read them once, then remove the waiting copy.
+  const wantsShared = useSearchParams().get("shared") === "1";
+  const addShared = useRef(addFiles); useEffect(() => { addShared.current = addFiles; });
+  useEffect(() => {
+    if (!wantsShared || !("caches" in window)) return;
+    void (async () => {
+      const box = await caches.open("overbill-shared");
+      const files = await Promise.all((await box.keys()).map(async (k) => {
+        try {
+          const res = await box.match(k);
+          if (!res) return null;
+          const file = new File([await res.blob()], decodeURIComponent(res.headers.get("x-name") ?? "shared-bill"), { type: res.headers.get("content-type") ?? "" });
+          return (await box.delete(k)) ? file : null; // already taken by an earlier run of this effect
+        } catch { return null; } // one unreadable file stays waiting and does not hold up the others
+      }));
+      const got = files.filter((f): f is File => f !== null);
+      if (got.length) await addShared.current(got, { auto: got.length === 1 });
+    })();
+  }, [wantsShared]);
   // Several photos waiting are often the pages of one bill, so they can be read together.
   const photos = ready.filter((j) => j.file && IS_PHOTO.test(j.name));
   const joinPhotos = () => {
@@ -1083,7 +1102,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const residual = rowsOk && isValidDecimal(num(v.total)) ? residualOf({ currency: v.currency as ExtractedInvoice["currency"], lineItems: cleanRows, discounts: e.discounts, fees: figures.fees ?? e.fees, taxAmount: e.taxAmount, total: num(v.total) }) : null;
   const gap = residual && residual.residualMinor !== BigInt(0) ? gapText(residual.difference, v.currency as ExtractedInvoice["currency"]) : null;
   const hardPhoto = e.method === "ocr" && e.ocrConfidence !== undefined && e.ocrConfidence < OCR_MIN_CONFIDENCE;
-  const rec = reconcile({ ...e, ...figures, lines: rowsOk ? cleanRows : e.lines }, amountOrRaw(v.total));
+  const rec = reviewReconcile({ ...e, ...figures, lines: rowsOk ? cleanRows : e.lines }, amountOrRaw(v.total));
   const taxBasis = useMemo(() => (rowsOk && isValidDecimal(num(v.total)) ? taxBasisCheck({ lines: cleanRows, discounts: e.discounts, total: num(v.total), currency: v.currency as ExtractedInvoice["currency"], taxRate: e.taxRate, taxAmount: e.taxAmount }) : null), [rowsOk, cleanRows, v.total, v.currency, e.discounts, e.taxRate, e.taxAmount]);
   // Lines are only vouched for when the whole bill adds up to the cent; a 2-cent allowance is not enough for that.
   const reconciled = rowsOk && rec.status === "ok" && residual?.residualMinor === BigInt(0);

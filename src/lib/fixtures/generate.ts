@@ -37,8 +37,8 @@ function multiPage(id: string, variant: number): Fixture {
     `Pallet storage | 1 | ${money(c, loc)} | ${money(c, loc)}`, `Fuel surcharge | 1 | ${money(d, loc)} | ${money(d, loc)}`,
     `Tax: ${money(vat, loc)}`, `Total: ${money(net + vat + (owed ? prior : 0), loc)}`];
   return make({ id, currency: "GBP", locale: loc, expectedVendor: "Harbourline Logistics Demo", expectedDate: "2026-10-05", expectedCurrency: "GBP",
-    ...(owed ? { status: "needs-review" as const, reviewNote: "Policy, not yet decided: the reader records current charges only, so an unpaid earlier balance is left out of the total (with a note) even though it is part of the amount due." } : {}), input: { kind: "text", text: rows.join("\n") },
-    expectedSignedLineCents: owed ? [prior, a, b, c, d] : [a, b, c, d], expectedTaxCents: vat, expectedTotalDueCents: net + vat + (owed ? prior : 0),
+    input: { kind: "text", text: rows.join("\n") },
+    expectedSignedLineCents: [a, b, c, d], expectedTaxCents: vat, expectedTotalDueCents: net + vat + (owed ? prior : 0),
     tags: ["multi-page", "carry-forward", ...(owed ? ["previous-balance" as const] : [])] });
 }
 

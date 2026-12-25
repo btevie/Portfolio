@@ -14,10 +14,22 @@ const REV_KEY = "state-revision";
 const WIPED_KEY = "overbill:wiped-at";
 const wipedAt = (): string | null => { try { return localStorage.getItem(WIPED_KEY); } catch { return null; } };
 
-const open = () => new Promise<IDBDatabase>((resolve, reject) => {
-  const req = indexedDB.open(DB, 1);
-  req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-  req.onsuccess = () => resolve(req.result);
+/**
+ * Opened without a fixed version: a database that exists but lacks our store (made empty by something else on this address)
+ * would never get an upgrade at a fixed one, and every read and write would fail from then on. It is raised one version to add it.
+ */
+const open = (version?: number) => new Promise<IDBDatabase>((resolve, reject) => {
+  const req = indexedDB.open(DB, version);
+  req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE); };
+  req.onsuccess = () => {
+    const db = req.result;
+    db.onversionchange = () => db.close(); // never hold up a repair in another tab
+    if (db.objectStoreNames.contains(STORE)) return resolve(db);
+    const next = db.version + 1;
+    db.close();
+    // Another caller may have repaired it first, which makes `next` already current: that opens without an upgrade and passes.
+    open(next).then(resolve, reject);
+  };
   req.onerror = () => reject(req.error);
 });
 

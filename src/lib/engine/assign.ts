@@ -1,7 +1,7 @@
 /**
  * Matches the lines of one document against the entries of another (EOB, statement, ledger) at minimum total cost.
  *   1. Equal amounts are paired first: as many pairs as possible, then the closest dates (Hungarian algorithm).
- *   2. A leftover that two or three leftovers on the other side add up to exactly is reported as a split.
+ *   2. A leftover that several leftovers on the other side (up to six) add up to exactly is reported as a split.
  *   3. What remains is paired where amounts differ only if that is cheaper than leaving both unmatched (the slack cost).
  * The result does not depend on the order of the rows. All amounts are integer minor units.
  */
@@ -72,12 +72,15 @@ const dateGap = (a: MatchItem, b: MatchItem) => { const x = dayNumber(a.date), y
 const sameKey = (a: MatchItem, b: MatchItem) => !a.key || !b.key || a.key === b.key;
 const order = (a: MatchItem, b: MatchItem) => a.minor - b.minor || (a.date ?? "").localeCompare(b.date ?? "") || (a.key ?? "").localeCompare(b.key ?? "") || a.id.localeCompare(b.id);
 
-/** Up to two different sets of 2 or 3 rows that add up to `target`. */
+const MAX_PARTS = 6;
+/** Up to two different sets of 2 or more rows that add up to `target`. */
 function subsets(target: number, rows: MatchItem[]): MatchItem[][] {
   const found: MatchItem[][] = [];
+  // Instalments run to half a dozen; that many is only searched while the rows to choose from are few.
+  const most = rows.length <= 20 ? MAX_PARTS : 3;
   const walk = (from: number, sum: number, take: MatchItem[]) => {
     if (take.length >= 2 && sum === target) { found.push(take); return; }
-    if (take.length === 3) return;
+    if (take.length === most) return;
     for (let i = from; i < rows.length && found.length < 2; i++) walk(i + 1, sum + rows[i].minor, [...take, rows[i]]);
   };
   walk(0, 0, []);

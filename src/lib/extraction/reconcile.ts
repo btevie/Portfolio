@@ -47,3 +47,12 @@ export function reconcile(e: Pick<ExtractedInvoice, "lines" | "discounts" | "tax
   const diff = total.minus(withTax);
   return { status: "off", message: `The lines${tax.gt(0) ? " and tax" : ""} add up to ${cur} ${str2(withTax)}, but the total says ${cur} ${str2(total)} (${diff.gt(0) ? "+" : "−"}${str2(diff.abs())}). A line, the tax or the total may be misread.`, expected: str2(withTax), stated: str2(total), difference: str2(diff), dateProblem };
 }
+
+const sameAmount = (a: string, b: string): boolean => { try { return D(a.trim()).eq(D(b.trim())); } catch { return a.trim() === b.trim(); } };
+
+/** The check as the confirm screen says it: a total that was added up from the lines agrees with them by construction, so it is not reported as a match. */
+export function reviewReconcile(e: Parameters<typeof reconcile>[0] & Pick<ExtractedInvoice, "totalCalculated">, typed?: string): Reconciliation {
+  const r = reconcile(e, typed);
+  if (!e.totalCalculated || r.status !== "ok" || !sameAmount(typed ?? e.total, e.total)) return r;
+  return { status: "na", message: "No total was read from the bill. The one shown was added up from the lines, so compare it with the bill and type the printed total if it differs.", dateProblem: r.dateProblem };
+}

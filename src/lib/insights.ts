@@ -1,5 +1,6 @@
 import { owedBills } from "./data/selectors";
 import { balanceDue } from "./bill-ops";
+import { carriedOwed, plusCarried } from "./carried";
 import { D, Decimal } from "./audit/money";
 import { daysBetween, normalizeVendor, parseISO } from "./audit/normalize";
 import { isSimulated } from "./evidence";
@@ -20,7 +21,8 @@ export interface CashFlow { currency: Currency; buckets: CashFlowBucket[]; total
  * Unpaid bills grouped by when they fall due, one table per currency (Overbill never converts). Credit notes and simulated
  * invoices are left out. Part payments you recorded are subtracted; credits and disputes are not netted off.
  */
-export function cashFlow(invoices: Invoice[], todayIso: string, amountOf: (i: Invoice) => string = balanceDue): CashFlow[] {
+export function cashFlow(invoices: Invoice[], todayIso: string, ownDue: (i: Invoice) => string = balanceDue): CashFlow[] {
+  const carried = carriedOwed(invoices), amountOf = (i: Invoice) => plusCarried(ownDue(i), carried, i.id);
   const today = parseISO(todayIso);
   const unpaid = owedBills(invoices).map((o) => o.bill).filter((i) => D(amountOf(i)).gt(0));
   const byCurrency = new Map<Currency, Invoice[]>();

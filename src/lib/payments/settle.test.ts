@@ -16,3 +16,11 @@ describe("bank payments that split or combine bills", () => {
     expect(findSplitSettlements([tx(2, "30.00")], [bill("A", "10.00"), bill("B", "20.00"), bill("C", "15.00"), bill("D", "15.00")])).toEqual([]);
   });
 });
+
+describe("currencies with three decimals", () => {
+  it("adds parts up to the last decimal", () => {
+    const kwd = { ...bill("K", "100.005"), currency: "KWD" } as Invoice;
+    expect(findSplitSettlements([tx(2, "60.002"), tx(3, "40.003")], [kwd])).toHaveLength(1);
+    expect(findSplitSettlements([tx(2, "60.000"), tx(3, "40.000")], [kwd])).toEqual([]);
+  });
+});

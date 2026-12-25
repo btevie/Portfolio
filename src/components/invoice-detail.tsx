@@ -149,6 +149,7 @@ export function InvoiceDetail({ id }: { id: string }) {
   const m = (v: string) => formatMoney(v, inv.currency);
   const ok = !simulated && open.length === 0 && cls === "CLEAR";
   const exposure = invoiceExposure(open, inv.total);
+  const nothingFound = !audit.findings.some((f) => !f.informational);
   const ed = (field: string, label: string, kind: "text" | "date" | "amount" | "currency", shown: ReactNode, pencilOnly?: boolean) => simulated ? shown : <InlineValue inv={inv} field={field} label={label} kind={kind} pencilOnly={pencilOnly}>{shown}</InlineValue>;
   const dispute = () => { for (const f of open) if (D(f.amountAtRisk).gt(0)) actions.addRecovery({ vendorId: inv.vendorId, vendorName: inv.vendorName, invoiceId: inv.id, findingId: f.id, title: f.title, amount: f.amountAtRisk, currency: inv.currency, notes: "" }); setNoteFor(open); };
   const biggest = open.filter((f) => !f.informational && D(f.amountAtRisk).gt(0)).sort((x, y) => D(y.amountAtRisk).comparedTo(D(x.amountAtRisk)))[0];
@@ -161,7 +162,7 @@ export function InvoiceDetail({ id }: { id: string }) {
           <Fact label="Invoice date"><span id={anchorFor.issue}>{ed("date", "invoice date", "date", fmtDate(inv.date))}</span></Fact>
           <Fact label="Due date"><span id={anchorFor.due}>{ed("dueDate", "due date", "date", fmtDate(inv.dueDate))}</span></Fact>
           <Fact label="Currency">{ed("currency", "currency", "currency", inv.currency)}</Fact>
-          <Fact label={inv.isCredit ? "Credit amount" : "Total amount"} >{ed("total", "total", "amount", m(inv.total))}</Fact>
+          <Fact label={inv.isCredit ? "Credit amount" : "Total amount"} >{ed("total", "total", "amount", m(inv.total))}{inv.carriedDue && <span className="mt-1 block text-xs font-normal text-muted-foreground" data-testid="carried-over">This bill’s own charges. Its amount due also includes {m(inv.carriedDue)} carried over from an earlier bill.</span>}</Fact>
           <Fact label="Tax amount">{ed("taxAmount", "tax amount", "amount", m(inv.taxAmount))}{inv.taxRate ? ` (${inv.taxRate}%${inv.taxRateByUser ? ", entered by you" : ""})` : ""}{!inv.isCredit && !isSimulated(inv) && (inv.taxRateByUser || (!inv.taxRate && !inv.lineItems.some((l) => l.taxRate))) && <TaxRateInput inv={inv} />}</Fact>
           <Fact label="Payment status">{inv.isCredit ? <Pill tone="info">Not payable</Pill> : <span className="flex flex-wrap items-center gap-2"><Pill tone={paymentStatus === "paid" ? "ok" : paymentStatus === "overdue" ? "bad" : "neutral"}>{paymentStatus[0].toUpperCase() + paymentStatus.slice(1)}</Pill><Button size="sm" onClick={() => paymentStatus === "paid" ? actions.setInvoicePaymentStatus(inv.id, "unpaid") : requestPaid(inv.id)}>{paymentStatus === "paid" ? "Mark unpaid" : "Mark paid"}</Button></span>}</Fact>
         </dl>
@@ -289,18 +290,19 @@ export function InvoiceDetail({ id }: { id: string }) {
           <p className="mt-2 text-sm text-muted-foreground">Overbill did not read your file, so there is no real result. The findings below only show what a check looks like on made-up figures. They are not counted in your totals, and you cannot dispute or track them.</p>
         </motion.section>
       ) : null}
+      {nothingFound && !simulated && !inv.isCredit && <NextSteps inv={inv} open={open} exposure={exposure.toFixed(2)} ok={ok} paid={paymentStatus === "paid"} money={m} onDispute={dispute} onPaid={() => requestPaid(inv.id)} />}
       <section aria-labelledby="findings-h" className="mb-4">
         <h2 id="findings-h" className="mb-3 font-heading text-base font-semibold tracking-tight">Findings</h2>
         {audit.findings.length === 0 ? (
           <><p className="flex items-start gap-2 rounded-xl border border-border/50 bg-muted/60 px-4 py-3 text-sm text-muted-foreground"><Check className="mt-0.5 size-4 shrink-0" aria-hidden /><span><strong className="font-semibold text-foreground">No findings.</strong> That is not proof the invoice is right. Compare it with your contract or order if something feels off.</span></p>
           </>
         ) : (
-          <div className="space-y-4">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><div data-finding={simulated ? undefined : f.id} tabIndex={-1} className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"><FindingCard f={f} inv={inv} simulated={simulated} onNote={() => setNoteFor([f])} /></div></MotionBlock>)}</div>
+          <div className="space-y-4">{audit.findings.map((f, i) => <MotionBlock key={f.id} i={i}><div data-finding={simulated ? undefined : f.id} tabIndex={-1} className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"><FindingCard f={f} inv={inv} only={audit.findings.filter((x) => !x.informational).length === 1} simulated={simulated} onNote={() => setNoteFor([f])} /></div></MotionBlock>)}</div>
         )}
       </section>
       {/* A clean first bill is not a dead end: a notice that only says a check could not run must not hide the way on. */}
       {!simulated && !inv.isCredit && inv.source !== "demo" && !audit.findings.some((f) => !f.informational) && <div className="mb-4"><FirstBillHelp inv={inv} /></div>}
-      {!simulated && !inv.isCredit && <NextSteps inv={inv} open={open} exposure={exposure.toFixed(2)} ok={ok} paid={paymentStatus === "paid"} money={m} onDispute={dispute} onPaid={() => requestPaid(inv.id)} />}
+      {!nothingFound && !simulated && !inv.isCredit && <NextSteps inv={inv} open={open} exposure={exposure.toFixed(2)} ok={ok} paid={paymentStatus === "paid"} money={m} onDispute={dispute} onPaid={() => requestPaid(inv.id)} />}
       {/* Only for the person's own bills with verified figures: a price is never locked from a made-up or unread one. */}
       {!simulated && !inv.isCredit && !held && !inv.voided && !inv.medical && inv.source !== "demo" && <PriceLock key={inv.id} inv={inv} findings={audit.findings} />}
       {!simulated && !inv.isCredit && <><DisputeHistoryCue inv={inv} /><MoneyTrail inv={inv} /><VendorMemoryNote vendorId={inv.vendorId} currency={inv.currency} /></>}
@@ -386,19 +388,20 @@ function NextSteps({ inv, open, exposure, ok, paid, money, onDispute, onPaid }: 
   const stake = D(exposure).gt(0);
   return (
     <section aria-label="Next steps" data-testid="next-steps" className="mb-4 flex flex-col gap-3 rounded-xl border border-[var(--card-edge)] bg-card p-5 sm:p-6">
-      <h2 className="font-heading text-base font-semibold tracking-tight">{open.length > 0 ? "Next step" : "Keep this result"}</h2>
+      <h2 className="font-heading text-base font-semibold tracking-tight">What to do</h2>
       <div className="flex flex-wrap items-center gap-2">
         {open.length > 0 ? (
           <Button variant="primary" className="w-full sm:w-fit" onClick={onDispute}><MailPlus className="size-4" aria-hidden />{stake ? `Ask for ${money(exposure)} back` : "Draft a question to the vendor"}</Button>
-        ) : ok && !paid ? (
+        ) : ok && !paid ? (<>
+          <p className="w-full text-sm">Nothing to dispute. If this is what you ordered, pay it. That is not a guarantee.</p>
           <LinkButton href="/pay-run" onClick={() => play("stamp")} variant="primary" className="detent w-full sm:w-fit"><CheckCircle2 className="size-4" aria-hidden />Go to bills to pay</LinkButton>
-        ) : (
+        </>) : (
           <p className="text-sm text-muted-foreground">{ok ? "Already paid. Nothing more to do." : "All findings are resolved or dismissed."} Not a guarantee. Open a finding’s proof to see what was checked.</p>
         )}
         {!paid && open.length > 0 && <Button variant="secondary" className="w-full sm:w-fit" onClick={onPaid}>Mark paid anyway</Button>}
       </div>
       <EvidenceDownload inv={inv} findings={open.filter((f) => !f.informational)} />
-      {open.length === 0 && <ContinueFromData ctx={{ invoiceId: inv.id }} title={paid ? "Done here. Where to next" : "Where to next"} className="max-w-none" />}
+      {open.length === 0 && <ContinueFromData ctx={{ invoiceId: inv.id, limit: 1 }} title={paid ? "Done here. Where to next" : "Where to next"} className="max-w-none" />}
       <p className="text-sm text-muted-foreground">{locked
         ? "Saved on this device and encrypted with your lock."
         : <>Saved on this device only, and not encrypted. <Link href="/settings?tab=privacy" className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline">Protect it with the lock</Link> or <Link href="/data" className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline">download a backup</Link>.</>}</p>
@@ -492,7 +495,7 @@ function ProofBreakdown({ f, inv }: { f: AuditFinding; inv: Invoice }) {
   );
 }
 
-function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invoice; onNote: () => void; simulated?: boolean }) {
+function FindingCard({ f, inv, onNote, simulated, only }: { f: AuditFinding; inv: Invoice; onNote: () => void; simulated?: boolean; /** The bill has just this one thing to query, so the page's own dispute button already covers it. */ only?: boolean }) {
   const guide = findingGuide(f, inv);
   const why = explainFinding(f, (id) => RULE_META.find((r) => r.id === id)?.name ?? id, inv.currency);
   const { state, audits } = useAudited();
@@ -526,18 +529,18 @@ function FindingCard({ f, inv, onNote, simulated }: { f: AuditFinding; inv: Invo
     <Card data-fixed={fixed || undefined} className={cn("overflow-hidden rounded-xl", fixed && "bg-ok-bg/40 ring-1 ring-ok-line", dismissed && !fixed && !f.informational && "opacity-70")}>
       <div className="p-5 sm:p-6">
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
-          {simulated && <Pill tone="bad">Simulated, not your bill</Pill>}{fixed ? <Pill tone="ok">{stage === 2 ? "Fixed: money back" : "Fixed"}</Pill> : <ClassBadge value={f.classification} size="sm" />}{!f.informational && <CatchTag f={f} />}{!f.informational && <CuePills trap={trapOf(f)} refs={refsOf(f)} />}
+          {simulated && <Pill tone="bad">Simulated, not your bill</Pill>}{fixed ? <Pill tone="ok">{stage === 2 ? "Fixed: money back" : "Fixed"}</Pill> : !f.informational && <ClassBadge value={f.classification} size="sm" />}{!f.informational && <CatchTag f={f} />}{!f.informational && <CuePills trap={trapOf(f)} refs={refsOf(f)} />}
           {f.informational ? <Pill tone="info">Notice, not an error</Pill> : decision === "resolved" ? <Pill tone="ok">Resolved with vendor</Pill> : decision === "confirmed" ? <Pill tone="bad">Confirmed error</Pill> : decision === "dismissed" ? <Pill>Dismissed</Pill> : decision === "held" ? <Pill tone="warn">On hold</Pill> : suppressed ? <Pill>Same fee dismissed earlier</Pill> : null}
         </div>
         <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0"><h3 className="font-heading text-sm font-semibold tracking-tight text-balance sm:text-base">{f.title}</h3><p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">Difference: <span className="num font-semibold text-foreground">{f.difference}</span></p></div>
-          {D(f.amountAtRisk).gt(0) ? <div className="shrink-0 text-right"><p className={cn("num font-heading text-base font-semibold tracking-tight sm:text-lg", fixed ? "text-ok" : f.classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{formatMoney(f.amountAtRisk, inv.currency)}</p><p className="text-xs text-muted-foreground">{fixed ? (stage === 2 ? "recovered" : "put right") : "at stake"}</p>{share && <p className="num mt-0.5 text-xs text-muted-foreground" data-testid="bill-share">{share} of this {formatMoney(inv.total, inv.currency)} bill</p>}{yearly && <p className="num mt-0.5 text-xs text-muted-foreground" data-testid="annual-impact">= {formatMoney(yearly, inv.currency)}/yr if uncorrected</p>}</div> : <span className="num shrink-0 text-sm text-muted-foreground">No amount at stake</span>}
+          <div className="min-w-0"><h3 className="font-heading text-sm font-semibold tracking-tight text-balance sm:text-base">{f.title}</h3>{!f.informational && <p className="mt-0.5 text-xs sm:text-sm text-muted-foreground">Difference: <span className="num font-semibold text-foreground">{f.difference}</span></p>}</div>
+          {D(f.amountAtRisk).gt(0) ? <div className="shrink-0 text-right"><p className={cn("num font-heading text-base font-semibold tracking-tight sm:text-lg", fixed ? "text-ok" : f.classification === "LIKELY_ERROR" ? "text-bad" : "text-warn")}>{formatMoney(f.amountAtRisk, inv.currency)}</p><p className="text-xs text-muted-foreground">{fixed ? (stage === 2 ? "recovered" : "put right") : "at stake"}</p>{share && <p className="num mt-0.5 text-xs text-muted-foreground" data-testid="bill-share">{share} of this {formatMoney(inv.total, inv.currency)} bill</p>}{yearly && <p className="num mt-0.5 text-xs text-muted-foreground" data-testid="annual-impact">= {formatMoney(yearly, inv.currency)}/yr if uncorrected</p>}</div> : f.informational ? null : <span className="num shrink-0 text-sm text-muted-foreground">No amount at stake</span>}
         </div>
         <p className="mt-2 text-sm text-muted-foreground" data-testid="finding-plain">{why.plain}</p>
-                <ComparisonBar f={f} tone={fixed ? "ok" : f.classification === "LIKELY_ERROR" ? "bad" : "warn"} />
+                {!f.informational && <ComparisonBar f={f} tone={fixed ? "ok" : f.classification === "LIKELY_ERROR" ? "bad" : "warn"} />}
         {!simulated && !f.informational && D(f.amountAtRisk).gt(0) && <LifecyclePills f={f} inv={inv} record={record} decision={decision} className="mt-3" />}
         {!simulated && !f.informational && decision === "open" && !dismissed && <Button size="sm" variant="secondary" className="mt-3 mr-2 min-h-11" onClick={() => { haptic([14, 40, 14]); actions.decideWithUndo(f.id, "confirmed"); }}><Check className="size-4" aria-hidden />Yes, this is wrong</Button>}
-        {!simulated && !f.informational && decision === "open" && !dismissed && D(f.amountAtRisk).gt(0) && <Button size="sm" variant="secondary" className="mt-3 mr-2 min-h-11" data-testid="push-back" onClick={onNote}><MailPlus className="size-4" aria-hidden />Dispute this charge</Button>}
+        {!simulated && !f.informational && !only && decision === "open" && !dismissed && D(f.amountAtRisk).gt(0) && <Button size="sm" variant="secondary" className="mt-3 mr-2 min-h-11" data-testid="push-back" onClick={onNote}><MailPlus className="size-4" aria-hidden />Dispute this charge</Button>}
         {!simulated && decision === "confirmed" && (stage === 0) && <ReadyMessage f={f} inv={inv} />}
         <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-muted/50 px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
           <Microscope className="size-4 text-primary" aria-hidden />{expanded ? "Hide the evidence" : "Show the evidence"}<ChevronDown className={cn("size-4 transition-transform duration-200", expanded && "rotate-180")} aria-hidden />

@@ -1,5 +1,7 @@
 "use client";
 import { StorageBanner } from "@/components/storage-banner";
+import { hasSensitiveData } from "@/lib/data/sensitive";
+import { isSignedOut, subscribeSignedOut } from "@/lib/data/signed-out";
 import { TabConflictBanner } from "@/components/tab-conflict-banner";
 import { useCalm } from "@/lib/prefs";
 import { downloadBlob } from "@/lib/download";
@@ -169,7 +171,8 @@ export function AppShell({ children, serverAuth = false }: { children: React.Rea
   // Server login: the server decides. A missing, expired or half-finished (password only) session is sent to the log-in page.
   const serverSession = useServerSession();
   const router = useRouter();
-  const needsLogin = !PUBLIC_PATHS.has(path) && serverSession?.enabled === true && serverSession.stage !== "full";
+  const signedOut = useSyncExternalStore(subscribeSignedOut, isSignedOut, () => false) && !serverAuth && serverSession?.enabled !== true;
+  const needsLogin = !PUBLIC_PATHS.has(path) && (signedOut || (serverSession?.enabled === true && serverSession.stage !== "full"));
   useEffect(() => { if (needsLogin) router.replace("/log-in"); }, [needsLogin, router]);
   // Back/forward cache: the browser may restore a frozen copy of a page, decrypted data included, after the vault has locked. Reload instead.
   // The server only knows the sample bills. Until this browser has read its own data, show nothing rather than someone else's totals.
@@ -184,7 +187,7 @@ export function AppShell({ children, serverAuth = false }: { children: React.Rea
 
   // Real bills stay out of sight until the device lock is on. The page body, search, bell, pins and counts all follow the same answer.
   // `serverAuth` comes with the page, so the answer is known before the session check returns (and when that check fails).
-  const lockRule = (serverAuth || serverSession?.enabled === true) && hasOwnData(appState);
+  const lockRule = (serverAuth || serverSession?.enabled === true) && hasSensitiveData(appState);
   const lockNeeded = useLockNeeded(lockRule);
   if (needsLogin) return null; // the proxy already turned away visitors with no cookie; this covers an expired or half-finished session
   if (PUBLIC_PATHS.has(path)) return <MotionConfig reducedMotion={motionPref}>{children}</MotionConfig>;

@@ -3,8 +3,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, UserRound, Settings, Store, LockKeyhole } from "lucide-react";
+import { ImagePlus, LogOut, Settings, Store, LockKeyhole } from "lucide-react";
 import { lockNow } from "@/components/lock-gate";
+import { setSignedOut } from "@/lib/data/signed-out";
+import { notify } from "@/lib/toast";
 import { vaultEnabled } from "@/lib/data/vault-session";
 import { Avatar } from "@/components/avatar";
 import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
@@ -30,6 +32,14 @@ export function UserMenu({ size = 40, align = "right" }: { size?: number; align?
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
 
+  async function logOut() {
+    // A server session only ends if the server says so: never show "logged out" while it is still signed in.
+    if (serverOn) { const r = await authPost("logout"); if (!r.ok) { notify({ message: r.error ?? "Could not log out. Try again.", tone: "bad" }); return; } }
+    if (vaultEnabled() && !(await lockNow())) { notify({ message: serverOn ? "You are logged out of your account, but your latest changes could not be saved on this device. Keep this tab open and try again." : "Your latest changes could not be saved, so you are still logged in.", tone: "bad" }); return; }
+    if (!serverOn) setSignedOut(true);
+    router.push("/log-in");
+  }
+
   const item = "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-muted";
   return (
     <div ref={wrap} className="relative">
@@ -52,7 +62,7 @@ export function UserMenu({ size = 40, align = "right" }: { size?: number; align?
             {vaultEnabled() && <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); void lockNow(); }}><LockKeyhole className="size-4 text-muted-foreground" aria-hidden />Lock Overbill now</button>}
             <Link role="menuitem" href="/settings" className={item} onClick={() => setOpen(false)}><Settings className="size-4 text-muted-foreground" aria-hidden />Settings</Link>
             <div className="my-1 border-t" />
-            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); void (async () => { await authPost("logout"); if (vaultEnabled()) await lockNow(); router.push("/log-in"); })(); }}><UserRound className="size-4 text-muted-foreground" aria-hidden />{serverOn ? "Log out" : "Switch profile"}</button>
+            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); void logOut(); }}><LogOut className="size-4 text-muted-foreground" aria-hidden />Log out</button>
           </motion.div>
         )}
       </AnimatePresence>

@@ -21,6 +21,7 @@ import { motion } from "framer-motion";
 import { Check, CheckCircle2, Download, PauseCircle, Wallet } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
 import { balanceDue } from "@/lib/bill-ops";
+import { carriedOwed, plusCarried } from "@/lib/carried";
 import { dueOn, ledger } from "@/lib/engine/ledger";
 import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification, invoiceExposure, isOpen, today } from "@/lib/data/selectors";
@@ -107,10 +108,11 @@ export function PayRun() {
   }, [state, audits, positions]);
 
   const credits = state.invoices.filter((i) => i.isCredit);
-  const amountOf = (i: Invoice) => dueOn(positions, i);
+  const carried = useMemo(() => carriedOwed(state.invoices), [state.invoices]);
+  const amountOf = (i: Invoice) => plusCarried(dueOn(positions, i), carried, i.id);
   // Unspent credit from the same vendor is taken off automatically, oldest due date first. It is only recorded as applied when the bill is marked paid.
   const plan = useMemo(() => planCredits(state, ready.map((r) => ({ invoice: r.invoice, due: dueOn(positions, r.invoice) }))), [state, ready, positions]);
-  const payable = (i: Invoice) => plan.net.get(i.id) ?? amountOf(i);
+  const payable = (i: Invoice) => plusCarried(plan.net.get(i.id) ?? dueOn(positions, i), carried, i.id);
   const creditOn = (i: Invoice) => plan.credit.get(i.id) ?? "0.00";
   const settlementsFor = (ids: string[]) => plan.allocations.filter((x) => ids.includes(x.invoiceId)).map((a) => ({ creditId: a.creditId, input: { kind: "applied" as const, amount: a.amount, date: today(), reference: `Pay run ${today()}`, appliedToId: a.invoiceId, note: "Taken off in the pay run.", confirmed: true } }));
   const markPaid = (ids: string[]) => { const e = actions.markPaidWithCredits(ids, settlementsFor(ids)); if (e) { setNote(`Nothing was marked paid: ${e}`); return; } setMarked((m) => [...m, ...ids]); };

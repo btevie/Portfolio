@@ -24,7 +24,7 @@ export interface LooseRead {
   /** True when no line items were found and a single "total" line was made from the stated total. */
   totalOnly: boolean;
   /** True when the lines are a numbered list with signed rows (adjustments, payments), so the total may be below zero. */
-  signedRows?: boolean;
+  signedRows?: boolean; carriedDue?: string;
   notes: string[];
 }
 
@@ -413,6 +413,7 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
   }
 
   // ---- earlier balance and money already paid ----
+  let carriedDue: string | undefined;
   // They change what is due without being charges of this bill, so they never become lines, and never count as this period's spending.
   if (earlierRows.length || paidRows.length) {
     const sumOf = (rows: { value: string }[]) => rows.reduce((a, r) => a.plus(D(r.value)), D(0));
@@ -436,8 +437,9 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
         } else {
           totals.push({ value: own.toFixed(2), prio: 3 });
           if (subtotal && lines.length && D(subtotal).minus(net).minus(lines.reduce((a, l) => a.plus(D(l.total)), D(0))).abs().lte("0.02")) subtotal = undefined;
+          if (net.gt(0)) carriedDue = net.toFixed(2);
           outcome = net.gt(0)
-            ? `The bill asks for ${D(stated).toFixed(2)}, which includes ${net.toFixed(2)} carried over from an earlier bill. Only this bill's own ${own.toFixed(2)} is recorded here, so nothing is counted twice: pay the earlier amount against the earlier bill (add it if it is missing).`
+            ? `The bill asks for ${D(stated).toFixed(2)}, which includes ${net.toFixed(2)} carried over from an earlier bill. This bill's own charges are ${own.toFixed(2)}. The ${net.toFixed(2)} is counted in the amount due but not as a new charge, and only once if the earlier bill is saved here too.`
             : `The bill asks for ${D(stated).toFixed(2)} after a credit of ${net.negated().toFixed(2)} on your account. This bill's own charges of ${own.toFixed(2)} are recorded; check the credit before you pay.`;
         }
         break;
@@ -495,6 +497,6 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
 
   return {
     vendorName, number, date: invoiceDate?.iso, dueDate: acceptedDue?.iso, currency, taxRate,
-    lines, subtotal, discounts, taxAmount, total: best, ambiguousDate, totalOnly, notes, ...(signedAt.size ? { signedRows: true } : {}),
+    lines, subtotal, discounts, taxAmount, total: best, ambiguousDate, totalOnly, notes, ...(carriedDue ? { carriedDue } : {}), ...(signedAt.size ? { signedRows: true } : {}),
   };
 }

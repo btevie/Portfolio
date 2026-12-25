@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { thresholdBunching } from "../quant/digits";
 import { fuseHypotheses, type Hypothesis } from "../extraction/ocr-ensemble";
+import { cleanOcrLines } from "../extraction/ocr-clean";
 import { parseText } from "../extraction/parsers";
+import { reviewReconcile } from "../extraction/reconcile";
 import { pdfLinesToText } from "../extraction/pdf-layout";
 import { matchItems, type MatchItem } from "./assign";
 import { fuseReadings, type Reading } from "./belief";
-import { checkTaxBuckets, readTaxBuckets } from "./tax-buckets";
+import { checkTaxBuckets, readTaxBuckets, unreadTaxTable } from "./tax-buckets";
 
 /** Seeded generator (mulberry32): a failure names its seed and repeats. */
 const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -160,5 +162,41 @@ describe("a tax total printed under its rate rows", () => {
     const head = "Bakker Supplies\nInvoice number: B-902\nInvoice date: 2026-10-03\n";
     expect(parseText(head + rows.join("\n"), "EUR").taxAmount).toBe("24.60");
     expect(parseText(pdfLinesToText([...head.trim().split("\n"), ...rows]), "EUR", "ocr").taxAmount).toBe("24.60");
+  });
+});
+
+describe("tax rows without taxable amounts", () => {
+  const buckets = readTaxBuckets("BTW 21% 21,00\nBTW 9% 3,60", "EUR", "eu");
+  const run = (totals: string[]) => checkTaxBuckets(buckets, totals.map((total) => ({ total })), { currency: "EUR", taxAmount: "24.60" }).status;
+  it("checks them against the lines, before or including tax", () => {
+    expect(run(["100.00", "40.00"])).toBe("verified");
+    expect(run(["121.00", "43.60"])).toBe("verified");
+    expect(run(["100.00", "55.00"])).toBe("mismatch");
+  });
+  it("reads whole amounts written with a dash, and says when a table could not be read", () => {
+    expect(readTaxBuckets("BTW 21% over 100,- 21,-\nBTW 9% over 40,- 3,60", "EUR", "eu")).toHaveLength(2);
+    const odd = "BTW 21% van het bedrag 100,00\nBTW 9% van het bedrag 40,00";
+    expect(unreadTaxTable(odd, readTaxBuckets(odd, "EUR", "eu"))).toBe(true);
+    expect(unreadTaxTable("Hosting (21% btw) 10,00\nCoffee (9% btw) 4,00", [])).toBe(false);
+  });
+});
+
+describe("instalments", () => {
+  it("finds a bill paid in five parts among few rows", () => {
+    const rows = [10, 20, 30, 40, 55].map((n, i) => ({ id: `p${i}`, minor: n }));
+    expect(matchItems([{ id: "bill", minor: 155 }], rows).splits).toMatchObject([{ one: "bill", ambiguous: false }]);
+  });
+});
+
+describe("a photo that lost its total", () => {
+  const head = "Bakker Supplies\nInvoice number: B-902\nInvoice date: 2026-10-03\n";
+  it("never says the lines add up to a total it added up itself", () => {
+    const r = parseText(`${head}Hosting plan | 1 | 100.00 | 100.00\nTax: 3,60`, "EUR", "ocr");
+    expect([r.totalCalculated, reviewReconcile(r).status]).toEqual([true, "na"]);
+    expect(reviewReconcile(r, "164.60").status).toBe("off");
+    expect(parseText(`${head}Hosting plan 100.00\nTotal 100.00`, "EUR").totalCalculated).toBeUndefined();
+  });
+  it("keeps a tax row with a speck in front of it out of the charges", () => {
+    expect(cleanOcrLines(["J BTW 21% over 100,00 21,00", "BV Tax advice 50,00"])).toEqual(["BTW 21% over 100,00 21,00", "BV Tax advice 50,00"]);
   });
 });

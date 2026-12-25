@@ -14,6 +14,8 @@ export interface ExtractedInvoice {
   subtotal: string;
   /** True when `subtotal` was added up from the lines rather than read off the bill, so it is no independent evidence. */
   subtotalCalculated?: boolean;
+  /** True when no total was read and `total` was worked out from the lines, so it cannot vouch for them. */
+  totalCalculated?: boolean;
   discounts: string;
   fees: string;
   taxAmount: string;
@@ -38,6 +40,8 @@ export interface ExtractedInvoice {
   /** The earlier balance the bill prints (signed) and the payments it shows against it. Saved so the next bill can be checked. */
   priorBalance?: string;
   priorPayments?: string;
+  /** Carried-over money the printed amount due includes on top of this bill's own `total`. */
+  carriedDue?: string;
   /** Rows to look at when the two passes over the text disagree or the figures do not add up. For the review screen; never saved. */
   conflicts?: import("./two-pass").ConflictReport;
   /** What a forgiving read assumed, shown to the user so nothing guessed passes as certain. */

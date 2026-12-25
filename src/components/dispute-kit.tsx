@@ -202,6 +202,11 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
     if (html) openBlobInTab(html); // if the browser blocks the tab after the wait, "Save pack" still works
   }
 
+  function keepName() {
+    const typed = fills["[Your name]"]?.trim();
+    if (typed && !senderName(state.user)) actions.updateUser({ name: typed });
+  }
+
   function askIfSent() {
     if (logged) return;
     setLogProblem("");
@@ -211,6 +216,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
   function logDisputed() {
     if (logged || !asking) return;
+    keepName();
     const { date } = asking;
     const external = stage === "day28", formal = stage === "day14";
     const followUpDate = chaseDays ? new Date(Date.parse(`${date}T00:00:00Z`) + chaseDays * 86_400_000).toISOString().slice(0, 10) : undefined;
@@ -239,11 +245,26 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
   return (
     <div>
-      <p className="mb-3 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm text-primary">Overbill never sends anything. These are automated findings, not confirmed errors. Read and edit the message, check it against your contract, then send it yourself. It is a draft, not legal advice.</p>
-
-      <ol className="mb-4 flex gap-2 text-xs font-medium" aria-label="Steps">{["Check the draft", "Send it", "Done"].map((t, i) => <li key={t} aria-current={step === i + 1 ? "step" : undefined} className={cn("flex-1 rounded-full px-3 py-1.5 text-center", step === i + 1 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{i + 1}. {t}</li>)}</ol>
+      <p className="mb-3 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm text-primary">Overbill never sends anything. Findings are not confirmed errors: check the note, then send it yourself. Not legal advice.</p>
 
       {step === 1 && <>
+      {later?.regulator && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground"><strong className="font-semibold text-foreground">Send this to {later.regulator.name}.</strong> {later.regulator.note}</p>}
+      {stage !== "day0" && !later && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground">This rung is not available for this finding.</p>}
+      <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">(edited)</span>}</label>
+      <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={10} className="text-sm leading-relaxed" />
+      {figureNote && figureCheck && <p role="alert" data-testid="figure-check" className="mt-2 text-sm text-bad">{figureNote} <button type="button" onClick={() => setOwnFigures((o) => new Set([...o, ...figureCheck.violations.map((v) => v.text)]))} className="cursor-pointer font-medium text-primary hover:underline">These are mine, stop warning</button></p>}
+      {gate && gate.contradictions.length > 0 && <div role="alert" data-testid="ledger-gate" className="mt-2 rounded-lg border border-bad/30 bg-bad-bg px-3 py-2 text-sm text-bad"><p className="font-medium">Your records disagree with this note.</p><ul className="mt-1 list-disc pl-5">{gate.contradictions.map((c, i) => <li key={i}>{c.claim} {c.ledger}</li>)}</ul></div>}
+      {gate && !gate.allowed && <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-primary" checked={ackText === text} onChange={(e) => setAckText(e.target.checked ? text : null)} /><span>I checked this note against my records and it is right.</span></label>}
+      <BlankChips text={edits[key] ?? generated} fills={fills} onFill={(b, v) => setFills((f) => ({ ...f, [b]: v }))} />
+      {dirty && <button type="button" onClick={() => setEdits((m) => { const { [key]: _drop, ...rest } = m; void _drop; return rest; })} className="mt-1 min-h-9 cursor-pointer text-xs font-medium text-primary hover:underline">Reset to the suggested wording</button>}
+      <p role="status" className="mt-2 min-h-5 text-sm">
+        {copied === "ok" && <span className="text-ok">Copied to clipboard.</span>}
+        {copied === "evidence" && <span className="text-ok">Evidence copied to clipboard.</span>}
+        {copied === "fail" && <span className="text-bad">Couldn’t access the clipboard. Select the text and copy it yourself.</span>}
+        {logged && <span className="text-ok"> Logged as disputed in Disputes.</span>}
+      </p>
+
+      <Disclosure className="mt-3" title="Change tone, language or what you ask for" subtitle={`${STAGES.find((x) => x.id === stage)?.name ?? ""}, already chosen for you`}>
       {(nth > 1 || memory.back.length > 0 || memory.reply) && (
         <div className="mb-3 rounded-xl border p-3" data-testid="kit-memory">
           {nth > 1 && <p className="mb-2 text-sm font-medium">{ordinal(nth)} time this check has flagged a bill from {inv.vendorName}.</p>}
@@ -251,8 +272,6 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         </div>
       )}
       <StageTabs stage={stage} onChange={(st) => { setStage(st); setCopied("idle"); setLogged(false); setAsking(null); }} />
-      {later?.regulator && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground"><strong className="font-semibold text-foreground">Send this to {later.regulator.name}.</strong> {later.regulator.note}</p>}
-      {stage !== "day0" && !later && <p className="mb-3 rounded-lg border border-border/50 bg-muted/60 px-3 py-2 text-sm text-muted-foreground">This rung is not available for this finding.</p>}
       {!activeLetter && stage === "day0" && (
         <div role="radiogroup" aria-label="Tone" className="mb-3 flex flex-wrap gap-2">
           {(Object.keys(TONE_LABEL) as DisputeTone[]).map((t) => <button key={t} type="button" role="radio" aria-checked={tone === t} onClick={() => { setTone(t); setCopied("idle"); }} className={cn("inline-flex h-11 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10", tone === t ? "bg-primary text-primary-foreground" : "bg-muted")}>{TONE_LABEL[t]}</button>)}
@@ -263,7 +282,6 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           {([["en", "English"], ["nl", "Nederlands"]] as const).map(([v, label]) => <button key={v} type="button" role="radio" aria-checked={lang === v} lang={v} onClick={() => { setLang(v); setCopied("idle"); }} className={cn("inline-flex h-11 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10", lang === v ? "bg-primary text-primary-foreground" : "bg-muted")}>{label}</button>)}
         </div>
       )}
-      <Disclosure className="mb-3" title="Escalate or change what you're asking for" subtitle="Optional. The tone is already chosen for you.">
       {findings.length > 1 && (
         <div role="group" aria-label="Which finding" className="mb-3">
           <p className="mb-1.5 text-sm font-medium">Which finding?</p>
@@ -296,23 +314,9 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         </div>
       )}
 
-      </Disclosure>
       {finding && !later && !opzeg && (ws.opener || ws.closer || ws.signoff) && <p data-testid="own-wording" className="mb-2 text-xs text-muted-foreground">Written in your own wording, the phrases you saved on this device. <Link href="/settings?tab=account" className="font-medium text-primary hover:underline">Change them</Link></p>}
       {finding && !later && !opzeg && !(ws.opener || ws.closer || ws.signoff) && <p className="mb-2 text-xs text-muted-foreground">Want it to sound like you? <Link href="/settings?tab=account" className="font-medium text-primary hover:underline">Save your own opening and closing lines</Link>, kept on this device.</p>}
-      <label htmlFor="note-text" className="mb-1.5 block text-sm font-medium">Draft note {dirty && <span className="font-normal text-muted-foreground">(edited)</span>}</label>
-      <Textarea id="note-text" value={text} onChange={(e) => { setEdits((m) => ({ ...m, [key]: e.target.value })); setCopied("idle"); }} rows={finding ? 13 : 16} className="text-sm leading-relaxed" />
-      {figureNote && figureCheck && <p role="alert" data-testid="figure-check" className="mt-2 text-sm text-bad">{figureNote} <button type="button" onClick={() => setOwnFigures((o) => new Set([...o, ...figureCheck.violations.map((v) => v.text)]))} className="cursor-pointer font-medium text-primary hover:underline">These are mine, stop warning</button></p>}
-      {gate && gate.contradictions.length > 0 && <div role="alert" data-testid="ledger-gate" className="mt-2 rounded-lg border border-bad/30 bg-bad-bg px-3 py-2 text-sm text-bad"><p className="font-medium">Your records disagree with this note.</p><ul className="mt-1 list-disc pl-5">{gate.contradictions.map((c, i) => <li key={i}>{c.claim} {c.ledger}</li>)}</ul></div>}
-      {gate && !gate.allowed && <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-primary" checked={ackText === text} onChange={(e) => setAckText(e.target.checked ? text : null)} /><span>I checked this note against my records and it is right.</span></label>}
-      <BlankChips text={edits[key] ?? generated} fills={fills} onFill={(b, v) => setFills((f) => ({ ...f, [b]: v }))} />
-      {dirty && <button type="button" onClick={() => setEdits((m) => { const { [key]: _drop, ...rest } = m; void _drop; return rest; })} className="mt-1 min-h-9 cursor-pointer text-xs font-medium text-primary hover:underline">Reset to the suggested wording</button>}
-      <div className="mt-2 flex flex-wrap items-center gap-3"><CopyMorph size="sm" done={copied === "ok"} onClick={() => copyText(text, "ok")}>Copy message</CopyMorph></div>
-      <p role="status" className="mt-2 min-h-5 text-sm">
-        {copied === "ok" && <span className="text-ok">Copied to clipboard.</span>}
-        {copied === "evidence" && <span className="text-ok">Evidence copied to clipboard.</span>}
-        {copied === "fail" && <span className="text-bad">Couldn’t access the clipboard. Select the text and copy it yourself.</span>}
-        {logged && <span className="text-ok"> Logged as disputed in Disputes.</span>}
-      </p>
+      </Disclosure>
 
       {finding && kit && stage === "day0" && (
         <Disclosure className="mt-3" title="Details behind this message" subtitle="Invoice, line, calculation and evidence">
@@ -350,7 +354,13 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
         </Disclosure>
       )}
 
-      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] mt-4 flex flex-wrap justify-end gap-2"><Button onClick={() => { if (dirty && !armCancel) { setArmCancel(true); return; } onDone(); }}>{armCancel ? "Discard my edits" : "Cancel"}</Button><Button variant="primary" onClick={() => setStep(2)}>Looks good, next</Button></div>
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 border-t bg-popover px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] mt-4 flex flex-wrap justify-end gap-2">
+        <Button className="min-h-11" onClick={() => { if (dirty && !armCancel) { setArmCancel(true); return; } onDone(); }}>{armCancel ? "Discard my edits" : "Cancel"}</Button>
+        <Button className="min-h-11" onClick={() => setStep(2)}>Other ways to send</Button>
+        <CopyMorph done={copied === "ok"} className={cn("min-h-11", held && "pointer-events-none opacity-50")} aria-disabled={held || undefined} onClick={() => { if (held) return; keepName(); void copyText(text, "ok"); }}>Copy message</CopyMorph>
+        {/* The mail link opens before the question replaces this screen, so the link is still there when the browser follows it. */}
+        {canSend && <a href={held ? undefined : mailto} aria-disabled={held || undefined} onClick={(e) => { if (held) { e.preventDefault(); return; } keepName(); setTimeout(askIfSent, 0); }} className={cn("inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground", held && "pointer-events-none opacity-50")}><MailPlus className="size-4" aria-hidden />Open in Mail</a>}
+      </div>
       </>}
 
       {step === 2 && (

@@ -82,7 +82,7 @@ export async function runCorpus(corpus: readonly Fixture[]): Promise<Run[]> {
       const quant = runQuantAudit(auditInput({ ...state, invoices, vendors }, invoice, findings, AS_OF));
       if (f.series) history.set(f.series.id, { invoices, vendors });
       out.push({
-        id: f.id, number: e.number, vendor: e.vendorName, date: e.date, currency: e.currency, lines: e.lines.map((l) => sign * toCents(l.total)), tax: sign * toCents(e.taxAmount), total: sign * toCents(e.total), reconciles: reconcile(e).status, doubts: e.lowConfidence,
+        id: f.id, number: e.number, vendor: e.vendorName, date: e.date, currency: e.currency, lines: e.lines.map((l) => sign * toCents(l.total)), tax: sign * toCents(e.taxAmount), total: sign * (toCents(e.total) + toCents(e.carriedDue ?? "0")), reconciles: reconcile(e).status, doubts: e.lowConfidence,
         findings: findings.map((x) => x.ruleId),
         confidence: (invoice.lineProofs ?? []).map((p, i) => ({ cents: sign * toCents(e.lines[i].total), level: p.confidence })),
         quantFlags: quant.items.filter((i) => i.status === "ok" && i.flag).map((i) => i.id), quantErrors: quant.items.filter((i) => i.status === "error").map((i) => i.id),

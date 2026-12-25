@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Calculator, FileText, ShieldCheck } from "lucide-react";
 import { HeroDrop } from "@/components/landing/hero-drop";
 import { PhoneMock } from "@/components/landing/phone";
-import { ProofCard } from "@/components/landing/proof-card";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { FeedbackLink } from "@/components/feedback-link";
 import { setDemoLaunched, useDemoLaunched } from "@/lib/demo-flag";
@@ -27,11 +26,11 @@ export function Hero() {
     <GlobalDrop />
     <ParallaxRoot className="relative min-h-dvh overflow-hidden">
       {/* Desktop: the colour panel on the right holds the sign-in links and the proof card */}
-      <div aria-hidden className="grain-gradient px-back absolute top-[30px] right-0 bottom-0 hidden w-[34%] rounded-t-3xl lg:block" />
+      <div aria-hidden className="bg-muted px-back absolute top-[30px] right-0 bottom-0 hidden w-[34%] rounded-t-3xl lg:block" />
       <div className="absolute top-[30px] right-0 z-20 hidden w-[34%] items-center justify-end gap-3 px-8 pt-8 lg:flex">
-        <ThemeToggle className="size-10 rounded-full text-white hover:bg-white/15 hover:text-white" />
-        <Link href="/log-in" className="px-4 py-3 text-base font-medium text-white/80 underline-offset-4 hover:text-white hover:underline">Log in</Link>
-        <Link href="/sign-up" className="px-4 py-3 text-base font-medium text-white/80 underline-offset-4 hover:text-white hover:underline">Sign up</Link>
+        <ThemeToggle className="size-10 rounded-full text-foreground" />
+        <Link href="/log-in" className="px-4 py-3 text-base font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Log in</Link>
+        <Link href="/sign-up" className="px-4 py-3 text-base font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Sign up</Link>
       </div>
       <PhoneMock variant="desktop" />
 
@@ -62,7 +61,7 @@ export function Hero() {
             ))}
           </h1>
           <motion.p {...rise(0.85)} className="mt-5 max-w-[46ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">
-            {HERO_SUMMARY} Files you add here are read in your browser, no account needed. <Link href="/privacy" className="underline underline-offset-4">What does reach our server</Link>.
+            {HERO_SUMMARY} The dispute note is written for you.
           </motion.p>
 
           <motion.div {...rise(1)} className="mt-8 max-w-[34rem] sm:mt-10">
@@ -70,14 +69,11 @@ export function Hero() {
             {launched && sampleLoaded
               ? <p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">Sample bills are loaded in this browser. <button type="button" onClick={() => { actions.removeSample(); setDemoLaunched(false); }} className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-foreground underline underline-offset-2">Clear sample data</button></p>
               : null}
-            <ul className="mt-12 grid gap-4 pt-2 text-base text-muted-foreground sm:grid-cols-3 sm:gap-6">
-              {TRUST.map(([Icon, t]) => <li key={t} className="flex items-start gap-3"><Icon className="mt-1 size-5 shrink-0 text-primary" aria-hidden /><span>{t}</span></li>)}
-            </ul>
           </motion.div>
         </div>
 
         {/* Mobile: the same picture, in a card under the text */}
-        <motion.div {...rise(0.3)} className="grain-gradient relative mt-4 h-[540px] overflow-hidden rounded-3xl sm:h-[620px] lg:hidden"><PhoneMock variant="mobile" /></motion.div>
+        <motion.div {...rise(0.3)} className="bg-muted relative mt-4 h-[540px] overflow-hidden rounded-3xl sm:h-[620px] lg:hidden"><PhoneMock variant="mobile" /></motion.div>
 
         <nav aria-label="Footer" className="mt-6 flex flex-wrap gap-x-5 text-sm text-muted-foreground lg:mt-0 lg:pb-6">
           {[["How it works", "/how-it-works"], ["Pricing", "/pricing"], ["Help", "/help"], ["Your data", "/data"], ["Privacy", "/privacy"], ["Terms", "/terms"]].map(([l, h]) => <Link key={h} href={h} className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-foreground">{l}</Link>)}
@@ -86,14 +82,10 @@ export function Hero() {
       </div>
     </ParallaxRoot>
 
-      <section aria-label="Example audit" className="relative z-10 bg-background px-5 py-20 sm:px-10 lg:px-14">
-        <div className="mx-auto grid max-w-5xl items-center gap-8 lg:grid-cols-2">
-          <div>
-            <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">See the proof, to the cent</h2>
-            <p className="mt-3 max-w-[44ch] text-lg leading-relaxed text-muted-foreground">Every flag shows billed against expected, the exact difference and a dispute note you can copy and send.</p>
-          </div>
-          <div className="grain-gradient rounded-3xl p-4 sm:p-8"><ProofCard className="relative z-[1] mx-auto max-w-md rounded-3xl bg-card p-7 sm:p-9" /></div>
-        </div>
+      <section aria-label="What you get" className="relative z-10 bg-background px-5 py-16 sm:px-10 lg:px-14">
+        <ul className="mx-auto grid max-w-5xl gap-4 text-base text-muted-foreground sm:grid-cols-3 sm:gap-6">
+          {TRUST.map(([Icon, t]) => <li key={t} className="flex items-start gap-3"><Icon className="mt-1 size-5 shrink-0 text-primary" aria-hidden /><span>{t}</span></li>)}
+        </ul>
       </section>
     </div>
   );

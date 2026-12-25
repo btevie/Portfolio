@@ -505,11 +505,6 @@ async function securePassword(page: Page) {
   await page.route("**/api/breach*", (r) => r.fulfill({ body: "" })); // tests never depend on the outside list
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
 }
-/** After signing up the data is encrypted, so a full page load asks for the password again. */
-async function unlock(page: Page) {
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-}
 
 // ---------- landing + log in / sign up ----------
 
@@ -524,11 +519,10 @@ test("home page offers log in and sign up, and sign up saves a local profile", a
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Use sample data" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
-  // Nothing readable is left on disk, and opening the app again asks for the password.
-  await expect.poll(() => page.evaluate(() => [localStorage.getItem("overbill:v1"), localStorage.getItem("overbill:vault")?.includes("sam@example.com")])).toEqual([null, false]);
+  // Nothing sensitive is saved, so no lock: opening the app again does not ask for the password.
   await page.goto("/settings");
-  await expect(page.getByTestId("unlock-screen")).toBeVisible();
-  await unlock(page);
+  await expect(page.getByTestId("unlock-screen")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("overbill:vault"))).toBeNull();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("sam");
 });
 
@@ -589,8 +583,7 @@ test("a file that is not a backup is refused and nothing changes", async ({ page
 });
 
 test("one tap on the sample opens a real audit: exact amount first, next steps below the findings", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "Try a sample bill" }).first().click();
+  await page.goto("/demo?to=top");
   await expect(page).toHaveURL(/\/invoices\/inv-/);
   await expect(page.getByRole("heading", { name: "Findings" })).toBeVisible();
   const steps = page.getByTestId("next-steps");
@@ -727,7 +720,6 @@ test("signing up asks about sample data instead of showing it; starting empty ke
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
   await expect(page.getByRole("link", { name: "Try sample data" })).toBeVisible();
   await page.goto("/settings");
-  await unlock(page);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("sam");
 });
 
@@ -1066,6 +1058,7 @@ test("price lock: a locked price catches next month's rise, with the note in Dut
   await page.getByRole("button", { name: "Get the dispute note" }).click();
   const note = page.getByRole("dialog").getByRole("textbox", { name: "Draft note" });
   await expect(note).toHaveValue(/^Onderwerp: Vraag over factuur KG-2/);
+  await page.getByRole("button", { name: /Change tone, language/ }).click();
   await page.getByRole("radio", { name: "English" }).click();
   await expect(note).toHaveValue(/^Subject: /);
 });

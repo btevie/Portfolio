@@ -49,11 +49,14 @@ function CreditWaitList({ records }: { records: RecoveryRecord[] }) {
   const aged = waits.filter((w) => w.band !== "waiting").length;
   return (
     <Disclosure className="mb-4 ring-1 ring-line" title={`Waiting on a credit or refund (${waits.length})`} subtitle={aged ? `${aged} promised more than ${CREDIT_WAIT_NUDGE} days ago` : "Promised, not received yet"} defaultOpen={aged > 0}>
-      <ul data-testid="credit-waits" className="divide-y divide-border/60 px-4 pb-3 text-sm">
+      <ul data-testid="credit-waits" className="divide-y divide-border/60 text-sm">
         {waits.map((w) => (
-          <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-            <Link href={`/disputes?case=${w.id}`} className="inline-flex min-h-9 min-w-0 items-center text-left hover:underline"><span className="break-words"><span className="font-medium">{w.vendorName}</span> <span className="text-xs text-muted-foreground">{w.title}</span></span></Link>
-            <span className="num text-right"><span className="font-semibold">{formatMoney(w.owed, w.currency)}</span> <span className={cn("block text-xs", w.band === "overdue" ? "font-medium text-bad" : w.band === "aging" ? "font-medium text-warn" : "text-muted-foreground")}>{w.days} day{w.days === 1 ? "" : "s"} since the promise</span></span>
+          <li key={w.id}>
+            <Link href={`/disputes?case=${w.id}`} className="group block py-3 first:pt-0">
+              <span className="flex items-baseline justify-between gap-3"><span className="min-w-0 break-words font-medium group-hover:underline">{w.vendorName}</span><span className="num shrink-0 font-semibold">{formatMoney(w.owed, w.currency)}</span></span>
+              <span className="mt-0.5 block text-muted-foreground">{w.title}</span>
+              <span className={cn("mt-0.5 block text-xs", w.band === "overdue" ? "font-medium text-bad" : w.band === "aging" ? "font-medium text-warn" : "text-muted-foreground")}>{w.days} day{w.days === 1 ? "" : "s"} since the promise</span>
+            </Link>
           </li>
         ))}
       </ul>
@@ -311,6 +314,7 @@ function CaseRow({ r, onOpen, select }: { r: RecoveryRecord; onOpen: () => void;
         </span>
       </button>
       <div className="flex justify-end empty:hidden lg:w-56 lg:shrink-0 lg:empty:flex">
+        {r.status === "flagged" && r.invoiceId && <LinkButton size="sm" href={`/invoices/${r.invoiceId}?dispute=1`} className="mt-1.5 mr-2 min-h-11 lg:mt-0">Write the note</LinkButton>}
         {next && <Button size="sm" variant="secondary" className="mt-1.5 min-h-11 lg:mt-0" title={hint?.label} onClick={() => actions.updateRecovery(r.id, { status: next.to })}>{next.label}<ArrowRight className="size-3.5" aria-hidden /></Button>}
         {!next && OPEN_CASE[r.status] && <Button size="sm" variant="secondary" className="mt-1.5 min-h-11 lg:mt-0" title={hint?.label} onClick={onOpen}>{OPEN_CASE[r.status]}<ArrowRight className="size-3.5" aria-hidden /></Button>}
       </div>

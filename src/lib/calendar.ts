@@ -1,4 +1,5 @@
 import { balanceDue } from "./bill-ops";
+import { carriedOwed, plusCarried } from "./carried";
 import { addDaysISO } from "./calendar-date";
 import { parseISO } from "./audit/normalize";
 import type { Invoice } from "./types";
@@ -16,6 +17,7 @@ const fold = (line: string) => (line.length <= 73 ? line : line.match(/.{1,73}/g
  * Only unpaid invoices with a valid due date are included. `stamp` is injectable for tests.
  */
 export function dueDatesCalendar(invoices: Invoice[], flagged: Set<string>, stamp = new Date()): string {
+  const carried = carriedOwed(invoices);
   const dtstamp = stamp.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   const events = invoices
     .filter((i) => i.paymentStatus !== "paid" && !i.isCredit && parseISO(i.dueDate) !== null)
@@ -29,7 +31,7 @@ export function dueDatesCalendar(invoices: Invoice[], flagged: Set<string>, stam
         `DTSTAMP:${dtstamp}`,
         `DTSTART;VALUE=DATE:${start}`,
         `DTEND;VALUE=DATE:${end}`,
-        fold(`SUMMARY:${esc(`${hold ? "Review before paying: " : "Pay "}${i.vendorName} ${i.number} (${balanceDue(i)} ${i.currency})`)}`),
+        fold(`SUMMARY:${esc(`${hold ? "Review before paying: " : "Pay "}${i.vendorName} ${i.number} (${plusCarried(balanceDue(i), carried, i.id)} ${i.currency})`)}`),
         fold(`DESCRIPTION:${esc(hold ? "Overbill flagged findings on this invoice. Review them before you pay." : "No issues detected by Overbill's checks. Not a guarantee.")}`),
         "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P2D", "DESCRIPTION:Invoice due in 2 days", "END:VALARM",
         "END:VEVENT",

@@ -10,7 +10,7 @@ import { looseRead, markedRate, RATE_MARK } from "./loose";
 import { hasMixedScriptHomograph } from "../iban-guard";
 import { splitLabelled } from "./split-labelled";
 import { conflictNotes, conflictReport, readRows } from "./two-pass";
-import { checkTaxBuckets, readTaxBuckets } from "../engine/tax-buckets";
+import { checkTaxBuckets, readTaxBuckets, unreadTaxTable } from "../engine/tax-buckets";
 import { reconcile } from "./reconcile";
 import { carriedFigures, isCarriedRow, isPageCarry } from "./carry-forward";
 import { repairCandidates, repairNotes } from "./repairs";
@@ -109,7 +109,7 @@ function feesInsideSubtotal(p: { subtotal?: string; discounts?: string; taxAmoun
  * Rows of a table that restate a balance, a payment or a page running total are not charges. A balance or payment that the stated total
  * (or subtotal) was worked out with is taken out of that figure too, so the bill still adds up on its own charges.
  */
-function dropCarriedRows<T extends { lines: Line[]; subtotal?: string; discounts?: string; taxAmount?: string; total?: string }>(p: T): T & { carriedNote?: string } {
+function dropCarriedRows<T extends { lines: Line[]; subtotal?: string; discounts?: string; taxAmount?: string; total?: string }>(p: T): T & { carriedNote?: string; carriedDue?: string } {
   const carried = p.lines.filter((l) => isCarriedRow(l.description));
   const lines = p.lines.filter((l) => !isCarriedRow(l.description));
   if (!carried.length || !lines.length) return p;
@@ -118,14 +118,15 @@ function dropCarriedRows<T extends { lines: Line[]; subtotal?: string; discounts
   const near = (a: ReturnType<typeof D>, b: ReturnType<typeof D>) => a.minus(b).abs().lte("0.02");
   const own = add(lines);
   let { subtotal, total } = p;
+  let carriedDue: string | undefined;
   if (!net.isZero()) {
     if (subtotal !== undefined && near(D(subtotal), own.plus(net))) subtotal = str2(D(subtotal).minus(net));
     if (total !== undefined) {
       const base = own.minus(D(p.discounts));
-      if ([base, base.plus(D(p.taxAmount))].some((t) => near(D(total), t.plus(net)))) total = str2(D(total).minus(net));
+      if ([base, base.plus(D(p.taxAmount))].some((t) => near(D(total), t.plus(net)))) { total = str2(D(total).minus(net)); if (net.gt(0)) carriedDue = str2(net); }
     }
   }
-  return { ...p, lines, subtotal, total, carriedNote: `${carried.length} balance, payment or page-total row${carried.length === 1 ? " was" : "s were"} left out of the charges so nothing is counted twice.` };
+  return { ...p, lines, subtotal, total, ...(carriedDue ? { carriedDue } : {}), carriedNote: `${carried.length} balance, payment or page-total row${carried.length === 1 ? " was" : "s were"} left out of the charges so nothing is counted twice.${carriedDue ? ` ${carriedDue} carried over from an earlier bill is counted in the amount due.` : ""}` };
 }
 
 /** Words that usually mean money back. They are only a hint: "Credit card surcharge" is a charge, so the figures have to agree too. */
@@ -174,7 +175,7 @@ function inferCredits(p: Stated): { lines: Line[]; discounts?: string; note?: st
 
 function finalize(p: {
   vendorName?: string; number?: string; date?: string; dueDate?: string; currency?: string; taxRate?: string;
-  lines: Line[]; subtotal?: string; discounts?: string; taxAmount?: string; total?: string; method: "csv" | "text" | "pdf" | "ocr"; defaultCurrency: Currency; isCredit?: boolean; signedRows?: boolean;
+  lines: Line[]; subtotal?: string; discounts?: string; taxAmount?: string; total?: string; method: "csv" | "text" | "pdf" | "ocr"; defaultCurrency: Currency; isCredit?: boolean; signedRows?: boolean; carriedDue?: string;
 }): ExtractedInvoice {
   // A numbered list states its own adjustments and payments as charges or credits, so none of its rows is set aside.
   const own: ReturnType<typeof dropCarriedRows<typeof p>> = p.signedRows ? p : dropCarriedRows(p);
@@ -239,9 +240,10 @@ function finalize(p: {
     vendorName: vendorName ?? "", number: number ?? "", date: p.date ?? "", dueDate: dueBeforeInvoice ? "" : p.dueDate ?? "",
     ...(finNotes.length ? { notes: finNotes } : {}),
     currency: currency ?? p.defaultCurrency, lines: p.lines,
-    subtotal, discounts: str2(discounts), fees: str2(fees), taxAmount, taxRate: p.taxRate, total, lowConfidence: low, method: p.method,
+    subtotal, discounts: str2(discounts), fees: str2(fees), taxAmount, taxRate: p.taxRate, total, ...(p.total === undefined ? { totalCalculated: true } : {}), lowConfidence: low, method: p.method,
     ...(looksMedical(vendorName ?? "", p.lines.map((l) => l.description)) ? { medical: true } : {}),
     ...(p.isCredit ? { isCredit: true } : {}),
+    ...(own.carriedDue && !p.isCredit ? { carriedDue: own.carriedDue } : {}),
   };
 }
 
@@ -427,7 +429,7 @@ function parseTextCore(text: string, defaultCurrency: Currency, method: "text" |
     date: pickDate(ownDate, L?.date ?? H?.date), dueDate: pickDate(ownDue, L?.dueDate ?? H?.dueDate), currency: kv["currency"] ?? L?.currency ?? H?.currency, taxRate: mixed ? undefined : taxRate ?? L?.taxRate, lines,
     subtotal: optionalNumber(kv["subtotal"] ?? L?.subtotal, "Subtotal"), discounts: optionalDiscount(kv["discount"] ?? kv["discounts"] ?? L?.discounts),
     taxAmount: optionalNumber(kv["tax"] ?? (vatIsRate ? undefined : kv["vat"]) ?? L?.taxAmount, "Tax amount"),
-    total: L?.signedRows ? signedNum(kv["total"] ?? kv["amountdue"] ?? L.total) : optionalNumber(kv["total"] ?? kv["amountdue"] ?? L?.total, "Invoice total"), method, defaultCurrency, signedRows: L?.signedRows,
+    total: L?.signedRows ? signedNum(kv["total"] ?? kv["amountdue"] ?? L.total) : optionalNumber(kv["total"] ?? kv["amountdue"] ?? L?.total, "Invoice total"), method, defaultCurrency, signedRows: L?.signedRows, carriedDue: L?.carriedDue,
   });
   // Two readings the figures alone cannot settle are asked about, never guessed silently.
   const doubts: string[] = [];
@@ -459,7 +461,8 @@ function parseTextCore(text: string, defaultCurrency: Currency, method: "text" |
   // The two passes giving different amounts for a row is a contradiction between reads: the person settles it.
   if (report?.rows.some((r) => r.kind === "passes_disagree")) guessed.push("total");
   // A printed table of several tax rates must agree with itself, the stated tax and the lines, to the minor unit.
-  const buckets = checkTaxBuckets(readTaxBuckets(text, result.currency, activeFigures), result.lines, result);
+  const taxTable = readTaxBuckets(text, result.currency, activeFigures), buckets = checkTaxBuckets(taxTable, result.lines, result);
+  if (buckets.status === "unchecked" && unreadTaxTable(text, taxTable)) result.notes = [...(result.notes ?? []), "This bill shows more than one tax rate, but its tax table could not be read well enough to check it. Compare the tax rows yourself."];
   if (buckets.status === "mismatch") { guessed.push("total"); doubts.push(...buckets.problems); }
   if (!L) return guessed.length ? { ...result, lowConfidence: [...new Set([...result.lowConfidence, ...guessed])], ...(doubts.length ? { notes: [...(result.notes ?? []), ...doubts] } : {}) } : result;
   // Everything the loose read guessed must be confirmed by the person before the audit runs.

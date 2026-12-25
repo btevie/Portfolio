@@ -5,7 +5,7 @@ import { TriageButton } from "@/components/triage-button";
 import { CountUpMoney } from "@/components/count-up";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, Clock3 } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
@@ -16,8 +16,9 @@ import { SnoozedList } from "@/components/snooze";
 import { Greeting } from "@/components/greeting";
 import { TrendCard } from "@/components/home-board";
 import { PrivacyToggle } from "@/components/privacy-mode";
-import { HeroDrop } from "@/components/landing/hero-drop";
-import { ProofCard } from "@/components/landing/proof-card";
+import { SampleAuditCard } from "@/components/sample-audit-cta";
+import { SpendBars } from "@/components/spend-bars";
+import { ChartEmpty } from "@/components/charts";
 import { LinkButton, PageHeader } from "@/components/ui";
 import { HomeReminders } from "@/components/home-reminders";
 import { cn } from "@/lib/cn";
@@ -29,6 +30,19 @@ export const URGENCY = {
   later: { label: "Not due yet", cls: "bg-muted text-muted-foreground ring-line" },
   paid: { label: "Already paid", cls: "bg-muted text-muted-foreground ring-line" },
 } as const;
+
+const SAMPLE_MONTHS = [["Jun", 1180, 0], ["Jul", 1215, 0], ["Aug", 1190, 163], ["Sep", 1260, 0], ["Oct", 1240, 40], ["Nov", 1295, 0]].map(([label, total, flagged]) => ({ label: label as string, total: total as number, flagged: flagged as number }));
+
+/** First-launch trend: an empty canvas with a one-click preview of what the spending trend will look like. */
+function EmptyTrend({ format }: { format: (n: number) => string }) {
+  const [on, setOn] = useState(false);
+  return (
+    <section aria-label="Spending trend preview" className="mt-2">
+      {on ? <><div className="mb-2 flex items-center justify-between gap-3"><p className="rounded-full bg-muted px-3 py-1 text-xs font-medium">Sample history, not your data</p><button type="button" onClick={() => setOn(false)} className="min-h-9 cursor-pointer text-sm font-medium text-primary hover:underline">Hide sample</button></div><SpendBars months={SAMPLE_MONTHS} format={format} /></>
+        : <ChartEmpty compact title="Your spending trend will appear here" onPreview={() => setOn(true)}>Each invoice adds a point, and unusual months stand out.</ChartEmpty>}
+    </section>
+  );
+}
 
 export function whenText(a: NextAction) {
   if (a.days === null) return "No due date";
@@ -102,13 +116,11 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
   );
 }
 
-/** Positions in MESSY_EXAMPLES of the bills that are sure to catch something (examples-audit.test.ts), the plainest catch first. */
-const CATCHING = [3, 5, 4];
-
 export function Dashboard() {
   const { state, audits } = useVendorStats();
   const m = useMemo(() => dashboardMetrics(state, audits, 6), [state, audits]);
   const cur = m.currency;
+  const whole = (v: number) => formatMoney(v.toFixed(2), cur);
 
   const actions = useMemo(() => nextActions(state, audits), [state, audits]);
 
@@ -118,17 +130,17 @@ export function Dashboard() {
       <>
         <PageHeader title="Home" />
         <HomeReminders className="mb-4" />
-        <section aria-labelledby="first-h" data-testid="first-run" className="grid gap-8 lg:grid-cols-2 lg:items-center">
-          <div>
-            <h2 id="first-h" className="text-2xl font-semibold tracking-tight sm:text-3xl">Check your first bill</h2>
-            <p className="mt-2 max-w-[40ch] text-base text-muted-foreground">Drop a PDF, photo or spreadsheet. Sums, VAT and repeated lines are checked in seconds. Add the agreed price or an earlier bill to check prices.</p>
-            <HeroDrop className="mt-6" label="Choose a bill" sampleLabel="Try sample data" note="Files you add here are read in your browser." />
-            <ul aria-label="Try an example" className="mt-5 flex flex-wrap gap-2">
-              {CATCHING.map((i) => { const x = MESSY_EXAMPLES[i]; return <li key={x.label}><Link href={`/invoices/new?example=${i}&run=1`} className="inline-flex min-h-11 items-center rounded-full bg-card px-4 text-sm font-medium ring-1 ring-border transition-colors hover:bg-muted">{x.label}</Link></li>; })}
+        <div data-testid="first-run"><SampleAuditCard /></div>
+        <p className="mt-4 text-center text-sm text-muted-foreground"><strong className="font-semibold text-foreground">Your invoice history starts here.</strong> Your first bill sets the baseline for catching unexpected charges.</p>
+        <details className="mt-3 rounded-xl border border-[var(--card-edge)] bg-card" data-testid="empty-more">
+          <summary className="flex min-h-9 cursor-pointer items-center px-3 text-[11px] font-semibold">More ways to try it<span className="ml-2 font-normal text-muted-foreground max-sm:sr-only">messy examples, trend preview</span></summary>
+          <div className="px-3 pb-3">
+            <ul aria-label="Try a messy example" className="grid gap-1.5 sm:grid-cols-3">
+              {MESSY_EXAMPLES.map((x, i) => <li key={x.label}><Link href={`/invoices/new?example=${i}&run=1`} className="flex min-h-11 flex-col justify-center rounded-lg bg-muted/50 px-3 py-1 text-[11px] font-medium ring-1 ring-border transition-transform active:scale-[0.98] hover:bg-muted">{x.label}<span className="text-[10px] font-normal leading-tight text-muted-foreground">{x.hint}</span></Link></li>)}
             </ul>
+            <EmptyTrend format={whole} />
           </div>
-          <ProofCard className="mx-auto w-full max-w-md" />
-        </section>
+        </details>
       </>
     );
   }

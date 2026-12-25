@@ -1,7 +1,8 @@
 /**
- * Bank payments against bills where one does not equal the other: a bill paid in two or three transfers, or one transfer that
+ * Bank payments against bills where one does not equal the other: a bill paid in up to six transfers, or one transfer that
  * covers several bills. Only exact sums with a single possible answer are reported, and nothing is marked paid.
  */
+import { D } from "../audit/money";
 import { normalizeVendor, parseISO } from "../audit/normalize";
 import { matchItems, type MatchItem } from "../engine/assign";
 import { currencyDigits } from "../engine/minor";
@@ -22,11 +23,12 @@ export function findSplitSettlements(txs: BankTx[], invoices: Invoice[]): Settle
   const out: Settlement[] = [], taken = new Set<number>();
   for (const bills of groups.values()) {
     const currency = bills[0].currency;
-    if (currencyDigits(currency) > 2) continue; // whole cents would round a third decimal away
+    // Matched in the currency's own smallest unit, so a third decimal (KWD, BHD) is never rounded away.
+    const unit = D(10).pow(Math.max(0, currencyDigits(currency) - 2));
     const mine = txs.filter((t) => !taken.has(t.line) && (!t.currency || t.currency === currency) && vendorInMemo(t, bills[0]));
     if (!mine.length) continue;
     const bill = new Map(bills.map((b) => [b.id, b])), tx = new Map(mine.map((t) => [String(t.line), t]));
-    const item = (id: string, amount: string, date: string): MatchItem => ({ id, minor: cents(amount), date });
+    const item = (id: string, amount: string, date: string): MatchItem => ({ id, minor: cents(D(amount).times(unit)), date });
     // Money cannot pay a bill that had not been issued yet.
     const found = matchItems(
       bills.map((b) => item(b.id, b.total, b.date)),

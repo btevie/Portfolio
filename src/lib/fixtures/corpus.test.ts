@@ -39,9 +39,8 @@ describe("golden corpus", () => {
   it("still cannot read the needs-review cases: one that passes must be promoted to verified", () => {
     expect(golden.filter((f) => f.status === "needs-review" && !failures(f, runs.find((r) => r.id === f.id)!).length).map((f) => f.id)).toEqual([]);
   });
-  it("never passes the checksum with a wrong total, apart from the one documented balance policy", () => {
-    // carry-unpaid-balance: see its reviewNote. Any other case here is a confidently wrong total.
-    expect(golden.filter((f) => { const r = runs.find((x) => x.id === f.id)!; return r.reconciles === "ok" && r.total !== f.expectedTotalDueCents; }).map((f) => f.id)).toEqual(["carry-unpaid-balance"]);
+  it("never passes the checksum with a wrong total, a carried balance included", () => {
+    expect(golden.filter((f) => { const r = runs.find((x) => x.id === f.id)!; return r.reconciles === "ok" && r.total !== f.expectedTotalDueCents; }).map((f) => f.id)).toEqual([]);
   });
   it("runs every quant engine without a fault", () => { expect(runs.flatMap((r) => r.quantErrors.map((e) => `${r.id}: ${e}`))).toEqual([]); });
 });

@@ -9,6 +9,7 @@ import { eraseExtras } from "@/lib/data/erase-extras";
 import { announceUnlocked, eraseVault, flushSeal, hiddenLockSeconds, idleMinutes, lastSealFailed, isLocked, PasskeyNotConfirmed, lockVault, subscribeLock, takeFailedTries, UnlockSuperseded, unlockVault, unlockVaultWithPasskey, vaultEnabled, vaultKdf } from "@/lib/data/vault-session";
 import { notify } from "@/lib/toast";
 import { onResume } from "@/lib/app-lifecycle";
+import { setSignedOut } from "@/lib/data/signed-out";
 import { passkeySupported } from "@/lib/data/passkey";
 import { Button, fieldClass, Modal } from "@/components/ui";
 
@@ -80,6 +81,7 @@ function UnlockScreen() {
       if (mine !== attempt.current) return;
       if (!actions.restore(json)) { lockVault(); throw new Error("The unlocked data could not be read."); }
       setPass("");
+      setSignedOut(false); // unlocking is logging back in
       triggerHaptic("heavy"); announceUnlocked();
       const tries = takeFailedTries();
       // Once, on a device that can do it: Face ID or Touch ID opens the lock faster than typing a password.

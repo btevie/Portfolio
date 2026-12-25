@@ -33,7 +33,7 @@ test("with server login and no device lock, search, pins and alerts stay hidden 
   const anyway = page.getByRole("dialog").getByRole("button", { name: /anyway/i });
   if (await anyway.isVisible({ timeout: 1500 }).catch(() => false)) await anyway.click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("overbill:v1") !== null)).toBe(true);
-  await page.evaluate(() => localStorage.setItem("overbill:v1", localStorage.getItem("overbill:v1")!.replace('"source":"demo"', '"source":"upload"')));
+  await page.evaluate(() => localStorage.setItem("overbill:v1", localStorage.getItem("overbill:v1")!.replace('"source":"demo"', '"source":"upload","medical":true')));
   await page.route("**/api/auth/session", (r) => r.fulfill({ json: { enabled: true, stage: "full", user: { email: "sam@example.com", name: "Sam", totpEnabled: false } } }));
   await page.goto("/invoices");
   await expect(page.getByTestId("lock-required")).toBeVisible({ timeout: 30_000 });

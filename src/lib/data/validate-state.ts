@@ -181,7 +181,7 @@ export function cleanInvoiceExtras(i: Invoice): Invoice {
   if (i.approved !== undefined && !validApproved(i.approved)) bad.push("approved");
   if (i.origin !== undefined && !originOk(i.origin)) bad.push("origin");
   if (i.lineProofs !== undefined && !validProofs(i.lineProofs)) bad.push("lineProofs");
-  for (const k of ["priorBalance", "priorPayments"] as const) if (i[k] !== undefined && !(typeof i[k] === "string" && /^-?\d{1,12}(\.\d{1,6})?$/.test(i[k]!))) bad.push(k);
+  for (const k of ["priorBalance", "priorPayments", "carriedDue"] as const) if (i[k] !== undefined && !(typeof i[k] === "string" && /^-?\d{1,12}(\.\d{1,6})?$/.test(i[k]!))) bad.push(k);
   const pf: unknown = i.patientFigures;
   if (pf !== undefined && !(isObj(pf) && Object.entries(pf).every(([k, v]) => PATIENT_KEYS.includes(k) && typeof v === "string" && /^-?\d{1,12}(\.\d{1,6})?$/.test(v)))) bad.push("patientFigures");
   if (i.sourceSha256 !== undefined && !(typeof i.sourceSha256 === "string" && /^[a-f0-9]{64}$/.test(i.sourceSha256))) bad.push("sourceSha256");

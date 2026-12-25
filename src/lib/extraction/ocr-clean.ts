@@ -67,7 +67,9 @@ export function cleanOcrLines(lines: string[]): string[] {
     .map((l) => canonicalizeText(l))
     .map((l) => l.replace(/[   ]/g, " ").replace(/[‘’´`]/g, "'").replace(/[“”]/g, '"').replace(/[—–]/g, "-").replace(/\t/g, "  ").trim())
     .filter(Boolean)
-    .map((l) => fixCurrencySymbol(fixAmountDigits(l, repairs)));
+    .map((l) => fixCurrencySymbol(fixAmountDigits(l, repairs)))
+    // A speck read as a letter or two in the margin must not turn a tax row ("J BTW 21% over ...") into a charge.
+    .map((l) => l.replace(/^[^\s\d]{1,2}\s+(?=(?:btw|vat|mwst|tax)\s+\d{1,2}(?:[.,]\d+)?\s?%)/i, ""));
   lastOcrRepairs = repairs;
   return cleaned;
 }

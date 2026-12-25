@@ -33,6 +33,7 @@ export function buildInvoice(e: ExtractedInvoice, state: AppState, createdAt = D
   if (e.layoutPrint) invoice.layoutPrint = e.layoutPrint;
   if (e.priorBalance) invoice.priorBalance = e.priorBalance;
   if (e.priorPayments) invoice.priorPayments = e.priorPayments;
+  if (e.carriedDue && !e.isCredit) invoice.carriedDue = e.carriedDue;
   if (e.method === "ocr" && e.ocrConfidence !== undefined) invoice.ocrConfidence = e.ocrConfidence;
   // Capped: each entry keeps a line of the bill's text.
   if (e.method !== "mock-demo") {

@@ -2,6 +2,7 @@ import { D, Decimal, isValidDecimal, str2 } from "../audit/money";
 import { daysBetween, normalizeVendor, parseISO } from "../audit/normalize";
 import { billCategory } from "../parity/bills";
 import { upcomingRenewals, type Sub } from "../subs/engine";
+import { carriedOwed, plusCarried } from "../carried";
 import { splitEvenly } from "../split";
 import type { Invoice, ISODate, Vendor } from "../types";
 
@@ -100,10 +101,11 @@ export function safeToSpend(inp: SafeInput): SafeToSpend {
   const available = mine.reduce((s, a) => s.plus(D(a.balance)), D(0));
 
   // Unpaid bills due by payday, including anything already overdue. Credit notes and scripted examples are never bills.
+  const carried = carriedOwed(inp.invoices), due = (i: Invoice) => D(plusCarried(owed(i).toFixed(Math.max(2, owed(i).decimalPlaces())), carried, i.id));
   const bills: Outflow[] = inp.invoices
-    .filter((i) => !i.isCredit && i.extraction !== "mock" && i.paymentStatus !== "paid" && i.currency === currency && parseISO(i.dueDate) !== null && i.dueDate <= pd && owed(i).gt(0))
+    .filter((i) => !i.isCredit && i.extraction !== "mock" && i.paymentStatus !== "paid" && i.currency === currency && parseISO(i.dueDate) !== null && i.dueDate <= pd && due(i).gt(0))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-    .map((i) => ({ id: i.id, label: i.vendorName, date: i.dueDate, amount: str2(owed(i)) }));
+    .map((i) => ({ id: i.id, label: i.vendorName, date: i.dueDate, amount: str2(due(i)) }));
   const billDues = new Map<string, string[]>();
   for (const b of bills) { const v = inp.invoices.find((i) => i.id === b.id)?.vendorId; if (v) billDues.set(v, [...(billDues.get(v) ?? []), b.date]); }
   // The same charge only when the unpaid bill falls within about a billing period of the renewal; an older overdue bill does not stand in for a later renewal.
