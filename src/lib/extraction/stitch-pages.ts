@@ -23,6 +23,11 @@ export function stitchPages(pages: readonly (readonly string[])[]): { lines: str
     return new Set([...seen].filter(([, n]) => n > 1).map(([k]) => k));
   };
   const tops = edge((p) => p.slice(0, TOP)), bottoms = edge((p) => p.slice(-BOTTOM));
+  // A line with figures and no words: the second half of a row whose name sits above it.
+  const figuresOnly = (l?: string) => !!l && MONEY.test(l) && FIGURES_ONLY.test(l);
+  const waiting = (l?: string) => !!l && !MONEY.test(l) && /\p{L}{3}/u.test(l) && !/[:?!]\s*$/.test(l) && (l.match(HEADER)?.length ?? 0) < 2;
+  // Text seen directly above bare figures on an earlier page is a row name, however often it repeats.
+  const names = pages.map((p) => new Set(p.filter((l, i) => waiting(l) && figuresOnly(p[i + 1])).map(key)));
   const out: string[] = [];
   let joined = 0, dropped = 0;
   pages.forEach((page, n) => {
@@ -30,8 +35,17 @@ export function stitchPages(pages: readonly (readonly string[])[]): { lines: str
     dropped += page.filter((l) => l.trim()).length - body.length;
     let from = 0, to = body.length;
     // Only an unbroken run at the edge is furniture. The first page keeps its header: it names the vendor and the columns.
-    if (n > 0) while (from < Math.min(to, TOP) && !MONEY.test(body[from]) && (tops.has(key(body[from])) || (body[from].match(HEADER)?.length ?? 0) >= 2)) from++;
-    while (to > from && body.length - to < BOTTOM && !MONEY.test(body[to - 1]) && bottoms.has(key(body[to - 1]))) to--;
+    if (n > 0) while (from < Math.min(to, TOP) && !MONEY.test(body[from]) && (tops.has(key(body[from])) || (body[from].match(HEADER)?.length ?? 0) >= 2)) {
+      // Repeated text directly above bare figures, with no name waiting from the page before, is that row's name.
+      if (/\p{L}{3}/u.test(body[from].replace(HEADER, "")) && figuresOnly(body[from + 1]) && !waiting(out[out.length - 1])) break;
+      from++;
+    }
+    // When the next page opens with bare figures, the last text line under the rows here is their name, however often it repeats.
+    const splitAhead = figuresOnly(pages[n + 1]?.find((l) => l.trim() && !CONTINUED.test(l) && !pageOnly(l) && (!tops.has(key(l)) || names.slice(0, n + 1).some((s) => s.has(key(l)))) && (l.match(HEADER)?.length ?? 0) < 2));
+    while (to > from && body.length - to < BOTTOM && !MONEY.test(body[to - 1]) && bottoms.has(key(body[to - 1]))) {
+      if (splitAhead && waiting(body[to - 1]) && MONEY.test(body[to - 2] ?? "")) break;
+      to--;
+    }
     dropped += from + (body.length - to);
     body = body.slice(from, to);
     const last = out[out.length - 1], first = body[0];

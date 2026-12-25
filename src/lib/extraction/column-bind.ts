@@ -22,6 +22,12 @@ export interface BoundLine {
 }
 export interface Binding { header: Rect; anchors: Partial<Record<Col, Rect>>; lines: BoundLine[] }
 
+/** Column positions from one page, restated for a page photographed at another width. */
+export function scaleAnchors(anchors: Binding["anchors"], factor: number): Binding["anchors"] {
+  if (!Number.isFinite(factor) || factor <= 0 || factor === 1) return anchors;
+  return Object.fromEntries(Object.entries(anchors).map(([c, r]) => [c, { x0: r.x0 * factor, y0: r.y0 * factor, x1: r.x1 * factor, y1: r.y1 * factor }])) as Binding["anchors"];
+}
+
 const HEADERS: [Col, RegExp][] = [
   ["description", /^(?:description|item|items|omschrijving|beschrijving|product|service|details?|bezeichnung|artikel)$/i],
   ["quantity", /^(?:qty|quantity|aantal|hrs|hours|units?|menge|anzahl|pcs)$/i],
@@ -169,9 +175,11 @@ export function bindColumns(words: OcrWord[], currency = "EUR", carried?: Bindin
     });
     prevBottom = rect.y1;
   }
-  if (guessed) {
-    const proven = lines.filter((l) => l.ok && !l.derived?.length).length;
-    if (proven < 2 || proven * 2 <= lines.length) return null;
+  // Positions borrowed from the page before must also prove themselves: a page photographed differently would put figures in the wrong column.
+  if (guessed || (carried && !titled)) {
+    // On a borrowed layout a row priced once (unit price equal to the total, quantity filled in) also counts: both figures were read.
+    const proven = lines.filter((l) => l.ok && (!l.derived?.length || (!guessed && l.derived.join() === "quantity"))).length;
+    if (proven < (guessed ? 2 : 1) || proven * 2 <= lines.length) return null;
   }
   return lines.length ? { header: head.box, anchors: head.anchors, lines } : null;
 }

@@ -4,7 +4,7 @@ import { keepCreditSignal } from "./credit";
 import { cleanOcrLines, diagnoseOcr, scoreOcr } from "./ocr-clean";
 import { preprocessForOcr, VisionRejected } from "./vision-preprocess";
 import { firstReadIsSufficient, fuseHypotheses, type Hypothesis } from "./ocr-ensemble";
-import { bindColumns, boundLinesToText, type Binding } from "./column-bind";
+import { bindColumns, boundLinesToText, type Binding, scaleAnchors } from "./column-bind";
 import { stitchPages } from "./stitch-pages";
 import { columnRows, type OcrWord } from "./ocr-layout";
 import { figuresOutOfStep, OUT_OF_STEP_MESSAGE } from "./two-pass";
@@ -101,7 +101,7 @@ async function ocrCore(images: Blob[]): Promise<OcrResult> {
   try {
     const pages: string[] = [];
     const pageRows: string[] = [], pageBound: string[] = [], disputed: string[] = [], confidences: number[] = [], warnings = new Set<string>();
-    let anchors: Binding["anchors"] | undefined;
+    let anchors: Binding["anchors"] | undefined, anchorWidth = 0;
     let dims: { width: number; height: number; contrast: number } | undefined;
     for (const original of images) {
       const hyps: Hypothesis[] = [];
@@ -136,8 +136,9 @@ async function ocrCore(images: Blob[]): Promise<OcrResult> {
       disputed.push(...fused.disputed);
       confidences.push(...fused.words.flatMap((w) => (typeof w.conf === "number" && Number.isFinite(w.conf) ? [w.conf] : [])));
       pageRows.push(...columnRows(fused.words));
-      const b = bindColumns(fused.words, "EUR", anchors);
-      if (b) { anchors = b.anchors; pageBound.push(...boundLinesToText(b)); }
+      const width = dims?.width ?? 0;
+      const b = bindColumns(fused.words, "EUR", anchors && anchorWidth && width && Math.abs(width / anchorWidth - 1) > 0.2 ? scaleAnchors(anchors, width / anchorWidth) : anchors);
+      if (b) { anchors = b.anchors; anchorWidth = width; pageBound.push(...boundLinesToText(b)); }
     }
     const lines = cleanOcrLines(stitchPages(pages.map((p) => p.split(/\r?\n/))).lines);
     const verdict = diagnoseOcr(lines.join("\n"), dims);

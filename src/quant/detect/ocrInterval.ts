@@ -55,8 +55,10 @@ function rangeFor(inv: Invoice, field: string, printed: string | undefined, figu
   const span = token ? tokenSpan(token, inv.currency) : null;
   if (!span) return null;
   const stated = toMinor(figure || "0", inv.currency);
-  if (stated < span.lowMinor || stated > span.highMinor) return null; // a different figure on the same line
-  return { field, low: fromMinor(span.lowMinor, inv.currency), high: fromMinor(span.highMinor, inv.currency), token: span.token };
+  // A credit or discount is printed with its sign outside the token, so the readings are mirrored for it.
+  const [low, high] = stated < BigInt(0) ? [-span.highMinor, -span.lowMinor] : [span.lowMinor, span.highMinor];
+  if (stated < low || stated > high) return null; // a different figure on the same line
+  return { field, low: fromMinor(low, inv.currency), high: fromMinor(high, inv.currency), token: span.token };
 }
 
 /** Every figure on a bill that could be read more than one way and that nobody has confirmed or typed. */
