@@ -9,6 +9,7 @@ import { cleanOcrLines } from "../extraction/ocr-clean";
 import { parseText } from "../extraction/parsers";
 import { pdfLinesToText } from "../extraction/pdf-layout";
 import { reconcile } from "../extraction/reconcile";
+import { figuresOutOfStep, OUT_OF_STEP_MESSAGE } from "../extraction/two-pass";
 import type { ExtractedInvoice } from "../extraction/types";
 import { reconcileEob } from "../medical-audit/checks";
 import { parseBillLines, parseEobLines } from "../medical-audit/entry";
@@ -24,17 +25,22 @@ export interface Run {
   id: string;
   error?: string;
   vendor: string;
+  number?: string;
   date: string;
   currency: string;
   lines: number[];
   tax: number;
   total: number;
   reconciles: "ok" | "off" | "na";
+  /** Fields the reader would ask the person to confirm. */
+  doubts?: string[];
   /** Audit findings that are not just limits of the document. */
   findings: string[];
   quantFlags: string[];
   quantErrors: string[];
   eobExcess?: number;
+  /** What the reader said it was sure of, line by line, with the figure it was sure about. */
+  confidence: { cents: number; level: "high" | "medium" | "low" }[];
 }
 
 async function read(f: Fixture): Promise<ExtractedInvoice> {
@@ -42,9 +48,10 @@ async function read(f: Fixture): Promise<ExtractedInvoice> {
   if (f.input.kind === "text") return extractInvoice({ kind: "text", text: f.input.text }, { defaultCurrency: currency });
   // The photo path without the image step: the same calls, in the same order, as ocr.ts and parseOcr make on recognised text.
   const lines = cleanOcrLines(f.input.text.split("\n"));
+  if (figuresOutOfStep(lines.join("\n"))) throw new Error(OUT_OF_STEP_MESSAGE);
   const text = canonicalizeText(keepCreditSignal(lines.join("\n"), pdfLinesToText(lines)));
   const e = isCreditDocument(text) ? { ...parseText(absoluteAmounts(text), currency, "ocr"), isCredit: true } : parseText(text, currency, "ocr");
-  return applyArithmeticRepair(e);
+  return { ...applyArithmeticRepair(e), rawText: text };
 }
 
 /**
@@ -75,13 +82,14 @@ export async function runCorpus(corpus: readonly Fixture[]): Promise<Run[]> {
       const quant = runQuantAudit(auditInput({ ...state, invoices, vendors }, invoice, findings, AS_OF));
       if (f.series) history.set(f.series.id, { invoices, vendors });
       out.push({
-        id: f.id, vendor: e.vendorName, date: e.date, currency: e.currency, lines: e.lines.map((l) => sign * toCents(l.total)), tax: sign * toCents(e.taxAmount), total: sign * toCents(e.total), reconciles: reconcile(e).status,
+        id: f.id, number: e.number, vendor: e.vendorName, date: e.date, currency: e.currency, lines: e.lines.map((l) => sign * toCents(l.total)), tax: sign * toCents(e.taxAmount), total: sign * toCents(e.total), reconciles: reconcile(e).status, doubts: e.lowConfidence,
         findings: findings.map((x) => x.ruleId),
+        confidence: (invoice.lineProofs ?? []).map((p, i) => ({ cents: sign * toCents(e.lines[i].total), level: p.confidence })),
         quantFlags: quant.items.filter((i) => i.status === "ok" && i.flag).map((i) => i.id), quantErrors: quant.items.filter((i) => i.status === "error").map((i) => i.id),
         ...(f.eob ? { eobExcess: reconcileEob({ currency: f.currency, lines: parseBillLines(f.eob.billLines, f.currency), patientBalanceMinor: f.eob.patientBalanceCents }, { lines: parseEobLines(f.eob.eobLines, f.currency) }).reduce((s, x) => s + x.amountMinor, 0) } : {}),
       });
     } catch (err) {
-      out.push({ id: f.id, error: err instanceof Error ? err.message : String(err), vendor: "", date: "", currency: "", lines: [], tax: 0, total: 0, reconciles: "na", findings: [], quantFlags: [], quantErrors: [] });
+      out.push({ id: f.id, error: err instanceof Error ? err.message : String(err), vendor: "", date: "", currency: "", lines: [], tax: 0, total: 0, reconciles: "na", findings: [], quantFlags: [], quantErrors: [], confidence: [] });
     }
   }
   return out;

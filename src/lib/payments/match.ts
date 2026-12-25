@@ -268,7 +268,7 @@ function numberInMemo(tx: BankTx, inv: Invoice): boolean {
   }
   return false;
 }
-const vendorInMemo = (tx: BankTx, inv: Invoice) => { const memo = normalizeVendor(stripDescriptor(tx.description)); return words(inv.vendorName).some((w) => memo.includes(w)); };
+export const vendorInMemo = (tx: BankTx, inv: Invoice) => { const memo = normalizeVendor(stripDescriptor(tx.description)); return words(inv.vendorName).some((w) => memo.includes(w)); };
 
 /** Money paid twice. Matching is deliberately conservative and always shows its reasoning; the user decides. */
 export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): DuplicatePayment[] {
@@ -294,6 +294,21 @@ export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): Dupli
       reasons: [`Each payment is ${inv.total}, exactly the total of invoice ${inv.number}.`, `Each description contains the invoice number ${inv.number}.`, `${hits.length} payments, but the invoice was billed once.`],
       kind: "same-invoice", vendorName: inv.vendorName, invoice: inv, txs: hits, refundable: D(inv.total).times(hits.length - 1),
       why: `${hits.length} payments of ${inv.total} quote invoice ${inv.number} from ${inv.vendorName}, which was billed once.` });
+  }
+
+  // 1b. A second payment quoting the same number for a different amount: together they come to more than the bill.
+  for (const inv of bills) {
+    if (byInvoice.has(inv.id) && byInvoice.get(inv.id)!.hits.length >= 2) continue;
+    const quoted = txs.filter((t) => D(t.amount).gt(0) === D(inv.total).gt(0) && (!t.currency || t.currency === inv.currency) && numberInMemo(t, inv) && vendorInMemo(t, inv));
+    // One payment must be the bill in full, and the others close to it: instalments add up to the total and stay quiet.
+    if (quoted.length !== 2 || !quoted.some((t) => sameAmount(t, inv))) continue;
+    const other = quoted.find((t) => !sameAmount(t, inv));
+    if (!other || D(other.amount).lt(D(inv.total).times("0.9")) || D(other.amount).gt(D(inv.total).times("1.1"))) continue;
+    quoted.forEach((t) => used.add(t.line));
+    out.push({ id: idOf(inv.id, quoted), strength: "medium", alternatives: sameVendor(inv, bills),
+      reasons: [`Both descriptions contain the invoice number ${inv.number}.`, `One payment is exactly ${inv.total}; the other is ${other.amount}.`],
+      kind: "same-invoice", vendorName: inv.vendorName, invoice: inv, txs: quoted, refundable: D(other.amount),
+      why: `Invoice ${inv.number} from ${inv.vendorName} was paid in full, then ${other.amount} was paid against it again.` });
   }
 
   // 2. Only the vendor is in the memo: a vendor that bills the same amount monthly is normal, so flag only payments beyond the invoices on file.

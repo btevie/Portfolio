@@ -1,3 +1,6 @@
+import { disputeRange, pendingCreditMinor } from "../audit/dispute-range";
+import { closureBlocks, savedStatements } from "../closure";
+import type { DisputeInterval } from "../engine/shadow-ledger";
 import type { Sub } from "../subs/engine";
 import { billPaymentDays, inTransit } from "../timing";
 import { watchlist } from "../watchlist";
@@ -83,6 +86,18 @@ export function auditFast(state: AppState, ids: string[], asOf = today()): Audit
 }
 
 export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf = today(), only?: string, stage: "full" | "fast" = "full"): Audits {
+  const contextFor = auditContexts(state, baseline, asOf);
+  const out: Audits = {};
+  for (const inv of state.invoices) {
+    if (only !== undefined && inv.id !== only) continue;
+    const ctx = contextFor(inv);
+    out[inv.id] = stage === "fast" ? fastResult(inv, ctx) : auditCached(inv, ctx);
+  }
+  return out;
+}
+
+/** What each bill is checked against. One place, so a shadow reading of a bill is audited exactly as the saved one is. */
+function auditContexts(state: AppState, baseline: BaselinePolicy, asOf: string): (inv: Invoice) => AuditContext {
   const baseConfig = configFromSettings(state.settings);
   // Per-vendor and per-category rules from Quant & Audit Controls: the vendor's own override beats its category's, which beats the workspace setting.
   const configs = new Map<string, ReturnType<typeof configFromSettings>>();
@@ -93,13 +108,11 @@ export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf
     if (!c) { c = configFromSettings(state.settings, { vendorId, category }); configs.set(key, c); }
     return c;
   };
-  const out: Audits = {};
   const vendorById = new Map(state.vendors.map((v) => [v.id, v]));
   // "Expected, remember this": a vendor-level exception switches that one check off for that vendor until it expires or is removed.
   const excepted = state.settings.exceptions.filter((e) => !e.expiresOn || e.expiresOn >= asOf);
   const bills = auditedBills(state.invoices); // credit notes are tracked, not audited, and are not price history; simulated invoices are invented, so they are never evidence about real ones
-  for (const inv of state.invoices) {
-    if (only !== undefined && inv.id !== only) continue;
+  return (inv) => {
     const config = configFor(inv.vendorId, vendorById.get(inv.vendorId)?.category);
     let ctx = {
       today: asOf, invoices: bills, baseline, contractRates: state.contractRates,
@@ -107,9 +120,17 @@ export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf
     };
     // A vendor with a record of hard errors gets tighter price thresholds.
     if (!inv.isCredit && vendorTrust(inv.vendorName, ctx, inv).watch) ctx = { ...ctx, config: { ...ctx.config, sensitivityScale: ctx.config.sensitivityScale * WATCH_SCALE } };
-    out[inv.id] = stage === "fast" ? fastResult(inv, ctx) : auditCached(inv, ctx);
-  }
-  return out;
+    return ctx;
+  };
+}
+
+/** The dispute interval for a bill whose figures or credits are in doubt, or null when its findings' own amounts stand. */
+export function disputeRangeFor(state: AppState, invoiceId: string): DisputeInterval | null {
+  const inv = state.invoices.find((i) => i.id === invoiceId);
+  if (!inv || inv.isCredit || inv.voided || isSimulated(inv)) return null;
+  const ctx = auditContexts(state, baselinePolicy(state), today())(inv);
+  // A finding the person dismissed or settled is not disputed under any reading.
+  return disputeRange(inv, ctx, pendingCreditMinor(state, inv), (id) => !["dismissed", "resolved"].includes(state.decisions[id] ?? "open") && !RESOLVED.has(recoveryByFinding(state).get(id)?.status as never));
 }
 
 /** The audit of one invoice as of a given day, from the same inputs as the full audit. Used to replay audit receipts. */
@@ -194,7 +215,17 @@ export function openFindings(state: AppState, audits: Audits): AuditFinding[] {
 export function effectiveClassification(state: AppState, a: AuditResult, audits?: Audits): Classification {
   const open = a.findings.filter((f) => isOpen(state, f, audits));
   if (open.some((f) => f.classification === "LIKELY_ERROR")) return "LIKELY_ERROR";
-  return open.length ? "REVIEW_NEEDED" : "CLEAR";
+  if (open.length) return "REVIEW_NEEDED";
+  return closureOf(state, a.invoiceId).length ? "REVIEW_NEEDED" : "CLEAR";
+}
+
+const byIdCache = new WeakMap<Invoice[], Map<string, Invoice>>();
+/** What is still open around a bill with no findings (credits, statements), so it does not read as clean. */
+export function closureOf(state: AppState, invoiceId: string): string[] {
+  let byId = byIdCache.get(state.invoices);
+  if (!byId) byIdCache.set(state.invoices, (byId = new Map(state.invoices.map((i) => [i.id, i]))));
+  const inv = byId.get(invoiceId);
+  return inv ? closureBlocks(state, inv, savedStatements()) : [];
 }
 
 export function invoiceSort(a: Invoice, b: Invoice) {

@@ -6,16 +6,15 @@ import { D, formatMoney, round2 } from "@/lib/audit/money";
 import { cn } from "@/lib/cn";
 
 /** A made-up bill being checked, on the phone in the hero: it arrives, is scanned, one line is caught, the sum counts up and the note is written. */
-const gross = (rate: string) => round2(D("8").times(D(rate)).times(D("1.21")));
-const DELTA = gross("95").minus(gross("85"));
+const DELTA = round2(D("75").times(D("1.21"))); // the repeated line, with VAT
 const eur = (v: number | string) => formatMoney(Number(v).toFixed(2), "EUR");
 
 const LINES = [
   { name: "Payroll run", detail: "1 × €120.00", amount: "120.00" },
-  { name: "Bookkeeping", detail: "8 h × €95.00", amount: "760.00", caught: true },
-  { name: "VAT filing", detail: "1 × €75.00", amount: "75.00" },
+  { id: "a", name: "VAT filing", detail: "1 × €75.00", amount: "75.00" },
+  { id: "b", name: "VAT filing", detail: "1 × €75.00", amount: "75.00", caught: true },
 ];
-const NOTE = `Our letter says €85.00/h, not €95.00. Please correct the difference of ${eur(DELTA.toString())}.`;
+const NOTE = `VAT filing is on this bill twice. Please remove one: ${eur(DELTA.toString())} including VAT.`;
 
 // How long each step stays: bill lands, scan, catch, note, hold.
 const STEPS = [900, 1500, 1500, 2600, 2600];
@@ -38,7 +37,7 @@ export function LiveCatch() {
   const caught = step >= 2;
   return (
     <div ref={box} className="absolute inset-x-0 top-[5.2%] bottom-0 text-slate-900 [container-type:inline-size]">
-      <p className="sr-only">Example with made-up data: Overbill checks a bill from Meridian Accounting, finds bookkeeping billed above the agreed rate, a difference of {eur(DELTA.toString())}, and writes the dispute note.</p>
+      <p className="sr-only">Example with made-up data: Overbill checks a bill from Meridian Accounting, finds the same line billed twice, a difference of {eur(DELTA.toString())}, and writes the dispute note.</p>
       <div aria-hidden className="flex h-full flex-col gap-[3.5cqw] p-[5cqw] text-[4.6cqw] leading-snug">
         <p className="flex items-center gap-[2cqw] font-semibold">
           <motion.img key={caught ? "found" : "looking"} src="/owl.png" alt="" className="size-[11cqw] object-contain" initial={still ? false : { scale: 0.6, rotate: -12 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 400, damping: 10 }} />
@@ -49,7 +48,7 @@ export function LiveCatch() {
           <p className="font-semibold">Meridian Accounting</p>
           <p className="mb-[2cqw] text-[3.8cqw] text-slate-500">Invoice MA-313 · made-up data</p>
           {LINES.map((l) => (
-            <motion.div key={l.name} animate={l.caught && caught && !still ? { x: [0, -6, 5, -3, 0] } : { x: 0 }} transition={{ duration: 0.4 }}
+            <motion.div key={l.id ?? l.name} animate={l.caught && caught && !still ? { x: [0, -6, 5, -3, 0] } : { x: 0 }} transition={{ duration: 0.4 }}
               className={cn("-mx-[2cqw] flex items-center justify-between rounded-[3cqw] px-[2cqw] py-[1.8cqw] transition-colors duration-300", l.caught && caught && "bg-amber-100 ring-2 ring-amber-500")}>
               <span>{l.name}<span className="block text-[3.6cqw] text-slate-500">{l.detail}</span></span>
               <span className="flex items-center gap-[1.5cqw] font-semibold tabular-nums">

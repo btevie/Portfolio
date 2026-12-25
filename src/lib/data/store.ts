@@ -9,7 +9,7 @@ import type {
 } from "../types";
 import { newId } from "../ids";
 import { todayISO } from "../calendar-date";
-import { withResend } from "../import-dupes";
+import { withCarried, withResend } from "../import-dupes";
 import { logEvent } from "../diagnostics";
 import { writeViews } from "../saved-views";
 import { canDismissCase, canMarkDisputed } from "../bulk";
@@ -21,7 +21,6 @@ import { applyEvent, caseFigures, MAX_EVENTS, validateEvent, type EventInput } f
 import { milestoneFromEvent } from "../audit/evidenceMap";
 import { hydrateBig, isKnownRaw, localRepository, needsHydration, onBigDataChanged, type Repository } from "./repository";
 import { parseStoredState } from "./validate-state";
-import { proofFor } from "@/quant/frontier5/billProof";
 import { clearSnapshot, migrate, readSnapshot } from "./snapshot";
 import { onSaveStatus, saveBroken } from "./save-status";
 import { clearHistory, record, step } from "./history";
@@ -142,7 +141,15 @@ function commit(next: AppState) {
   const prev = state ?? current();
   setState(depth === 0 ? withLog(nextLabel ?? "Change", prev, next) : next);
 }
+/** The tariff engine is fetched only once a vendor has a declared tariff, so nobody else (the public pages included) downloads it. */
+let proofFor: typeof import("@/quant/frontier5/billProof").proofFor | null = null;
+let proofLoad: Promise<void> | null = null;
+export function loadTariffProofs(s: AppState): Promise<void> {
+  if (proofFor || !s.vendors.some((v) => v.contract?.tariffs?.length)) return Promise.resolve();
+  return (proofLoad ??= import("@/quant/frontier5/billProof").then((m) => { proofFor = m.proofFor; }, () => { proofLoad = null; }));
+}
 function setState(next: AppState) {
+  void loadTariffProofs(next);
   if (undoable) { undoable = null; if (typeof window !== "undefined") window.dispatchEvent(new Event("overbill:undo-stale")); }
   state = next;
   dirty = true;
@@ -293,6 +300,7 @@ export async function hydrateStore(): Promise<void> {
   const loaded = await hydrateBig();
   clearHistory();
   state = loaded?.state ?? createSeedState();
+  await loadTariffProofs(state);
   status = { ...status, dropped: loaded?.dropped ?? 0 };
   statusListeners.forEach((l) => l());
   listeners.forEach((l) => l());
@@ -350,9 +358,10 @@ export const actions = {
     });
   },
   /** The same bill arrived again and the person chose "link as re-sent copy": remember it on the saved bill and add no second record. */
-  linkResend(id: string, resend: BillResend) {
+  /** `read`: the earlier balance from this reading, kept only if the saved bill has none (bills saved before it was recorded). */
+  linkResend(id: string, resend: BillResend, read?: { priorBalance?: string; priorPayments?: string }) {
     return tracked("Re-sent copy linked", () => {
-      update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? withResend(i, resend) : i)) }));
+      update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? withCarried(withResend(i, resend), read) : i)) }));
     });
   },
   deleteInvoice(id: string) {
@@ -716,7 +725,8 @@ export const actions = {
     }
     const rec: RecoveryRecord = { ...r, title: r.title.slice(0, 300), notes: r.notes.slice(0, 5000), status: r.status ?? "flagged", id: uid("rec"), createdAt: today(), updatedAt: today() };
     const inv = current().invoices.find((i) => i.id === rec.invoiceId);
-    const proof = inv && proofFor(inv, current().vendors.find((v) => v.id === inv.vendorId));
+    void loadTariffProofs(current()); // data opened without a save or a reload since the tariff was declared
+    const proof = inv && proofFor?.(inv, current().vendors.find((v) => v.id === inv.vendorId));
     if (proof) rec.tariffProof = proof;
     tracked("Dispute created", () => update((s) => ({ ...s, recovery: [rec, ...s.recovery] })));
     const after = undoable = current();
@@ -1183,7 +1193,7 @@ export const actions = {
   /** Clear the sample set but keep the profile and settings. */
   startEmpty() {
     keepCopy("Before clearing data");
-    withUndo("Data cleared", () => update((s) => pruneLinks({ ...s, activity: undefined, retainers: undefined, guard: undefined, forensic: undefined, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }, { invoices: new Set(s.invoices.map((i) => i.id)), vendors: new Set(s.vendors.map((v) => v.id)), cases: new Set(s.recovery.map((r) => r.id)) }, 0)));
+    withUndo("Data cleared", () => update((s) => pruneLinks({ ...s, activity: undefined, retainers: undefined, guard: undefined, forensic: undefined, medicalPlan: undefined, settings: { ...s.settings, intake: undefined, exceptions: [] }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }, { invoices: new Set(s.invoices.map((i) => i.id)), vendors: new Set(s.vendors.map((v) => v.id)), cases: new Set(s.recovery.map((r) => r.id)) }, 0)));
   },
   /** Remove every invoice, vendor and record, and blank the profile. Preferences (currency, sensitivity, toggles) are kept. */
   /** Resolves false if an older copy could not be removed. */
@@ -1195,7 +1205,7 @@ export const actions = {
     forgetPins();
     const gone = clearSnapshot(); // "erase everything" must not leave an old copy behind
     if (typeof window !== "undefined") { writeViews([]); subActions.reset(); } // saved views name vendors and amounts; the subscription list names plans
-    update((s) => ({ ...s, activity: undefined, retainers: undefined, ap: undefined, guard: undefined, forensic: undefined, medicalPlan: undefined, settings: { ...s.settings, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
+    update((s) => ({ ...s, activity: undefined, retainers: undefined, ap: undefined, guard: undefined, forensic: undefined, medicalPlan: undefined, settings: { ...s.settings, intake: undefined, exceptions: [] }, user: { id: s.user.id, name: "", email: "", company: "" }, vendors: [], invoices: [], contractRates: [], recovery: [], credits: [], decisions: {}, decisionReasons: {}, medicalBills: {}, medicalVisits: {} }));
     return gone;
   },
 };

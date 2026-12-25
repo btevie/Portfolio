@@ -1,0 +1,32 @@
+{
+  "golden": {
+    "reconciliation": {
+      "right": 32,
+      "of": 35
+    },
+    "signs": {
+      "right": 11,
+      "of": 11
+    },
+    "abstention": {
+      "right": 12,
+      "of": 12,
+      "silent": []
+    }
+  },
+  "mutated": {
+    "reconciliation": {
+      "right": 67,
+      "of": 67
+    },
+    "signs": {
+      "right": 26,
+      "of": 26
+    },
+    "abstention": {
+      "right": 67,
+      "of": 67,
+      "silent": []
+    }
+  }
+}

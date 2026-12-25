@@ -6,7 +6,7 @@ import { ORDINAL_NOUN, parseISO } from "../audit/normalize";
 import { isCurrency } from "../currencies";
 import { cleanText } from "./sanitize";
 import { CURRENT_CHARGES, EARLIER, PAGE_CARRY, PAID } from "./carry-forward";
-import { detectLocale, parseLocaleAmount, type NumberLocale, hasEuWords } from "./locale";
+import { detectLocale, detectNumberFormat, parseLocaleAmount, type NumberLocale, hasEuWords } from "./locale";
 import { MAX_DESC_CHARS, MAX_LINES, MAX_VENDOR_CHARS } from "./types";
 
 /**
@@ -80,7 +80,7 @@ const money = (line: string, locale?: NumberLocale, spaced = false): { text: str
   return out;
 };
 
-const SUBTOTAL = /\b(sub[\s-]?total|subtotaal|zwischensumme|net(?:to)?(?!\s+(?:[àa]\s+payer|te\s+betalen))|nettobetrag|(?:base\s+)?imponib(?:ile|le)|total\s+h\.?t|montant\s+h\.?t|excl\.?\s*(?:vat|btw|tax|mwst))\b/i;
+const SUBTOTAL = /\b(sub[\s-]?total|subtotaal|zwischensumme|net(?:to)?(?!\s+(?:[àa]\s+payer|te\s+betalen|(?:7|10|14|15|21|30|45|60|90)(?![\d.,])))|nettobetrag|(?:base\s+)?imponib(?:ile|le)|total\s+h\.?t|montant\s+h\.?t|excl\.?\s*(?:vat|btw|tax|mwst))\b/i;
 const DISCOUNT = /\b(discount|korting|verrekening|rabatt|promo(?:tion)?|coupon|voucher|insurance\s+(?:adjust\w*|paid|payment)|plan\s+(?:paid|discount)|contractual\s+adjust\w*|network\s+(?:discount|savings)|adjustments?)\b/i;
 const TAX = /\b(vat|btw|tax|mwst|ust|iva|gst|tva)\b/i;
 const TOTAL = /\b(patient\s+(?:balance|responsibility|owes)|(?:amount|balance)\s+you\s+owe|you\s+owe|new\s+balance|statement\s+balance|pay\s+this\s+amount|grand\s+total|total\s+(?:due|amount|to\s+pay|payable|incl\.?\w*)|amount\s+(?:due|payable)|please\s+pay|balance\s+due|totaal(?:\s+te\s+betalen)?|totale(?:\s+da\s+pagare)?|net\s+[àa]\s+payer|importe\s+total|te\s+betalen|gesamt(?:betrag)?|summe|total|due)\b/i;
@@ -212,6 +212,8 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
   // ---- locale: Dutch/European evidence makes 1.250,00 and 04-05-2026 unambiguous (day-first); otherwise stay cautious ----
   const locale = detectLocale(text, /\b(EUR|USD|GBP)\b/.exec(text.toUpperCase())?.[1] ?? (/€/.test(text) ? "EUR" : undefined));
   const euDates = locale === "eu";
+  // How the figures are written is read off the figures; the currency and language only decide when they do not say.
+  const figures = detectNumberFormat(text) ?? locale;
 
   // A letter standing where a digit belongs was repaired: say which, never silently.
   // One warning per misread figure: the same text copied or repeated is one thing to check, with the number of places it sits.
@@ -240,7 +242,7 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
         if (!iso) return " ";
         // The label belongs to the date right after it: look only at the words just before this date.
         const before = line.slice(Math.max(0, offset - 26), offset);
-        const role = /(due(?:\s*date)?|verval\w*|pay\s*by|payable\s+by|fällig\w*|betaal\w*|uiterlijk)(?:\s+(?:on|by))?\W*$/i.test(before) ? "due" : SERVICE_SPAN.test(line.slice(0, offset)) ? "period" : /(date|datum|issued|invoice|factuur|receipt|bon|rechnung)\W*$/i.test(before) ? "invoice" : "none";
+        const role = /((?<!past\s)(?<!over)due(?:\s*date)?|verval\w*|pay\s*by|payable\s+by|fällig\w*|zahlbar\s+bis|betalen\s+v[oó]{2}r|betaal\s*(?:v[oó]{2}r|uiterlijk)|uiterlijk)(?:\s+(?:on|by))?\W*$/i.test(before) ? "due" : SERVICE_SPAN.test(line.slice(0, offset)) ? "period" : /(date|datum|issued|invoice|factuur|receipt|bon|rechnung)\W*$/i.test(before) ? "invoice" : "none";
         dates.push({ iso, role, ambiguous: Boolean(r?.ambiguous) });
         return " ";
       });
@@ -282,11 +284,11 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
     // "Waarvan (9% BTW)" and "Over (9% BTW)" are tax breakdown rows, so their mark stays.
     const own = /^\s*(?:waarvan|over|incl)/i.test(source) ? undefined : markedRate(source);
     const raw = own ? source.replace(RATE_MARK, " ") : source;
-    const noPercent = raw.replace(VAT_ID, " ").replace(PERCENT, (p) => { if (!taxRate && TAX.test(raw)) taxRate = looseAmount(p.replace("%", "").trim(), locale) ?? undefined; return " "; });
+    const noPercent = raw.replace(VAT_ID, " ").replace(PERCENT, (p) => { if (!taxRate && TAX.test(raw)) taxRate = looseAmount(p.replace("%", "").trim(), figures) ?? undefined; return " "; });
     const line = scrub(noPercent).replace(/\s{2,}/g, "  ").trim();
 
     if (signedAt.has(at)) {
-      const row = signedRow(line.trim(), locale);
+      const row = signedRow(line.trim(), figures);
       if (row) { lines.push(row); continue; }
     }
 
@@ -301,7 +303,7 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
       if (m) vendorName = trimDesc(m[1]);
     }
 
-    const amounts = money(line, locale, true); // a total line has no quantity column, so a space can only group thousands
+    const amounts = money(line, figures, true); // a total line has no quantity column, so a space can only group thousands
     if (!EARLIER.test(line) && (SUMMARY.test(line) || PAGE_CARRY.test(line))) continue;
     if (CURRENT_CHARGES.test(line)) { if (amounts.length) currentCharges = amounts.at(-1)!.value; continue; }
     // After the total, a gift card or voucher figure is how it was paid; before it, it can be something bought.
@@ -340,12 +342,12 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
     let desc = line;
     let qty: string | undefined;
     const prefix = /^(\d+(?:[.,]\d+)?)\s*[x×]\s+/i.exec(desc) ?? (/^(?:\d{5}|[A-Z]\d{4})\b/.test(desc) ? null : /^(\d{1,3})\s+(?=\p{L})/u.exec(desc));
-    if (prefix && looseAmount(prefix[1], locale)) { qty = looseAmount(prefix[1], locale)!; desc = desc.slice(prefix[0].length); }
+    if (prefix && looseAmount(prefix[1], figures)) { qty = looseAmount(prefix[1], figures)!; desc = desc.slice(prefix[0].length); }
     const suffixQty = /\s[x×]\s*(\d+(?:[.,]\d+)?)\b(?!\s*[.,]\d)/i.exec(desc);
     // Numbers inside a worded remark, "(annual, 1 Apr - 31 Mar)", are part of the description, not prices.
     const unbracketed = desc.replace(/\([^()]*\p{L}{3}[^()]*\)/gu, (x) => (/\d[.,]\d{2}/.test(x) ? x : "_".repeat(x.length)))
       .replace(/(?<![\d.,])\d+(?=(?:Mbps|Gbps|M|G)\b)/g, (x) => "_".repeat(x.length)); // "1000M", "5G": a speed in the name, not a figure
-    const found = money(unbracketed, locale, spaced);
+    const found = money(unbracketed, figures, spaced);
     // Integers with no symbol and no decimals are quantities, ids or years, unless they sit in a column of numbers.
     const priced = found.filter((a) => a.hasDecimals || a.hasSymbol);
     if (!priced.length && found.length < 3) {
@@ -374,7 +376,7 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
       quantity = String(+vals[1] / +vals[0]); unit = vals[0]; total = vals[1];
     } else {
       total = vals[vals.length - 1];
-      if (suffixQty && !qty) quantity = looseAmount(suffixQty[1], locale) ?? "1";
+      if (suffixQty && !qty) quantity = looseAmount(suffixQty[1], figures) ?? "1";
       if (qty) usedQtyPrefix = true;
     }
     if (D(total).lte(0) || D(quantity).lte(0)) continue;
@@ -392,7 +394,10 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
   // With two rates on one bill (21% room hire, 9% catering) no single rate applies to the whole of it.
   if (new Set([...taxByRate.keys(), ...lines.flatMap((l) => l.taxRate ?? [])].filter((k) => /^\d/.test(k)).map((k) => Number(k.replace(",", ".")))).size > 1) taxRate = undefined;
 
-  const taxAmount = taxTotalLine ?? (taxByRate.size ? [...taxByRate.values()].reduce((a, v) => a.plus(D(v)), D(0)).toFixed(2) : undefined);
+  // "BTW 21% 21,00 / BTW 9% 3,60 / Tax 24,60": a row with no rate that equals the rated rows together is their total, not a further tax.
+  const rated = [...taxByRate].filter(([k]) => /^\d/.test(k)).reduce((a, [, v]) => a.plus(D(v)), D(0));
+  const taxRows = [...taxByRate].filter(([k, v]) => /^\d/.test(k) || rated.isZero() || !D(v).eq(rated)).map(([, v]) => v);
+  const taxAmount = taxTotalLine ?? (taxRows.length ? taxRows.reduce((a, v) => a.plus(D(v)), D(0)).toFixed(2) : undefined);
 
   let discounts = discountTotalLine ?? (discountLines.length ? discountLines.reduce((a, v) => a.plus(D(v)), D(0)).toFixed(2) : undefined);
 
@@ -467,7 +472,7 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
     // The vendor comes from the original lines: joining a wrapped name with the figure below it would hide it behind that amount.
     const first = cleaned.slice(0, 6).find((l) => {
       const t = l.replace(/^[#*\-\s]+/, "");
-      return /\p{L}{2}/u.test(t) && t.length <= MAX_VENDOR_CHARS && !CHATTER.test(t) && !money(scrub(t), locale).some((a) => a.hasDecimals || a.hasSymbol) && !NOISE.test(t)
+      return /\p{L}{2}/u.test(t) && t.length <= MAX_VENDOR_CHARS && !CHATTER.test(t) && !money(scrub(t), figures).some((a) => a.hasDecimals || a.hasSymbol) && !NOISE.test(t)
         && !/^(?:invoice|receipt|bill|factuur|rechnung|statement|tax invoice|order|date|datum|due|facture|factura|fattura)\b/i.test(t) && !/[:=]/.test(t) && t.split(/\s+/).length <= 8;
     });
     if (first) { const raw = first.replace(/^[#*\-\s]+/, "").trim(); vendorName = titleCase(trimDesc(raw)) + (/\b[A-Za-z]\.[A-Za-z]\.$/.test(raw) ? "." : ""); }
@@ -484,7 +489,9 @@ function looseReadPass(text: string, preferred: string | undefined, spaced: bool
   if (lines.length && !totalOnly) notes.push(`Read ${lines.length} line${lines.length === 1 ? "" : "s"} from free text by matching amounts and keywords. Check each one against the bill.`);
   if (usedQtyPrefix) notes.push("Where a line starts with a quantity (for example “2x”), the amount was taken as the line total, not the price of one.");
   if (ambiguousDate) notes.push(`A date like 03/11/2026 could be day-first or month-first. It was read ${readMonthFirst ? "month-first" : "day-first"}${readMonthFirst === monthFirst && monthFirst ? ", because the bill is in dollars" : ""}: confirm it.`);
-  if (preferred && currency && currency !== preferred) notes.push(`The text mentions ${currency}, not your usual ${preferred}.`);
+  // A "Currency: USD" header says it outright, so there is nothing to warn about.
+  const stated = /^[ \t]*(?:currency|valuta)[ \t]*[:=][ \t]*[A-Z]{3}\b/im.test(text);
+  if (preferred && currency && currency !== preferred && !stated) notes.push(`The text mentions ${currency}, not your usual ${preferred}.`);
 
   return {
     vendorName, number, date: invoiceDate?.iso, dueDate: acceptedDue?.iso, currency, taxRate,

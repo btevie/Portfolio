@@ -2,7 +2,7 @@
 import { QueueTabs } from "@/components/queue-tabs";
 import Link from "next/link";
 import { isTypingTarget } from "@/lib/keys";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Inbox } from "lucide-react";
 import { D, formatMoney, isValidDecimal, str2, sum } from "@/lib/audit/money";
 import { DAY, parseISO } from "@/lib/audit/normalize";
@@ -11,6 +11,10 @@ import { invoiceExposure, isOpen, today } from "@/lib/data/selectors";
 import { actions } from "@/lib/data/store";
 import { fmtDate } from "@/lib/format";
 import { triageProgress, triageQueue } from "@/lib/insights/triage";
+import { flaggedBills } from "@/lib/insights/flagged-bills";
+import { useSnoozed } from "@/lib/prefs";
+import { play } from "@/lib/sound";
+import { SoundToggle } from "@/components/sound-toggle";
 import type { Invoice } from "@/lib/types";
 import { DisputeKitEditor } from "@/components/dispute-kit";
 import { Button, Card, EmptyState, Field, fieldClass, LinkButton, Modal, PageHeader } from "@/components/ui";
@@ -18,30 +22,35 @@ import { ContinueFromData } from "@/components/continue-on";
 
 export function TriageView() {
   const { state, audits } = useAudited();
-  const queue = triageQueue(state, today());
+  const snoozed = useSnoozed();
+  const flagged = useMemo(() => flaggedBills(state, audits, snoozed), [state, audits, snoozed]);
+  const queue = triageQueue(state, today(), flagged);
   const inv = queue[0];
-  const { done, total } = triageProgress(state, today());
+  const { done, total } = triageProgress(state, today(), flagged);
   const findings = inv ? (audits[inv.id]?.findings ?? []).filter((f) => isOpen(state, f, audits)) : [];
   const [modal, setModal] = useState<"dispute" | "edit" | null>(null);
   const [target, setTarget] = useState<Invoice | null>(null);
   const [last, setLast] = useState<{ id: string; text: string } | null>(null);
 
   const act = useCallback((key: string) => {
+    // Undo works with the queue finished too, so it comes before the check for a current bill.
+    if (key === "z") { if (last) { actions.setTriage(last.id, null); setLast(null); play("undo"); } return; }
     if (!inv) return;
     if (key === "a" || key === "s") {
       actions.setTriage(inv.id, key === "a" ? { status: "approved" } : { status: "snoozed", until: new Date(parseISO(today())! + 7 * DAY).toISOString().slice(0, 10) });
-      setLast({ id: inv.id, text: `${inv.vendorName} ${inv.number} ${key === "a" ? "approved" : "snoozed for 7 days"}${key === "a" && findings.length ? ". Its finding is still open, so Pay run keeps it on hold" : ""}` });
+      play(key === "a" ? "approve" : "snooze");
+      setLast({ id: inv.id, text: `${inv.vendorName} ${inv.number} ${key === "a" ? (inv.paymentStatus === "paid" ? "checked" : "approved") : "snoozed for 7 days"}${key === "a" && findings.length && inv.paymentStatus !== "paid" ? ". Its finding is still open, so Pay run keeps it on hold" : ""}` });
     }
     if (key === "d" && findings.length) { setTarget(inv); setModal("dispute"); }
     if (key === "e") { setTarget(inv); setModal("edit"); }
-  }, [inv, findings.length]);
+  }, [inv, findings.length, last]);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (modal || e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(el) || document.querySelector("[role=dialog],[role=alertdialog]")) return;
       const k = e.key.toLowerCase();
-      if ("adse".includes(k) && k.length === 1) { e.preventDefault(); act(k); }
+      if ("adsez".includes(k) && k.length === 1) { e.preventDefault(); act(k); }
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
@@ -49,17 +58,24 @@ export function TriageView() {
 
   return (
     <>
-      <PageHeader title="Triage" description="A approve · D dispute · S snooze 7 days · E edit. Approving records your decision; it pays nothing." />
+      <PageHeader title="Triage" description="A approve · D dispute · S snooze 7 days · E edit · Z undo. Approving records your decision; it pays nothing." />
       <QueueTabs current="/triage" />
       <p role="status" className="mb-3 min-h-11 text-sm">{last && <>{last.text}. <button type="button" className="min-h-11 font-semibold text-primary hover:underline" onClick={() => { actions.setTriage(last.id, null); setLast(null); }}>Undo</button></>}</p>
       {!inv ? <Card><EmptyState icon={Inbox} title={total ? `All ${total} decided or snoozed` : "Nothing to decide"} action={<div className="flex w-full flex-col items-center gap-3"><LinkButton href="/pay-run">Go to Pay run</LinkButton><ContinueFromData ctx={{ skip: ["/triage", "/pay-run"] }} bare /></div>}>Nothing is waiting for a decision.</EmptyState></Card> : (
         <Card className="p-5" data-testid="triage-card">
-          <p className="num text-xs text-muted-foreground">{done} of {total} decided · {queue.length} waiting</p>
+          <div className="flex items-center justify-between gap-2"><p className="num text-xs text-muted-foreground">{done} of {total} decided · {queue.length} waiting</p><SoundToggle className="-my-2" /></div>
           <div role="progressbar" aria-label="Bills decided" aria-valuenow={done} aria-valuemin={0} aria-valuemax={total} className="mt-1 mb-3 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${(done / total) * 100}%` }} /></div>
           <h2 className="text-xl font-semibold"><Link href={`/invoices/${inv.id}`} className="hover:underline">{inv.vendorName} · {inv.number}</Link></h2>
-          <p className="num mt-1 text-sm">{formatMoney(inv.total, inv.currency)} · due {fmtDate(inv.dueDate)}</p>
-          {findings.length ? <><p className="num mt-3 text-sm font-semibold text-warn">Possible overcharge: {formatMoney(invoiceExposure(findings, inv.total), inv.currency)}</p><ul className="mt-1 list-disc pl-5 text-sm">{findings.map((f) => <li key={f.id}>{f.title}</li>)}</ul></> : <p className="mt-3 text-sm text-muted-foreground">Nothing flagged. That is not a guarantee.</p>}
-          <div className="mt-4 flex flex-wrap gap-2"><Button variant={findings.length ? undefined : "primary"} onClick={() => act("a")}>Approve (A)</Button><Button variant={findings.length ? "primary" : undefined} disabled={!findings.length} onClick={() => act("d")}>Dispute (D)</Button><Button onClick={() => act("s")}>Snooze (S)</Button><Button onClick={() => act("e")}>Edit (E)</Button></div>
+          <p className="num mt-1 text-sm">{formatMoney(inv.total, inv.currency)} · {inv.paymentStatus === "paid" ? "already paid" : `due ${fmtDate(inv.dueDate)}`}</p>
+          {findings.length ? <><p className="num mt-3 text-sm font-semibold text-warn">Possible overcharge: {formatMoney(invoiceExposure(findings, inv.total), inv.currency)}</p><ul className="mt-2 space-y-2 text-sm">{findings.map((f) => (
+            <li key={f.id} className="rounded-xl bg-muted/60 p-3">
+              <p className="font-medium">{f.title}</p>
+              <p className="mt-1 text-muted-foreground">{f.explanation}</p>
+              {(state.decisions[f.id] ?? "open") === "open"
+                ? <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" onClick={() => actions.decideWithUndo(f.id, "confirmed")}>Yes, this is wrong</Button><Button size="sm" onClick={() => actions.decideWithUndo(f.id, "dismissed")}>This is fine</Button></div>
+                : <p className="mt-2 text-xs font-semibold text-muted-foreground">{state.decisions[f.id] === "confirmed" ? "Marked as wrong" : "On hold"}</p>}
+            </li>))}</ul></> : <p className="mt-3 text-sm text-muted-foreground">Nothing flagged. That is not a guarantee.</p>}
+          <div className="mt-4 flex flex-wrap gap-2"><Button variant={findings.length ? undefined : "primary"} onClick={() => act("a")}>{inv.paymentStatus === "paid" ? "Done (A)" : "Approve (A)"}</Button><Button variant={findings.length ? "primary" : undefined} disabled={!findings.length} onClick={() => act("d")}>Dispute (D)</Button><Button onClick={() => act("s")}>Snooze (S)</Button><Button onClick={() => act("e")}>Edit (E)</Button></div>
         </Card>
       )}
       <Modal open={modal === "dispute" && !!target} onClose={() => setModal(null)} title="Dispute note" wide>

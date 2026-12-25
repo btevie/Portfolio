@@ -17,6 +17,7 @@
   "expectedVendor": "Waterkant Energie Demo B.V.",
   "expectedDate": "2026-06-04",
   "expectedCurrency": "EUR",
+  "expectedNumber": "monthly-nl-6",
   "tags": [
     "monthly-series",
     "control"

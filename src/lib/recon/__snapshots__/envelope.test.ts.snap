@@ -1,0 +1,22 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`level changes and one-offs > keeps the verdicts on the least certain series 1`] = `
+[
+  "6x3:shift",
+  "25x1:same",
+  "8x2:shift",
+  "15x1:same",
+  "8x3:shift",
+  "10x1:same",
+]
+`;
+
+exports[`replay > answers the same as when this version was pinned 1`] = `
+{
+  "outcomes": [
+    "recon:figures_conflict:bad medium 0.00",
+    "recon:regime_shift:v1-6 medium 0.00",
+  ],
+  "version": "2026.12.25-1",
+}
+`;

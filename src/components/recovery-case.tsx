@@ -29,6 +29,7 @@ import { bodyFor } from "@/lib/escalation";
 import { disputeAging, STAGE_LABEL } from "@/lib/dispute-aging";
 import { Button, Disclosure, Field, fieldClass, Pill } from "@/components/ui";
 import { caseFileText } from "@/lib/case-file";
+import { allCreditPositions } from "@/lib/credits";
 import { downloadBlob } from "@/lib/download";
 import { LoopSteps } from "@/components/loop-steps";
 import { loopStage } from "@/lib/loop";
@@ -186,7 +187,7 @@ export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another
         {r.status !== "dismissed" && (f.applied.gt(0) || f.received.gt(0)) && <CorrectionForm key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
 
         {r.sentMessage && <Disclosure title="Message you sent" subtitle="As it was when you recorded it"><p className="text-sm break-words whitespace-pre-wrap">{r.sentMessage}</p></Disclosure>}
-        <Button onClick={() => downloadBlob(caseFileText(r, app.invoices.find((i) => i.id === r.invoiceId), audits[r.invoiceId ?? ""]?.findings.find((x) => x.id === r.findingId)), "overbill-case.txt", "text/plain")}>Download case evidence</Button>
+        <Button onClick={() => downloadBlob(caseFileText(r, app.invoices.find((i) => i.id === r.invoiceId), audits[r.invoiceId ?? ""]?.findings.find((x) => x.id === r.findingId), allCreditPositions(app).filter((p) => r.invoiceId && p.related?.id === r.invoiceId && !p.credit.voided)), "overbill-case.txt", "text/plain")}>Download case evidence</Button>
         {!done && <Disclosure title="Other wordings" subtitle="The same ask in another tone"><ToneExport r={r} sender={userName} /></Disclosure>}
         <ShareProof r={r} />
         {act && (

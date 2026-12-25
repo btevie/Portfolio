@@ -1,4 +1,5 @@
 import { D } from "../audit/money";
+import { fuseReadings } from "../engine/belief";
 import { looseRead } from "./loose";
 import { scoreOcr } from "./ocr-clean";
 import { clusterRows, type OcrWord } from "./ocr-layout";
@@ -49,22 +50,42 @@ function dice(a: string, b: string): number {
   return (2 * inter) / (a.length - 1 + b.length - 1);
 }
 
-export interface Fused { text: string; chosen: string; notes: string[]; words: OcrWord[] }
+export interface Fused { text: string; chosen: string; notes: string[]; words: OcrWord[]; /** Rows whose amount the reads contradict each other on. */ disputed: string[] }
+
+/** The amount at the end of a row in minor units, or null. */
+const endAmount = (row: string): string | null => {
+  const m = /(?:^|\s)[€$£]?\s?(-?\d[\d.,]*[.,]\d{2})\s?(?:[€$£]|EUR|USD|GBP)?\s*$/.exec(row);
+  const v = m ? money(m[1].replace(/^-/, "")) : null;
+  return v ? `${m![1].startsWith("-") ? "-" : ""}${v.times(100).toFixed(0)}` : null;
+};
 
 export function fuseHypotheses(hyps: Hypothesis[], cur = "EUR"): Fused {
   const usable = hyps.filter((h) => h.text.trim());
-  if (!usable.length) return { text: "", chosen: "", notes: [], words: [] };
+  if (!usable.length) return { text: "", chosen: "", notes: [], words: [], disputed: [] };
   const rank = (h: Hypothesis) => scoreOcr(h.text) + meanConfidence(h.words) * 0.4 + consistency(h.text, cur) * 40;
   const ranked = [...usable].sort((a, b) => rank(b) - rank(a));
   const best = ranked[0];
-  if (ranked.length === 1) return { text: best.text, chosen: best.label, notes: [], words: best.words };
+  if (ranked.length === 1) return { text: best.text, chosen: best.label, notes: [], words: best.words, disputed: [] };
 
   const base = rowsFor(best.words);
-  if (!base.length) return { text: best.text, chosen: best.label, notes: [], words: best.words };
+  if (!base.length) return { text: best.text, chosen: best.label, notes: [], words: best.words, disputed: [] };
   const others = ranked.slice(1).map((h) => rowsFor(h.words));
   let swapped = 0;
+  const disputed: string[] = [];
   const fusedRows = base.map((row) => {
     if (!/\d/.test(row.text)) return row;
+    // Every read's amount for this row is weighed. A read that has the same amount on any similar row agrees: look-alike rows ("seat 1", "seat 2") must not dispute each other.
+    const mine = endAmount(row.text);
+    if (mine !== null) {
+      const readings = [{ value: mine, weight: row.conf }];
+      for (const rows of others) {
+        const like = rows.map((r) => ({ r, d: dice(row.key, r.key), v: endAmount(r.text) })).filter((x) => x.d >= 0.6 && x.v !== null).sort((a, b) => b.d - a.d);
+        const same = like.find((x) => x.v === mine) ?? like[0];
+        if (same) readings.push({ value: same.v!, weight: same.r.conf });
+      }
+      // The row is left as the best read has it and named for the person: two readings are never blended into a third.
+      if (new Set(readings.map((x) => x.value)).size > 1 && fuseReadings(readings).verdict === "review") { disputed.push(row.text); return row; }
+    }
     let pick = row;
     for (const rows of others) {
       const m = rows.map((r) => ({ r, d: dice(row.key, r.key) })).sort((a, b) => b.d - a.d)[0];
@@ -76,8 +97,8 @@ export function fuseHypotheses(hyps: Hypothesis[], cur = "EUR"): Fused {
   });
   const fusedText = fusedRows.map((r) => r.text).join("\n");
   // The fusion must not make things worse: keep it only if its numbers are at least as self-consistent as the best single read.
-  if (swapped && consistency(fusedText, cur) >= consistency(best.text, cur)) return { text: fusedText, chosen: `${best.label}+fusion`, notes: [`${swapped} row${swapped === 1 ? "" : "s"} taken from a second read of the image because it was clearer.`], words: best.words };
-  return { text: best.text, chosen: best.label, notes: [], words: best.words };
+  if (swapped && consistency(fusedText, cur) >= consistency(best.text, cur)) return { text: fusedText, chosen: `${best.label}+fusion`, notes: [`${swapped} row${swapped === 1 ? "" : "s"} taken from a second read of the image because it was clearer.`], words: best.words, disputed };
+  return { text: best.text, chosen: best.label, notes: [], words: best.words, disputed };
 }
 
 /**

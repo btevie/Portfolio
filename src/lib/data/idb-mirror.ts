@@ -10,6 +10,9 @@ const DB = "overbill";
 const STORE = "mirror";
 const KEY = "state";
 const REV_KEY = "state-revision";
+// Kept in localStorage because it can be read and written with nothing awaited, and every tab sees it at once.
+const WIPED_KEY = "overbill:wiped-at";
+const wipedAt = (): string | null => { try { return localStorage.getItem(WIPED_KEY); } catch { return null; } };
 
 const open = () => new Promise<IDBDatabase>((resolve, reject) => {
   const req = indexedDB.open(DB, 1);
@@ -50,7 +53,7 @@ let askedPersist = false;
 
 /** Debounced so a burst of edits writes once. Failures are ignored: the mirror is a safety net, not the source of truth. */
 let revision = 0;
-const stamp = () => `${Date.now().toString(36).padStart(10, "0")}-${(revision++).toString(36)}`;
+const stamp = () => `${Date.now().toString(36).padStart(10, "0")}-${(revision++).toString(36).padStart(6, "0")}`;
 
 export function mirrorSave(json: string): void {
   if (!mirrorSupported()) return;
@@ -77,6 +80,7 @@ export async function mirrorClear(keepDays = false): Promise<boolean> {
   // Delete the snapshot and advance the revision in one transaction. A save that another tab queued before this moment carries an
   // older stamp, so writeNewest rejects it; a genuinely newer save still wins.
   const deletedAt = stamp();
+  if (!keepDays) { try { localStorage.setItem(WIPED_KEY, deletedAt); } catch { /* storage blocked */ } } // before anything is deleted, so a pending daily copy sees it
   try {
     const db = await open();
     try {
@@ -120,12 +124,25 @@ const KEEP_DAYS = 7;
 const DAY_KEY = "days";
 
 /** One rolling copy per day (the last 7), so a bad edit or restore can be undone. Held as one record, so it is cleared in one write. */
-/** False when the copy could not be written. */
+/** False when the copy could not be written. A copy asked for before the data was wiped (lock turned on, erase) is dropped, not written back. */
 export async function mirrorSnapshot(json: string, day: string): Promise<boolean> {
   if (!mirrorSupported()) return false;
+  const before = wipedAt(); // read at the moment of the call: a wipe from here on, in any tab, drops this copy
   try {
-    const all = (await kvGet<{ day: string; json: string }[]>(DAY_KEY)) ?? [];
-    await kvSet(DAY_KEY, [{ day, json }, ...all.filter((d) => d.day !== day)].slice(0, KEEP_DAYS));
+    const db = await open();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const t = db.transaction(STORE, "readwrite");
+        const store = t.objectStore(STORE);
+        const days = store.get(DAY_KEY);
+        days.onsuccess = () => {
+          if (wipedAt() !== before) return;
+          store.put([{ day, json }, ...((days.result as { day: string; json: string }[] | undefined) ?? []).filter((d) => d.day !== day)].slice(0, KEEP_DAYS), DAY_KEY);
+        };
+        t.oncomplete = () => resolve();
+        t.onabort = () => reject(t.error ?? new Error("IndexedDB transaction aborted"));
+      });
+    } finally { db.close(); }
     dailyOk = true; report();
     return true;
   } catch (e) { noteWriteFailure(e); dailyOk = false; report(); return false; }

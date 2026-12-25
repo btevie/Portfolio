@@ -1,11 +1,12 @@
 import { MAX_INPUT_CHARS } from "./limits";
 import { assertFileSize, HARD_MAX_PDF_PAGES, withDeadline } from "./deadline";
-import { canonicalizeText } from "./sanitize";
+import { canonicalizeText, HIDDEN_TEXT_NOTE, hasSuspiciousHidden } from "./sanitize";
 import type { Currency } from "../types";
 import { parseCsv, parseText } from "./parsers";
 import { absoluteAmounts, isCreditDocument } from "./credit";
 import { parseEmlSandboxed } from "./sandbox-parser";
 import { pdfLinesToText } from "./pdf-layout";
+import { stitchPages } from "./stitch-pages";
 import { hasTextLayer, MAX_PDF_PAGES, PdfPageLimitError, pdfToImages, readPdf, type PdfRead } from "./pdf";
 import { segmentPdf } from "./multi-invoice";
 import { analyzePages, groupLabel, missingPageNote, type PdfInvoiceGroup } from "./pdf-pages";
@@ -15,12 +16,16 @@ import { layerNotes, type LayerRisk } from "./text-layer-guard";
 import { pickInvoiceXml } from "../ingest/hybrid-pdf";
 import { withBoundLines } from "./column-bind";
 import { ocrRead } from "./ocr";
+import { crossChecked, needsSecondReading } from "./cross-modal";
 import { applyArithmeticRepair } from "./ocr-arithmetic";
 import { decimalShiftFlags } from "./ocr-guards";
 import { findContractEnd } from "../contract-end";
 import { lastOcrRepairs } from "./ocr-clean";
 import { reconcile } from "./reconcile";
 import { quarantineReason } from "./quarantine";
+import { SCAN_HOLD_DPI, textlessPages } from "./capture-quality";
+import { holdOnAnchors } from "./critical-anchors";
+import { layoutPrint, metadataAdvisories } from "./reissue-signals";
 import { isMedicalText } from "./medical-text";
 import { MAX_PAYLOAD_CHARS } from "../niche/types";
 import { eInvoiceToExtracted, looksLikeEInvoice, parseEInvoice } from "../audit/domains/einvoice";
@@ -76,6 +81,34 @@ function parseOcr(text: string, rows: string[], cur: Currency, bound?: string[])
   }
 }
 
+/** Rows the reads of one image contradict each other on go to the person, named. No figure is chosen for them by blending. */
+const withDisputed = (e: ExtractedInvoice, rows?: string[]): ExtractedInvoice => (rows?.length ? { ...e, lowConfidence: [...new Set([...e.lowConfidence, "total" as const])], notes: [...rows.slice(0, 5).map((r) => `Two reads of the image disagree on the amount in "${r.slice(0, 80)}". Check it against the original.`), ...(e.notes ?? [])] } : e);
+
+/** A doubt about the photo comes first: it is why every figure below needs checking. */
+const withPhotoWarnings = (e: ExtractedInvoice, warnings?: string[]): ExtractedInvoice => (warnings?.length ? { ...e, notes: [...warnings, ...(e.notes ?? [])], held: [...new Set([...(e.held ?? []), "currency" as const])], lowConfidence: [...new Set([...e.lowConfidence, "currency" as const])] } : e);
+
+const unreadNote = (pages: number[]) => `Held for review: page ${pages.join(", ")} has no selectable text (a scan or a picture), so anything charged there was not read.`;
+
+/** A scanned PDF: how sharp the scan inside it really is, and what the file says about itself. */
+function withScanSignals(e: ExtractedInvoice, r: PdfRead): ExtractedInvoice {
+  const advisories = metadataAdvisories(r.meta), low = r.scanDpi !== undefined && r.scanDpi < SCAN_HOLD_DPI;
+  const out = advisories.length ? { ...e, advisories } : e;
+  return low ? withPhotoWarnings(out, [`Held for review: this scan is only about ${r.scanDpi} DPI, so decimal points and minus signs may be unreliable. Rescan at 300 DPI if you can.`]) : out;
+}
+
+/** What the PDF file itself says: unread pages are a reason to confirm; dates, tools and layout are advice only. */
+function withPdfSignals(e: ExtractedInvoice, r: PdfRead): ExtractedInvoice {
+  const unread = textlessPages(r.pages), advisories = metadataAdvisories(r.meta), print = layoutPrint(r.pageLines);
+  const out = { ...e, ...(print ? { layoutPrint: print } : {}), ...(advisories.length ? { advisories } : {}) };
+  return unread.length ? { ...out, notes: [unreadNote(unread), ...(out.notes ?? [])], held: [...new Set([...(out.held ?? []), "total" as const])], lowConfidence: [...new Set([...out.lowConfidence, "total" as const])] } : out;
+}
+
+/** What the page hides or shows differently from what is read. A serious one means the total has to be confirmed. */
+function withRisks(e: ExtractedInvoice, risks: readonly LayerRisk[]): ExtractedInvoice {
+  if (!risks.length) return e;
+  return { ...e, notes: [...layerNotes(risks), ...(e.notes ?? [])], lowConfidence: highRisk(risks) ? [...new Set([...e.lowConfidence, "total" as const])] : e.lowConfidence };
+}
+
 /** The pages of a PDF are read once, however many steps look at them. */
 const pdfReads = new WeakMap<ArrayBuffer, Promise<PdfRead>>();
 function readPdfOnce(data: ArrayBuffer): Promise<PdfRead> {
@@ -84,6 +117,8 @@ function readPdfOnce(data: ArrayBuffer): Promise<PdfRead> {
   return p;
 }
 const visibleText = (lines: string[]) => canonicalizeText(pdfLinesToText(lines));
+/** The pages of one invoice as a single table. */
+const stitchedText = (pageLines: string[][]) => pdfLinesToText(stitchPages(pageLines).lines);
 const dualNotes = (c: DualCheck) => c.items.filter((i) => i.status === "mismatch").map((i) => `Check this first: ${i.note}`);
 const highRisk = (r: readonly LayerRisk[]) => r.some((x) => x.level === "high");
 
@@ -122,6 +157,17 @@ function readHybrid(r: PdfRead): ExtractedInvoice | null {
   }
 }
 
+/** Large or doubtful bills are also read from a picture of the page, and a disagreement goes to review. */
+async function secondRead(read: ExtractedInvoice, risks: number, data: ArrayBuffer): Promise<ExtractedInvoice> {
+  if (typeof document === "undefined" || !needsSecondReading(read, risks)) return read;
+  try {
+    const seen = await ocrRead(await withDeadline(pdfToImages(data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
+    return crossChecked(read, seen.text);
+  } catch {
+    return { ...read, notes: [...(read.notes ?? []), "A second reading of the page did not finish, so this bill was read from its text only."] };
+  }
+}
+
 /** A PDF with a text layer is read directly; a scan is drawn and read with OCR, then every field must be confirmed. */
 async function extractPdf(data: ArrayBuffer, cur: Currency): Promise<ExtractedInvoice> {
   // The same size and time limits as a PDF dropped directly: an attachment inside an email is just as untrusted.
@@ -133,11 +179,12 @@ async function extractPdf(data: ArrayBuffer, cur: Currency): Promise<ExtractedIn
     const groups = analyzePages(r.pages);
     assertPageLimit(groups);
     if (groups.length > 1) throw new Error(`This PDF holds ${groups.length} invoices (${groups.map(groupLabel).join("; ")}). Add it on the Check a bill screen to check each one on its own.`);
-    const read = withPageNotes(withCredit(visibleText(r.pageLines.flat()), (t) => parseText(t, cur, "pdf")), groups[0]);
-    return r.risks.length ? { ...read, notes: [...layerNotes(r.risks), ...(read.notes ?? [])], lowConfidence: highRisk(r.risks) ? [...new Set([...read.lowConfidence, "total" as const])] : read.lowConfidence } : read;
+    const text = stitchedText(r.pageLines);
+    const read = { ...withPageNotes(withCredit(canonicalizeText(text), (t) => parseText(t, cur, "pdf")), groups[0]), rawText: text.slice(0, MAX_TEXT_CHARS), pages: r.pages };
+    return secondRead(withPdfSignals(withRisks(read, r.risks), r), r.risks.length, data);
   }
   const o = await ocrRead(await withDeadline(pdfToImages(data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
-  return { ...parseOcr(canonicalizeText(o.text), o.rows, cur, o.bound), ocrConfidence: o.confidence };
+  return withScanSignals(withPhotoWarnings(withDisputed({ ...parseOcr(canonicalizeText(o.text), o.rows, cur, o.bound), ocrConfidence: o.confidence }, o.disputed), o.warnings), r);
 }
 
 export interface PdfPart { label: string; pages: number[]; text: string; notes: string[]; incomplete: boolean }
@@ -156,9 +203,10 @@ export async function splitPdfInvoices(data: ArrayBuffer): Promise<PdfPart[] | n
   const seg = segmentPdf(r.pages), groups = seg.segments.map((s) => s.group);
   if (groups.length < 2) return null;
   assertPageLimit(groups);
+  const unread = textlessPages(r.pages);
   return groups.map((g, i) => {
     const note = missingPageNote(g, i, groups.length);
-    return { label: groupLabel(g), pages: g.pages, text: visibleText(g.text.split("\n")), notes: [`${groupLabel(g)}: one of ${groups.length} invoices found in this file.`, ...(seg.summaryPages.length ? [`Page ${seg.summaryPages.join(", ")} is a statement summary that repeats these invoices; it was left out so nothing is counted twice.`] : []), ...(note ? [note] : [])], incomplete: !!note };
+    return { label: groupLabel(g), pages: g.pages, text: canonicalizeText(stitchedText(g.pages.map((n) => r.pageLines[n - 1]))), notes: [`${groupLabel(g)}: one of ${groups.length} invoices found in this file.`, ...(seg.summaryPages.length ? [`Page ${seg.summaryPages.join(", ")} is a statement summary that repeats these invoices; it was left out so nothing is counted twice.`] : []), ...(note ? [note] : []), ...(unread.length ? [unreadNote(unread)] : [])], incomplete: !!note || unread.length > 0 };
   });
 }
 
@@ -177,12 +225,15 @@ let mailWarnings: string[] = [];
 async function extractOne(input: ExtractionInput, ctx: { defaultCurrency: Currency; medical?: boolean }): Promise<ExtractedInvoice> {
   lastText = ""; mailWarnings = [];
   {
-    const read = await extractCore(input, ctx);
+    const core = await extractCore(input, ctx);
+    // Figures read exactly from a CSV or an invoice's own XML are not second-guessed against page text.
+    const read = core.method === "csv" || core.payloads ? core : holdOnAnchors(core, core.rawText ?? lastText);
     // Before anything is audited: merged documents are refused, not reconciled. A CSV has its own one-currency-per-bill rule.
     const text = read.method === "csv" ? "" : read.rawText ?? lastText;
     const refused = text ? quarantineReason(unquoted(text), Boolean(ctx.medical || read.medical || isMedicalText(text))) : null;
     if (refused) throw new Error(refused);
-    const notes = [...new Set([...mailWarnings, ...(read.notes ?? [])])];
+    const hidden = [input.kind === "text" ? input.text : input.text ?? "", read.rawText ?? ""].some(hasSuspiciousHidden);
+    const notes = [...new Set([...(hidden ? [HIDDEN_TEXT_NOTE] : []), ...mailWarnings, ...(read.notes ?? [])])];
     const out = notes.length ? { ...read, notes } : read;
     const contractEnd = out.contractEnd ?? findContractEnd(lastText);
     const base = contractEnd ? { ...out, contractEnd } : out;
@@ -259,20 +310,21 @@ async function extractCore(input: ExtractionInput, ctx: { defaultCurrency: Curre
     if (!hasTextLayer(r.pages)) {
       // A scan: draw the pages and read them with OCR, then insist on confirmation.
       const scanned = await ocrRead(await withDeadline(pdfToImages(input.data, Math.min(HARD_MAX_PDF_PAGES, 5)), "PDF"));
-      return { ...parseOcr(canonicalizeText(scanned.text), scanned.rows, ctx.defaultCurrency, scanned.bound), ocrConfidence: scanned.confidence, rawText: scanned.text.slice(0, MAX_TEXT_CHARS) };
+      return withScanSignals(withPhotoWarnings(withDisputed({ ...parseOcr(canonicalizeText(scanned.text), scanned.rows, ctx.defaultCurrency, scanned.bound), ocrConfidence: scanned.confidence, rawText: scanned.text.slice(0, MAX_TEXT_CHARS) }, scanned.disputed), scanned.warnings), r);
     }
     // The file opened: anything wrong with its contents is the user's to fix, so it must never be replaced by demo data.
     const groups = analyzePages(r.pages);
     assertPageLimit(groups);
     if (groups.length > 1) throw new Error(`This PDF holds ${groups.length} invoices (${groups.map(groupLabel).join("; ")}). Add it on the Check a bill screen to check each one on its own.`);
-    const text = pdfLinesToText(r.pageLines.flat());
-    return withPageNotes({ ...withCredit(canonicalizeText(text), (t) => parseText(t, ctx.defaultCurrency, "pdf")), rawText: text.slice(0, MAX_TEXT_CHARS) }, groups[0]);
+    const text = stitchedText(r.pageLines);
+    const read = withRisks(withPdfSignals(withPageNotes({ ...withCredit(canonicalizeText(text), (t) => parseText(t, ctx.defaultCurrency, "pdf")), rawText: text.slice(0, MAX_TEXT_CHARS), pages: r.pages }, groups[0]), r), r.risks);
+    return secondRead(read, r.risks.length, input.data);
   }
   if (IMAGE.test(input.name) && input.data) {
     const pages = [{ name: input.name, data: input.data }, ...(input.more ?? [])];
     for (const p of pages) assertFileSize(p.data.byteLength);
     const o = await ocrRead(pages.map((p) => new Blob([p.data], { type: /\.png$/i.test(p.name) ? "image/png" : /\.webp$/i.test(p.name) ? "image/webp" : "image/jpeg" })));
-    return { ...parseOcr(canonicalizeText(o.text), o.rows, ctx.defaultCurrency, o.bound), ocrConfidence: o.confidence, rawText: o.text.slice(0, MAX_TEXT_CHARS) };
+    return withPhotoWarnings(withDisputed({ ...parseOcr(canonicalizeText(o.text), o.rows, ctx.defaultCurrency, o.bound), ocrConfidence: o.confidence, rawText: o.text.slice(0, MAX_TEXT_CHARS) }, o.disputed), o.warnings);
   }
   throw new Error("This file type can't be read. Use a PDF, photo, CSV or saved email, or paste the text.");
 }

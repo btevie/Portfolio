@@ -11,6 +11,7 @@ import { isCurrency } from "../currencies";
 import { D, sum } from "../audit/money";
 import { splitLabelled } from "./split-labelled";
 import { ROLLUP_LABEL, solveLineSubsetSum } from "../audit/reconcile-math";
+import { solveBudget } from "../audit/escalation";
 
 const MONEY =/^[-(]?[€$£¥]?\d[\d.,]*\)?$/;
 const KEYWORD = /^(sub\s*-?\s*total|total(?:\s+due)?|amount\s+due|balance\s+due|grand\s+total|tax|vat|gst|discount|shipping|payment|invoice|date|due|currency|bill\s+to|ship\s+to|page|subtotaal|totaal|te\s+betalen|btw|korting|factuur\w*|vervaldatum|datum|zwischensumme|gesamt\w*|mwst|rechnung\w*|rabatt)\b/i;
@@ -85,7 +86,7 @@ export function pdfLinesToText(inputLines: string[]): string {
   const lines = rawLines.flatMap((r) => splitLabelled(r)).map((l) => normalizeSignMarkers(clean(l))).filter(Boolean);
   const out: string[] = [];
   const seen = new Set<string>();
-  const taxRates: string[] = [], taxAmounts: string[] = [];
+  const taxRates: string[] = [], taxAmounts: string[] = [], ratedAmounts: string[] = [];
   const put = (k: string, v: string) => { if (!seen.has(k) && v) { seen.add(k); out.push(`${k}: ${v}`); } };
 
   for (const l of lines) {
@@ -94,6 +95,7 @@ export function pdfLinesToText(inputLines: string[]): string {
     if (tax && (tax[1] || tax[2])) {
       if (tax[1]) taxRates.push(tax[1].replace(",", "."));
       if (tax[2]) taxAmounts.push(stripMoney(tax[2]));
+      if (tax[1] && tax[2]) ratedAmounts.push(stripMoney(tax[2]));
       continue;
     }
     const receipt = /^(?:bon|kassabon|receipt)\s*(?:no\.?|nr\.?|#)?\s*[:#]?\s*(\d[\w-]*)(?:\s+(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}))?\s*$/i.exec(l);
@@ -120,7 +122,7 @@ export function pdfLinesToText(inputLines: string[]): string {
       break;
     }
     if (matched) continue;
-    const times = /^(.*?[A-Za-z].*?)\s+(\d+(?:[.,]\d+)?)\s*[x×]\s*([€$£]?\s?\d[\d.,]*)\s+([€$£]?\s?\d[\d.,]*)$/i.exec(l);
+    const times = /^(.*?[A-Za-z].*?)\s+(\d+(?:[.,]\d+)?)\s*[x×]\s*([€$£]?\s?\d[\d.,]*)\s+(?:=\s*)?([€$£]?\s?\d[\d.,]*)$/i.exec(l);
     if (times) { out.push(`${times[1]} | ${times[2]} | ${stripMoney(times[3])} | ${stripMoney(times[4])}`); continue; }
     // Item row: description then 3 numbers (qty, unit, total), or 2 equal numbers (qty 1).
     const [desc, nums] = splitTrailingNumbers(l);
@@ -138,6 +140,11 @@ export function pdfLinesToText(inputLines: string[]): string {
   }
   dropRollupRows(out);
   // Several tax lines (VAT 9% and VAT 21%): add the amounts and do not apply any single rate to every item.
+  // A tax row with no rate that equals the rated rows together is their total, not a further tax.
+  if (ratedAmounts.length && taxAmounts.length > ratedAmounts.length) {
+    const rated = sum(ratedAmounts.map(toDecimal)), at = taxAmounts.findIndex((v) => !ratedAmounts.includes(v) && toDecimal(v).eq(rated));
+    if (at >= 0) taxAmounts.splice(at, 1);
+  }
   if (taxAmounts.length) put("Tax", taxAmounts.length > 1 ? sum(taxAmounts.map(toDecimal)).toFixed(2) : taxAmounts[0]);
   if (taxRates.length && new Set(taxRates).size === 1) put("Tax rate", taxRates[0]);
   if (lines.some((l) => /^(credit\s*(note|memo))\b/i.test(l) && !/\d/.test(l))) out.unshift("Type: credit note");
@@ -182,9 +189,10 @@ const ROW = /^(.*?) \| ([^|]+) \| ([^|]+) \| ([^|]+)$/;
  */
 function dropRollupRows(out: string[]) {
   const rows = out.map((l, i) => { const m = ROW.exec(l); return m ? { i, desc: m[1], total: toDecimal(m[4]).toFixed(2) } : null; }).filter((r): r is { i: number; desc: string; total: string } => r !== null);
-  const drop = new Set<number>();
+  const drop = new Set<number>(), spend = solveBudget();
   for (const r of rows) {
-    if (!ROLLUP_LABEL.test(r.desc)) continue;
+    // Past the budget a rollup row stays in, the total then does not add up, and the bill is held for the person.
+    if (!ROLLUP_LABEL.test(r.desc) || !spend()) continue;
     const others = rows.filter((o) => o.i !== r.i && !drop.has(o.i) && !ROLLUP_LABEL.test(o.desc));
     const target = Math.round(Number(r.total) * 100);
     const match = solveLineSubsetSum(others.map((o) => ({ id: String(o.i), description: o.desc, quantity: "1", unitPrice: o.total, total: o.total, kind: "item" as const })), target, 0);

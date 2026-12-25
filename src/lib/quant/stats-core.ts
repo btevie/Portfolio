@@ -4,7 +4,7 @@
  * stays in Decimal strings and is never produced by anything in this file.
  */
 
-import { neumaierSum, welford } from "../../quant/level19/stable";
+import { neumaierSum, welford } from "./sums";
 
 /** mulberry32: a tiny seeded generator. Same seed, same sequence, on every machine. */
 export function rng(seed: number): () => number {

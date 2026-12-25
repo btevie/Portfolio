@@ -3,6 +3,8 @@
  * unit-tested; only the last function touches a canvas. Order: triage (blur/contrast) -> crop UI bars -> deskew -> upscale
  * -> three complementary reads (adaptive threshold, CLAHE + unsharp, and the inverse for dark-mode screenshots).
  */
+import { assessCapture, retakeMessage } from "./capture-quality";
+
 export interface Gray { data: Uint8ClampedArray; w: number; h: number }
 
 export const makeGray = (w: number, h: number, fill = 255): Gray => ({ data: new Uint8ClampedArray(w * h).fill(fill), w, h });
@@ -54,6 +56,17 @@ export interface Triage { sharpness: number; contrast: number; mean: number; dar
 
 export const BLUR_MESSAGE = "Image is too blurry to read numbers reliably. Try zooming in on the itemized section, or take a closer photo in brighter light.";
 export const LOW_CONTRAST_MESSAGE = "This image is too dark or washed out to read numbers reliably. Retake it in brighter light with the page flat, or zoom in on the itemized section.";
+
+export const RETAKE_ADVICE = "Retake it closer and flat, or crop to the charges, and check every amount and sign against the paper.";
+
+/**
+ * Readable enough to try, but not to trust a decimal point or a minus sign: they are a few pixels each, and blur, faint print, a tilted
+ * page or a small photo loses them first. `longSide` is the photo's own size before any upscaling.
+ */
+export function qualityWarnings(t: Pick<Triage, "sharpness" | "contrast">, skew: number, longSide: number): string[] {
+  const why = assessCapture({ ...t, skew, longSide }).filter((r) => r.decision === "hold").map((r) => r.why);
+  return why.length ? [`Held for review. Decimal points and minus signs may be unreliable on this photo: ${why.join(", ")}. ${RETAKE_ADVICE}`] : [];
+}
 
 /** Fails closed: an image whose digits cannot be told apart is refused rather than guessed. Thresholds are for an 800 px measurement. */
 export function triage(g: Gray): Triage {
@@ -228,11 +241,13 @@ export function buildPasses(source: Gray): PreparedPasses {
 const MAX_PIXELS = 16_000_000;
 
 /** Decodes, upscales small screenshots 2x-3x (bicubic-quality canvas smoothing), runs the pipeline and returns PNG blobs per pass. */
-export async function preprocessForOcr(source: Blob, rotate: 0 | 90 | 180 | 270 = 0): Promise<{ passes: { label: OcrPass["label"]; blob: Blob }[]; triage: Triage; skew: number; scale: number; width: number; height: number }> {
+export async function preprocessForOcr(source: Blob, rotate: 0 | 90 | 180 | 270 = 0): Promise<{ passes: { label: OcrPass["label"]; blob: Blob }[]; triage: Triage; skew: number; scale: number; width: number; height: number; warnings: string[] }> {
   let bmp: ImageBitmap;
   try { bmp = await createImageBitmap(source, { imageOrientation: "from-image" }); } catch { bmp = await createImageBitmap(source); }
   try {
     const long = Math.max(bmp.width, bmp.height);
+    const retake = retakeMessage(assessCapture({ sharpness: Infinity, contrast: Infinity, skew: 0, longSide: long }));
+    if (retake) throw new VisionRejected(retake);
     // < 1200 px wide: upscale 2x (3x when tiny) so small receipt fonts become several pixels tall.
     let scale = bmp.width < 600 ? 3 : bmp.width < 1200 ? 2 : long > 2400 ? 2400 / long : 1;
     scale = Math.min(scale, Math.sqrt(MAX_PIXELS / (bmp.width * bmp.height)));
@@ -257,6 +272,6 @@ export async function preprocessForOcr(source: Blob, rotate: 0 | 90 | 180 | 270 
       cx.putImageData(out, 0, 0);
       passes.push({ label: p.label, blob: await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't prepare the image."))), "image/png")) });
     }
-    return { passes, triage: prepared.triage, skew: prepared.skew, scale, width: w, height: h };
+    return { passes, triage: prepared.triage, skew: prepared.skew, scale, width: w, height: h, warnings: qualityWarnings(prepared.triage, prepared.skew, long) };
   } finally { bmp.close(); }
 }

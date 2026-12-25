@@ -17,6 +17,7 @@
   "expectedVendor": "Northgate Hosting Demo",
   "expectedDate": "2026-11-12",
   "expectedCurrency": "EUR",
+  "expectedNumber": "NG-20931",
   "tags": [
     "ocr-noise"
   ],

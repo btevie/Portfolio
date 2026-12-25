@@ -49,3 +49,30 @@ describe("HARBORVIEW INV-2026-00412", () => {
     expect(looksMedical("Harborview Fiber", ["Fiber broadband", "Router surgery-grade uptime, clinic tier"])).toBe(false);
   });
 });
+
+describe("HARBORVIEW INV-2026-00412: cross-check of the two passes", () => {
+  it("has nothing to report when the bill adds up", () => {
+    expect(read(rows).conflicts).toBeUndefined();
+  });
+  it("names the row when the figures do not add up", () => {
+    const r = read(rows.replace("HKD 476.00", "HKD 576.00"));
+    expect(r.conflicts).toMatchObject({ residual: "100.00" });
+    expect(r.lines).toHaveLength(3);
+  });
+  it("names the row the two passes read differently", () => {
+    const r = read(`Fibre cabling   1 250.00\nTotal Amount Due   HKD 1250.00`);
+    expect(r.conflicts?.rows).toContainEqual(expect.objectContaining({ kind: "passes_disagree", row: 6 }));
+  });
+  it("does not take payment terms for a subtotal, or a payment date for a due date", () => {
+    const r = read(`Payment terms: net 30\nPaid (betaald) 2026-10-01\n${rows}`);
+    expect(r.subtotal).toBe("531.00");
+    expect(r.dueDate).toBe("");
+  });
+  it("needs a clinical signal before calling a bill medical", () => {
+    expect(looksMedical("Harborview Car Clinic", ["Brake pads"])).toBe(false);
+    expect(looksMedical("Dr. Martens", ["Boots", "Laces"])).toBe(false);
+    expect(looksMedical("SafeDrive Insurance", ["Deductible"])).toBe(false);
+    expect(looksMedical("Acme", ["99214 Office visit, established patient"])).toBe(true);
+    expect(looksMedical("Tandartspraktijk De Linde", ["Periodiek mondonderzoek"])).toBe(true);
+  });
+});

@@ -1,3 +1,8 @@
+import { caseFileText } from "./case-file";
+import type { CreditPosition } from "./credits";
+import { triageQueue } from "./insights/triage";
+import { createSeedState } from "./data/seed";
+import { D, formatMoney } from "./audit/money";
 import { describe, expect, it } from "vitest";
 import { debitIncreases, parseBankCsv } from "./direct-debit";
 import { parseStatement, vendorCurrency } from "./recon/reconcile";
@@ -47,5 +52,22 @@ describe("later letters", () => {
     const prior = { events: [], recoveredAmount: "10.00", appliedAmount: "0.00" } as unknown as import("./types").RecoveryRecord;
     const letter = stageLetter("day14", inv, finding, "A", prior, "2026-02-01");
     expect(letter?.body).toContain("20.00");
+  });
+});
+
+describe("case evidence and the one review screen", () => {
+  it("lists a linked credit note without adding it to the case figures", () => {
+    const r = { id: "c", vendorId: "v", vendorName: "Vendor", title: "Charge", amount: "50.00", currency: "EUR", status: "disputed", notes: "", createdAt: "2026-01-01", updatedAt: "2026-01-01" } as const;
+    const credit = { credit: { number: "CN-1", date: "2026-02-01", total: "20.00", currency: "EUR" }, settled: D("0") } as unknown as CreditPosition;
+    const text = caseFileText(r, undefined, undefined, [credit]);
+    expect(text).toContain("CN-1");
+    expect(text).toContain(`Still outstanding: ${formatMoney("50.00", "EUR")}`);
+    expect(caseFileText(r)).not.toContain("Credit notes");
+  });
+  it("queues a paid bill only while something on it is flagged, ahead of clean bills", () => {
+    const s = createSeedState();
+    const paid = s.invoices.find((i) => i.paymentStatus === "paid" && !i.isCredit && !i.voided)!;
+    expect(triageQueue(s, "2026-12-01").some((i) => i.id === paid.id)).toBe(false);
+    expect(triageQueue(s, "2026-12-01", new Set([paid.id]))[0].id).toBe(paid.id);
   });
 });

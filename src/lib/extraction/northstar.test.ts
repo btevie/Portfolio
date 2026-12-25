@@ -95,3 +95,30 @@ describe("MED-2026-08419: numbered rows with money off, ending in a credit", () 
     expect(confirmedOf(["number", "dueDate", "total"], { number: " ", dueDate: "2026-12-18", total: "-56.50" })).toEqual(["dueDate", "total"]);
   });
 });
+
+describe("MED-2026-08419: cross-check of the two passes", () => {
+  it("has nothing to report on the clean bill, and no currency warning under an explicit header", () => {
+    const r = parseText(PRINTED, "EUR");
+    expect(r.conflicts).toBeUndefined();
+    expect(r.medical).toBe(true);
+    expect(r.notes!.join(" ")).not.toMatch(/not your usual|Needs Review/);
+  });
+
+  it("suggests the sign of the one adjustment that closes the gap, and changes no figure", () => {
+    const r = parseText(PRINTED.replace("8. Copay paid at visit -20.00", "8. Copay adjustment 20.00"), "EUR");
+    expect(r.lines.at(-1)!.total).toBe("20.00");
+    expect(r.conflicts).toMatchObject({ residual: "-40.00" });
+    expect(r.conflicts!.rows).toEqual([expect.objectContaining({ kind: "sign_hint", row: 13 })]);
+    expect(r.notes!.join(" ")).toContain('Needs Review: if "Copay adjustment" is -20.00 and not 20.00');
+  });
+
+  it("does not suggest a sign for a line that is not a credit or adjustment", () => {
+    const r = parseText(PRINTED.replace("8. Copay paid at visit -20.00", "8. Records handling 20.00"), "EUR");
+    expect(r.conflicts!.rows.filter((c) => c.kind === "sign_hint")).toEqual([]);
+  });
+
+  it.each(["-30.00", "30.00-", "(30.00)", "CR 30.00"])("reads the credit written as %s", (credit) => {
+    const r = parseText(`${HEAD}Office visit 100.00\nGoodwill ${credit}\nTotal Due: 70.00`, "EUR");
+    expect(reconcile(r)).toMatchObject({ status: "ok", difference: "0.00" });
+  });
+});

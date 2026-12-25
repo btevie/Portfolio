@@ -1,4 +1,6 @@
 "use client";
+import { useAudited } from "@/lib/data/hooks";
+import { overrideNote, ruleStats } from "@/lib/override-stats";
 import { HiddenWords } from "@/components/hidden-words";
 import { BackupExtras } from "@/components/insights/backup-extras";
 import { MutedChecks } from "@/components/insights/muted-checks";
@@ -10,7 +12,7 @@ import { getMoneyState } from "@/lib/money/store";
 import { leverageSnapshot } from "@/lib/leverage-store";
 import { markBackedUp, useBackupAge } from "@/lib/backup";
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlarmClock, ArrowLeft, Bell, BookOpen, CalendarClock, Download, FileText, FlaskConical, Keyboard, KeyRound, LifeBuoy, MessageCircle, ScrollText, ShieldCheck, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
 import { RULE_META } from "@/lib/audit/engine";
 import { openShortcuts } from "@/components/shortcuts";
@@ -102,6 +104,8 @@ function DataFacts({ invoices, sample }: { invoices: number; sample: number }) {
 
 export function SettingsView() {
   const s = useAppState();
+  const { audits } = useAudited();
+  const stats = useMemo(() => ruleStats(audits, s.decisions), [audits, s.decisions]);
   // Edits are kept as a draft over the stored profile, so the form shows persisted values once the store hydrates.
   const [draft, setDraft] = useState<Partial<typeof s.user>>({});
   const profile = { name: draft.name ?? s.user.name, company: draft.company ?? s.user.company, email: draft.email ?? s.user.email };
@@ -197,6 +201,7 @@ export function SettingsView() {
               {tab === "account" && (
                 <Group title="Display" description="How much room rows and cards take.">
                   <div className="p-4"><Segmented name="density" label="Table density" value={density} options={DENSITY_OPTIONS} onChange={(d) => { setDensity(d); saved(`Spacing set to ${d}.`); }} /></div>
+                  <div className="px-4"><Toggle id="details-open" label="Show full detail on bills" description="Opens “More details” on every bill. Anything held for review shows either way." checked={st.details === "open"} onChange={(on) => { actions.updateSettings({ details: on ? "open" : "folded" }); saved(on ? "Bills open with full detail." : "Details start folded."); }} /></div>
                 </Group>
               )}
 
@@ -213,7 +218,7 @@ export function SettingsView() {
 
                 <Group title="Your checks" description="Set up the way you want them. Turning a check off means it never flags anything.">
                   {RULE_META.map((r) => (
-                    <div key={r.id} className="px-4"><Toggle id={`rule-${r.id}`} label={r.name} description={r.description} checked={!st.disabledRules.includes(r.id)} onChange={(on) => toggleRule(r.id, on)} /></div>
+                    <div key={r.id} className="px-4"><Toggle id={`rule-${r.id}`} label={r.name} description={[r.description, overrideNote(stats[r.id])].filter(Boolean).join(" ")} checked={!st.disabledRules.includes(r.id)} onChange={(on) => toggleRule(r.id, on)} /></div>
                   ))}
                 </Group>
 

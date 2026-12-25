@@ -3,6 +3,8 @@ import type { Currency, InvoiceLineItem } from "../types";
 export type FieldKey = "vendorName" | "number" | "date" | "dueDate" | "currency" | "total";
 
 export interface ExtractedInvoice {
+  /** The person altered something on the confirm screen: an example bill then counts as their own. */
+  changed?: boolean;
   vendorName: string;
   number: string;
   date: string;
@@ -33,6 +35,11 @@ export interface ExtractedInvoice {
   payloads?: import("../niche/types").StructuredPayload[];
   /** Payment terms carried by a structured invoice ("2/10 net 30"), kept for the early-payment discount tracker. */
   paymentTerms?: string;
+  /** The earlier balance the bill prints (signed) and the payments it shows against it. Saved so the next bill can be checked. */
+  priorBalance?: string;
+  priorPayments?: string;
+  /** Rows to look at when the two passes over the text disagree or the figures do not add up. For the review screen; never saved. */
+  conflicts?: import("./two-pass").ConflictReport;
   /** What a forgiving read assumed, shown to the user so nothing guessed passes as certain. */
   notes?: string[];
   /** Set when the user confirms a review step: the fields that had been low-confidence. Kept so the audit can say so. */
@@ -43,6 +50,14 @@ export interface ExtractedInvoice {
   figuresConfirmed?: boolean;
   /** The text the figures were read from, shown beside the review form. Never saved with the invoice. */
   rawText?: string;
+  /** The text of each page, when the source is paged, so a figure can be traced to its page. Never saved with the invoice. */
+  pages?: string[];
+  /** Doubts raised by the capture and anchor checks: nothing but the person may clear these. */
+  held?: FieldKey[];
+  /** Shown to the person but never a doubt: PDF dates, editing tools, a changed layout. Never saved. */
+  advisories?: string[];
+  /** Hashes of the fixed wording of a PDF, saved so a reissued bill can be compared. */
+  layoutPrint?: string;
   /** How this was produced, shown to the user. */
   method: "mock-demo" | "csv" | "text" | "pdf" | "ocr";
 }

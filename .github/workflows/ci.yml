@@ -23,6 +23,7 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm test
+      - run: npm run score:accuracy -- --check
       # .npmrc sets ignore-scripts, so the prebuild step has to be called by name.
       - run: npm run build:sandbox
       - run: npm run build

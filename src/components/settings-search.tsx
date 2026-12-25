@@ -17,6 +17,7 @@ const TAB_NAMES: Record<SettingsTab, string> = { account: "Profile", plan: "Plan
 const ENTRIES: Entry[] = [
   { tab: "account", find: "Your details", words: "name company email profile" },
   { tab: "account", find: "Preferred currency", words: "money euro dollar" },
+  { tab: "account", find: "Show full detail on bills", words: "more details folded open expand" },
   { tab: "account", find: "Your workspace", words: "accent colour color owl mood picture sign-off opening closing line wording" },
   { tab: "account", find: "Display", label: "Table density", words: "spacing compact rows" },
   { tab: "account", find: "Sounds", words: "audio feel" },

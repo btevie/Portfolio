@@ -70,7 +70,10 @@ export function repairByArithmetic(e: ExtractedInvoice): ArithmeticRepair {
     if (!/^\d+(\.\d+)?$/.test(cur)) continue;
     for (const v of variants(cur)) if (balances(put(e, p, v))) hits.push({ path: p, value: v });
   }
-  if (hits.length === 1) {
+  // The stated total is the check itself. With no tax row there is no second witness for it, so it is never rewritten
+  // (the subtotal cannot be one: the reader fills it in from the lines when the bill prints none).
+  const unbacked = hits.length === 1 && key(hits[0].path) === "total" && !num(e.taxAmount)?.gt(0);
+  if (hits.length === 1 && !unbacked) {
     const h = hits[0];
     return { invoice: put(e, h.path, h.value), status: "repaired", fix: { field: key(h.path), from: get(e, h.path), to: h.value } };
   }
@@ -86,7 +89,10 @@ export function applyArithmeticRepair(e: ExtractedInvoice): ExtractedInvoice {
   const r = repairByArithmetic(e);
   if (r.status === "repaired" && r.fix) {
     const money = (v: string) => (v.includes(".") ? v : str2(D(v)));
-    return { ...r.invoice, notes: [...(r.invoice.notes ?? []), `OCR digit repaired & verified by exact invoice math: ${r.fix.field} ${r.fix.from} -> ${money(r.fix.to)}. Please confirm.`] };
+    // Suggestions written before this repair were about the unrepaired figures.
+    const { conflicts, notes = [], ...rest } = r.invoice;
+    const kept = conflicts?.rows.length ? { conflicts: { ...conflicts, repairs: undefined } } : {};
+    return { ...rest, ...kept, notes: [...notes.filter((n) => !n.startsWith("Needs Review, possible fix")), `OCR digit repaired & verified by exact invoice math: ${r.fix.field} ${r.fix.from} -> ${money(r.fix.to)}. Please confirm.`] };
   }
   return r.invoice;
 }

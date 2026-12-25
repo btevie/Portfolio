@@ -1,7 +1,7 @@
 "use client";
 import { Owl } from "@/components/ui/owl";
 import { MoneyStripBar } from "@/components/money-strip";
-import { TriageButton } from "@/components/triage-deck";
+import { TriageButton } from "@/components/triage-button";
 import { CountUpMoney } from "@/components/count-up";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
@@ -159,6 +159,7 @@ export function Dashboard() {
                 <ArrowUpRight className="size-4" aria-hidden />
               </Link>
               <span className="text-xs text-muted-foreground">{m.invoicesChecked} bill{m.invoicesChecked === 1 ? "" : "s"} checked</span>
+              {state.contractRates.some((r) => r.exact) && <span className="text-xs text-muted-foreground" data-testid="locked-count">{state.contractRates.filter((r) => r.exact).length} price{state.contractRates.filter((r) => r.exact).length === 1 ? "" : "s"} locked across {new Set(state.contractRates.filter((r) => r.exact).map((r) => r.vendorId)).size} supplier{new Set(state.contractRates.filter((r) => r.exact).map((r) => r.vendorId)).size === 1 ? "" : "s"}</span>}
             </div>
             <div className="mt-4 flex gap-3">
               <TriageButton className={green} fallback={<Link href={flagged ? "/invoices?status=attention" : "/invoices"} className={green}>{flagged ? "Check flagged bills" : "See bills"}</Link>} />

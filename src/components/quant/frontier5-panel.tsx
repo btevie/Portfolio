@@ -42,7 +42,7 @@ function Diagnostics({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
       <Block title="Can your price rules produce this total?" flag={proof?.status === "unreachable" ? "Not reachable" : undefined}
         value={proof ? verdict(proof) : "No price rules to test against. Add the vendor’s rates on the vendor page."}>
         {proof && <><p>Integer-constraint check of declared tiers, included units, tax bands and fee limits, using the quantities printed on the bill.</p>{receipt(proof)}</>}
-        {records.map((r) => <div key={r.id} className="mt-2"><p className="text-foreground">Kept with the case “{r.title}”: {verdict(r.tariffProof!)} {verifyProof(r.tariffProof) ? "Receipt verified." : "Receipt does not verify."}</p>{receipt(r.tariffProof!)}</div>)}
+        {records.map((r) => <div key={r.id} className="mt-2"><p className="text-foreground">Kept with the case “{r.title}”: {verdict(r.tariffProof!)} {verifyProof(r.tariffProof) ? "Receipt verified." : "Receipt does not verify."}</p>{verifyProof(r.tariffProof) && receipt(r.tariffProof)}</div>)}
       </Block>
 
       <Block title="Did the make-up of this bill change?" flag={shift?.silent ? "Silent shift" : diff?.renamed.length ? "Renamed lines" : undefined}

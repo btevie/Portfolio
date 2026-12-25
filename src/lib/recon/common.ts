@@ -9,7 +9,9 @@ export type ReconKind =
   | "late_fee_in_dispute" | "wash_credit" | "unit_scale" | "compressed_window" | "cutoff_shift" | "rate_reapplied"
   | "line_header_offset" | "batch_mismatch" | "rate_schedule_drift"
   | "balance_break" | "balance_gap" | "unapplied_credit" | "dormant_vendor" | "new_payee_risk" | "payment_unmatched" | "payment_misapplied"
-  | "stale_service" | "expired_po" | "vague_lump_sum" | "uncleared_payment";
+  | "stale_service" | "expired_po" | "vague_lump_sum" | "uncleared_payment"
+  | "vendor_lookalike" | "remit_drift" | "approval_threshold" | "off_cycle" | "credit_aging" | "disputed_rebill" | "insurer_delta"
+  | "figures_conflict" | "regime_shift" | "one_off_spike" | "window_comovement";
 
 export interface ReconFinding {
   id: string; kind: ReconKind; severity: "low" | "medium" | "high"; vendorId: string; vendorName: string; invoiceId?: string; date: ISODate; currency: string;

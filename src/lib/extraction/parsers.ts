@@ -5,13 +5,17 @@ import { signed, splitSign } from "../engine/signed";
 import { normalizeInvoiceNumber, normalizeVendor, parseISO, COLUMN_LABEL, ORDINAL_NOUN, ROW_NUMBER } from "../audit/normalize";
 import { isCurrency, SYMBOLS } from "../currencies";
 import type { Currency } from "../types";
-import { cleanText } from "./sanitize";
+import { canonicalizeText, cleanText } from "./sanitize";
 import { looseRead, markedRate, RATE_MARK } from "./loose";
 import { hasMixedScriptHomograph } from "../iban-guard";
 import { splitLabelled } from "./split-labelled";
-import { isCarriedRow, isPageCarry } from "./carry-forward";
+import { conflictNotes, conflictReport, readRows } from "./two-pass";
+import { checkTaxBuckets, readTaxBuckets } from "../engine/tax-buckets";
+import { reconcile } from "./reconcile";
+import { carriedFigures, isCarriedRow, isPageCarry } from "./carry-forward";
+import { repairCandidates, repairNotes } from "./repairs";
 import { billingPeriodNote } from "../audit/billing-period";
-import { dayFirstToIso, detectLocale, parseLocaleAmount, hasEuWords, type NumberLocale } from "./locale";
+import { dayFirstToIso, detectLocale, detectNumberFormat, parseLocaleAmount, hasEuWords, type NumberLocale } from "./locale";
 import { looksMedical } from "../medical";
 import { MAX_DESC_CHARS, MAX_LINES, MAX_NUMBER_CHARS, MAX_VENDOR_CHARS, type ExtractedInvoice, type FieldKey } from "./types";
 
@@ -20,13 +24,15 @@ type Line = ExtractedInvoice["lines"][number];
 const toCurrency = (raw: string | undefined): Currency | undefined => { const t = (raw ?? "").trim(); const up = t.toUpperCase(); return isCurrency(up) ? up : SYMBOLS[t]; };
 /** Set for the duration of one `parseText` call (synchronous), so every amount and date in that bill is read with the same locale. */
 let activeLocale: NumberLocale | undefined;
+/** How this bill writes its figures, when the figures themselves say. */
+let activeFigures: NumberLocale | undefined;
 const num = (s: string | undefined): string | undefined => {
   if (!s) return undefined;
   let cleaned = s;
   for (const symbol of Object.keys(SYMBOLS)) cleaned = cleaned.replaceAll(symbol, "");
   const c0 = cleaned.trim().replace(/^[A-Za-z]{3}\s+|\s+[A-Za-z]{3}$/g, "");
   // Amounts are normalized to non-negative values; credit-note documents are normalized before parsing.
-  const c = /^\d[\d\s\u00a0.,']*$/.test(c0) && /\d/.test(c0) ? parseLocaleAmount(c0, activeLocale, "decimal") : null;
+  const c = /^\d[\d\s\u00a0.,']*$/.test(c0) && /\d/.test(c0) ? parseLocaleAmount(c0, activeFigures, "decimal") : null;
   if (c !== null) return isValidDecimal(c) ? c : undefined;
   const plain = c0.replace(/\s/g, "");
   return isValidDecimal(plain) && !plain.startsWith("-") ? plain : undefined;
@@ -123,14 +129,14 @@ function dropCarriedRows<T extends { lines: Line[]; subtotal?: string; discounts
 }
 
 /** Words that usually mean money back. They are only a hint: "Credit card surcharge" is a charge, so the figures have to agree too. */
-const CREDIT_WORD = /\b(vermindering|teruggave|korting|creditering|tegoed|rebate|refund|credit)\b/i;
+const CREDIT_WORD = /\b(vermindering|teruggave|korting|creditering|tegoed|rebate|refund|credit(?!\s*card))\b/i;
 type Stated = { subtotal?: string; discounts?: string; taxAmount?: string; taxRate?: string; total?: string; lines: Line[] };
 
 /** Do the lines reach every figure the bill states? With neither a subtotal nor a total there is nothing to reach. */
-function reaches(p: Stated, lines: Line[], discounts: ReturnType<typeof D>): boolean {
+function reaches(p: Stated, lines: Line[], discounts: ReturnType<typeof D>, slack = "0.02"): boolean {
   if (p.subtotal === undefined && p.total === undefined) return false;
   const add = (ls: Line[]) => ls.reduce((a, l) => a.plus(D(l.total)), D(0));
-  const near = (a: ReturnType<typeof D>, b: ReturnType<typeof D>) => a.minus(b).abs().lte("0.02");
+  const near = (a: ReturnType<typeof D>, b: ReturnType<typeof D>) => round2(a).minus(round2(b)).abs().lte(slack);
   const all = add(lines), fees = add(lines.filter((l) => l.kind === "fee"));
   if (p.subtotal !== undefined && !near(D(p.subtotal), all) && !near(D(p.subtotal), all.minus(fees))) return false;
   if (p.total === undefined) return true;
@@ -142,25 +148,28 @@ function reaches(p: Stated, lines: Line[], discounts: ReturnType<typeof D>): boo
 }
 
 /**
- * A credit printed without a minus sign reads as a charge and leaves the bill not adding up. When a line has a credit word, the bill does not
- * add up as read, and it does once that line is taken off, it is a credit: a negative line if the subtotal is already net of it, otherwise a
- * discount under the subtotal. The person is told, so they can check it.
+ * A credit printed without a minus sign reads as a charge and leaves the bill not adding up. It is read as a credit only when the evidence
+ * leaves one answer: a line with a credit word, and exactly one choice of such lines whose removal closes the bill to the cent. A choice is a
+ * negative line if the subtotal is already net of it, otherwise a discount under the subtotal. With a near miss or two possible lines, nothing
+ * is changed: the bill is held and the sign is only suggested. The person is told either way.
  */
 function inferCredits(p: Stated): { lines: Line[]; discounts?: string; note?: string } {
   const asRead = { lines: p.lines, discounts: p.discounts };
   const found = p.lines.filter((l) => CREDIT_WORD.test(l.description) && D(l.total).gt(0));
   const discounts = D(p.discounts);
   if (!found.length || reaches(p, p.lines, discounts)) return asRead;
+  const answers: ReturnType<typeof inferCredits>[] = [];
   for (const set of [...found.map((l) => [l]), ...(found.length > 1 ? [found] : [])]) {
     const names = set.map((l) => `"${l.description}"`).join(" and ");
     const negated = p.lines.map((l) => (set.includes(l) ? { ...l, kind: "item" as const, unitPrice: str2(D(l.unitPrice).abs().negated()), quantity: D(l.quantity).abs().toString(), total: str2(D(l.total).negated()) } : l));
-    if (reaches(p, negated, discounts)) return { lines: negated, discounts: p.discounts, note: `${names} was read as a credit: the bill only adds up when it is taken off. Check it on the original.` };
+    if (reaches(p, negated, discounts, "0")) { answers.push({ lines: negated, discounts: p.discounts, note: `${names} was read as a credit: the bill only adds up when it is taken off. Check it on the original.` }); continue; }
     const rest = p.lines.filter((l) => !set.includes(l));
     const more = discounts.plus(set.reduce((a, l) => a.plus(D(l.total)), D(0)));
     // The same credit may already be in the discount figure; then only the line has to go.
-    for (const d of [more, discounts]) if (rest.length && reaches(p, rest, d)) return { lines: rest, discounts: str2(d), note: `${names} was read as a discount, not a charge: the bill only adds up that way. Check it on the original.` };
+    const d = [more, discounts].find((x) => rest.length && reaches(p, rest, x, "0"));
+    if (d) answers.push({ lines: rest, discounts: str2(d), note: `${names} was read as a discount, not a charge: the bill only adds up that way. Check it on the original.` });
   }
-  return asRead;
+  return answers.length === 1 ? answers[0] : asRead;
 }
 
 function finalize(p: {
@@ -242,7 +251,15 @@ const line = (description: string, quantity: string, unitPrice: string, total: s
 
 /** Header-based CSV. Required: description, quantity, unit_price. Optional: line_total, kind, vendor, invoice_number, invoice_date, due_date, currency, tax_rate, discounts, tax, total, subtotal. */
 export function parseCsv(text: string, defaultCurrency: Currency): ExtractedInvoice {
-  const content = text.replace(/^\uFEFF/, "");
+  const previous = activeFigures;
+  try { return parseCsvCore(text, defaultCurrency); } finally { activeFigures = previous; }
+}
+
+function parseCsvCore(text: string, defaultCurrency: Currency): ExtractedInvoice {
+  // A full-width comma inside a description must not turn into a column break.
+  const content = canonicalizeText(text.replace(/(?<![0-9\uFF10-\uFF19])\uFF0C|\uFF0C(?![0-9\uFF10-\uFF19])/g, "\u3001"));
+  // A CSV cell is one figure, so the file-wide separator is left alone: "1,5" in a quoted cell must not be re-read by its neighbours.
+  activeFigures = undefined;
   const shape = tableShape(content);
   if (!shape.ok) throw new Error(shape.reason);
   const rows = splitCsv(content, detectDelimiter(content)).filter((r) => r.some((c) => c.trim() !== ""));
@@ -261,6 +278,9 @@ export function parseCsv(text: string, defaultCurrency: Currency): ExtractedInvo
   sameOnEveryRow("currency", (v) => toCurrency(v) ?? v.toUpperCase(), "currency");
   sameOnEveryRow("invoice number", normalizeInvoiceNumber, "invoice_number");
   sameOnEveryRow("vendor", normalizeVendor, "vendor");
+  // The file's own amounts say which way it writes them, so "1.250" beside "2.000,50" is a thousand and more. Dates and names are not looked at.
+  const amounts = ["unit_price", "line_total", "total_line", "subtotal", "discounts", "tax", "invoice_total", "total"].map((n) => head.indexOf(n)).filter((i) => i >= 0);
+  activeFigures = detectNumberFormat(rows.slice(1).flatMap((r) => amounts.map((i) => r[i]?.trim() ?? "")).join("\n"));
   const taxRate = optionalRate(first("tax_rate"), "Tax rate");
   const problems: string[] = [];
   const lines: Line[] = [];
@@ -325,15 +345,17 @@ Total: 65.34`;
 /** Key/value lines plus pipe-delimited items:  description | qty | unit price | total [| fee] */
 export function parseText(rawText: string, defaultCurrency: Currency, method: "text" | "pdf" | "ocr" = "text"): ExtractedInvoice {
   // A table drawn with bars ("| Total 82,73 |") comes out of many PDFs and scans with the bars still on the line. They are the frame, not a column.
-  const text = clipLines(rawText).split("\n").map((r) => r.replace(/^[ \t]*[|¦│][ \t]?/, "").replace(/[ \t]?[|¦│][ \t]*$/, "")).join("\n"); // bounded input: no pattern below can be made to backtrack on a giant line
-  const previous = activeLocale;
+  const text = canonicalizeText(clipLines(rawText)).split("\n").map((r) => r.replace(/^[ \t]*[|¦│][ \t]?/, "").replace(/[ \t]?[|¦│][ \t]*$/, "")).join("\n"); // bounded input: no pattern below can be made to backtrack on a giant line
+  const previous = activeLocale, previousFigures = activeFigures;
   activeLocale = detectLocale(text, /\b(EUR|USD|GBP)\b/.exec(text.toUpperCase())?.[1] ?? (/€/.test(text) ? "EUR" : undefined));
+  activeFigures = detectNumberFormat(text) ?? activeLocale;
   try {
     const read = parseTextCore(text, defaultCurrency, method);
     // The reader lifts dates out of line descriptions, so the billing period is kept from the text itself.
     const period = billingPeriodNote(text);
-    return period ? { ...read, notes: [...(read.notes ?? []), period] } : read;
-  } finally { activeLocale = previous; }
+    const kept = { ...read, ...carriedFigures(text, (raw) => parseLocaleAmount(raw, activeFigures, "decimal")) };
+    return period ? { ...kept, notes: [...(kept.notes ?? []), period] } : kept;
+  } finally { activeLocale = previous; activeFigures = previousFigures; }
 }
 
 function parseTextCore(text: string, defaultCurrency: Currency, method: "text" | "pdf" | "ocr"): ExtractedInvoice {
@@ -374,7 +396,12 @@ function parseTextCore(text: string, defaultCurrency: Currency, method: "text" |
     loose = looseRead(text, defaultCurrency);
     if (!loose.lines.length) throw new Error("Couldn't find any line items or a total in that text. Paste the lines of the bill with their amounts, or use: description | quantity | unit price | total");
     if (loose.lines.length > MAX_LINES) throw new Error(`More than ${MAX_LINES} line items. Split it into smaller invoices.`);
-    for (const l of loose.lines) lines.push(line(l.description, l.quantity, l.unitPrice, l.total, l.kind, l.taxRate));
+    // Only a total was found, but the second pass sees priced rows: show those rows to be checked rather than one stand-in line.
+    const seen = loose.totalOnly ? readRows(text, activeFigures).filter((r) => (r.role === "item" || r.role === "credit") && r.anchored !== undefined) : [];
+    if (seen.length && seen.length <= MAX_LINES) {
+      for (const r of seen) lines.push(line(r.text.replace(/\s*(?:[-−]?\s?(?:HK\$|[€$£¥])?\s?[-−]?\d[\d.,']*[.,]\d{2}\s?(?:CR|[€$£]|EUR|USD|GBP|HKD)?\s*)+[-)]?$/i, "") || r.text, "1", r.anchored!, r.anchored!, "item"));
+      loose = { ...loose, totalOnly: false, notes: [...loose.notes.filter((n) => !n.startsWith("No individual line items")), `The rows could not be put together with certainty, so ${seen.length} priced row${seen.length === 1 ? " is" : "s are"} listed as they stand. Check each one.`] };
+    } else for (const l of loose.lines) lines.push(line(l.description, l.quantity, l.unitPrice, l.total, l.kind, l.taxRate));
   }
   // A rate written on the line itself beats the one in the header: on a 21% bill the line marked "(9% BTW)" is still at 9%.
   for (const l of lines) {
@@ -412,6 +439,28 @@ function parseTextCore(text: string, defaultCurrency: Currency, method: "text" |
     const odd = (text.match(/(?<![\d.,])[1-9]\d{0,2}[.,]\d{3}(?![\d.,])/g) ?? []).find((t) => amounts.some((a) => a === Number(t.replace(/[.,]/g, "")) || a === Number(t.replace(",", "."))));
     if (odd) { guessed.push("total"); doubts.push(`"${odd}" could be ${odd.replace(/[.,]/g, "")} or ${odd.replace(",", ".")}. Check the figure.`); }
   }
+  // The cross-check: two passes over the rows, reported against what was assembled. It names rows; it never changes a figure.
+  const sum = reconcile(result);
+  const report = conflictReport(readRows(text, activeFigures), { lines: result.lines, discounts: result.discounts, currency: result.currency, residual: sum.status === "off" ? sum.difference : undefined });
+  if (report) {
+    result.conflicts = report;
+    const said = conflictNotes(report, result.currency);
+    if (said.length) result.notes = [...(result.notes ?? []), ...said];
+  }
+  if (sum.status === "off") {
+    // Sign hints are already worded above, so only the other kinds are added to the notes.
+    const fixes = repairCandidates(result);
+    if (fixes.length) {
+      result.conflicts = { ...(result.conflicts ?? { rows: [] }), repairs: fixes };
+      const signSaid = report?.rows.some((r) => r.kind === "sign_hint");
+      result.notes = [...(result.notes ?? []), ...repairNotes(signSaid ? fixes.filter((f) => f.kind !== "sign_flip") : fixes)];
+    }
+  }
+  // The two passes giving different amounts for a row is a contradiction between reads: the person settles it.
+  if (report?.rows.some((r) => r.kind === "passes_disagree")) guessed.push("total");
+  // A printed table of several tax rates must agree with itself, the stated tax and the lines, to the minor unit.
+  const buckets = checkTaxBuckets(readTaxBuckets(text, result.currency, activeFigures), result.lines, result);
+  if (buckets.status === "mismatch") { guessed.push("total"); doubts.push(...buckets.problems); }
   if (!L) return guessed.length ? { ...result, lowConfidence: [...new Set([...result.lowConfidence, ...guessed])], ...(doubts.length ? { notes: [...(result.notes ?? []), ...doubts] } : {}) } : result;
   // Everything the loose read guessed must be confirmed by the person before the audit runs.
   const low = new Set([...result.lowConfidence, ...guessed]);

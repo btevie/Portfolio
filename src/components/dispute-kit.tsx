@@ -23,6 +23,8 @@ import { useAudited } from "@/lib/data/hooks";
 import { actions } from "@/lib/data/store";
 import { invoiceExposure, today } from "@/lib/data/selectors";
 import { draftNote } from "@/lib/dispute";
+import { draftNoteNl, looksDutch } from "@/lib/dispute-nl";
+import { track } from "@/lib/funnel";
 import { followUpCalendar } from "@/lib/calendar";
 import { plainText } from "@/lib/plain-text";
 import { shareFile, shareText, useCanShare } from "@/lib/share";
@@ -61,6 +63,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const [fills, setFills] = useState<Record<string, string>>({});
   const finding = findings.find((f) => f.id === scope);
   const [tone, setTone] = useState<DisputeTone>("friendly");
+  const [lang, setLang] = useState<"en" | "nl">(() => (looksDutch(inv) ? "nl" : "en"));
   const [hideNames, setHideNames] = useState(false); // the printed pack can have names and numbers masked
   const [requests, setRequests] = useState<Record<string, DisputeRequest>>({});
   const request: DisputeRequest = finding ? (requests[finding.id] && availableRequests(finding).includes(requests[finding.id]) ? requests[finding.id] : defaultRequest(finding)) : "explain";
@@ -70,7 +73,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const rise = stage === "day0" ? (finding ? [finding] : findings).find(isPriceRise) : undefined;
   const [letter, setLetter] = useState<OpzegReason | null>(null);
   const activeLetter = rise ? letter : null;
-  const key = `${stage}|${activeLetter ? `opzeg|${activeLetter}` : `${scope}|${finding ? `${request}|` : ""}${tone}`}`;
+  const key = `${stage}|${activeLetter ? `opzeg|${activeLetter}` : `${scope}|${finding ? `${request}|` : ""}${tone}`}|${lang}`;
   // A later letter covers everything selected: with "All", one claim that lists each charge, with overlaps counted once.
   const stageClaim = useMemo(() => {
     if (finding) return finding;
@@ -90,7 +93,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   const ws = useWorkspace();
   const kit = useMemo(() => (finding ? buildDisputeKit(inv, finding, state.decisions[finding.id], sender, request, { tone, sepa: true, cite: { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices } }) : null), [inv, finding, state.decisions, state.contractRates, state.vendors, state.invoices, sender, request, tone]);
   const opzeg = useMemo(() => (activeLetter ? draftOpzegbrief(inv, rise, sender, activeLetter) : null), [activeLetter, inv, rise, sender]);
-  const generated = later ? later.body : opzeg ? opzegbriefText(opzeg) : kit ? applyPhrases(kit.message, ws) : draftNote(inv, findings, state.decisions, sender, tone);
+  const generated = later ? later.body : opzeg ? opzegbriefText(opzeg) : lang === "nl" ? draftNoteNl(inv, finding ? [finding] : findings, state.decisions, sender, tone, finding ? request : undefined) : kit ? applyPhrases(kit.message, ws) : draftNote(inv, findings, state.decisions, sender, tone);
   const text = applyFills(edits[key] ?? generated, fills);
   const dirty = edits[key] !== undefined && edits[key] !== generated;
   // Every amount, date and code in the note must be on the bill or in the checks. The person is told, and decides; nothing is changed for them.
@@ -124,6 +127,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
     try {
       value = plainText(value);
       await copySensitive(value); // cleared again after 60 s
+      if (ok === "ok") track("copied_note");
       setCopied(ok);
       return true;
     } catch {
@@ -133,6 +137,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       document.body.appendChild(ta); ta.select();
       let done = false;
       try { done = document.execCommand("copy"); } catch { done = false; }
+      if (done && ok === "ok") track("copied_note");
       setCopied(done ? ok : "fail");
       ta.remove();
       return done;
@@ -251,6 +256,11 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       {!activeLetter && stage === "day0" && (
         <div role="radiogroup" aria-label="Tone" className="mb-3 flex flex-wrap gap-2">
           {(Object.keys(TONE_LABEL) as DisputeTone[]).map((t) => <button key={t} type="button" role="radio" aria-checked={tone === t} onClick={() => { setTone(t); setCopied("idle"); }} className={cn("inline-flex h-11 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10", tone === t ? "bg-primary text-primary-foreground" : "bg-muted")}>{TONE_LABEL[t]}</button>)}
+        </div>
+      )}
+      {!activeLetter && stage === "day0" && (
+        <div role="radiogroup" aria-label="Note language" className="mb-3 flex flex-wrap gap-2">
+          {([["en", "English"], ["nl", "Nederlands"]] as const).map(([v, label]) => <button key={v} type="button" role="radio" aria-checked={lang === v} lang={v} onClick={() => { setLang(v); setCopied("idle"); }} className={cn("inline-flex h-11 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10", lang === v ? "bg-primary text-primary-foreground" : "bg-muted")}>{label}</button>)}
         </div>
       )}
       <Disclosure className="mb-3" title="Escalate or change what you're asking for" subtitle="Optional. The tone is already chosen for you.">

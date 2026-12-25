@@ -99,7 +99,16 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
   await again.click();
   await expect(page.getByText("The same file is saved twice").first()).toBeVisible();
 
-  await pasteAndCheck(page, bill({ vendor: "Stackly Software", number: "STK-1", lines: ["Team plan – seats | 12 | 9.50 | 114.00"], subtotal: "114.00", tax: "23.94", total: "150.04" }));
+  await page.goto("/invoices/new");
+  await page.getByRole("tab", { name: "Paste text" }).click();
+  await page.locator("#paste").fill(bill({ vendor: "Stackly Software", number: "STK-1", lines: ["Team plan – seats | 12 | 9.50 | 114.00"], subtotal: "114.00", tax: "23.94", total: "150.04" }));
+  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  // A total that does not add up is confirmed by the person before anything is saved.
+  await page.getByRole("checkbox", { name: /I checked the highlighted fields/ }).check();
+  await page.getByRole("button", { name: "Check this bill" }).click();
+  const saved = page.getByRole("link", { name: /See what we found|Open invoice/ });
+  await expect(saved).toBeVisible({ timeout: 15_000 });
+  await saved.click();
   // The total does not add up, so no verdict is given: the banner names the unverified field and the exact gap.
   const banner = page.getByTestId("reconciliation-banner");
   await expect(banner).toContainText("Needs quick review: off by");
@@ -1038,4 +1047,25 @@ test("an example chip catches something in one tap and stays out of your own bil
   await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 20_000 });
   await expect(page.getByTestId("headline-catch")).toContainText("Possibly overcharged by");
   await expect(page.getByText("Demo invoice with a fictional vendor and amounts.")).toBeAttached();
+});
+
+test("price lock: a locked price catches next month's rise, with the note in Dutch", async ({ page }) => {
+  const month = async (number: string, date: string, price: number) => {
+    await page.goto("/invoices/new");
+    await page.getByRole("tab", { name: "Paste text" }).click();
+    await page.locator("#paste").fill(`Factuur nr: ${number}\nVendor: Kantoor Groen BV\nInvoice #: ${number}\nInvoice date: ${date}\nDue date: 2026-12-30\nCurrency: EUR\nTax rate: 21%\nHuur werkplek | 1 | ${price}.00\nSubtotal: ${price}.00\nTax: ${(price * 0.21).toFixed(2)}\nTotal: ${(price * 1.21).toFixed(2)}`);
+    await page.getByRole("button", { name: "Check pasted invoice" }).click();
+    const link = page.getByRole("link", { name: /See what we found|Open invoice/ });
+    if ((await Promise.race([page.waitForURL(/invoices\/inv-up/).then(() => "auto"), link.waitFor().then(() => "link")])) === "link") await link.click();
+    await page.waitForURL(/invoices\/inv-up/);
+  };
+  await month("KG-1", "2026-10-01", 100);
+  await page.getByRole("button", { name: "Lock 1 price" }).click();
+  await month("KG-2", "2026-11-01", 120);
+  await expect(page.getByTestId("headline-catch")).toContainText("€24.20");
+  await page.getByRole("button", { name: "Get the dispute note" }).click();
+  const note = page.getByRole("dialog").getByRole("textbox", { name: "Draft note" });
+  await expect(note).toHaveValue(/^Onderwerp: Vraag over factuur KG-2/);
+  await page.getByRole("radio", { name: "English" }).click();
+  await expect(note).toHaveValue(/^Subject: /);
 });

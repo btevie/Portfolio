@@ -2,6 +2,7 @@ import { isEarlier, priorInvoices } from "../audit/history";
 import { D, formatMoney, str2 } from "../audit/money";
 import { daysBetween, normalizeDescription, parseISO } from "../audit/normalize";
 import { makeFinding } from "../audit/rules/util";
+import { opposed } from "../audit/dupes/guards";
 import type { AuditContext } from "../audit/types";
 import type { AuditFinding, Invoice, InvoiceLineItem } from "../types";
 
@@ -49,12 +50,16 @@ export function disguisedSame(a: string, b: string, corpus: string[] = []): bool
   if (!x.length || !y.length || marks(x) !== marks(y)) return false;
   const sx = [...x].sort().join(" "), sy = [...y].sort().join(" ");
   if (sx === sy) return true;
-  if (1 - levenshtein(sx, sy) / Math.max(sx.length, sy.length) >= 0.9 && Math.min(sx.length, sy.length) >= 10) return true;
-  return cosine(a, b, corpus) >= 0.82;
+  const alike = (1 - levenshtein(sx, sy) / Math.max(sx.length, sy.length) >= 0.9 && Math.min(sx.length, sy.length) >= 10) || cosine(a, b, corpus) >= 0.82;
+  return alike && !opposed(a, b); // asked last: most pairs are not alike at all
 }
 
-const items = (i: Invoice) => i.lineItems.filter((l) => l.kind === "item" && D(l.total).gt(0));
-const samePrice = (a: InvoiceLineItem, b: InvoiceLineItem) => D(a.unitPrice).eq(b.unitPrice) && D(a.total).eq(b.total);
+const itemCache = new WeakMap<Invoice, InvoiceLineItem[]>();
+const items = (i: Invoice): InvoiceLineItem[] => itemCache.get(i) ?? (itemCache.set(i, i.lineItems.filter((l) => l.kind === "item" && D(l.total).gt(0))), itemCache.get(i)!);
+/** A line's price as one comparable string ("5" and "5.00" give the same), worked out once: every later bill compares against it. */
+const priceKeys = new WeakMap<InvoiceLineItem, string>();
+const priceKey = (l: InvoiceLineItem): string => priceKeys.get(l) ?? (priceKeys.set(l, `${D(l.unitPrice).toString()}|${D(l.total).toString()}`), priceKeys.get(l)!);
+const samePrice = (a: InvoiceLineItem, b: InvoiceLineItem) => priceKey(a) === priceKey(b);
 const WINDOW_DAYS = 14;
 
 export function disguisedDuplicateFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {

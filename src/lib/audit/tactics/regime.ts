@@ -24,6 +24,10 @@ function earlierAnyCurrency(inv: Invoice, ctx: AuditContext): Invoice[] {
   return (m.get(normalizeVendor(inv.vendorName)) ?? []).filter((o) => o.id !== inv.id && (parseISO(o.date) ?? 0) < (parseISO(inv.date) ?? 0));
 }
 
+/** A bill's item lines with a quantity, picked out once per bill. */
+const itemCache = new WeakMap<Invoice, Invoice["lineItems"]>();
+const items = (i: Invoice) => itemCache.get(i) ?? (itemCache.set(i, i.lineItems.filter((l) => l.kind === "item" && D(l.quantity).gt(0))), itemCache.get(i)!);
+
 /** Billing-regime shifts: a change of currency, billing day, pricing model, or a new fee that has turned into a monthly charge. */
 export function regimeFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
   if (inv.isCredit) return [];
@@ -97,7 +101,6 @@ export function regimeFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] 
   // 4. Pricing model: a steady flat bill turns metered, or a metered bill turns flat.
   if (prior.length >= 3) {
     const base = prior.slice(-3);
-    const items = (i: Invoice) => i.lineItems.filter((l) => l.kind === "item" && D(l.quantity).gt(0));
     const flat = (i: Invoice) => items(i).length > 0 && items(i).every((l) => D(l.quantity).eq(1));
     const nets = base.map((p) => netOf(p));
     if (base.every(flat) && nets.every((n) => n.eq(nets[0])) && items(inv).some((l) => !D(l.quantity).eq(1))) {

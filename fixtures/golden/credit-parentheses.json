@@ -17,6 +17,7 @@
   "expectedVendor": "Tallis Office Demo",
   "expectedDate": "2026-10-06",
   "expectedCurrency": null,
+  "expectedNumber": "CN-9",
   "tags": [
     "credit-memo"
   ],

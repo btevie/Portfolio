@@ -2,6 +2,7 @@ import { quantOf } from "./quant-config";
 import type { Invoice } from "../types";
 import { daysBetween, normalizeInvoiceNumber, normalizeVendor, parseISO, subtractMonths } from "./normalize";
 import { D, Decimal, pct, round2, str2, sum } from "./money";
+import { groupsClash } from "./dupes/guards";
 import { modifiedZ, robustBaseline } from "../quant/robust";
 import { seasonalIndices } from "../quant/season";
 import type { AuditContext, HistoricalComparison } from "./types";
@@ -14,7 +15,7 @@ export const DUPLICATE_COPY_WINDOW_DAYS = 5;
 export function isDuplicateCopy(a: Invoice, b: Invoice): boolean {
   const number = normalizeInvoiceNumber(a.number);
   if (!number || normalizeInvoiceNumber(b.number) !== number || normalizeVendor(a.vendorName) !== normalizeVendor(b.vendorName)
-    || a.currency !== b.currency || !D(a.total).eq(D(b.total))) return false;
+    || a.currency !== b.currency || !D(a.total).eq(D(b.total)) || groupsClash(a.number, b.number)) return false;
   const aDate = parseISO(a.date), bDate = parseISO(b.date);
   return aDate !== null && bDate !== null && Math.abs(daysBetween(aDate, bDate)) <= DUPLICATE_COPY_WINDOW_DAYS;
 }

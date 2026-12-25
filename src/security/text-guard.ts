@@ -1,12 +1,13 @@
-import { canonicalizeText } from "../lib/extraction/sanitize";
+import { canonicalizeText, INVISIBLE_CLASS } from "../lib/extraction/sanitize";
 
 /**
  * Look-alike and invisible text. Bidirectional overrides and zero-width characters are removed (see `stripInvisible`).
  * Letters from another script that look like Latin ones (Cyrillic "а", Greek "ο") are only reported or folded, never silently
  * accepted: a vendor named "Аpple" is not "Apple".
  */
-const BIDI_OR_ZERO = /[­؜᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
-export const hasInvisible = (s: string) => /[­؜᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]/.test(s);
+const BIDI_OR_ZERO = new RegExp(`[${INVISIBLE_CLASS}]`, "gu");
+const ANY_HIDDEN = new RegExp(`[${INVISIBLE_CLASS}]`, "u");
+export const hasInvisible = (s: string) => ANY_HIDDEN.test(s);
 /** Removes bidirectional controls and zero-width characters only; everything else is kept as it is. */
 export const stripInvisible = (s: string): string => s.replace(BIDI_OR_ZERO, "");
 export const hasBidiOverride = (s: string) => /[‪-‮⁦-⁩]/.test(s);

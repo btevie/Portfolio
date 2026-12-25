@@ -1,4 +1,5 @@
 "use client";
+import { setStatementSource } from "../closure";
 import { useSyncExternalStore } from "react";
 import { D } from "../audit/money";
 import { sideStore } from "../data/side-store";
@@ -119,6 +120,7 @@ export const reconActions = {
 /** After "Erase everything": drop what is held in memory, so nothing erased is shown or written out again. */
 export function forgetRecon(): void { generation++; cache = EMPTY_RECON; loaded = false; listeners.forEach((l) => l()); }
 /** For backups: the whole store, or undefined when there is nothing in it (so an empty one adds nothing to a file). */
+setStatementSource(() => (typeof window === "undefined" ? undefined : load().statements));
 export function reconSnapshot(): ReconStore | undefined {
   const s = load();
   return Object.values(s).some((v) => v.length) ? s : undefined;

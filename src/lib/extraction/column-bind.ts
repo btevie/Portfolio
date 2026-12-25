@@ -28,7 +28,7 @@ const HEADERS: [Col, RegExp][] = [
   ["unitPrice", /^(?:unit\s*price|price|rate|prijs|tarief|stukprijs|einzelpreis|unit\s*cost|per\s*unit|prijs\s*per\s*stuk)$/i],
   ["total", /^(?:amount|total|line\s*total|bedrag|totaal|betrag|gesamt|subtotal|extended)$/i],
 ];
-const FOOTER = /^(?:sub\s*-?\s*total|subtotaal|total|totaal|grand\s*total|btw|vat|tax|gst|mwst|discount|korting|amount\s+due|balance|te\s+betalen|payment|shipping)\b/i;
+const FOOTER = /^(?:sub\s*-?\s*total|subtotaal|total|totaal|grand\s*total|btw|vat|tax|gst|mwst|discount|korting|amount\s+due|balance|te\s+betalen|payment|shipping|net\s+amount|amount\s+payable|zwischensumme|nettobetrag|gesamtbetrag|summe)\b/i;
 const ZERO = BigInt(0);
 const union = (a: Rect, b: Rect): Rect => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
 const rectOf = (ws: OcrWord[]): Rect => ws.reduce<Rect>((r, w) => union(r, w), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
@@ -68,6 +68,33 @@ function findHeader(rows: OcrWord[][], h: number): { index: number; anchors: Par
   return null;
 }
 
+/**
+ * No heading row: find the figure columns from where the figures' right edges line up. The rightmost band is the line total, the one left
+ * of it the unit price, then the quantity. A band needs two rows, and nothing under a subtotal or total row counts.
+ */
+export function bandAnchors(rows: OcrWord[][], h: number): { index: number; anchors: Partial<Record<Col, Rect>>; box: Rect } | null {
+  const end = rows.findIndex((r) => FOOTER.test(r.map((w) => w.text).join(" ").trim()));
+  const body = (end < 0 ? rows : rows.slice(0, end));
+  const figs = body.flatMap((r, row) => r.filter((w) => figure(w.text) !== null).map((w) => ({ w, row }))).sort((a, b) => a.w.x1 - b.w.x1);
+  const bands: { words: OcrWord[]; rows: Set<number> }[] = [];
+  for (const { w, row } of figs) {
+    const band = bands.at(-1);
+    if (band && w.x1 - band.words.at(-1)!.x1 <= h * 1.2) { band.words.push(w); band.rows.add(row); }
+    else bands.push({ words: [w], rows: new Set([row]) });
+  }
+  const columns = bands.filter((b) => b.rows.size >= 2).slice(-3).reverse();
+  if (!columns.length) return null;
+  const anchors: Partial<Record<Col, Rect>> = {};
+  (["total", "unitPrice", "quantity"] as const).forEach((c, i) => { if (columns[i]) anchors[c] = rectOf(columns[i].words); });
+  const left = Math.min(...Object.values(anchors).map((a) => a.x0));
+  const names = body.flat().filter((w) => w.x1 < left && figure(w.text) === null);
+  if (!names.length) return null;
+  anchors.description = rectOf(names);
+  // Rows above the first one with a total are the page's own heading, not items.
+  const first = body.findIndex((r) => r.some((w) => columns[0].words.includes(w)));
+  return { index: first - 1, anchors, box: { x0: 0, y0: 0, x1: 0, y1: first > 0 ? rectOf(body[first - 1]).y1 : 0 } };
+}
+
 /** Overlap of two horizontal spans as a share of the narrower one, 0..1. */
 const overlapX = (a: Rect, b: Rect) => { const o = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0); return o <= 0 ? 0 : o / Math.max(1, Math.min(a.x1 - a.x0, b.x1 - b.x0)); };
 
@@ -82,18 +109,25 @@ function columnFor(w: Rect, anchors: Partial<Record<Exclude<Col, "description">,
   return best?.[0] ?? null;
 }
 
-export function bindColumns(words: OcrWord[], currency = "EUR"): Binding | null {
+/** `carried`: the column positions of the page before, for a table that runs on without repeating its heading. */
+export function bindColumns(words: OcrWord[], currency = "EUR", carried?: Binding["anchors"]): Binding | null {
   const clean = words.filter((w) => w.text.trim() && (w.conf === undefined || w.conf >= 35));
   if (clean.length < 8) return null;
   const h = median(clean.map((w) => w.y1 - w.y0)) || 12;
   const rows = clusterRows(clean);
-  const head = findHeader(rows, h);
+  const titled = findHeader(rows, h);
+  const head = titled ?? (carried ? { index: -1, anchors: carried, box: { x0: 0, y0: 0, x1: 0, y1: 0 } } : bandAnchors(rows, h));
   if (!head) return null;
+  /** Columns guessed from alignment alone have to prove themselves: quantity times price must give the total on most rows. */
+  const guessed = !titled && !carried;
   const fig: Partial<Record<Exclude<Col, "description">, Rect>> = {};
   for (const c of ["quantity", "unitPrice", "total"] as const) if (head.anchors[c]) fig[c] = head.anchors[c];
   const lines: BoundLine[] = [];
   let prevBottom = head.box.y1;
-  for (const row of rows.slice(head.index + 1)) {
+  /** A name that wrapped above its figures, waiting for them. */
+  let lead: OcrWord[] = [];
+  const body = rows.slice(head.index + 1);
+  for (const [at, row] of body.entries()) {
     const text = row.map((w) => w.text).join(" ").trim();
     if (FOOTER.test(text)) break;
     const desc: OcrWord[] = [], got: Partial<Record<Exclude<Col, "description">, OcrWord>> = {}, stray: string[] = [];
@@ -107,10 +141,20 @@ export function bindColumns(words: OcrWord[], currency = "EUR"): Binding | null 
     }
     const d = desc.sort((a, b) => a.x0 - b.x0).map((w) => w.text).join(" ").replace(/\s+/g, " ").trim();
     const have = Object.keys(got).length;
-    // A wrapped description: words only, right under the previous line.
-    if (!have && d && lines.length && row[0].y0 - prevBottom < h * 1.8) { const p = lines[lines.length - 1]; p.description = `${p.description} ${d}`.trim(); p.box = union(p.box, rectOf(row)); prevBottom = Math.max(...row.map((w) => w.y1)); continue; }
-    if (!have || !d) { if (have && !d) stray.push(...Object.values(got).map((w) => w!.text)); continue; }
-    const rect = rectOf(row);
+    // A wrapped description: words only. It belongs to whichever row it sits nearer, so it never drags two rows into one.
+    if (!have && d) {
+      const own = rectOf(row), next = body[at + 1];
+      const above = own.y0 - prevBottom, below = next ? Math.min(...next.map((w) => w.y0)) - own.y1 : Infinity;
+      const heading = /:\s*$/.test(d);
+      const nextHasFigures = !!next?.some((w) => figure(w.text) !== null) && !FOOTER.test(next.map((w) => w.text).join(" ").trim());
+      if (!heading && lines.length && above < h * 1.8 && (!nextHasFigures || above <= below)) { const p = lines[lines.length - 1]; p.description = `${p.description} ${d}`.trim(); p.box = union(p.box, own); prevBottom = own.y1; }
+      else if (!heading && nextHasFigures && below < h * 1.8) lead.push(...desc);
+      continue;
+    }
+    if (!have || !(d || lead.length)) { if (have && !d) stray.push(...Object.values(got).map((w) => w!.text)); continue; }
+    const name = [...lead.map((w) => w.text), d].join(" ").replace(/\s+/g, " ").trim();
+    const rect = rectOf([...lead, ...row]);
+    lead = [];
     const val = (c: Exclude<Col, "description">) => (got[c] ? figure(got[c]!.text) : null);
     let q = val("quantity"), u = val("unitPrice"), t = val("total");
     const derived: Col[] = [];
@@ -120,10 +164,14 @@ export function bindColumns(words: OcrWord[], currency = "EUR"): Binding | null 
     if (t === null) { stray.push(...Object.values(got).map((w) => w!.text)); continue; }
     const ok = q !== null && u !== null && (() => { const diff = mulMinor(q!, u!, currency) - toMinor(t!, currency); return (diff < ZERO ? -diff : diff) <= BigInt(1); })();
     lines.push({
-      description: d, quantity: q ?? "", unitPrice: u ?? "", total: t, ok, derived, stray, box: rect,
+      description: name, quantity: q ?? "", unitPrice: u ?? "", total: t, ok, derived, stray, box: rect,
       cells: Object.fromEntries(Object.entries(got).map(([c, w]) => [c, { x0: w!.x0, y0: w!.y0, x1: w!.x1, y1: w!.y1 }])) as BoundLine["cells"],
     });
     prevBottom = rect.y1;
+  }
+  if (guessed) {
+    const proven = lines.filter((l) => l.ok && !l.derived?.length).length;
+    if (proven < 2 || proven * 2 <= lines.length) return null;
   }
   return lines.length ? { header: head.box, anchors: head.anchors, lines } : null;
 }

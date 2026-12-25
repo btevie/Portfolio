@@ -2,6 +2,7 @@
  * Pure helpers that make OCR output usable: repair the classic digit/letter confusions inside amounts, and score a read
  * so the best of several attempts wins. Deterministic and DOM-free, so they are unit-tested.
  */
+import { canonicalizeText } from "./sanitize";
 
 const LOOKALIKE: Record<string, string> = { O: "0", o: "0", D: "0", Q: "0", l: "1", I: "1", "|": "1", i: "1", S: "5", s: "5", B: "8", Z: "2", z: "2", G: "6", g: "9" };
 // An amount-shaped token: optional symbol, digits and look-alikes, a separator, then exactly two decimals.
@@ -62,6 +63,8 @@ export function fixStructuredTokens(line: string): string {
 export function cleanOcrLines(lines: string[]): string[] {
   const repairs: OcrRepair[] = [];
   const cleaned = lines
+    // Full-width digits and look-alike forms first, or the digit repairs below do not see them.
+    .map((l) => canonicalizeText(l))
     .map((l) => l.replace(/[   ]/g, " ").replace(/[‘’´`]/g, "'").replace(/[“”]/g, '"').replace(/[—–]/g, "-").replace(/\t/g, "  ").trim())
     .filter(Boolean)
     .map((l) => fixCurrencySymbol(fixAmountDigits(l, repairs)));

@@ -17,6 +17,7 @@
   "expectedVendor": "Alpen Demo AG",
   "expectedDate": "2026-10-05",
   "expectedCurrency": "CHF",
+  "expectedNumber": "4411",
   "tags": [
     "control"
   ],

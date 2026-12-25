@@ -21,3 +21,28 @@ const CARRIED_ROW = new RegExp(`^\\s*(?:${EARLIER.source}|${PAID.source}|${PAGE_
 export const isCarriedRow = (description: string): boolean => CARRIED_ROW.test(description);
 /** A page running total repeats other rows, so it changes no figure; a balance or payment may be inside the stated total. */
 export const isPageCarry = (description: string): boolean => PAGE_CARRY.test(description) && !EARLIER.test(description);
+
+/**
+ * The earlier balance and the payments a bill prints, signed, as plain decimals. Kept with the saved bill so the next one can be checked
+ * against it. Two different earlier balances on one bill say nothing, so neither is kept.
+ */
+export function carriedFigures(text: string, read: (raw: string) => string | null): { priorBalance?: string; priorPayments?: string } {
+  const previous = new Set<string>(), paid = new Map<string, string>();
+  for (const source of text.split("\n").slice(0, 600)) {
+    const line = source.trim();
+    if (line.length > 300) continue;
+    const early = EARLIER.test(line);
+    if (!early && !PAID.test(line)) continue;
+    const m = /(\(?\s?[-−]?\s?(?:[€$£]|EUR|USD|GBP)?\s?[-−]?\s?)(\d[\d.,']*[.,]\d{2})\s?(\)|[-−]|CR\b)?\s*\|?\s*$/.exec(line);
+    const value = m && read(m[2]);
+    if (!value) continue;
+    const negative = /[-−(]/.test(m[1]) || Boolean(m[3]);
+    if (early) previous.add(negative && /[1-9]/.test(value) ? `-${value}` : value);
+    else paid.set(line.toLowerCase().replace(/\s+/g, " "), value);
+  }
+  const cents = [...paid.values()].reduce((a, v) => { const [w, f = ""] = v.split("."); return a + BigInt(w) * BigInt(100) + BigInt(f.padEnd(2, "0").slice(0, 2)); }, BigInt(0));
+  return {
+    ...(previous.size === 1 ? { priorBalance: [...previous][0] } : {}),
+    ...(paid.size ? { priorPayments: `${cents / BigInt(100)}.${String(cents % BigInt(100)).padStart(2, "0")}` } : {}),
+  };
+}

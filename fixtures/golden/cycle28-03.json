@@ -17,6 +17,7 @@
   "expectedVendor": "Pennine Mobile Demo",
   "expectedDate": "2026-03-02",
   "expectedCurrency": "GBP",
+  "expectedNumber": "cycle28-3",
   "tags": [
     "28-day-cycle",
     "control"

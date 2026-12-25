@@ -2,9 +2,8 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { TrendsPanel } from "@/components/analytics-panels";
-import { ChartCard } from "@/components/charts/kpi-charts";
 import { CalendarClock } from "lucide-react";
-import { EmptyState, LinkButton } from "@/components/ui";
+import { Disclosure, EmptyState, LinkButton } from "@/components/ui";
 import { isSimulated } from "@/lib/evidence";
 import { BufferAndShock } from "@/components/buffer-and-shock";
 import { RiseForecast } from "@/components/econ/rise-forecast";
@@ -18,9 +17,9 @@ import { BillRiskPanel } from "@/components/odds/bill-risk-panel";
 import { DeductiblePanel } from "@/components/odds/deductible-panel";
 import { vendorHref } from "@/lib/private-ref";
 
-/** Detail panels are plain cards: the Outlook tab is already its own place, so no extra folding. */
+/** Detail panels start closed, so the page opens on the forecast and the rest is one tap away. */
 function Detail({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
-  return <ChartCard title={title} subtitle={subtitle}>{children}</ChartCard>;
+  return <Disclosure title={title} subtitle={subtitle}>{children}</Disclosure>;
 }
 
 /** Spending outlook, trends, vendor price changes and where money at stake sits. Moved here from the home screen so Home stays light. */
@@ -44,10 +43,13 @@ export function OutlookView() {
         <h2 id="outlook-h" className="mb-2 text-lg font-semibold">Spending outlook</h2>
         <TrendsPanel part="forecast" />
       </section>
-      <BufferAndShock invoices={state.invoices} currency={cur} />
-      <RiseForecast />
-
-      <BillRiskPanel invoices={state.invoices.filter((i) => !isSimulated(i))} vendors={state.vendors} currency={cur} />
+      <Disclosure title="More forecasts" subtitle="Cash to keep ready, likely price rises, expensive months">
+        <div className="grid min-w-0 gap-4 [&>figure]:p-0">
+          <BufferAndShock invoices={state.invoices} currency={cur} />
+          <RiseForecast />
+          <BillRiskPanel invoices={state.invoices.filter((i) => !isSimulated(i))} vendors={state.vendors} currency={cur} />
+        </div>
+      </Disclosure>
       <DeductiblePanel />
         <Detail title="Vendor price changes" subtitle="Latest vs usual charge">
           {moved.length === 0 ? <p className="text-sm text-muted-foreground">No monitored vendor has moved beyond its normal range.</p> : (

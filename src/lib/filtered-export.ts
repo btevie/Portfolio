@@ -2,6 +2,7 @@ import { safeCsvRow } from "./csv-safe";
 import { isSimulated } from "./evidence";
 import { resolveProfile, type Destination } from "./export-profiles";
 import { matcher, maskText, privateTerms } from "./redact";
+import { amountRanges, totalRange } from "../quant/detect/ocrInterval";
 import type { AppState, Invoice, RecoveryRecord, RecoveryStatus } from "./types";
 
 export type DisputeFilter = "all" | "any" | "none" | RecoveryStatus;
@@ -29,8 +30,10 @@ export function exportCsv(s: AppState, f0: ExportFilter): { text: string; count:
   const f = capped(f0), { invoices } = filterInvoices(s, f);
   const res = matcher(privateTerms(s));
   const hide = (v: string) => (f.redact ? maskText(v, res) : v);
-  const rows = [safeCsvRow(["vendor", "invoice_number", "invoice_date", "due_date", "currency", "total", "payment_status", "dispute_status", "category", "tags"])];
-  for (const i of invoices) rows.push(safeCsvRow([hide(i.vendorName), f.redact && i.number ? "********" : i.number, i.date, i.dueDate, i.currency, i.total, i.paymentStatus, casesFor(s, i).map((r) => r.status).join("; "), hide(s.ap?.coding?.[i.id]?.bucket ?? ""), hide((s.ap?.tags?.[i.id] ?? []).join("; "))]));
+  // Extra columns only when some total on this export could be read two ways and nobody has confirmed it.
+  const ranges = new Map(invoices.flatMap((i) => { const r = totalRange(i); return r ? [[i.id, r] as const] : []; }));
+  const rows = [safeCsvRow(["vendor", "invoice_number", "invoice_date", "due_date", "currency", "total", "payment_status", "dispute_status", "category", "tags", ...(ranges.size ? ["total_low", "total_high"] : [])])];
+  for (const i of invoices) rows.push(safeCsvRow([hide(i.vendorName), f.redact && i.number ? "********" : i.number, i.date, i.dueDate, i.currency, i.total, i.paymentStatus, casesFor(s, i).map((r) => r.status).join("; "), hide(s.ap?.coding?.[i.id]?.bucket ?? ""), hide((s.ap?.tags?.[i.id] ?? []).join("; ")), ...(ranges.size ? [ranges.get(i.id)?.low ?? "", ranges.get(i.id)?.high ?? ""] : [])]));
   return { text: rows.join("\n") + "\n", count: invoices.length };
 }
 
@@ -45,6 +48,8 @@ export function exportJson(s: AppState, f0: ExportFilter, now = new Date()): { t
     if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
     return v;
   };
+  // Figures that could be read two ways go out as ranges until the person confirms them.
+  const ranges = invoices.flatMap((i) => amountRanges(i).map(({ field, low, high }) => ({ invoiceId: i.id, field, low, high })));
   const body = { invoices, vendors, recovery: cases };
-  return { text: JSON.stringify({ kind: "overbill-filtered-export", exportedAt: now.toISOString(), redacted: !!f.redact, ...(f.redact ? (walk(body) as typeof body) : body) }, null, 2), count: invoices.length };
+  return { text: JSON.stringify({ kind: "overbill-filtered-export", exportedAt: now.toISOString(), redacted: !!f.redact, ...(f.redact ? (walk(body) as typeof body) : body), ...(ranges.length ? { amountRanges: ranges } : {}) }, null, 2), count: invoices.length };
 }

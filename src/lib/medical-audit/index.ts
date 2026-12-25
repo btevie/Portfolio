@@ -1,5 +1,6 @@
 export * from "./types";
 export * from "./checks";
+export * from "./coding";
 export * from "./phi";
 export * from "./letters";
 export { fromInvoice } from "./adapter";

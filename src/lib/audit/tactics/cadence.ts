@@ -28,13 +28,15 @@ export function cadenceFindings(inv: Invoice, ctx: AuditContext): AuditFinding[]
   const earlier = earlierSameVendor(inv, ctx).filter((p) => !p.isCredit);
   const date = parseISO(inv.date);
 
+  const label = (d: string) => (d.match(/\([^)\d]*[a-z][^)]*\)/gi) ?? []).filter((x) => !/pro[- ]?rat|upgrade|downgrade|promo|part/i.test(x)).join(" ").toLowerCase();
+
   // 1. Overlapping billing windows: the same service billed twice for the same days.
   const mine = periodsOf(inv);
   for (const { l, p, key } of mine) {
     let worst: { prior: Invoice; days: number; lines: number } | null = null;
     for (const prior of earlier) {
-      for (const { p: pp, key: pk } of periodsOf(prior)) {
-        if (pk !== key) continue;
+      for (const { l: theirs, p: pp, key: pk } of periodsOf(prior)) {
+        if (pk !== key || ((theirs.description.includes("(") || l.description.includes("(")) && label(theirs.description) !== label(l.description))) continue; // "(Server A)" and "(Server B)" are two services
         const days = daysBetween(Math.max(p.start, pp.start), Math.min(p.end, pp.end)) + 1;
         if (days >= 2 && (!worst || days > worst.days)) worst = { prior, days, lines: 1 };
       }

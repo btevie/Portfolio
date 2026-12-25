@@ -2,6 +2,7 @@ import type { AuditFinding, Invoice, InvoiceLineItem } from "../types";
 import { toMinor } from "../engine/minor";
 import { D, formatMoney, sum } from "./money";
 import { makeFinding, taxFactor, withTax } from "./rules/util";
+import { canReach } from "./escalation";
 
 export interface SubsetMatch {
   items: InvoiceLineItem[];
@@ -96,15 +97,20 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
       if (rest.minus(D(inv.total)).abs().lte("0.02") || rest.plus(D(inv.taxAmount)).minus(D(inv.total)).abs().lte("0.02")) continue;
     }
     const others = positiveLines.filter((l) => l.id !== candidate.id);
+    const labelled = ROLLUP_LABEL.test(candidate.description) || /\b(totaa?l|package|bundle|pakket|all[- ]in|combined|consolidated|subtotal)\b/i.test(candidate.description);
+    // The solver is skipped only when no two or more lines could possibly make this amount.
+    if (!canReach(others.map((l) => Number(toMinor(l.total, "EUR"))).filter((c) => c >= MIN_LINE_CENTS), targetCents, 1)) continue;
     const match = solveLineSubsetSum(others, targetCents, 1);
     if (match && match.items.length >= 2) {
+      // Without a word that says "this sums the others", and with other lines left over, an equal sum is often a coincidence.
+      const strong = labelled || match.items.length === others.length;
       const componentNames = match.items.map((x) => `"${x.description}" (${m(x.total)})`).join(" + ");
       out.push(
         makeFinding(inv, {
           ruleId: "duplicate_line",
           key: `dp-subbundle-${candidate.id}`,
           classification: "REVIEW_NEEDED",
-          severity: "high",
+          severity: strong ? "high" : "low",
           title: `Possible double-counted sub-bundle: "${candidate.description}" equals ${match.items.length} other lines`,
           explanation: `Line "${candidate.description}" (${m(candidate.total)}) equals the exact mathematical sum of ${componentNames}. Vendors sometimes bill both itemized components and a rolled-up summary line on the same invoice.`,
           expected: `Either the summary line or the ${match.items.length} itemized lines`,
@@ -114,11 +120,11 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
             `Summary candidate: "${candidate.description}" = ${m(candidate.total)}`,
             `Exact subset sum (${match.items.length} lines): ${componentNames}`,
           ],
-          confidence: "high",
+          confidence: strong ? "high" : "low",
           confidenceReason: "Exact integer-cents dynamic programming subset-sum match across multiple distinct line items.",
           uncertainty: "Two independent sets of charges can occasionally sum to the exact same euro/cent amount by coincidence.",
           recommendedAction: "Verify whether the summary line duplicates the itemized lines above/below it and request a credit if double-billed.",
-          amountAtRisk: withTax(D(candidate.total), taxFactor(inv, candidate.taxRate)),
+          amountAtRisk: strong ? withTax(D(candidate.total), taxFactor(inv, candidate.taxRate)) : "0.00",
         })
       );
       break;

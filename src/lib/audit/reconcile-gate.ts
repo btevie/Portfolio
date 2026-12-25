@@ -3,12 +3,27 @@
  * makes no overcharge claim from its figures, until the person fixes the field or says the bill really prints it that way.
  */
 import type { AuditFinding, Invoice } from "../types";
-import { exact } from "../engine/minor";
+import { exact, toMinor } from "../engine/minor";
+import { solveSignFlips } from "../../quant/detect/signFlips";
 import { formatMoney } from "./money";
 import { makeFinding } from "./rules/util";
 import { holdOf } from "./verified";
 
 export * from "./verified";
+
+const hints = new WeakMap<Invoice, string[]>();
+/** Figures whose flipped sign would close the gap, as lines to check. Proposals only: nothing is changed. Bills are replaced, never edited, so this is kept per object. */
+function signHints(inv: Invoice, residualMinor: bigint): string[] {
+  let out = hints.get(inv);
+  if (out) return out;
+  const figures = inv.lineItems.map((l, i) => ({ id: l.id, label: `line ${i + 1} "${l.description.slice(0, 60)}"`, amountMinor: toMinor(l.total, inv.currency) }));
+  figures.push({ id: "discounts", label: "the discount", amountMinor: -toMinor(inv.discounts || "0", inv.currency) });
+  const r = solveSignFlips(figures, residualMinor);
+  out = r.proposals.map((p) => `Needs review: it would add up to the cent if the sign of ${p.labels.join(" and ")} were flipped.`);
+  if (r.limit === "too_many_figures") out.push("Too many lines to test for a flipped sign.");
+  hints.set(inv, out);
+  return out;
+}
 export const RECONCILIATION_CODE = "RECONCILIATION_MISMATCH";
 
 /** The size of the gap as money, without its sign. */
@@ -41,7 +56,7 @@ export function applyHold(inv: Invoice, findings: AuditFinding[]): AuditFinding[
       : photo ? "Some words on this photo were read with low confidence. No overcharge is claimed until you have compared the figures with the bill."
       : `${hold.fields.map((f) => `${f.label}: ${f.why}`).join(" ")} No overcharge is claimed until this is settled.`,
     expected: r ? money(r.expected) : "Lines that add up to the total", actual: money(r ? r.stated : inv.total), difference: r ? money(r.difference) : "Not checked",
-    evidence: [...(r ? [`Recomputed from the lines: ${r.expected}`, `Stated total: ${r.stated}`] : []), ...hold.fields.map((f) => `Not verified, ${f.label}: ${f.why}`)],
+    evidence: [...(r ? [`Recomputed from the lines: ${r.expected}`, `Stated total: ${r.stated}`] : []), ...(mismatch ? signHints(inv, r!.residualMinor) : []), ...hold.fields.map((f) => `Not verified, ${f.label}: ${f.why}`)],
     confidence: "low", confidenceReason: "A figure may have been misread, or the bill may carry a line that was not captured.",
     uncertainty: "This can be a reading problem rather than anything the vendor did.",
     recommendedAction: "Compare the named fields with the original, fix the one that differs, or confirm the figures are as printed.",

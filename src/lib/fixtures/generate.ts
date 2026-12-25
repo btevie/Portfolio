@@ -18,7 +18,12 @@ const rate = (net: number, pct: number) => Math.round((net * pct) / 100);
 const amounts = (seed: string, n: number, lo = 500, hi = 40_000) => { const r = rng(seedOf(seed)); return Array.from({ length: n }, () => lo + Math.floor(r() * (hi - lo))); };
 
 type Draft = Omit<Fixture, "source" | "license" | "status" | "clean"> & Partial<Pick<Fixture, "status" | "clean" | "reviewNote">>;
-const make = (d: Draft): Fixture => ({ source: "synthetic", license: LICENSE, status: "verified", clean: false, ...d });
+/** The invoice number as the generated document prints it, under the headings these templates use. */
+const NUMBER = /^\W*(?:invoice (?:number|no\.?)|factuurnummer|factuur|rechnungsnummer|rechnung nr\.|facture n°|bon)\s*[:#]?\s*([A-Z0-9][A-Z0-9/-]*\d[A-Z0-9/-]*|\d+)/im;
+const make = (d: Draft): Fixture => {
+  const n = NUMBER.exec(d.input.text)?.[1];
+  return { source: "synthetic", license: LICENSE, status: "verified", clean: false, ...(n ? { expectedNumber: n } : {}), ...d };
+};
 
 function multiPage(id: string, variant: number): Fixture {
   const [a, b, c, d] = amounts(id, 4), net = a + b + c + d, vat = rate(net, 21), owed = variant === 1;
@@ -110,7 +115,7 @@ function ocr(): Fixture[] {
     make({ id: "ocr-table-bars", ...truth, tags: ["ocr-noise"], input: { kind: "ocr", text: `${head}\n| Dedicated server   1   ${m(a)}   ${m(a)} |\n| Backup add-on      1   ${m(b)}     ${m(b)} |\n| Subtotal ${m(net)} |\n| VAT 21% ${m(vat)} |\n| Total due EUR ${m(net + vat)} |` } }),
     // A page photographed sideways comes back column by column: all the labels, then all the figures.
     make({ id: "ocr-rotated-columns", ...truth, status: "needs-review", reviewNote: "Labels and figures arrive as separate columns. The reader refuses rather than guesses; on a real photo, word positions would be needed.", tags: ["rotated-ocr", "ocr-noise"], input: { kind: "ocr", text: `${head}\nDedicated server\nBackup add-on\nSubtotal\nVAT 21%\nTotal due EUR\n${m(a)}\n${m(b)}\n${m(net)}\n${m(vat)}\n${m(net + vat)}` } }),
-    make({ id: "ocr-row-drift", ...truth, status: "needs-review", reviewNote: "Each figure drifted one row down. The total is read correctly but the lines are wrong, and the checksum still passes (they read as tax-inclusive), so only the review screen can catch it.", tags: ["rotated-ocr", "ocr-noise"], input: { kind: "ocr", text: `${head}\nDedicated server\n${m(a)} Backup add-on\n${m(b)} Subtotal\n${m(net)}\nVAT 21% ${m(vat)}\nTotal due EUR ${m(net + vat)}` } }),
+    make({ id: "ocr-row-drift", ...truth, status: "needs-review", reviewNote: "Each figure drifted one row down, and the checksum would still pass (the lines read as tax-inclusive), so the photo is refused. Reading it correctly needs word positions.", tags: ["rotated-ocr", "ocr-noise"], input: { kind: "ocr", text: `${head}\nDedicated server\n${m(a)} Backup add-on\n${m(b)} Subtotal\n${m(net)}\nVAT 21% ${m(vat)}\nTotal due EUR ${m(net + vat)}` } }),
   ];
 }
 

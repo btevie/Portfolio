@@ -27,3 +27,14 @@ describe("credits printed without a minus sign", () => {
     expect(r.lines[1].total).toBe("20.00");
   });
 });
+
+describe("an unsigned credit is only read as one when there is a single exact answer", () => {
+  it("leaves a near miss as printed", () => {
+    const r = bill(["Subtotal: 80.01", "Total: 80.01"], POWER, "Korting | 1 | 20.00 | 20.00");
+    expect(r.lines[1].total).toBe("20.00");
+  });
+  it("leaves two equally possible lines as printed", () => {
+    const r = bill(["Subtotal: 100.00", "Total: 100.00"], POWER, "Korting A | 1 | 20.00 | 20.00", "Korting B | 1 | 20.00 | 20.00", "Water | 1 | 20.00 | 20.00");
+    expect(r.lines.filter((l) => l.total.startsWith("-"))).toEqual([]);
+  });
+});

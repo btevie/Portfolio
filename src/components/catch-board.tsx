@@ -2,7 +2,7 @@
 import { IbanHold, PriceHike } from "@/components/ui/domain-icons";
 import { Owl } from "@/components/ui/owl";
 import { motion } from "framer-motion";
-import { Activity, Calculator, CalendarClock, CalendarX, Copy, FileSignature, Percent, ReceiptText, type LucideIcon } from "lucide-react";
+import { Activity, Calculator, CalendarClock, CalendarX, Copy, FileSearch, FileSignature, Percent, ReceiptText, type LucideIcon } from "lucide-react";
 import { SPRING } from "@/components/ui";
 import { formatMoney } from "@/lib/audit/money";
 import { D } from "@/lib/audit/money";
@@ -12,7 +12,7 @@ import type { AuditFinding, Currency } from "@/lib/types";
 import { useStill } from "@/lib/use-still";
 
 export const CATCH_ICON: Record<CatchKind, LucideIcon> = {
-  duplicate: Copy, price: PriceHike, tax: Percent, cycle: CalendarClock, payee: IbanHold, math: Calculator, dates: CalendarX, fee: ReceiptText, contract: FileSignature, pattern: Activity,
+  duplicate: Copy, price: PriceHike, tax: Percent, cycle: CalendarClock, payee: IbanHold, math: Calculator, dates: CalendarX, fee: ReceiptText, contract: FileSignature, pattern: Activity, unchecked: FileSearch,
 };
 
 /** The kind of catch a finding is, on its card: icon and words, never color alone. */

@@ -1,5 +1,6 @@
 /** Shared domain models. Money is always a decimal *string* — never a JS number. */
 import type { QuantSettings } from "./audit/quant-config";
+import type { DetailLevel, IntakeAnswers } from "./intake";
 
 /** An ISO 4217 code such as "EUR". The full list lives in `lib/currencies.ts`. */
 export type Currency = string;
@@ -32,6 +33,22 @@ export interface InvoiceLineItem {
 /** Where a bill's figures were read from: the file name and the lines of it each value was found on. Kept on this device, outside the integrity seal. */
 export interface BillOrigin { file: string; read?: "csv" | "text" | "pdf" | "ocr"; snippets: { field: string; text: string }[] }
 
+/** "conflict": the figure was read, but its row does not multiply out or the columns look swapped. */
+export type ProofTier = "read" | "inferred" | "conflict";
+export type ProofField = "description" | "quantity" | "unitPrice" | "total";
+/** How one line was read: its own confidence, and for each field where in the text it was found (offsets into that page's text). */
+export interface LineProof {
+  /** 0-based index into the bill's lines. */
+  line: number;
+  confidence: "high" | "medium" | "low";
+  fields: Record<ProofField, { tier: ProofTier; span?: import("./grounding/span").SourceSpan & { sha256?: string } }>;
+  /** The line of the bill the figures were found on, and its page when the bill has pages. */
+  source?: string;
+  page?: number;
+}
+/** Summary figures a medical bill prints, as plain decimals. */
+export interface PatientFigures { charges?: string; adjustments?: string; insurerPaid?: string; allowed?: string; responsibility?: string; deductible?: string; copay?: string; coinsurance?: string }
+
 export type PaymentStatus = "unpaid" | "paid" | "overdue";
 export interface InvoiceIntegrity { version: 1; payloadSha256: string; ingestedAt: string }
 
@@ -49,6 +66,8 @@ export interface ApprovedLine {
 export interface ApprovedDoc { id: string; kind: ApprovedKind; name: string; addedOn: ISODate; lines: ApprovedLine[] }
 
 export interface Invoice {
+  /** Hashes of a PDF's fixed wording, for the advisory changed-layout hint. */
+  layoutPrint?: string;
   id: string;
   vendorId: string;
   vendorName: string;
@@ -84,6 +103,15 @@ export interface Invoice {
   figuresConfirmed?: string;
   /** Mean word confidence (0-100) of the photo read this bill came from. */
   ocrConfidence?: number;
+  /** Per-line reading record, kept on this device with the bill and outside the integrity seal. */
+  lineProofs?: LineProof[];
+  /** Set when the line sources were sealed, so completeness can require them. Older bills have none. */
+  proofVersion?: 1;
+  /** The earlier balance the bill prints (signed) and the payments it shows against it. */
+  priorBalance?: string;
+  priorPayments?: string;
+  /** What a medical bill says about charges, insurer payment and your share. */
+  patientFigures?: PatientFigures;
   /** A credit note: the vendor owes you this amount. Amounts are stored positive; it is tracked, not audited, and never counted as spend or money at stake. */
   isCredit?: boolean;
   /** Part of the total the person says they already paid while the rest is held or disputed. Only meaningful while unpaid. */
@@ -308,6 +336,8 @@ export interface ContractRate {
   validTo?: ISODate;
   /** A temporary price: it wins over a standard rate while in force. */
   promo?: boolean;
+  /** Locked from a bill: it applies to that item only, not to every line whose description contains the words. */
+  exact?: boolean;
 }
 
 /** What your agreement says about one kind of fee, matched on the line description. */
@@ -617,6 +647,10 @@ export interface UserSettings {
   disabledRules: RuleId[];
   /** Extra words to mask in redacted exports and Privacy mode. */
   redactTerms?: string[];
+  /** First-run answers. They choose wording only: no check reads them. */
+  intake?: IntakeAnswers;
+  /** Whether "More details" on a bill starts open. Absent = folded. Never affects holds or checks. */
+  details?: DetailLevel;
   exceptions: VendorException[];
   defaults: { dateFormat: DateFormat; timezone: string; paymentTermsDays: number };
   reminders: ReminderSettings;

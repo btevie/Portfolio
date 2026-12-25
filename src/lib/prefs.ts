@@ -45,11 +45,6 @@ const snooze = pref("overbill:snooze");
 export function parseSnoozed(raw: string): Record<string, string> {
   try { const p: unknown = JSON.parse(raw || "{}"); return p && typeof p === "object" ? (p as Record<string, string>) : {}; } catch { return {}; }
 }
-export function setSnoozed(id: string, until: string | null) {
-  const next = parseSnoozed(snooze.get());
-  if (until) next[id] = until; else delete next[id];
-  snooze.set(Object.keys(next).length ? JSON.stringify(next) : "");
-}
 export function useSnoozed() { const raw = snooze.use(); return useMemo(() => parseSnoozed(raw), [raw]); }
 
 /** Pay runs cleared with "Mark all paid" (only clean bills are in that list). Counted once per day. */

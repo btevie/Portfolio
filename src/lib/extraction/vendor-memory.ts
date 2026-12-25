@@ -17,7 +17,7 @@ export function applyVendorMemory(e: ExtractedInvoice, state: AppState): Extract
   if (!last) return e;
   let out = { ...e };
   const guessed = new Set(e.lowConfidence);
-  if (guessed.has("currency") && last.currency) { out = { ...out, currency: last.currency }; guessed.delete("currency"); }
+  if (guessed.has("currency") && last.currency && !e.held?.includes("currency")) { out = { ...out, currency: last.currency }; guessed.delete("currency"); }
   if (guessed.has("dueDate")) {
     const prior = parseISO(last.date), priorDue = parseISO(last.dueDate), date = parseISO(e.date);
     if (prior !== null && priorDue !== null && date !== null && priorDue >= prior) {

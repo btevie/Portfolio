@@ -9,6 +9,7 @@ import { notify } from "@/lib/toast";
 import { auditEpisode, groupEpisodes, idbStore, itemizedBillRequest, medicalDisputeLetter, MedicalVault, medicalWorkpaperCsv, redactPhi, runMedicalAudit, type VaultState, type WorkspaceBill } from "@/lib/medical-audit";
 import { parseBillLines, parseEobAdjustments, parseEobLines, parsePostedAdjustments, parseEstimate } from "@/lib/medical-audit/entry";
 import { fmt, minorOf } from "@/lib/medical-audit/money";
+import { fromEobLine, fromProviderLine, linkRecords } from "@/quant/detect/linkage";
 
 let vault: MedicalVault | null = null;
 const getVault = () => (vault ??= new MedicalVault(idbStore()));
@@ -192,6 +193,9 @@ function Result({ b, mask, onDelete }: { b: WorkspaceBill; mask: boolean; onDele
   const [confirm, setConfirm] = useState<string | null>(null);
   const r = useMemo(() => runMedicalAudit(b.bill, b.eob, [], b.estimate), [b]);
   const cur = b.bill.currency, f = (n: number) => fmt(n, cur), show = (s: string) => (mask ? redactPhi(s, b.phi) : s);
+  // Bill and EOB lines that might be the same service, but not clearly enough to take for granted.
+  const unsure = linkRecords(b.bill.lines.map(fromProviderLine), (b.eob?.lines ?? []).map(fromEobLine)).filter((l) => l.region === "review")
+    .flatMap((l) => { const mine = b.bill.lines.find((x) => x.id === l.leftId), theirs = b.eob?.lines.find((x) => x.id === l.rightId); return mine && theirs ? [{ mine, theirs }] : []; });
   // Letters and exports are always masked; the person fills their own details in before sending.
   const ctx = { provider: b.provider, currency: cur, today: today(), phi: b.phi, patientName: b.phi.names?.[0] };
   const copy = async (t: string) => { await copySensitive(t); notify({ message: "Copied. The clipboard clears in a minute.", tone: "ok" }); };
@@ -202,6 +206,12 @@ function Result({ b, mask, onDelete }: { b: WorkspaceBill; mask: boolean; onDele
         {r.summary.vague && <div className="rounded-lg bg-muted p-3 text-sm"><p className="font-medium">This looks like a summary bill, not an itemized one.</p><ul className="list-disc pl-5">{r.summary.reasons.map((x) => <li key={x}>{x}</li>)}</ul><Button className="mt-2" size="sm" variant="primary" onClick={() => void copy(itemizedBillRequest(ctx))}>Copy request for an itemized bill</Button></div>}
         <p className="text-sm text-muted-foreground">{r.findings.length} finding{r.findings.length === 1 ? "" : "s"}. {r.statementMinor > 0 && <>Asked beyond the EOB: <span className="num font-medium text-foreground">{f(r.statementMinor)}</span>. </>}{r.linesMinor > 0 && <>Itemized lines questioned: <span className="num font-medium text-foreground">{f(r.linesMinor)}</span>. </>}{r.statementMinor > 0 && r.linesMinor > 0 && "These can overlap, so they are not added."}</p>
       </Card>
+      {unsure.length > 0 && (
+        <Card className="space-y-1 p-3">
+          <p className="text-sm font-medium">Check these are the same service</p>
+          <ul className="text-xs text-muted-foreground">{unsure.map((p) => <li key={p.mine.id} className="num">Bill: {show(p.mine.description)} {f(p.mine.amountMinor)} · EOB: {show(p.theirs.label)} {f(p.theirs.billedMinor)}</li>)}</ul>
+        </Card>
+      )}
       <ul className="space-y-2">{r.findings.map((x) => (
         <li key={x.id}><Card className="space-y-1 p-3"><p className="text-sm font-medium">{show(x.title)}{x.amountMinor > 0 && <span className="num ml-2 text-bad">{f(x.amountMinor)}</span>}</p><ul className="text-xs text-muted-foreground">{x.proof.map((p) => <li key={p} className="num">{show(p)}</li>)}</ul></Card></li>))}</ul>
       {r.findings.some((x) => x.amountMinor > 0) && (

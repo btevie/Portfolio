@@ -2,7 +2,7 @@ import { D, sum } from "@/lib/audit/money";
 import type { AuditFinding } from "@/lib/types";
 
 /** The kinds of real catch Overbill tells apart. Each is a plain-words reading of a finding the audit already produced; nothing here is scored, rolled or invented. */
-export type CatchKind = "duplicate" | "price" | "tax" | "cycle" | "payee" | "math" | "dates" | "fee" | "contract" | "pattern";
+export type CatchKind = "duplicate" | "price" | "tax" | "cycle" | "payee" | "math" | "dates" | "fee" | "contract" | "pattern" | "unchecked";
 
 export interface CatchMeta { label: string; /** One calm sentence: what this kind of catch means. */ means: string }
 
@@ -15,6 +15,7 @@ export const CATCH_META: Record<CatchKind, CatchMeta> = {
   dates: { label: "Dates look wrong", means: "A date on the bill is invalid, in the future, or out of order." },
   math: { label: "Sums don't add up", means: "The figures on the bill disagree when recomputed to the cent." },
   fee: { label: "Unexpected fee", means: "A charge appears that earlier bills did not have." },
+  unchecked: { label: "Not fully checked", means: "Something needed to call this bill clean is missing. It is not a claim against the vendor." },
   contract: { label: "Off your contract", means: "A figure differs from a contract rate you entered." },
   pattern: { label: "Unusual pattern", means: "A statistical signal against this vendor's usual bills. Verify before disputing." },
 };
@@ -22,6 +23,7 @@ export const CATCH_META: Record<CatchKind, CatchMeta> = {
 /** Which kind a finding is, from its rule and its id. Order matters: the most specific signal wins. */
 export function catchKind(f: Pick<AuditFinding, "id" | "ruleId">): CatchKind {
   const id = f.id;
+  if (id.includes(":completeness-")) return "unchecked";
   if (id.includes("iban-swap") || id.includes("iban-mod97")) return "payee";
   if (id.includes("dp-subbundle") || id.includes("cross-vendor") || id.includes("med-dup")) return "duplicate";
   if (/reverse-charge|vat-|nl-vat9|tariff|util-tariff/.test(id)) return "tax";

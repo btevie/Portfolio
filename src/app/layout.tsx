@@ -45,7 +45,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <DevSupport />
             <SecurityBootstrap />
             <PrivacyGuard />
-            <AppShell>{children}</AppShell>
+            <AppShell serverAuth={process.env.OVERBILL_SERVER_AUTH === "1"}>{children}</AppShell>
             <PwaRegister />
             <ResumeGuard />
             <MirrorRestore />

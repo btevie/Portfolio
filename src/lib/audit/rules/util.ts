@@ -1,3 +1,4 @@
+import { currencyDigits } from "../../engine/minor";
 import type { AuditFinding, Invoice, InvoiceLineItem } from "../../types";
 import { D, str2, sum } from "../money";
 
@@ -39,8 +40,7 @@ export const withTax = (amount: ReturnType<typeof D>, factor: number): string =>
  * than half of the currency's own smallest unit per rounded figure: a yen bill cannot show 0.22, so ¥50 against an exact 50.22 is rounding.
  */
 export function roundingAllowance(configured: string, currency: string, roundedFigures = 1, slackMinor = 0): ReturnType<typeof D> {
-  let dp = 2;
-  try { dp = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2; } catch { /* unknown code: assume cents */ }
+  const dp = currencyDigits(currency); // cached; building a formatter for every comparison was a visible share of an audit
   const half = D(10).pow(-dp).div(2).times(roundedFigures);
   const base = D(configured).times(roundedFigures);
   const floor = half.gt(base) ? half : base;

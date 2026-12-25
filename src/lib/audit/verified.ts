@@ -8,6 +8,7 @@ import type { Invoice } from "../types";
 import { fromMinor, mulMinor, toMinor } from "../engine/minor";
 import { retentionInTotal } from "../engine/retention";
 import { parseISO } from "./normalize";
+import { detectColumnSwaps } from "./row-verify";
 
 /** Mean word confidence (0-100) under which a photo's figures are not trusted to support a verdict. */
 export const OCR_MIN_CONFIDENCE = 70;
@@ -37,7 +38,7 @@ export function residualOf(f: GateFigures): Residual | null {
   return { expected: fromMinor(expected, c), stated: fromMinor(total, c), difference: fromMinor(total - expected, c), residualMinor: total - expected, stamp: `${total}:${expected}` };
 }
 
-export type HoldReason = "mismatch" | "low_ocr" | "bad_date" | "line_math" | "no_lines" | "unconfirmed";
+export type HoldReason = "mismatch" | "low_ocr" | "bad_date" | "line_math" | "column_swap" | "no_lines" | "unconfirmed";
 export interface Unverified {
   reason: HoldReason;
   /** "total", "date", "dueDate", "photo", "lines", "line:<id>", or the name of a field that was never confirmed. */
@@ -86,6 +87,11 @@ function compute(inv: Invoice): Hold | null {
       for (const [i, l] of inv.lineItems.entries()) {
         if (mulMinor(l.quantity, l.unitPrice, inv.currency) !== toMinor(l.total, inv.currency)) add("line_math", `line:${l.id}`, `Line ${i + 1} "${l.description}"`, `${l.quantity} × ${l.unitPrice} is not ${l.total}.`);
       }
+    }
+    // A swapped column passes the bill's own total, so it is caught row by row. Only swaps the figures prove hold the bill.
+    for (const s of detectColumnSwaps(inv.lineItems, inv.currency)) {
+      if (!s.certain) continue;
+      for (const i of s.rows) if (!fields.some((f) => f.field === `line:${inv.lineItems[i].id}`)) add("column_swap", `line:${inv.lineItems[i].id}`, `Line ${i + 1} "${inv.lineItems[i].description}"`, s.message);
     }
     for (const k of inv.unconfirmedFields ?? []) if (!fields.some((f) => f.field === k)) add("unconfirmed", k, NAMES[k] ?? k, "The reader was not sure of this and it has not been checked.");
   }

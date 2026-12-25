@@ -2,6 +2,7 @@ import { quantOf } from "../quant-config";
 import type { AuditFinding } from "../../types";
 import { ratesOn } from "../../ledger/rates";
 import { windowLabel } from "../clauses";
+import { lockKey } from "../../lock-key";
 import { scaled } from "../currency-scale";
 import { D, formatMoney, str2 } from "../money";
 import { allowanceAmount } from "../quant-config";
@@ -17,7 +18,7 @@ export const contractRateRule: Rule = (inv, ctx) => {
     const desc = normalizeDescription(line.description);
     const rate = rates.find((r) => {
       const match = normalizeDescription(r.match);
-      return match.length > 0 && desc.includes(match);
+      return match.length > 0 && (r.exact ? lockKey(line.description) === lockKey(r.match) : desc.includes(match));
     });
     if (!rate) continue;
     // A line priced on another pack size or term ("per 500 g", "annual") is compared with the agreed rate restated on that basis, never raw.

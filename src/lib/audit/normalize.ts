@@ -93,7 +93,17 @@ export function normalizeDescription(d: string): string {
 }
 
 // ---- dates (UTC, ISO only) ----
+/** Every check reads the same few thousand dates over and over, so each string is worked out once. */
+const DATE_CACHE = new Map<string, number | null>();
 export function parseISO(s: string): number | null {
+  let out = DATE_CACHE.get(s);
+  if (out === undefined) {
+    out = readISO(s);
+    if (s.length <= 10) { if (DATE_CACHE.size >= 20_000) DATE_CACHE.clear(); DATE_CACHE.set(s, out); }
+  }
+  return out;
+}
+function readISO(s: string): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (!m) return null;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];

@@ -9,12 +9,17 @@ import { rateScheduleDrift, scheduleIssues, type RateRule } from "./rate-schedul
 import { quoteDrift, reconcileStatement, type Quote, type Statement } from "./reconcile";
 import { billingWindow, unitScale } from "./scale";
 import { payeeRisk } from "./payee-risk";
+import { adversarialChecks } from "./adversarial-checks";
+import { conservationFindings } from "./conservation";
+import { regimeFindings } from "./regimes";
+import { coMovementFindings } from "./co-movement";
+import { continuityChecks } from "./continuity";
 import { compoundLateRisk, unclearedPayments } from "./late-proof";
 import { staleAndVagueChecks, type PurchaseOrder } from "./stale";
 import { statementsIntegrity } from "./statement-integrity";
 import { unmatchedPayments } from "./unmatched-payments";
 
-export interface ReconInput { state: Pick<AppState, "invoices" | "recovery">; quotes: Quote[]; statements: Statement[]; holds: RateHold[]; today: ISODate; rates?: RateRule[]; links?: StatementLink[]; rejected?: string[]; pos?: PurchaseOrder[] }
+export interface ReconInput { state: Pick<AppState, "invoices" | "recovery"> & Partial<Pick<AppState, "vendors" | "credits" | "ap">>; quotes: Quote[]; statements: Statement[]; holds: RateHold[]; today: ISODate; rates?: RateRule[]; links?: StatementLink[]; rejected?: string[]; pos?: PurchaseOrder[] }
 /** Everything the built-in sample set adds to the recon store starts with this, so it can be removed without touching anything of yours. */
 export const SAMPLE_PREFIX = "sample:";
 const RANK = { high: 0, medium: 1, low: 2 } as const;
@@ -38,7 +43,8 @@ export function runRecon({ state, quotes, statements: allStatements, holds, toda
     for (const x of mine) stated.add(fact(x));
   }
   f.push(...statementsIntegrity(statements, state.invoices, { missing: false }), ...unmatchedPayments(statements, state.invoices), ...payeeRisk(state.invoices, today), ...unclearedPayments(state.invoices, today));
-  f.push(...washCredits(state.invoices), ...unitScale(state.invoices), ...billingWindow(state.invoices), ...lineHeaderOffset(state.invoices));
+  f.push(...washCredits(state.invoices), ...unitScale(state.invoices), ...billingWindow(state.invoices), ...lineHeaderOffset(state.invoices), ...adversarialChecks(state, statements, today), ...continuityChecks(state, statements));
+  f.push(...conservationFindings(state.invoices), ...regimeFindings(state.invoices, state.vendors), ...coMovementFindings(state.invoices));
   const proposals: GroupProposal[] = statements.flatMap((s) => proposeGroups(s, state.invoices, links, rejected));
   const nearMatches: NearMatch[] = statements.flatMap((s) => proposeNearMatches(s, state.invoices, links, rejected));
   const hs: HoldStatus[] = holds.map((h) => holdStatus(h, state.invoices, today));

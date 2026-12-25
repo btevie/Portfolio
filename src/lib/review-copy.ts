@@ -3,6 +3,9 @@ import { redactPhi } from "./medical-audit/phi";
 import { hasPrivate, matcher, maskText, privateTerms } from "./redact";
 import { canonical, sha256Hex } from "./state-ledger";
 import { SCHEMA_VERSION } from "./data/snapshot";
+import { disputeBounds, type DisputeBounds } from "./calibration/bounds";
+import { calibrationFor, type ClassCalibration } from "./calibration/reliability";
+import { disputeRangeFor, isOpen, type Audits } from "./data/selectors";
 import type { AppState, AuditFinding, Invoice } from "./types";
 
 /**
@@ -28,6 +31,9 @@ export interface ReviewCopy {
   kind: typeof REVIEW_COPY_KIND; version: 1; readOnly: true; notice: string; createdOn: string; schema: number; medicalIncluded: boolean;
   totals: { currency: string; bills: number; billed: string; atRisk: string }[];
   bills: ReviewBill[]; findings: ReviewFinding[];
+  /** Per bill: the floor and upper dispute figures with their rules, lines and source positions. No source text, names or ids. */
+  bounds: (Omit<DisputeBounds, "items" | "notes"> & { bill: string; items: Omit<DisputeBounds["items"][number], "findingId">[] })[];
+  calibration: ClassCalibration[];
   sha256: string;
 }
 export type ReviewResult = { ok: true; copy: ReviewCopy; json: string; leftOut: { medical: number } } | { ok: false; reason: string };
@@ -73,6 +79,18 @@ export function buildReviewCopy(s: AppState, audits: Record<string, { findings: 
     }
   }
 
+  const bounds: ReviewCopy["bounds"] = [];
+  for (const i of bills) {
+    const list = audits[i.id]?.findings ?? [];
+    const masked = out.find((b) => b.ref === billRef.get(i.id))!;
+    // Lines are found on the real bill but hashed by their masked words. A doubtful figure widens the range here as it does on screen.
+    const b = disputeBounds({ invoice: { ...i, sourceSha256: i.medical ? undefined : i.sourceSha256 }, findings: list.filter((f) => isOpen(s, f, audits as Audits)), decisions: s.decisions, interval: disputeRangeFor(s, i.id), describe: (k) => masked.lines[k].description });
+    const items = b.items.map((x) => ({ rule: x.rule, amountMinor: x.amountMinor, inFloor: x.inFloor, sha256: x.sha256, lines: x.lines.map((l) => ({ line: l.line, spans: l.spans.map((p) => ({ field: p.field, start: p.start, end: p.end, ...(p.page ? { page: p.page } : {}) })) })) }));
+    if (!b.items.length && b.bounded && b.upperMinor === "0") continue;
+    bounds.push({ bill: masked.ref, currency: b.currency, floorMinor: b.floorMinor, upperMinor: b.upperMinor, bounded: b.bounded, ...(b.sourceSha256 ? { sourceSha256: b.sourceSha256 } : {}), sha256: b.sha256, items });
+  }
+  const calibration = Object.values(calibrationFor(s.invoices, audits, s.decisions)).sort((a, b) => a.rule.localeCompare(b.rule));
+
   const by = new Map<string, { bills: number; billed: ReturnType<typeof D>; risk: ReturnType<typeof D> }>();
   for (const b of out) {
     if (b.credit) continue;
@@ -83,7 +101,7 @@ export function buildReviewCopy(s: AppState, audits: Record<string, { findings: 
   for (const f of findings) { const c = billCur.get(f.bill); const t = c ? by.get(c) : undefined; if (t && f.decision !== "dismissed") t.risk = t.risk.plus(D(f.amountAtRisk)); }
   const totals = [...by].sort(([a], [b]) => a.localeCompare(b)).map(([currency, t]) => ({ currency, bills: t.bills, billed: str2(t.billed), atRisk: str2(t.risk) }));
 
-  const core = { kind: REVIEW_COPY_KIND as typeof REVIEW_COPY_KIND, version: 1 as const, readOnly: true as const, notice: REVIEW_COPY_NOTICE, createdOn: opt.today, schema: SCHEMA_VERSION, medicalIncluded: !!opt.includeMedical, totals, bills: out, findings };
+  const core = { kind: REVIEW_COPY_KIND as typeof REVIEW_COPY_KIND, version: 1 as const, readOnly: true as const, notice: REVIEW_COPY_NOTICE, createdOn: opt.today, schema: SCHEMA_VERSION, medicalIncluded: !!opt.includeMedical, totals, bills: out, findings, bounds, calibration };
   const copy: ReviewCopy = { ...core, sha256: body(core) };
   const json = JSON.stringify(copy, null, 2);
 

@@ -19,6 +19,8 @@ export const fixtureSchema = z.object({
   expectedVendor: z.string().nullable(),
   expectedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
   expectedCurrency: z.string().length(3).nullable(),
+  /** The invoice number printed on the document; absent when it prints none or it has not been labelled. */
+  expectedNumber: z.string().optional(),
   tags: z.array(z.enum(TAGS)),
   /** A clean control: nothing is wrong with the bill, so any finding is a false positive. */
   clean: z.boolean().default(false),

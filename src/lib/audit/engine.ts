@@ -1,4 +1,8 @@
-import { applyHold } from "./reconcile-gate";
+import { applyHold, holdOf } from "./reconcile-gate";
+import { completenessFindings } from "./completeness";
+import { patientMathFindings } from "./patient-math";
+import { unitDeltaFindings } from "./unit-delta";
+import { rateDriftFindings } from "./rate-drift";
 import { quantOf } from "./quant-config";
 import { deepFreeze } from "../freeze";
 import { domainFindings } from "../domain";
@@ -9,7 +13,10 @@ import { invoiceBiasFindings } from "./residual-bias";
 import { wkiStaircaseFindings } from "./wki-staircase";
 import { semanticNoveltyFindings } from "./semantic-novelty";
 import { paymentGuardFindings } from "./payment-guard";
+import { identifierFindings } from "./identifiers";
+import { repeatChargeFindings } from "./dupes";
 import { cusumChangePointFindings } from "./cusum";
+import { creepFindings } from "../../quant/detect/creepFindings";
 import { holtSeasonalFindings } from "./holt-smoothing";
 import { unitDecompositionFindings } from "./unit-decomposition";
 import { unitDimensionFindings } from "./unit-dimensions";
@@ -108,7 +115,7 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
   const on = (id: DetectorId) => q.detectors[id] !== false;
   const enough = priorInvoices(invoice, ctx).length >= q.minHistory;
   const run = (id: DetectorId, stat: boolean, f: () => AuditFinding[]) => (on(id) && (!stat || enough) && !(summary && LINE_DETECTORS.has(id)) ? f() : []);
-  const forensic = [...(on("zscore") && enough || q.roundNumber ? forensicAuditFindings(invoice, ctx) : []), ...run("inflation", false, () => inflationIndexFindings(invoice, ctx)), ...run("forecast", true, () => forecastAnomalyFindings(invoice, ctx)), ...run("vendorGraph", false, () => [...vendorGraphFindings(invoice, ctx), ...disguisedDuplicateFindings(invoice, ctx), ...splitChargeFindings(invoice, ctx)]), ...run("subsetSum", false, () => reconcileMathFindings(invoice)), ...run("mad", true, () => quantOutlierFindings(invoice, ctx)), ...run("unitDecomp", false, () => unitDecompositionFindings(invoice, ctx)), ...run("holt", true, () => holtSeasonalFindings(invoice, ctx)), ...run("paymentGuard", false, () => paymentGuardFindings(invoice, ctx)), ...run("novelty", false, () => semanticNoveltyFindings(invoice, ctx)), ...run("staircase", false, () => wkiStaircaseFindings(invoice, ctx)), ...run("roundingBias", false, () => [...roundingBiasFindings(invoice, ctx), ...invoiceBiasFindings(invoice)]), ...run("paymentArbitrage", false, () => paymentArbitrageFindings(invoice)), ...run("shrinkflation", false, () => shrinkflationFindings(invoice, ctx)), ...run("tactics", false, () => tacticFindings(invoice, ctx)), ...(summary ? [] : unitDimensionFindings(invoice)), ...benfordFindings(invoice, ctx)]
+  const forensic = [...(on("zscore") && enough || q.roundNumber ? forensicAuditFindings(invoice, ctx) : []), ...run("inflation", false, () => inflationIndexFindings(invoice, ctx)), ...run("forecast", true, () => forecastAnomalyFindings(invoice, ctx)), ...run("vendorGraph", false, () => vendorGraphFindings(invoice, ctx)), ...(summary ? [] : disguisedDuplicateFindings(invoice, ctx)), ...(summary ? [] : splitChargeFindings(invoice, ctx)), ...run("subsetSum", false, () => reconcileMathFindings(invoice)), ...run("mad", true, () => quantOutlierFindings(invoice, ctx)), ...run("unitDecomp", false, () => unitDecompositionFindings(invoice, ctx)), ...run("holt", true, () => holtSeasonalFindings(invoice, ctx)), ...run("paymentGuard", false, () => [...paymentGuardFindings(invoice, ctx), ...identifierFindings(invoice, ctx)]), ...run("novelty", false, () => semanticNoveltyFindings(invoice, ctx)), ...run("staircase", false, () => wkiStaircaseFindings(invoice, ctx)), ...run("roundingBias", false, () => [...roundingBiasFindings(invoice, ctx), ...invoiceBiasFindings(invoice)]), ...run("paymentArbitrage", false, () => paymentArbitrageFindings(invoice)), ...run("shrinkflation", false, () => shrinkflationFindings(invoice, ctx)), ...run("tactics", false, () => tacticFindings(invoice, ctx)), ...(summary ? [] : unitDimensionFindings(invoice)), ...benfordFindings(invoice, ctx)]
     .filter((f) => !ctx.config.disabledRules.includes(f.ruleId))
     .filter((f) => !f.id.includes(":forensic-zscore") || (on("zscore") && enough))
     .filter((f) => !f.id.includes(":forensic-round-") || q.roundNumber);
@@ -161,7 +168,16 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
   });
   // A slow creep over many bills, reported only when nothing else already speaks about the price.
   const trend = drift.length || [...core, ...forensic].some((f) => f.ruleId === "price_history" && !isHint(f)) ? [] : run("trend", true, () => driftFindings(invoice, ctx)).filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
-  const extra = [...forensic, ...drift, ...trend].filter((f) => !alreadyCovered(f))
+  // The statement-to-statement rate check speaks only where no other price finding already names the line.
+  const priced = new Set([...core, ...forensic].filter((f) => (f.ruleId === "price_history" || f.ruleId === "contract_rate") && !isHint(f)).flatMap(lineIdsIn));
+  const deltas = summary || ctx.config.disabledRules.includes("price_history") ? [] : unitDeltaFindings(invoice, ctx).filter((f) => !lineIdsIn(f).some((id) => priced.has(id)));
+  const patient = ctx.config.disabledRules.includes("arithmetic") ? [] : patientMathFindings(invoice, ctx.medical);
+  // Rate drift over many bills stays quiet when a price check already speaks about this bill.
+  const spoken = drift.length || trend.length || deltas.length || [...core, ...forensic].some((f) => f.ruleId === "price_history" && !isHint(f));
+  const rateDrift = spoken || summary || ctx.config.disabledRules.includes("price_history") ? [] : run("cusum", true, () => rateDriftFindings(invoice, ctx)).filter((f) => !lineIdsIn(f).some((id) => priced.has(id)));
+  // Unit-price change points on plain lines: only where no other price check has spoken.
+  const creep = spoken || priced.size || summary || ctx.config.disabledRules.includes("price_history") ? [] : run("cusum", true, () => creepFindings(invoice, ctx));
+  const extra = [...forensic, ...drift, ...trend, ...deltas, ...rateDrift, ...creep, ...patient].filter((f) => !alreadyCovered(f))
     .map((f) => {
       const lines = lineIdsIn(f);
       const repeat = (f.id.includes(":quant-barrier-") && lines.some((id) => feeCounted.has(id))) || (lines.length > 0 && lines.every((id) => domainLines.has(id)))
@@ -170,8 +186,12 @@ export function auditInvoice(invoice: Invoice, ctx: AuditContext): AuditResult {
     });
   // A total-only bill has at most one stand-in line: a finding that names it would be a line-level claim about something never itemised.
   const lineClaim = (f: AuditFinding) => summary && f.ruleId !== "arithmetic" && f.ruleId !== "duplicate_invoice" && invoice.lineItems.some((l) => findingNamesLine(f.id, l.id));
-  const findings = applyHold(invoice, applyFloor(invoice, ctx, [...core, ...domain, ...extra].filter((f) => !lineClaim(f))))
+  // Repeats hidden inside other bills yield the money to anything above that already counts the same line or bill.
+  const repeats = repeatChargeFindings(invoice, ctx, [...core, ...domain, ...extra]).filter((f) => !ctx.config.disabledRules.includes(f.ruleId));
+  const findings = applyHold(invoice, applyFloor(invoice, ctx, [...core, ...domain, ...extra, ...repeats].filter((f) => !lineClaim(f))))
     .sort((a, b) => (a.classification === b.classification ? 0 : a.classification === "LIKELY_ERROR" ? -1 : 1) || SEV[a.severity] - SEV[b.severity]);
+  // A held bill already says why it is not clean.
+  if (!holdOf(invoice)) findings.push(...completenessFindings(invoice, ctx.config.disabledRules));
   return {
     invoiceId: invoice.id,
     classification: classify(findings),

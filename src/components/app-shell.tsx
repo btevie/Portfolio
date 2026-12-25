@@ -149,7 +149,7 @@ function SampleBar({ canSwitch, canSignUp, hasOwnBills }: { canSwitch: boolean; 
 
 const subscribeNever = () => () => {};
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, serverAuth = false }: { children: React.ReactNode; serverAuth?: boolean }) {
   const path = usePathname();
   const slow = useLowPower(); // Low Power Mode or a nearly empty battery: the same quiet look as "Reduce motion", without changing the person's setting
   const motionPref = useCalm() || slow ? "always" as const : "user" as const;
@@ -183,7 +183,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Real bills stay out of sight until the device lock is on. The page body, search, bell, pins and counts all follow the same answer.
-  const lockNeeded = useLockNeeded(serverSession?.enabled === true && hasOwnData(appState));
+  // `serverAuth` comes with the page, so the answer is known before the session check returns (and when that check fails).
+  const lockRule = (serverAuth || serverSession?.enabled === true) && hasOwnData(appState);
+  const lockNeeded = useLockNeeded(lockRule);
   if (needsLogin) return null; // the proxy already turned away visitors with no cookie; this covers an expired or half-finished session
   if (PUBLIC_PATHS.has(path)) return <MotionConfig reducedMotion={motionPref}>{children}</MotionConfig>;
 
@@ -221,7 +223,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Slot>{persist.dropped > 0 ? <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div> : null}</Slot>
 
           <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-3 pb-32 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
-            <div key={path} className="slide-in-r"><LockRequired active={path !== "/settings" && serverSession?.enabled === true && hasOwnData(appState)}>{onClient ? children : <div role="status" aria-busy="true" aria-label="Loading" className="space-y-4"><Skeleton className="h-9 w-48 rounded-full" /><Skeleton className="h-40 rounded-2xl" /><Skeleton className="h-24 rounded-2xl" /></div>}</LockRequired></div>
+            <div key={path} className="slide-in-r"><LockRequired active={path !== "/settings" && lockRule}>{onClient ? children : <div role="status" aria-busy="true" aria-label="Loading" className="space-y-4"><Skeleton className="h-9 w-48 rounded-full" /><Skeleton className="h-40 rounded-2xl" /><Skeleton className="h-24 rounded-2xl" /></div>}</LockRequired></div>
           </main>
 
           <Celebration />

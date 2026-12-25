@@ -8,12 +8,13 @@ import { cleanActivity, cleanRetainers } from "../pro/validate";
 import { MAX_CREDIT_EVENTS } from "../credits";
 import { isValidDecimal, MAX_INT_DIGITS } from "../audit/money";
 import { parseISO } from "../audit/normalize";
+import { cleanIntake, DETAIL_LEVELS } from "../intake";
 import type { AppState, ContractRate, CreditEvent, CreditRecord, FindingDecision, Invoice, InvoiceLineItem, MedicalBill, MedicalPlan, MedicalVisitStatement, RecoveryRecord, UserSettings, Vendor } from "../types";
 import { createSeedState } from "./seed";
 import { safeJsonParse } from "../safe-json";
 import { SNOOZE_KEY } from "../polish";
 import { validInvoiceIntegrity } from "../invoice-integrity";
-import { verifyProof } from "@/quant/frontier5/tariffProof";
+import { proofIntact } from "../tariff-digest";
 
 /**
  * localStorage is user- (and extension-, and same-origin-script-) writable, so stored state is untrusted input.
@@ -111,7 +112,7 @@ function vendor(x: unknown): x is Vendor {
 function rate(x: unknown): x is ContractRate {
   return isObj(x) && recordId(x.id) && recordId(x.vendorId) && str(x.match, 200) && x.match.trim().length > 0 && dec(x.unitPrice) && str(x.unit, 50) && isCurrency(x.currency)
     && [x.validFrom, x.validTo].every((d) => d === undefined || (str(d, 10) && parseISO(d) !== null))
-    && (x.promo === undefined || typeof x.promo === "boolean");
+    && (x.promo === undefined || typeof x.promo === "boolean") && (x.exact === undefined || typeof x.exact === "boolean");
 }
 
 function recovery(x: unknown): x is RecoveryRecord {
@@ -136,10 +137,25 @@ function cleanVendorNiche(v: Vendor): Vendor {
   return { ...v, contract: niche ? { ...rest, niche } : rest };
 }
 
+const PROOF_FIELDS = ["description", "quantity", "unitPrice", "total"] as const;
+const whole = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+function validProofs(x: unknown): boolean {
+  return Array.isArray(x) && x.length <= 500 && x.every((p) => isObj(p) && whole(p.line) && oneOf(p.confidence, ["high", "medium", "low"] as const)
+    && (p.source === undefined || str(p.source, 200)) && (p.page === undefined || whole(p.page))
+    && isObj(p.fields) && PROOF_FIELDS.every((f) => {
+      const v = (p.fields as Obj)[f];
+      if (!isObj(v) || !oneOf(v.tier, ["read", "inferred", "conflict"] as const)) return false;
+      const s = v.span;
+      return s === undefined || (isObj(s) && str(s.text, 2000) && whole(s.start) && whole(s.end) && (s.page === undefined || whole(s.page)));
+    }));
+}
+const PATIENT_KEYS = ["charges", "adjustments", "insurerPaid", "allowed", "responsibility", "deductible", "copay", "coinsurance"];
+
 /** Optional bill fields added later: a malformed one is removed, the bill itself is kept. */
 export function cleanInvoiceExtras(i: Invoice): Invoice {
   const bad: (keyof Invoice)[] = [];
   if (i.paidAmount !== undefined && !(dec(i.paidAmount) && Number(i.paidAmount) > 0 && Number(i.paidAmount) < Number(i.total))) bad.push("paidAmount");
+  if (i.layoutPrint !== undefined && !(typeof i.layoutPrint === "string" && /^[0-9a-z.]{1,600}$/.test(i.layoutPrint))) bad.push("layoutPrint");
   const fx: unknown = i.fx;
   if (fx !== undefined && !(isObj(fx) && isCurrency(fx.to) && dec(fx.rate) && Number(fx.rate) > 0 && str(fx.date, 12) && parseISO(fx.date) !== null && (fx.nowRate === undefined || (dec(fx.nowRate) && Number(fx.nowRate) > 0)) && (fx.nowDate === undefined || (str(fx.nowDate, 12) && parseISO(fx.nowDate) !== null)) && (fx.settledRate === undefined || (dec(fx.settledRate) && Number(fx.settledRate) > 0 && str(fx.settledDate, 12) && parseISO(fx.settledDate) !== null)))) bad.push("fx");
   const rt: unknown = i.retention;
@@ -164,6 +180,10 @@ export function cleanInvoiceExtras(i: Invoice): Invoice {
   if (i.payloads !== undefined && (cleanPayloads(i.payloads)?.length ?? -1) !== i.payloads.length) bad.push("payloads");
   if (i.approved !== undefined && !validApproved(i.approved)) bad.push("approved");
   if (i.origin !== undefined && !originOk(i.origin)) bad.push("origin");
+  if (i.lineProofs !== undefined && !validProofs(i.lineProofs)) bad.push("lineProofs");
+  for (const k of ["priorBalance", "priorPayments"] as const) if (i[k] !== undefined && !(typeof i[k] === "string" && /^-?\d{1,12}(\.\d{1,6})?$/.test(i[k]!))) bad.push(k);
+  const pf: unknown = i.patientFigures;
+  if (pf !== undefined && !(isObj(pf) && Object.entries(pf).every(([k, v]) => PATIENT_KEYS.includes(k) && typeof v === "string" && /^-?\d{1,12}(\.\d{1,6})?$/.test(v)))) bad.push("patientFigures");
   if (i.sourceSha256 !== undefined && !(typeof i.sourceSha256 === "string" && /^[a-f0-9]{64}$/.test(i.sourceSha256))) bad.push("sourceSha256");
   const rs: unknown = i.resends;
   if (rs !== undefined && !(Array.isArray(rs) && rs.length <= 50 && rs.every((r) => isObj(r) && isoDate(r.on) && (r.file === undefined || str(r.file, 200)) && (r.sha256 === undefined || (typeof r.sha256 === "string" && /^[a-f0-9]{64}$/.test(r.sha256))) && (r.revisedTotal === undefined || (typeof r.revisedTotal === "string" && /^-?\d{1,15}(\.\d{1,6})?$/.test(r.revisedTotal)))))) bad.push("resends");
@@ -199,7 +219,7 @@ export function cleanRecoveryExtras(r: RecoveryRecord): RecoveryRecord {
   if ("source" in o && !oneOf(o.source, ["demo", "user"] as const)) delete out.source;
   if ("sentMessage" in o && !str(o.sentMessage, 4000)) delete out.sentMessage;
   if ("letterTone" in o && !oneOf(o.letterTone, ["polite", "firm", "formal"] as const)) delete out.letterTone;
-  if ("tariffProof" in o && !verifyProof(o.tariffProof)) delete out.tariffProof;
+  if ("tariffProof" in o && !proofIntact(o.tariffProof)) delete out.tariffProof;
   return out as unknown as RecoveryRecord;
 }
 
@@ -348,6 +368,11 @@ export function parseStoredState(raw: string): { state: AppState; dropped: numbe
     ? { id: x.user.id, name: x.user.name, email: x.user.email, company: x.user.company, ...(typeof x.user.picture === "string" && validPicture(x.user.picture) ? { picture: x.user.picture } : {}) } : seed.user;
   // Settings saved by older versions lack the newer fields; fill them from defaults before validating.
   if (isObj(x.settings)) { const { notifications: _old, ...rest } = x.settings; void _old; x.settings = { ...seed.settings, ...rest, reminders: { ...seed.settings.reminders, ...(isObj(rest.reminders) ? rest.reminders : {}) } }; }
+  if (isObj(x.settings)) {
+    const intake = cleanIntake(x.settings.intake);
+    if (intake) x.settings.intake = intake; else delete x.settings.intake;
+    if (!oneOf(x.settings.details, DETAIL_LEVELS)) delete x.settings.details;
+  }
   const s = settings(x.settings)
     ? { ...x.settings, privacy: { keepUploadedFiles: false as const, analytics: x.settings.privacy.analytics }, ...(x.settings.redactTerms === undefined ? {} : { redactTerms: cleanTerms(x.settings.redactTerms) }) } : seed.settings;
   if (!settings(x.settings)) dropped++;

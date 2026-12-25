@@ -21,6 +21,8 @@ import { celebrate, haptic } from "@/lib/celebrate";
 import { catchMoment } from "@/lib/catch-kinds";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PasteButton } from "@/components/paste-button";
+import { IntakeCard } from "@/components/intake-card";
+import { intakeTab } from "@/lib/intake";
 import { useEmailIntake } from "@/components/bills-by-email";
 import { PastePreview } from "@/components/paste-preview";
 import { taxBasisCheck } from "@/lib/extraction/multi-invoice";
@@ -32,6 +34,7 @@ import { splitBills } from "@/lib/extraction/split";
 import { shrinkIfHuge } from "@/lib/extraction/shrink-image";
 import { PhoneLink } from "@/components/phone-link";
 import { applyVendorMemory } from "@/lib/extraction/vendor-memory";
+import { layoutAdvisories } from "@/lib/extraction/reissue-signals";
 import Link from "next/link";
 import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import { subscribe, takePending, type Dropped } from "@/lib/drop-inbox";
@@ -75,6 +78,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { KNOWN_UTILITIES, suggestVendor } from "@/lib/extraction/vendor-suggest";
 import { checkLine } from "@/lib/extraction/line-repair";
+import { lineProofs } from "@/lib/extraction/line-provenance";
+import { detectColumnSwaps } from "@/lib/audit/row-verify";
 import { sha256Hex } from "@/lib/state-ledger";
 import { crossFoot, fieldKey, nextUncertain, TAG_LABEL, type FieldTag, type Repair } from "@/lib/extraction/cross-foot";
 import { useStill } from "@/lib/use-still";
@@ -288,7 +293,7 @@ export function UploadFlow() {
   /** The person's answer to "you already have this": skip it, remember it as a re-sent copy of the saved bill, or keep both. */
   function resolveDupe(job: Job, choice: DupeChoice) {
     if (choice === "keep") { if (job.extracted) { begin(); process(job, job.extracted, undefined, "keep").finally(end); } return; }
-    if (choice === "link" && job.dupe) actions.linkResend(job.dupe.match.id, { on: today(), file: job.name.slice(0, 200), ...(job.sha ? { sha256: job.sha } : {}), ...(job.dupe.linkAs === "revision" ? { revisedTotal: job.dupe.incomingTotal } : {}) });
+    if (choice === "link" && job.dupe) actions.linkResend(job.dupe.match.id, { on: today(), file: job.name.slice(0, 200), ...(job.sha ? { sha256: job.sha } : {}), ...(job.dupe.linkAs === "revision" ? { revisedTotal: job.dupe.incomingTotal } : {}) }, job.dupe.kind === "same-file" ? job.extracted : undefined);
     patch(job.id, { state: choice === "link" ? "linked" : "skipped", progress: 100, stage: "", extracted: undefined, file: undefined });
   }
 
@@ -453,6 +458,9 @@ export function UploadFlow() {
         }
         if (job.readNotes?.length || job.confirmTotal) extracted = { ...extracted, notes: [...new Set([...(job.readNotes ?? []), ...(extracted.notes ?? [])])], ...(job.confirmTotal ? { lowConfidence: [...new Set([...extracted.lowConfidence, "total" as const])] } : {}) };
         extracted = applyVendorMemory(extracted, getSnapshotState());
+        const advisories = [...(extracted.advisories ?? []), ...layoutAdvisories(extracted, getSnapshotState().invoices)];
+        if (!alive()) return;
+        if (advisories.length) { extracted = { ...extracted, advisories }; notify({ message: `${job.name}: ${advisories[0]}` }); }
         if (job.medical && !extracted.medical) extracted = { ...extracted, medical: true }; // dropped as a medical bill or insurer statement
         // A medical bill is always confirmed by the person first: a misread figure here costs the most.
         if (extracted.medical) extracted = { ...extracted, lowConfidence: [...new Set([...extracted.lowConfidence, "vendorName", "date", "total"])] as ExtractedInvoice["lowConfidence"] };
@@ -476,7 +484,7 @@ export function UploadFlow() {
       const built = buildInvoice(extracted, getSnapshotState(), undefined, job.name);
       const { newVendor } = built;
       // A made-up example is sample data, never one of the person's own bills: it stays out of their totals and "Remove sample data" takes it away.
-      const example = job.text !== undefined && isExampleText(job.text);
+      const example = job.text !== undefined && isExampleText(job.text) && !extracted.changed;
       const invoice = { ...built.invoice, ...(sha ? { sourceSha256: sha } : {}), ...(example ? { source: "demo" as const } : {}) };
       // The same bill arriving twice is the person's call, never a silent second record. Nothing is awaited between this check and the save.
       if (choice !== "keep") {
@@ -575,6 +583,14 @@ export function UploadFlow() {
     void runAll();
   }, [busy, ready.length]);
 
+  // Shown only until the first bill of their own: anything typed, dropped or loaded from an example puts it away.
+  const firstRun = !jobs.length && !text && !example && !state.invoices.some((i) => i.source !== "demo" && !isSimulated(i));
+  function goToBill(where: string | undefined) {
+    const next = intakeTab(where);
+    setTab(next);
+    setTimeout(() => (document.querySelector(next === "text" ? "#paste" : '[data-slot="file-dropzone"] input[type="file"]') as HTMLElement | null)?.focus(), 150);
+  }
+
   return (
     <>
       <PageHeader title="Check a bill" description="Add a bill. We’ll check the numbers and show any charges worth reviewing, with the evidence and a ready-to-copy question." />
@@ -582,6 +598,7 @@ export function UploadFlow() {
         <div className="space-y-4">
           {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping", "duplicate"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
           <Handoff jobs={jobs} onMore={() => { setTab("files"); setTimeout(() => (document.querySelector('[data-slot="file-dropzone"] input[type="file"]') as HTMLInputElement | null)?.click(), 150); }} />
+          {firstRun && <IntakeCard onGo={goToBill} />}
           <ol aria-label="How it works" className="hidden grid-cols-3 gap-2 sm:grid">
             {["Add your bill", "We check it against your history", "See what we found"].map((s, n) => (
               <motion.li key={s} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.08 * n, ease: [0.23, 1, 0.32, 1] }}
@@ -1045,6 +1062,9 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
     if (k !== "description") setConfirmedKeys((c) => { const n = new Set(c); n.delete(fieldKey(i, k)); return n; });
   };
   const foot = useMemo(() => crossFoot({ lines: rows, subtotal: e.subtotal }), [rows, e.subtotal]);
+  const swaps = useMemo(() => detectColumnSwaps(rows, v.currency), [rows, v.currency]);
+  const proofs = useMemo(() => lineProofs({ ...e, lines: rows, currency: v.currency }), [e, rows, v.currency]);
+  const swapped = swaps.some((s) => s.certain);
   const tagOf = (key: string): FieldTag | undefined => (confirmedKeys.has(key) && foot.tags[key] && foot.tags[key] !== "verified" && foot.tags[key] !== "vendor-overcharge" ? "verified" : foot.tags[key]);
   const order = rows.flatMap((_, i) => (["quantity", "unitPrice", "total"] as const).map((f) => fieldKey(i, f)));
   const uncertain = new Set(order.filter((k) => { const t = tagOf(k); return t === "check-decimal" || t === "wrapped-line"; }));
@@ -1083,7 +1103,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
     const date = dRead.kind === "ok" ? dRead.iso : localISODate();
     const due = dueRead.kind === "ok" ? dueRead.iso : new Date(Date.parse(`${date}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
     const assumed = [...(e.notes ?? []), ...(!v.date.trim() ? ["No invoice date: today's date was used."] : []), ...(!v.dueDate.trim() ? ["No due date: 30 days after the invoice date was assumed."] : []), ...(!v.number.trim() ? ["No invoice number: duplicate checks by number are limited."] : [])];
-    return { ...e, ...v, ...figures, lines: cleanRows, date, dueDate: due, total: totalClean, medical, lowConfidence: [], confirmedFields: toCheck, ...(printed && (gap || hardPhoto) ? { figuresConfirmed: true } : {}), notes: [...assumed, ...(edited ? ["You edited the line items before the check."] : [])] };
+    return { ...e, ...v, ...figures, lines: cleanRows, date, dueDate: due, total: totalClean, medical, lowConfidence: [], confirmedFields: toCheck, ...(JSON.stringify(draftValue) !== baseline ? { changed: true } : {}), ...(printed && (gap || hardPhoto || swapped) ? { figuresConfirmed: true } : {}), notes: [...assumed, ...(edited ? ["You edited the line items before the check."] : [])] };
   };
   const set = (k: keyof typeof v) => (ev: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: ev.target.value });
   return (
@@ -1091,6 +1111,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
       <p className="mb-4 flex items-start gap-3 rounded-xl bg-warn-bg p-3 text-sm text-warn"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />A few details are unclear. Check the highlighted fields; the rest are ready.</p>
       {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-foreground ring-1 ring-primary/30"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
       {(e.notes?.length ?? 0) > 0 && <ul className="mb-3 list-disc space-y-1 pl-9 text-xs text-muted-foreground">{e.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+      {(e.advisories?.length ?? 0) > 0 && <div className="mb-3 text-xs text-muted-foreground" data-testid="advisories"><p className="font-medium">For your information (nothing is blocked by these)</p><ul className="mt-1 list-disc space-y-1 pl-9">{e.advisories!.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
       <p className="mb-3 text-xs text-muted-foreground">We only need you to check the highlighted details. You can edit anything else that doesn’t match the bill.</p>
       {e.lines.length > 0 && (
         <section aria-labelledby="read-h" className="mb-5 text-sm">
@@ -1110,6 +1131,8 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
                 ))}
               </div>
               <LineConfidence row={l} reconciled={reconciled} onFix={(k, value) => editRow(i, k, value)} line={i + 1} />
+              {swaps.filter((s) => s.rows.includes(i)).map((s) => <p key={s.kind} data-testid="column-swap" className="mt-1.5 text-xs text-warn">{s.message}</p>)}
+              {proofs[i]?.source && <p data-testid="line-source" className="mt-1 text-xs break-words text-muted-foreground">Read from{proofs[i].page ? ` page ${proofs[i].page}` : ""}: <code className="text-foreground">{proofs[i].source}</code></p>}
               {foot.diagnoses.filter((d) => d.line === i).map((d, n) => (
                 <p key={n} data-testid="cross-foot" className={cn("mt-1.5 text-xs", d.kind === "ocr_glitch" || d.kind === "wrapped_line" ? "text-warn" : "text-bad")}>{d.message}{d.repair && <button type="button" onClick={() => applyFix(d.repair!)} className="ml-2 min-h-9 cursor-pointer font-semibold text-primary hover:underline">{d.repair.why === "merge" ? "Merge lines" : `Fix to ${d.repair.to}`}</button>}</p>
               ))}
@@ -1126,9 +1149,9 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
           <span>{rec.status === "ok" && !reconciled ? "Unreconciled: the lines, tax and total differ by a small amount." : rec.message}{rec.dateProblem ? ` ${rec.dateProblem}` : ""}{reconciled ? " That is a good sign, not a guarantee: still check the vendor and dates." : ""}{taxBasis && taxBasis.basis === "mixed" ? ` ${taxBasis.message}` : ""}</span>
         </p>
       )}
-      {(gap || hardPhoto) && !e.isCredit && (
+      {(gap || hardPhoto || swapped) && !e.isCredit && (
         <div data-testid="review-hold" className="mb-3 rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn ring-1 ring-warn-line">
-          <p className="tabular-nums">{gap ? `The total is off by exactly ${gap}. Fix the line that differs, or tick below.` : "This photo was hard to read. Compare the figures with the bill."} Until then the bill is marked “Needs quick review” and no overcharge is claimed.</p>
+          <p className="tabular-nums">{gap ? `The total is off by exactly ${gap}. Fix the line that differs, or tick below.` : hardPhoto ? "This photo was hard to read. Compare the figures with the bill." : "Some figures look like they are in the wrong column. Fix them, or tick below."} Until then the bill is marked “Needs quick review” and no overcharge is claimed.</p>
           <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-3"><input type="checkbox" checked={printed} onChange={(ev) => setPrintedFor(ev.target.checked ? figureKey : "")} className="size-5 shrink-0 accent-[var(--primary)]" />The bill really prints these figures</label>
         </div>
       )}

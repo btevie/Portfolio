@@ -18,6 +18,7 @@
   "expectedVendor": "Cobalt Hosting Demo",
   "expectedDate": "2026-10-07",
   "expectedCurrency": "USD",
+  "expectedNumber": "CH-3",
   "tags": [
     "credit-line"
   ],

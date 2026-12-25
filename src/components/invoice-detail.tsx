@@ -1,6 +1,7 @@
 "use client";
 import { billsListHref } from "@/lib/list-return";
 import { ReconciliationBanner } from "@/components/reconciliation-banner";
+import { DisputeRange } from "@/components/dispute-range";
 import { holdOf, isVerified } from "@/lib/audit/reconcile-gate";
 import { BillDocument } from "@/components/bill-document";
 import { DeltaBadge } from "@/components/delta-badge";
@@ -24,6 +25,8 @@ import { XrayViewer } from "@/components/insights/xray-viewer";
 import { FindingExtras } from "@/components/insights/finding-extras";
 import { VendorMark } from "@/components/vendor-mark";
 import { findingsForLine } from "@/lib/engagement";
+import { track } from "@/lib/funnel";
+import { PriceLock } from "@/components/price-lock";
 import { play } from "@/lib/sound";
 import { requestPaid } from "@/components/pay-guard";
 import { InvoiceForensics } from "@/components/bill-forensics";
@@ -54,7 +57,7 @@ import { explainFinding } from "@/lib/finding-explain";
 import { useAudited } from "@/lib/data/hooks";
 import { LikelyReal, OutcomeHint, RememberSuggestion } from "@/components/smart-hints";
 import { nextAction } from "@/lib/recovery";
-import { effectiveClassification, findingTotals, invoiceExposure, isOpen, paymentStatusAt, today } from "@/lib/data/selectors";
+import { closureOf, effectiveClassification, findingTotals, invoiceExposure, isOpen, paymentStatusAt, today } from "@/lib/data/selectors";
 import { actions, useAppState } from "@/lib/data/store";
 import { fmtDate, STATUS_LABEL } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -110,9 +113,10 @@ export function InvoiceDetail({ id }: { id: string }) {
   const wantsNote = useSearchParams().get("dispute") === "1"; // "New dispute" links open the note straight away
   const [confirmDelete, setConfirmDelete] = useState(false);
   const wantsProof = useSearchParams().get("proof") === "1";
-  const [moreOpen, setMoreOpen] = useState(wantsProof); // the audit-proof links and palette commands open it, since the proof lives inside
+  const [moreChoice, setMoreOpen] = useState<boolean | null>(wantsProof || null); // the audit-proof links and palette commands open it, since the proof lives inside
   const [seenProof, setSeenProof] = useState(wantsProof); // a link to the proof from this same bill: adjusted while rendering, not in an effect
   if (wantsProof !== seenProof) { setSeenProof(wantsProof); if (wantsProof) setMoreOpen(true); }
+  const moreOpen = moreChoice ?? state.settings.details === "open"; // their own tap wins over the setting
   const [mountedMore, setMountedMore] = useState(moreOpen); // some twenty tools live in there: none is worked out until it is first opened
   if (moreOpen && !mountedMore) setMountedMore(true);
   useEffect(() => { const show = () => setMoreOpen(true); window.addEventListener(OPEN_AUDIT_PROOF, show); return () => window.removeEventListener(OPEN_AUDIT_PROOF, show); }, []);
@@ -121,6 +125,9 @@ export function InvoiceDetail({ id }: { id: string }) {
   const [allLines, setAllLines] = useState(false); // long itemised bills render the first rows only, until asked
   const showLines = useCallback(() => { setTab("lines"); setAllLines(true); }, []); // a cited line can be past the first window
   useSourceJump(showLines);
+  // Counts that someone saw a catch on their own bill. Only the step's name is ever sent, and only where the operator switched it on.
+  const sawCatch = !!inv && inv.source !== "demo" && !isSimulated(inv) && !!audit?.findings.some((f) => !f.informational);
+  useEffect(() => { if (sawCatch) track("saw_findings"); }, [sawCatch]);
 
   if (!inv || !audit) {
     return <Card><EmptyState icon={FileSearch} title="Invoice not found" action={<LinkButton href={billsListHref()}>Back to bills</LinkButton>}>It may have been deleted, or the demo data was reset.</EmptyState></Card>;
@@ -244,6 +251,7 @@ export function InvoiceDetail({ id }: { id: string }) {
         description={inv.isCredit ? "Credit note, money owed to you, not a bill to pay" : cls === "CLEAR" ? (audit.findings.some((f) => !f.informational) ? "All findings are resolved or dismissed." : audit.findings.length ? "Nothing wrong found. One check could not run: see the notice below."  : "Everything looks consistent with the checks we ran. That is not a guarantee.") : undefined}
         actions={<>
           <span className="max-sm:hidden">{inv.isCredit ? <Pill tone="info">Credit note</Pill> : isSimulated(inv) ? <Pill tone="bad">Simulated, not your bill</Pill> : null /* the verdict card below already says it */}</span>
+          {!inv.isCredit && !isSimulated(inv) && closureOf(state, inv.id).length > 0 && <ul role="status" data-testid="closure-blocks" className="w-full list-disc rounded-xl bg-warn-bg py-2 pr-3 pl-7 text-sm text-warn">{closureOf(state, inv.id).map((r) => <li key={r}>{r}</li>)}</ul>}
           {!inv.isCredit && !isSimulated(inv) && <SplitBill inv={inv} checked={ok} />}
           <StarButton type="invoice" id={inv.id} name={`${inv.vendorName} ${inv.number}`.trim()} />
           <Button variant="secondary" className="text-bad" onClick={() => setConfirmDelete(true)} aria-label="Delete invoice"><Trash2 className="size-4" aria-hidden /></Button>
@@ -252,6 +260,7 @@ export function InvoiceDetail({ id }: { id: string }) {
 
       {!inv.isCredit && <SourceNotice inv={inv} />}
       {!simulated && <ReconciliationBanner inv={inv} onFix={showLines} />}
+      {!simulated && !inv.isCredit && <DisputeRange state={state} inv={inv} />}
       {/* The answer first: how much, why, and the note. Never for figures nobody has verified. */}
       {!inv.isCredit && !simulated && !held && biggest && D(exposure).gt(0) && (
         <section aria-label="What this may cost you" data-testid="headline-catch" className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-warn-line bg-warn-bg/50 p-5 sm:p-6">
@@ -264,10 +273,7 @@ export function InvoiceDetail({ id }: { id: string }) {
         </section>
       )}
       {!inv.isCredit && !simulated && <EarlierReadNotice inv={inv} />}
-      {!inv.isCredit && !simulated && <DisputeHistoryCue inv={inv} />}
       {!inv.isCredit && !simulated && inv.voided && <VoidedRefundCue inv={inv} />}
-      {!inv.isCredit && !simulated && <MoneyTrail inv={inv} />}
-      {!inv.isCredit && !simulated && <VendorMemoryNote vendorId={inv.vendorId} currency={inv.currency} />}
       {!inv.isCredit && inv.medical && <MedicalNotice />}
       {inv.isCredit ? (<>
       <div role="status" className="mb-4 rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm"><strong>Credit note.</strong> This records money owed to you. It is not a bill to pay and is not audited as an invoice.</div>
@@ -294,8 +300,10 @@ export function InvoiceDetail({ id }: { id: string }) {
       </section>
       {/* A clean first bill is not a dead end: a notice that only says a check could not run must not hide the way on. */}
       {!simulated && !inv.isCredit && inv.source !== "demo" && !audit.findings.some((f) => !f.informational) && <div className="mb-4"><FirstBillHelp inv={inv} /></div>}
-      {!simulated && audit.findings.length > 1 && <CatchBoard findings={open} currency={inv.currency} />}
       {!simulated && !inv.isCredit && <NextSteps inv={inv} open={open} exposure={exposure.toFixed(2)} ok={ok} paid={paymentStatus === "paid"} money={m} onDispute={dispute} onPaid={() => requestPaid(inv.id)} />}
+      {/* Only for the person's own bills with verified figures: a price is never locked from a made-up or unread one. */}
+      {!simulated && !inv.isCredit && !held && !inv.voided && !inv.medical && inv.source !== "demo" && <PriceLock key={inv.id} inv={inv} findings={audit.findings} />}
+      {!simulated && !inv.isCredit && <><DisputeHistoryCue inv={inv} /><MoneyTrail inv={inv} /><VendorMemoryNote vendorId={inv.vendorId} currency={inv.currency} /></>}
       <LinkedCredits bill={inv} />
       {/* Outside "More details": its keyboard shortcuts must work from the moment the bill is open. */}
       {!simulated && audit.findings.length > 0 && <FindingKeys inv={inv} />}
@@ -303,6 +311,7 @@ export function InvoiceDetail({ id }: { id: string }) {
         <summary className="flex min-h-12 cursor-pointer items-center rounded-xl border border-[var(--card-edge)] bg-card px-5 text-sm font-semibold">More details<span className="ml-2 font-normal text-muted-foreground">totals, proof, tools</span></summary>
         {mountedMore && <div className="mt-3">
       {!simulated && !inv.isCredit && open.length > 0 && <SnoozeControl className="mb-4" itemKey={`inv:${inv.id}`} dueDate={inv.dueDate} what="this review" />}
+      {!simulated && audit.findings.length > 1 && <CatchBoard findings={open} currency={inv.currency} />}
       {!simulated && !inv.isCredit && <CostBar bills={[inv]} atRisk={() => exposure} />}
       {!simulated && !inv.isCredit && <BillDiff inv={inv} />}
       {!simulated && !inv.isCredit && !held && <WhyChanged inv={inv} invoices={state.invoices.filter(isVerified)} />}
@@ -610,7 +619,7 @@ function ReadyMessage({ f, inv }: { f: AuditFinding; inv: Invoice }) {
         <label htmlFor={`msg-${f.id}`} className="text-sm font-semibold">Your dispute message is ready</label>
         <textarea id={`msg-${f.id}`} readOnly rows={6} value={text} className="mt-2 w-full resize-y rounded-xl border bg-card p-2.5 text-xs leading-relaxed" />
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button size="sm" variant="primary" className="min-h-11" onClick={async () => { try { await copySensitive(text); triggerHaptic("success"); setStatus("Copied. Nothing was sent."); } catch { setStatus("Could not copy. Select the text and copy it yourself."); } }}><MailPlus className="size-4" aria-hidden />Copy dispute message</Button>
+          <Button size="sm" variant="primary" className="min-h-11" onClick={async () => { try { await copySensitive(text); track("copied_note"); triggerHaptic("success"); setStatus("Copied. Nothing was sent."); } catch { setStatus("Could not copy. Select the text and copy it yourself."); } }}><MailPlus className="size-4" aria-hidden />Copy dispute message</Button>
           {D(f.amountAtRisk).gt(0) && <Button size="sm" className="min-h-11" onClick={sent}>I sent it</Button>}
         </div>
         <p role="status" className="mt-1.5 min-h-4 text-xs text-muted-foreground">{status}</p>

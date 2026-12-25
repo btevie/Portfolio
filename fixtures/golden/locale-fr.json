@@ -17,6 +17,7 @@
   "expectedVendor": "Atelier Démo",
   "expectedDate": null,
   "expectedCurrency": "EUR",
+  "expectedNumber": "FA-31",
   "tags": [
     "control"
   ],

@@ -2,6 +2,7 @@ import { cleanText } from "./sanitize";
 import { markSource } from "./source-marks";
 import type { ExtractedInvoice } from "./types";
 import type { BillOrigin } from "../types";
+import { printedDoubts } from "../../quant/detect/ocrInterval";
 
 const MAX_SNIPPETS = 12, MAX_SNIPPET_CHARS = 160, MAX_LINE_SNIPPETS = 4;
 
@@ -28,6 +29,8 @@ export function buildOrigin(e: ExtractedInvoice, fileName: string): BillOrigin |
       if (isLine) lineSnippets += 1;
       snippets.push({ field: s.field, text: line });
     }
+    // Figures printed with look-alike characters, kept as printed (see quant/detect/ocrInterval).
+    for (const d of printedDoubts(text, e.lines.map((l) => l.description))) snippets.push({ field: d.field, text: cleanText(d.text, MAX_SNIPPET_CHARS) });
   }
   if (!file && snippets.length === 0) return undefined;
   return { file, ...(e.method && e.method !== "mock-demo" ? { read: e.method } : {}), snippets };

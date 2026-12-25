@@ -64,3 +64,17 @@ test("settings backup link opens the right tab", async ({ page }) => {
   await page.goto("/settings#backup");
   await expect(page.getByRole("button", { name: "Save with passkey" })).toBeVisible();
 });
+
+test("Check problems opens the one review screen, where a finding can be marked fine and undone", async ({ page }) => {
+  await page.goto("/dashboard");
+  await page.getByRole("link", { name: "Check problems" }).click();
+  await expect(page).toHaveURL(/\/triage/);
+  const card = page.getByTestId("triage-card");
+  const fine = card.getByRole("button", { name: "This is fine" }).first();
+  await expect(fine).toBeVisible();
+  const before = await card.innerText();
+  await fine.click();
+  await expect.poll(() => card.innerText()).not.toBe(before);
+  await page.getByRole("button", { name: "Undo" }).first().click();
+  await expect.poll(() => card.innerText()).toBe(before);
+});

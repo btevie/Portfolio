@@ -1,7 +1,8 @@
 "use client";
+import { reconDismissals } from "@/lib/override-stats";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { BadgeCheck, ShieldCheck, Trash2 } from "lucide-react";
+import { BadgeCheck, ChevronDown, ShieldCheck, Trash2 } from "lucide-react";
 import { SlideView } from "@/components/ui/slide-view";
 import { Button, Card, Field, fieldClass, LinkButton, PageHeader, Pill, PillTabs, SectionHeader } from "@/components/ui";
 import { formatMoney } from "@/lib/audit/money";
@@ -24,6 +25,7 @@ const KIND: Record<ReconKind, string> = {
   line_header_offset: "Lines vs header", batch_mismatch: "Batch match", rate_schedule_drift: "Dated rate",
   balance_break: "Statement balance", balance_gap: "Balance gap", unapplied_credit: "Unapplied credit", dormant_vendor: "Dormant vendor", new_payee_risk: "New payee", payment_unmatched: "Unmatched payment", payment_misapplied: "Misapplied payment",
   stale_service: "Billed late", expired_po: "Closed PO", vague_lump_sum: "Vague lump sum", uncleared_payment: "Payment not shown",
+  vendor_lookalike: "Look-alike name", remit_drift: "Account changed", approval_threshold: "Approval limit", off_cycle: "Extra bill", credit_aging: "Unused credit", disputed_rebill: "Billed again", figures_conflict: "Needs review", regime_shift: "New level", one_off_spike: "One-off", window_comovement: "Shifted together", insurer_delta: "Insurer figures",
 };
 
 /** Exact cents recovered, per currency, with the fee spelled out as zero. */
@@ -44,18 +46,29 @@ export function RecoverySnapshotCard() {
   );
 }
 
-function FindingRow({ f, dismissed }: { f: ReconFinding; dismissed: boolean }) {
+/** One line each until opened, so a long list can be read without much scrolling. */
+function FindingRow({ f, dismissed, className }: { f: ReconFinding; dismissed: boolean; className?: string }) {
   return (
-    <li className="space-y-1 py-3" data-testid="recon-finding" data-kind={f.kind}>
-      <div className="flex flex-wrap items-center gap-2 text-sm"><Pill tone={f.severity === "high" ? "bad" : f.severity === "medium" ? "warn" : "neutral"}>{f.severity}</Pill><Pill>{KIND[f.kind]}</Pill><strong>{f.title}</strong>
-        {Number(f.amount) > 0 && <span className="num ml-auto font-semibold">{m(f.amount, f.currency)}</span>}</div>
-      <p className="text-sm text-muted-foreground">{f.detail}</p>
-      <details className="text-xs text-muted-foreground"><summary className="min-h-9 cursor-pointer">Evidence and what could explain it</summary>
-        <ul className="mt-1 list-disc pl-5">{f.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul><p className="mt-1">{f.uncertainty}</p></details>
-      <div className="flex flex-wrap gap-3 text-sm">
-        {f.invoiceId && <Link className="inline-flex min-h-9 items-center font-medium text-primary hover:underline" href={`/invoices/${f.invoiceId}`}>Open the bill</Link>}
-        <button type="button" className="min-h-9 cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => (dismissed ? reconActions.restore(f.id) : reconActions.dismiss(f.id))}>{dismissed ? "Show again" : "Dismiss"}</button>
-      </div>
+    <li className={className} data-testid="recon-finding" data-kind={f.kind}>
+      <details className="group">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 py-2 [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1">
+            <strong className="block text-sm">{f.title}</strong>
+            <span className="mt-1 flex flex-wrap items-center gap-1.5"><Pill tone={f.severity === "high" ? "bad" : f.severity === "medium" ? "warn" : "neutral"}>{f.severity}</Pill><Pill>{KIND[f.kind]}</Pill></span>
+          </span>
+          {Number(f.amount) > 0 && <span className="num shrink-0 text-sm font-semibold">{m(f.amount, f.currency)}</span>}
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="space-y-1 pb-3">
+          <p className="text-sm text-muted-foreground">{f.detail}</p>
+          <ul className="list-disc pl-5 text-xs text-muted-foreground">{f.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul>
+          <p className="text-xs text-muted-foreground">{f.uncertainty}</p>
+          <div className="flex flex-wrap gap-3 text-sm">
+            {f.invoiceId && <Link className="inline-flex min-h-11 items-center font-medium text-primary hover:underline" href={`/invoices/${f.invoiceId}`}>Open the bill</Link>}
+            <button type="button" className="min-h-11 cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => (dismissed ? reconActions.restore(f.id) : reconActions.dismiss(f.id))}>{dismissed ? "Show again" : "Dismiss"}</button>
+          </div>
+        </div>
+      </details>
     </li>
   );
 }
@@ -84,9 +97,12 @@ function NearMatches() {
   );
 }
 
+/** How many findings show before "Show all". */
+const FIRST = 6;
+
 function Findings({ go }: { go: (t: Tab) => void }) {
   const { findings, store, state, checking } = useRecon();
-  const [kind, setKind] = useState<ReconKind | "all">("all"), [showGone, setShowGone] = useState(false);
+  const [kind, setKind] = useState<ReconKind | "all">("all"), [showGone, setShowGone] = useState(false), [showAll, setShowAll] = useState(false);
   const gone = new Set(store.dismissed);
   const open = findings.filter((f) => !gone.has(f.id) && (kind === "all" || f.kind === kind)), hidden = findings.filter((f) => gone.has(f.id));
   const kinds = [...new Set(findings.map((f) => f.kind))];
@@ -94,8 +110,8 @@ function Findings({ go }: { go: (t: Tab) => void }) {
   return (
     <Card>
       <SectionHeader title="Findings" description="Reconciliation, dispute-period fees, wash credits, unit slips, short windows and re-applied rates. Anomalies to check, not verdicts." action={totals.length ? <span className="num text-sm font-semibold" title="Money in question across open findings. Some findings can overlap.">In question: {totals.map(([c, v]) => m((v / 100).toFixed(2), c)).join(" · ")}</span> : undefined} />
-      <div className="flex flex-wrap gap-2 px-4 pt-3 sm:px-6">
-        {(["all", ...kinds] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`min-h-9 cursor-pointer rounded-full border px-3 text-xs font-medium ${kind === k ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground hover:bg-muted"}`}>{k === "all" ? "All" : KIND[k]}</button>)}
+      <div className="flex gap-2 overflow-x-auto px-4 pt-3 sm:flex-wrap sm:px-6">
+        {(["all", ...kinds] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`min-h-9 shrink-0 cursor-pointer rounded-full border px-3 text-xs font-medium ${kind === k ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground hover:bg-muted"}`}>{k === "all" ? "All" : KIND[k]}</button>)}
       </div>
       <NearMatches />
       <p role="status" aria-live="polite" className="min-h-8 px-4 pt-3 text-sm text-muted-foreground sm:px-6" data-testid="recon-checking">{checking ? "Checking your bills against your statements. You can keep using the page." : ""}</p>
@@ -108,9 +124,11 @@ function Findings({ go }: { go: (t: Tab) => void }) {
                 <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => go("quotes")}>Add a quote</Button><Button size="sm" onClick={() => go("statements")}>Add a statement</Button><Button size="sm" onClick={() => go("rates")}>Add a dated rate</Button></div></>}
           </li>
         )}
-        {open.map((f) => <FindingRow key={f.id} f={f} dismissed={false} />)}
+        {open.map((f, i) => <FindingRow key={f.id} f={f} dismissed={false} className={!showAll && i >= FIRST ? "hidden print:list-item" : undefined} />)}
       </ul>
+      {open.length > FIRST && <div className="border-t border-border/50 px-4 py-2 sm:px-6"><button type="button" aria-expanded={showAll} className="min-h-11 w-full cursor-pointer text-sm font-semibold text-primary hover:underline" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${open.length}`}</button></div>}
       {hidden.length > 0 && <div className="border-t border-border/50 px-4 py-2 sm:px-6"><button type="button" className="min-h-9 cursor-pointer text-sm text-muted-foreground" onClick={() => setShowGone(!showGone)}>{showGone ? "Hide" : "Show"} {hidden.length} dismissed</button>
+        {showGone && <p className="text-xs text-muted-foreground">You dismissed: {reconDismissals(findings, store.dismissed).map((r) => `${KIND[r.kind]} ${r.dismissed} of ${r.raised}`).join(", ")}.</p>}
         {showGone && <ul className="divide-y divide-line">{hidden.map((f) => <FindingRow key={f.id} f={f} dismissed />)}</ul>}</div>}
     </Card>
   );

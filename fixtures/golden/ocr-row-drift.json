@@ -17,11 +17,12 @@
   "expectedVendor": "Northgate Hosting Demo",
   "expectedDate": "2026-11-12",
   "expectedCurrency": "EUR",
+  "expectedNumber": "NG-20931",
   "tags": [
     "rotated-ocr",
     "ocr-noise"
   ],
   "clean": false,
   "status": "needs-review",
-  "reviewNote": "Each figure drifted one row down. The total is read correctly but the lines are wrong, and the checksum still passes (they read as tax-inclusive), so only the review screen can catch it."
+  "reviewNote": "Each figure drifted one row down, and the checksum would still pass (the lines read as tax-inclusive), so the photo is refused. Reading it correctly needs word positions."
 }

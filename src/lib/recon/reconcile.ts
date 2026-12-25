@@ -1,13 +1,16 @@
+import { bestLink } from "../linkage/fellegi-sunter";
 import { toAmount, toDate } from "../payments/match";
 import { D } from "../audit/money";
 import { governing } from "../engine/interval";
 import { normalizeDescription, normalizeInvoiceNumber } from "../audit/normalize";
 import { splitCsv } from "../extraction/parsers";
+import { canonicalizeText } from "../extraction/sanitize";
 import { realBills } from "../parity/bills";
 import type { Invoice, ISODate } from "../types";
 import { billPaymentDays, paymentStartDay, postingFitsBill, SETTLEMENT_LAG_DAYS } from "../timing";
 import { addDays, cents, dayDiff, fromCents, make, money, type ReconFinding } from "./common";
 import { groupFindings, type StatementLink } from "./grouping";
+import { matchItems } from "../engine/assign";
 
 /* ───────────── quote / contract baselines ───────────── */
 /** What was agreed before billing: a quote or contract line. `qty` is the agreed quantity when there is one. */
@@ -57,6 +60,7 @@ const CREDITISH = /\b(credit|refund|reversal|storno|korting|adjustment|waiver|go
 const BALANCE_ROW = /^\s*((?:opening|closing)\s+balance|(?:opening|closing)\s*$|balance\s+(?:b\/?f|c\/?f|brought|carried)|brought\s+forward|carried\s+forward|previous\s+balance|new\s+balance)\b/i;
 const OPENING_WORD = /^\s*(opening|balance\s+(?:b\/?f|brought)|brought\s+forward|previous)/i;
 export function parseStatement(text: string): { lines: StatementLine[]; error?: string; opening?: string; closing?: string } {
+  text = canonicalizeText(text); // invisible characters must not reach the parser
   const rows = splitCsv(text.trim(), text.includes(";") ? ";" : text.includes("\t") ? "\t" : ",").filter((r) => r.some((c) => c.trim()));
   if (rows[0] && /^(date|datum)$/i.test(rows[0][0].trim())) rows.shift();
   if (!rows.length) return { lines: [], error: "Paste rows like: 2026-10-05, INV-1001, Hosting October, 120.00" };
@@ -116,11 +120,36 @@ function matchStatement(st: Statement, invoices: Invoice[], opt: { grouped?: Set
   const matchedInv = new Map<string, Invoice>(), chargedOn = new Map<string, { sum: number; n: number; line: StatementLine }>();
   // Lines that carry a reference go first, so a line without one can never take the bill another line names.
   const charges = st.lines.filter((x) => x.kind === "charge").sort((a, b) => Number(!!byRef(b.ref, charged)) - Number(!!byRef(a.ref, charged)));
+  // Rows without a reference are matched to the bills no row names, all at once, so the order of the rows cannot decide who goes without.
+  const named = new Set(charges.map((l) => byRef(l.ref, charged)?.id));
+  const loose = charges.filter((l) => !normalizeInvoiceNumber(l.ref)), open = charged.filter((i) => !named.has(i.id));
+  const rowsById = new Map(loose.map((l) => [l.id, l])), bills = new Map(open.map((i) => [i.id, i]));
+  const matching = matchItems(
+    loose.map((l) => ({ id: l.id, minor: cents(l.amount), date: l.date })),
+    open.map((i) => ({ id: i.id, minor: cents(i.total), date: i.date })),
+    (l, r) => postingFitsBill(bills.get(r.id)!, rowsById.get(l.id)!.date),
+  );
+  const byRow = new Map(matching.pairs.filter((p) => p.diff === 0).map((p) => [p.left, p.right]));
+  /** Said on an unmatched row that is the sum of several bills, or one part of a bill: it is still reported, with the likely reason. */
+  const splitNote = (rowId: string) => {
+    const hit = matching.splits.find((x) => !x.ambiguous && (x.side === "left" ? x.one === rowId : x.parts.includes(rowId)));
+    if (!hit) return "";
+    const numbers = (hit.side === "left" ? hit.parts : [hit.one]).map((id) => bills.get(id)!.number);
+    return hit.side === "left" ? ` The amount equals bills ${numbers.join(" and ")} added together.` : ` With other rows it adds up to bill ${numbers[0]} exactly, so it may be that bill in parts.`;
+  };
   for (const l of charges) {
     let inv = byRef(l.ref, charged);
-    if (!inv && !normalizeInvoiceNumber(l.ref)) inv = charged.find((i) => !claimed.has(i.id) && cents(i.total) === cents(l.amount) && postingFitsBill(i, l.date));
-    if (!inv) { o(null, { key: `${st.id}:${l.id}`, kind: "orphan_charge", severity: cents(l.amount) >= 5000 ? "high" : "medium", title: `Statement charge with no bill: ${l.description || l.ref}`, detail: `The statement lists ${money(l.amount, st.currency)} on ${l.date} that matches none of your saved bills.`,
-      expected: "A bill for this charge", actual: money(l.amount, st.currency), amount: fromCents(cents(l.amount)), evidence: [src(l)], uncertainty: "The bill may simply not be saved here yet." }, l.date); continue; }
+    if (!inv && byRow.has(l.id)) inv = bills.get(byRow.get(l.id)!);
+    if (!inv) {
+      // A saved bill that may be this charge under a misread reference: named for you to check, never linked for you, and the money stays
+      // flagged. Same amount within three days only, so a monthly charge is never mistaken for last month's bill.
+      const near = bestLink({ amountMinor: BigInt(cents(l.amount)), date: l.date, ref: l.ref, text: l.description }, charged.filter((i) => !claimed.has(i.id) && cents(i.total) === cents(l.amount) && Math.abs(dayDiff(i.date, l.date)) <= 3),
+        (i) => ({ amountMinor: BigInt(cents(i.total)), date: i.date, ref: i.number, text: i.lineItems.map((x) => x.description).join(" ") }));
+      o(null, { key: `${st.id}:${l.id}`, kind: "orphan_charge", severity: cents(l.amount) >= 5000 ? "high" : "medium", title: near ? `Statement charge may be bill ${near.item.number}: ${l.description || l.ref}` : `Statement charge with no bill: ${l.description || l.ref}`,
+        detail: `The statement lists ${money(l.amount, st.currency)} on ${l.date} that ${near ? `${near.region === "match" ? "very likely is" : "could be"} bill ${near.item.number}, which does not carry this reference. Same amount and within three days: check this first.` : "matches none of your saved bills."}`,
+        expected: "A bill for this charge", actual: money(l.amount, st.currency), amount: fromCents(cents(l.amount)), evidence: [src(l), ...(near ? [`Compared with bill ${near.item.number} (${near.region === "match" ? "match" : "review"} band): ${near.reasons.join(", ")}`] : [])], uncertainty: (near ? "Two similar charges can look alike; the reference is what settles it." : "The bill may simply not be saved here yet.") + splitNote(l.id) }, l.date);
+      continue;
+    }
     claimed.add(inv.id); matchedInv.set(inv.id, inv);
     const tally = chargedOn.get(inv.id); if (tally) { tally.sum += cents(l.amount); tally.n++; } else chargedOn.set(inv.id, { sum: cents(l.amount), n: 1, line: l });
   }

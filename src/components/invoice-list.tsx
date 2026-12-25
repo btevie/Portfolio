@@ -1,7 +1,7 @@
 "use client";
 import { rememberBillsList } from "@/lib/list-return";
 import { BillPatterns } from "@/components/insights-panels";
-import { TriageButton } from "@/components/triage-deck";
+import { TriageButton } from "@/components/triage-button";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { setSearch, useSearch } from "@/lib/search-intent";
 
@@ -178,7 +178,7 @@ export function InvoiceList() {
   const min = normalizeAmountInput(minText);
   const minCur = `${sp.get("cur") || state.settings.currency}`;
   const printing = usePrinting();
-  const pageSize = 25;
+  const pageSize = 12;
   const requestedPage = Math.max(1, Math.floor(Number(sp.get("page") ?? 1)) || 1); // a fractional page would slice from the middle of a page
 
   // Filters and sorting live in the URL; search text stays in memory, and tags and categories appear only as refs (URLs end up in history).

@@ -27,6 +27,8 @@ function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
 import { D, formatMoney, str2 } from "../money";
 import { cascadeOvercharge } from "../quant/cascade";
 import { earlierSameVendor, isDuplicateCopy } from "../history";
+import { groupsClash, marksOf } from "../dupes/guards";
+import { billingPeriod } from "../billing-period";
 import { daysBetween, invoiceNumberBase, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../normalize";
 import type { Rule } from "../types";
 import { makeFinding } from "./util";
@@ -40,6 +42,7 @@ const REVISION_WINDOW_DAYS = 45;
  */
 export function looksMistyped(a: string, b: string): boolean {
   if (a === b || Math.min(a.length, b.length) < 4) return false;
+  if (/^\d+$/.test(a + b) && (a === b + b.slice(-1) || b === a + a.slice(-1))) return false; // 1000 then 10000 is a sequence rolling over
   const alike = (s: string) => s.replace(/o/g, "0").replace(/[il]/g, "1");
   if (alike(a) === alike(b)) return true;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
@@ -55,11 +58,18 @@ export function looksMistyped(a: string, b: string): boolean {
     && !(diff[1] === a.length - 1 && /\d\d$/.test(a)); // swapped final digits (1012/1021) are ordinary sequence numbers
 }
 
+const t0 = (a: string, b: string): number | null => { const x = parseISO(a), y = parseISO(b); return x === null || y === null ? null : Math.abs(daysBetween(x, y)); };
+
 const chargeRule: (inv: Parameters<Rule>[0], ctx: Parameters<Rule>[1], sameReadOut: { match?: Parameters<Rule>[0] }) => AuditFinding[] = (inv, ctx, sameReadOut) => {
   const out: AuditFinding[] = [];
   const number = normalizeInvoiceNumber(inv.number);
   const m = (v: string) => formatMoney(v, inv.currency);
-  const history = earlierSameVendor(inv, ctx, true);
+  // Credit notes, cancelled bills and bills credited back in full are not charges, so nothing can duplicate them.
+  const history = earlierSameVendor(inv, ctx, true).filter((o) => {
+    if (o.isCredit || o.voided) return false;
+    const net = ctx.baseline?.adjusted.get(o.id);
+    return !(net && D(net.discounts).gte(D(o.total).plus(D(o.discounts))));
+  });
   // A saved copy read from the very same file, with the same figures, is one bill saved twice. It is kept apart from a
   // suspected double charge, which needs a second, different document.
   const sameRead = inv.sourceSha256 ? history.filter((o) => o.sourceSha256 === inv.sourceSha256 && o.date === inv.date && normalizeInvoiceNumber(o.number) === number && D(o.total).eq(D(inv.total)) && o.lineItems.map((l) => l.description).join("\n") === inv.lineItems.map((l) => l.description).join("\n")) : [];
@@ -85,9 +95,30 @@ const chargeRule: (inv: Parameters<Rule>[0], ctx: Parameters<Rule>[1], sameReadO
     return out; // no need to also raise near-duplicates for the same pair
   }
 
-  const sameNumber = number ? earlier.find((o) => normalizeInvoiceNumber(o.number) === number) : undefined;
+  // All earlier bills with this number: the one with the same total matters most, not the oldest.
+  const numbered = number ? earlier.filter((o) => normalizeInvoiceNumber(o.number) === number && !groupsClash(o.number, inv.number)) : [];
+  const sameNumber = numbered.find((o) => D(o.total).eq(D(inv.total))) ?? numbered[numbered.length - 1];
   if (sameNumber) {
     if (D(sameNumber.total).eq(D(inv.total))) {
+      // Sent again weeks later with the very same lines, and only once before: the usual way a bill gets paid twice.
+      const lines = (i: typeof inv) => i.lineItems.map((l) => `${normalizeDescription(l.description)}|${D(l.total).toString()}`).sort().join("\n");
+      const [a, b] = [billingPeriod(sameNumber), billingPeriod(inv)];
+      const gap = t0(sameNumber.date, inv.date);
+      if (numbered.length === 1 && inv.lineItems.length > 0 && lines(sameNumber) === lines(inv) && gap !== null && gap <= 60 && !(gap >= 26 && gap <= 33) && !(a && b && (a.start !== b.start || a.end !== b.end))) {
+        out.push(makeFinding(inv, {
+          ruleId: "duplicate_invoice", key: `resent-${sameNumber.id}`,
+          classification: "REVIEW_NEEDED", severity: "medium",
+          title: `Sent again ${gap} days later: same number, total and lines`,
+          explanation: `${inv.vendorName} billed ${inv.number} for ${m(inv.total)} on ${sameNumber.date} and again on ${inv.date}, line for line.`,
+          expected: "One bill for this charge", actual: "Two identical bills", difference: m(inv.total),
+          evidence: [`Earlier: ${sameNumber.number}, ${sameNumber.date}, ${sameNumber.total}`, `This invoice: ${inv.number}, ${inv.date}, ${inv.total}`],
+          confidence: "medium", confidenceReason: "Number, total and every line match.",
+          uncertainty: "Some vendors reuse one number for a repeating charge.",
+          recommendedAction: "Pay only one copy, or ask what the second one covers.",
+          amountAtRisk: str2(D(inv.total)),
+        }));
+        return out;
+      }
       out.push(makeFinding(inv, {
         ruleId: "duplicate_invoice", key: `reused-${sameNumber.id}`,
         classification: "REVIEW_NEEDED", severity: "low",
@@ -122,7 +153,9 @@ const chargeRule: (inv: Parameters<Rule>[0], ctx: Parameters<Rule>[1], sameReadO
   const base = invoiceNumberBase(inv.number);
   const revised = base && quantOf(ctx.config).duplicateWindow ? earlier.find((o) => {
     const ot = parseISO(o.date);
-    return t !== null && ot !== null && invoiceNumberBase(o.number) === base && normalizeInvoiceNumber(o.number) !== number
+    const letter = /[\s._/-][a-z]$/i;
+    const unrelated = letter.test(o.number) && letter.test(inv.number) && !D(o.total).eq(D(inv.total)) && ![...lineTokenSet(inv)].some((w) => lineTokenSet(o).has(w));
+    return t !== null && ot !== null && !unrelated && invoiceNumberBase(o.number) === base && normalizeInvoiceNumber(o.number) !== number
       && Math.abs(daysBetween(ot, t)) <= Math.max(REVISION_WINDOW_DAYS, quantOf(ctx.config).dupDays);
   }) : undefined;
   if (revised) {
@@ -146,7 +179,7 @@ const chargeRule: (inv: Parameters<Rule>[0], ctx: Parameters<Rule>[1], sameReadO
 
   const near = earlier.find((o) => {
     const ot = parseISO(o.date);
-    return t !== null && ot !== null && D(o.total).eq(D(inv.total)) && quantOf(ctx.config).duplicateWindow && Math.abs(daysBetween(ot, t)) <= quantOf(ctx.config).dupDays; // window and switch from Quant & Audit Controls
+    return t !== null && ot !== null && D(inv.total).gt(0) && D(o.total).eq(D(inv.total)) && quantOf(ctx.config).duplicateWindow && Math.abs(daysBetween(ot, t)) <= quantOf(ctx.config).dupDays; // window and switch from Quant & Audit Controls
   });
   if (near) {
     out.push(makeFinding(inv, {
@@ -197,7 +230,8 @@ const chargeRule: (inv: Parameters<Rule>[0], ctx: Parameters<Rule>[1], sameReadO
       const sim = jaccardSimilarity(myTokens, lineTokenSet(o));
       const ratio = D(o.total).gt(0) ? D(inv.total).minus(D(o.total)).abs().div(D(o.total)) : D(1);
 
-      if (sim >= 0.65 && ratio.lte("0.15")) {
+      const marks = (i: typeof inv) => marksOf(i.lineItems.map((l) => l.description));
+      if (sim >= 0.65 && ratio.lte("0.15") && marks(inv) === marks(o)) { // "week 22" and "week 23" are two jobs
         out.push(makeFinding(inv, {
           ruleId: "duplicate_invoice",
           key: `fuzzy-${o.id}`,
@@ -223,7 +257,7 @@ const chargeRule: (inv: Parameters<Rule>[0], ctx: Parameters<Rule>[1], sameReadO
         const L500 = scaled(500, inv.currency), L1000 = scaled(1000, inv.currency); // approval-limit style thresholds, sized for the invoice currency
         const crossed500 = D(inv.total).lt(L500) && D(o.total).lt(L500) && combined.gte(L500);
         const crossed1000 = D(inv.total).lt(L1000) && D(o.total).lt(L1000) && combined.gte(L1000);
-        if (crossed500 || crossed1000) {
+        if ((crossed500 || crossed1000) && [...myTokens].some((w) => lineTokenSet(o).has(w))) { // unrelated purchases are not one charge split
           const threshold = crossed1000 ? 1000 : 500;
           out.push(makeFinding(inv, {
             ruleId: "duplicate_invoice",
@@ -322,7 +356,11 @@ export const duplicateLineRule: Rule = (inv) => {
     groups.set(key, [...(groups.get(key) ?? []), l]);
   }
   const out: AuditFinding[] = [];
-  for (const lines of groups.values()) {
+  for (const all of groups.values()) {
+    if (all.length < 2) continue;
+    // A minus line for the same service cancels one of the repeats.
+    const back = inv.lineItems.filter((l) => D(l.total).lt(0) && D(l.total).plus(D(all[0].total)).isZero() && normalizeDescription(l.description).includes(normalizeDescription(all[0].description))).length;
+    const lines = D(all[0].total).gt(0) ? all.slice(0, all.length - back) : all;
     if (lines.length < 2) continue;
     const extra = lines.slice(1).reduce((a, l) => a.plus(D(l.total)), D(0));
     out.push(makeFinding(inv, {

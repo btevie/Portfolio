@@ -1,3 +1,4 @@
+import { canonicalizeText, hasSuspiciousHidden } from "./sanitize";
 /**
  * What a PDF's text layer can hide. The page a person sees and the text a reader extracts are two different things, and an invoice can be
  * made to say one thing to each. This looks at the extracted items (position, size, characters) for the ways that is done:
@@ -98,6 +99,8 @@ export function scanOperators(page: number, fnArray: ArrayLike<number>, argsArra
     else if (f === ops.showText || f === ops.showSpacedText || f === ops.nextLineShowText || f === ops.nextLineSetSpacingShowText) {
       const arg = Array.isArray(a) ? (f === ops.showSpacedText ? (a[0] as unknown[]).filter((x) => typeof x !== "number").flat() : f === ops.nextLineSetSpacingShowText ? a[2] : a[0]) : null;
       const text = glyphText(arg);
+      // pdf.js drops these from the text it extracts, so the drawing operators are the only place they can still be seen.
+      if (hasSuspiciousHidden(text)) out.push({ kind: "invisible", page, text: snip(canonicalizeText(text)), level: "high", note: "This text was drawn with hidden characters that change or split what you see. Compare it with the printed page." });
       if (!HAS_DIGIT.test(text)) continue;
       if (mode === 3) out.push({ kind: "hidden", page, text: snip(text), level: "high", note: "These figures are in the file but drawn invisibly, so they are read but never seen." });
       else if (lightInk(fill)) out.push({ kind: "hidden", page, text: snip(text), level: "high", note: "These figures are drawn in white, so they are read but not seen on a white page." });

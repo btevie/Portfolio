@@ -19,6 +19,7 @@
   "expectedVendor": "Harbourline Logistics Demo",
   "expectedDate": "2026-10-05",
   "expectedCurrency": "GBP",
+  "expectedNumber": "HL-100",
   "tags": [
     "multi-page",
     "carry-forward"

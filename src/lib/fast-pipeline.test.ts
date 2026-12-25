@@ -7,7 +7,6 @@ import { auditCacheStats, auditCached, clearAuditCache, fastAudit, twoStageAudit
 import { auditOffThread, offThreadStats } from "./audit/audit-offthread";
 import { crossFoot, applyRepair, nextUncertain, decimalShifts } from "./extraction/cross-foot";
 import { inferDocLocale, parseDocAmount } from "./extraction/doc-locale";
-import { KEYS, startTriage, streakLine, summarize, triageReduce, isDone, current } from "./rapid-triage";
 import { streakNotes } from "./sound";
 import type { AuditContext } from "./audit/types";
 import type { Invoice } from "./types";
@@ -169,48 +168,8 @@ describe("cross-foot solver", () => {
   });
 });
 
-describe("rapid triage", () => {
-  const items = [{ id: "f1", amount: "20.50", currency: "EUR" as const }, { id: "f2", amount: "0.00", currency: "EUR" as const }, { id: "f3", amount: "10.25", currency: "EUR" as const }];
-  it("maps the keys", () => expect(KEYS).toEqual({ a: "approve", d: "dispute", s: "snooze", z: "undo" }));
-  it("tracks streak, cleared count and exact protected money", () => {
-    let s = startTriage(items);
-    s = triageReduce(s, { type: "dispute" });
-    s = triageReduce(s, { type: "approve" });
-    s = triageReduce(s, { type: "dispute" });
-    const sum = summarize(s);
-    expect(sum).toMatchObject({ cleared: 3, streak: 3, snoozed: 0, protectedBy: { EUR: "30.75" }, inboxZero: true });
-    expect(streakLine(sum)).toBe("3 bills cleared · €30.75 protected");
-    expect(isDone(s)).toBe(true);
-  });
-  it("ignores a dispute with nothing at stake", () => {
-    const s = triageReduce(triageReduce(startTriage(items), { type: "approve" }), { type: "dispute" });
-    expect(s.log).toHaveLength(1);
-    expect(current(s)?.id).toBe("f2");
-  });
-  it("snooze breaks the streak and blocks Inbox Zero; undo restores both", () => {
-    let s = startTriage(items);
-    s = triageReduce(s, { type: "approve" }); s = triageReduce(s, { type: "snooze" }); s = triageReduce(s, { type: "approve" });
-    let sum = summarize(s);
-    expect(sum).toMatchObject({ cleared: 2, streak: 1, best: 1, snoozed: 1, inboxZero: false });
-    s = triageReduce(s, { type: "undo" }); s = triageReduce(s, { type: "undo" });
-    sum = summarize(s);
-    expect(sum).toMatchObject({ cleared: 1, streak: 1, snoozed: 0 });
-    expect(current(s)?.id).toBe("f2");
-  });
-  it("undo on an empty session and any key after the end are no-ops", () => {
-    const s0 = startTriage(items);
-    expect(triageReduce(s0, { type: "undo" })).toBe(s0);
-    let s = s0;
-    for (let n = 0; n < 3; n++) s = triageReduce(s, { type: "approve" });
-    expect(triageReduce(s, { type: "approve" })).toBe(s);
-  });
-  it("keeps currencies apart", () => {
-    let s = startTriage([{ id: "a", amount: "5.00", currency: "EUR" }, { id: "b", amount: "7.00", currency: "USD" }]);
-    s = triageReduce(triageReduce(s, { type: "dispute" }), { type: "dispute" });
-    expect(summarize(s).protectedBy).toEqual({ EUR: "5.00", USD: "7.00" });
-  });
-  it("an empty session still names the bill currency", () => expect(streakLine(summarize(startTriage(items)), "USD")).toBe("0 bills cleared · US$0.00 protected"));
-  it("the streak cue climbs in pitch with a quiet harmonic above", () => {
+describe("streak cue", () => {
+  it("climbs in pitch with a quiet harmonic above", () => {
     const [a, b] = [streakNotes(1), streakNotes(4)];
     expect(b[0].freq).toBeGreaterThan(a[0].freq);
     expect(a[1].freq).toBeCloseTo(a[0].freq * 2);

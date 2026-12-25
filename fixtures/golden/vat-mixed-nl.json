@@ -18,6 +18,7 @@
   "expectedVendor": "Buurtwinkel Demo",
   "expectedDate": "2026-05-13",
   "expectedCurrency": null,
+  "expectedNumber": "77",
   "tags": [
     "vat-inclusive",
     "mixed-vat"

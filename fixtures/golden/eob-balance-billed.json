@@ -16,6 +16,7 @@
   "expectedVendor": "Lakeside Clinic Demo",
   "expectedDate": "2026-09-20",
   "expectedCurrency": "USD",
+  "expectedNumber": "LC-1",
   "tags": [
     "eob",
     "eob-mismatch"

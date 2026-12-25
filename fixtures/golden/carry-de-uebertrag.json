@@ -18,6 +18,7 @@
   "expectedVendor": "Musterbau Demo GmbH",
   "expectedDate": "2026-10-05",
   "expectedCurrency": "EUR",
+  "expectedNumber": "MB-7",
   "tags": [
     "multi-page",
     "carry-forward"

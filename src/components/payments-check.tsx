@@ -13,6 +13,7 @@ import {
   type DuplicatePayment, type ParsedStatement, type SignConvention,
 } from "@/lib/payments/match";
 import { guessColumns, headerNames, presetFor, rememberConvention, rememberedConvention, savePreset, type StatementColumns, type StatementPreset } from "@/lib/payments/presets";
+import { findSplitSettlements } from "@/lib/payments/settle";
 import { findSubscriptions } from "@/lib/payments/subscriptions";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -99,6 +100,7 @@ export function PaymentsCheck() {
   const dups = useMemo(() => (parsed && !parsed.error && !parsed.ambiguous ? findDuplicatePayments(parsed.txs, state.invoices) : []), [parsed, state.invoices]);
   const { shown, dismissed: hidden } = useMemo(() => applyCorrections(dups, { dismissed, removed, relinked }), [dups, dismissed, removed, relinked]);
 
+  const splits = useMemo(() => (parsed && !parsed.error && !parsed.ambiguous ? findSplitSettlements(parsed.txs, state.invoices) : []), [parsed, state.invoices]);
   const subs = useMemo(() => (parsed && !parsed.error && !parsed.ambiguous ? findSubscriptions(parsed.txs) : []), [parsed]);
 
   const upload = useRef(0); // the newest selection wins: a slow read of an earlier file must not replace it
@@ -196,6 +198,22 @@ export function PaymentsCheck() {
               {parsed.convention !== "split-columns" && <button type="button" className="min-h-11 cursor-pointer font-semibold text-primary hover:underline" onClick={() => { const next = parsed.convention === "negative-out" ? "positive-out" : "negative-out"; if (file) rememberConvention(file.text, next); setConvention(next); setRemoved(new Set()); setRelinked(new Map()); }}>That’s wrong, switch</button>}</p>}
             <p className="mt-1 text-xs">Statement currency isn’t read: amounts are compared with invoice totals as written, so check the currency matches.</p>
           </div>
+
+          {splits.length > 0 && (
+            <div className="rounded-xl bg-card p-4 ring-1 ring-border" data-testid="split-settlements">
+              <h2 className="text-base font-semibold">Bills paid in parts or together ({splits.length})</h2>
+              <p className="mt-1 text-xs text-muted-foreground">These amounts add up exactly. It is a suggestion: nothing is marked paid.</p>
+              <ul className="mt-2 divide-y divide-line text-sm">
+                {splits.map((s) => (
+                  <li key={s.txs.map((t) => t.line).join("-")} className="py-2">
+                    <p className="font-medium">{s.vendorName}: {s.kind === "parts" ? `${s.txs.length} payments make up one bill` : `one payment covers ${s.bills.length} bills`}</p>
+                    <p className="text-muted-foreground">{s.txs.map((t) => `${formatMoney(t.amount, s.currency as never)} on ${fmtDate(t.date)}`).join(" + ")}</p>
+                    <p>{s.bills.map((b, i) => <span key={b.id}>{i > 0 && ", "}<Link href={`/invoices/${b.id}`} className="font-semibold text-primary hover:underline">{b.number}</Link> ({formatMoney(b.total, b.currency)})</span>)}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {subs.length > 0 && (
             <div className="rounded-xl bg-card p-4 ring-1 ring-border" data-testid="subscription-leaks">

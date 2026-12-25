@@ -1,7 +1,8 @@
 import { PANELS } from "../medical-tracking";
 import { fmt, mulDiv } from "./money";
 import { adjustmentChecks } from "./adjustments";
-import { deniedClaimChecks } from "./denials";
+import { codingChecks } from "./coding";
+import { deniedClaimChecks, lineMatchChecks } from "./denials";
 import { auditEstimate, type Estimate } from "./estimate";
 import type { Eob, MedicalFinding, ProviderBill, ProviderLine } from "./types";
 
@@ -206,7 +207,7 @@ export function statementLevelMinor(findings: MedicalFinding[]): number {
 }
 
 export function runMedicalAudit(bill: ProviderBill, eob?: Eob, history: { code: string; units: number }[] = [], estimate?: Estimate): MedicalAuditResult {
-  const findings = [...(eob ? [...reconcileEob(bill, eob), ...adjustmentChecks(bill, eob), ...deniedClaimChecks(bill, eob)] : []), ...(estimate ? auditEstimate(estimate, bill) : []), ...duplicateAndUnitChecks(bill, history), ...unbundlingChecks(bill), ...timeUnitChecks(bill), ...stayDateChecks(bill)];
+  const findings = [...(eob ? [...reconcileEob(bill, eob), ...adjustmentChecks(bill, eob), ...deniedClaimChecks(bill, eob), ...lineMatchChecks(bill, eob)] : []), ...(estimate ? auditEstimate(estimate, bill) : []), ...duplicateAndUnitChecks(bill, history), ...unbundlingChecks(bill), ...timeUnitChecks(bill), ...stayDateChecks(bill), ...codingChecks(bill, eob)];
   const perLine = new Map<string, number>();
   let statement = 0;
   for (const x of findings) {

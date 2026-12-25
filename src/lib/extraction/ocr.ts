@@ -4,11 +4,13 @@ import { keepCreditSignal } from "./credit";
 import { cleanOcrLines, diagnoseOcr, scoreOcr } from "./ocr-clean";
 import { preprocessForOcr, VisionRejected } from "./vision-preprocess";
 import { firstReadIsSufficient, fuseHypotheses, type Hypothesis } from "./ocr-ensemble";
-import { bindColumns, boundLinesToText } from "./column-bind";
+import { bindColumns, boundLinesToText, type Binding } from "./column-bind";
+import { stitchPages } from "./stitch-pages";
 import { columnRows, type OcrWord } from "./ocr-layout";
+import { figuresOutOfStep, OUT_OF_STEP_MESSAGE } from "./two-pass";
 
 /** Text plus reading rows (columns kept apart), for statement-style bills the line reader cannot use. */
-export interface OcrResult { /** Mean word confidence, 0-100. */ confidence?: number;  text: string; rows: string[]; /** Item lines bound to their column headings by position, when the page has a heading row. */ bound?: string[] }
+export interface OcrResult { /** Rows two reads of the image gave different amounts for. */ disputed?: string[]; /** Mean word confidence, 0-100. */ confidence?: number;  text: string; rows: string[]; /** Item lines bound to their column headings by position, when the page has a heading row. */ bound?: string[]; /** Why decimal points or minus signs may be wrong on these photos. */ warnings?: string[] }
 
 export class OcrError extends Error {}
 
@@ -98,13 +100,15 @@ async function ocrCore(images: Blob[]): Promise<OcrResult> {
   report(0.12, "Preparing the image");
   try {
     const pages: string[] = [];
-    const pageRows: string[] = [], pageBound: string[] = [], confidences: number[] = [];
+    const pageRows: string[] = [], pageBound: string[] = [], disputed: string[] = [], confidences: number[] = [], warnings = new Set<string>();
+    let anchors: Binding["anchors"] | undefined;
     let dims: { width: number; height: number; contrast: number } | undefined;
     for (const original of images) {
       const hyps: Hypothesis[] = [];
       const run = async (rotate: 0 | 90 | 180 | 270, onlyFirst: boolean) => {
         const pre = await preprocessForOcr(original, rotate);
         dims = { width: pre.width, height: pre.height, contrast: pre.triage.contrast };
+        for (const w of pre.warnings) warnings.add(w);
         for (const p of onlyFirst ? pre.passes.slice(0, 1) : pre.passes) {
           const text = await read(p.blob, PSM.SINGLE_BLOCK);
           const h = { label: rotate ? `${p.label}@${rotate}` : p.label, text, words: lastWords };
@@ -129,15 +133,18 @@ async function ocrCore(images: Blob[]): Promise<OcrResult> {
         }
       }
       pages.push(fused.text);
+      disputed.push(...fused.disputed);
       confidences.push(...fused.words.flatMap((w) => (typeof w.conf === "number" && Number.isFinite(w.conf) ? [w.conf] : [])));
       pageRows.push(...columnRows(fused.words));
-      const b = bindColumns(fused.words);
-      if (b) pageBound.push(...boundLinesToText(b));
+      const b = bindColumns(fused.words, "EUR", anchors);
+      if (b) { anchors = b.anchors; pageBound.push(...boundLinesToText(b)); }
     }
-    const lines = cleanOcrLines(pages.join("\n").split(/\r?\n/));
+    const lines = cleanOcrLines(stitchPages(pages.map((p) => p.split(/\r?\n/))).lines);
     const verdict = diagnoseOcr(lines.join("\n"), dims);
     if (!verdict.ok) throw new OcrError(verdict.message);
-    return { text: keepCreditSignal(lines.join("\n"), pdfLinesToText(lines)), rows: pageRows, ...(confidences.length ? { confidence: Math.round(confidences.reduce((a, c) => a + c, 0) / confidences.length) } : {}), ...(pageBound.length ? { bound: pageBound } : {}) };
+    // Checked on the lines as read, before they are reshaped: names and figures out of step can still add up.
+    if (figuresOutOfStep(lines.join("\n"))) throw new OcrError(OUT_OF_STEP_MESSAGE);
+    return { text: keepCreditSignal(lines.join("\n"), pdfLinesToText(lines)), rows: pageRows, ...(disputed.length ? { disputed } : {}), ...(confidences.length ? { confidence: Math.round(confidences.reduce((a, c) => a + c, 0) / confidences.length) } : {}), ...(pageBound.length ? { bound: pageBound } : {}), ...(warnings.size ? { warnings: [...warnings] } : {}) };
   } finally {
     scheduleIdleTerminate();
   }

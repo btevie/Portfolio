@@ -93,3 +93,9 @@ export function withResend(inv: Invoice, r: BillResend): Invoice {
   if (seen.some((x) => x.on === r.on && (r.sha256 && x.sha256 ? x.sha256 === r.sha256 : x.sha256 === r.sha256 && x.file === r.file))) return inv;
   return { ...inv, resends: [...seen, r].slice(-50) };
 }
+
+/** Fills in the printed earlier balance on a saved bill that has none. A figure already there is never replaced. */
+export function withCarried(inv: Invoice, read?: { priorBalance?: string; priorPayments?: string }): Invoice {
+  if (!read || inv.priorBalance !== undefined || inv.priorPayments !== undefined || (!read.priorBalance && !read.priorPayments)) return inv;
+  return { ...inv, ...(read.priorBalance ? { priorBalance: read.priorBalance } : {}), ...(read.priorPayments ? { priorPayments: read.priorPayments } : {}) };
+}
