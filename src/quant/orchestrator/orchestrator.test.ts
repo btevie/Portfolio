@@ -71,7 +71,8 @@ describe("pipeline", { timeout: 60_000 }, () => {
  * version is bumped, which is what makes stored results stale. Refresh with UPDATE_QUANT_FINGERPRINT=1.
  */
 describe("engine version", () => {
-  it("is bumped whenever the answers change", () => {
+  // Recorded on Apple silicon. The last decimals of some engines differ on other processors, so the comparison only means something here.
+  it.skipIf(process.arch !== "arm64")("is bumped whenever the answers change", () => {
     const round = (_: string, v: unknown) => (typeof v === "number" && !Number.isInteger(v) ? Number(v.toPrecision(9)) : v);
     const answers = [input(), input(6), input(40, (k) => `${80 + ((k * 37) % 23)}.${10 + (k % 80)}`)].map((i) => runQuantAudit(i).items);
     const fingerprint = createHash("sha256").update(JSON.stringify(answers, round)).digest("hex");
