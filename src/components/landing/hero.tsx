@@ -1,4 +1,7 @@
 "use client";
+import dynamic from "next/dynamic";
+import { useState } from "react";
+import type { Account } from "@/components/landing/hero-account";
 import { GlobalDrop } from "@/components/global-drop";
 import { motion } from "framer-motion";
 import Link from "next/link";
@@ -8,9 +11,10 @@ import { PhoneMock } from "@/components/landing/phone";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { FeedbackLink } from "@/components/feedback-link";
 import { setDemoLaunched, useDemoLaunched } from "@/lib/demo-flag";
-import { actions, useAppState } from "@/lib/data/store";
 import { ParallaxRoot } from "@/components/landing/parallax";
 import { HERO_SUMMARY, HERO_TRUST } from "@/components/landing/copy";
+
+const HeroAccount = dynamic(() => import("@/components/landing/hero-account").then((m) => m.HeroAccount), { ssr: false });
 
 const LINES = [["Catch", "the"], ["overcharge"], ["before", "you", "pay", "it."]];
 const NAV = [["How it works", "/how-it-works", ""], ["Pricing", "/pricing", ""], ["Privacy", "/privacy", ""]] as const;
@@ -18,12 +22,13 @@ const TRUST = [[Calculator, HERO_TRUST[0]], [ShieldCheck, HERO_TRUST[1]], [FileT
 
 export function Hero() {
   const launched = useDemoLaunched();
-  const sampleLoaded = useAppState().invoices.some((i) => i.source === "demo");
+  const [account, setAccount] = useState<Account>({ signedUp: false, sample: false });
   // Nothing waits: the drop button is usable the moment the page paints. (Delays here once held it back for a full second.)
   const rise = (delay: number) => ({ initial: false as const, animate: { opacity: 1, y: 0 }, transition: { delay: delay * 0 } });
   return (
     <div className="bg-background text-foreground [font-family:var(--font-display),system-ui,sans-serif]">
     <GlobalDrop />
+    <HeroAccount onAccount={setAccount} />
     <ParallaxRoot className="relative min-h-dvh overflow-hidden">
       {/* Desktop: the colour panel on the right holds the sign-in links and the proof card */}
       <div aria-hidden className="bg-muted px-back absolute top-[30px] right-0 bottom-0 hidden w-[34%] rounded-t-3xl lg:block" />
@@ -65,9 +70,9 @@ export function Hero() {
           </motion.p>
 
           <motion.div {...rise(1)} className="mt-8 max-w-[34rem] sm:mt-10">
-            <HeroDrop />
-            {launched && sampleLoaded
-              ? <p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">Sample bills are loaded in this browser. <button type="button" onClick={() => { actions.removeSample(); setDemoLaunched(false); }} className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-foreground underline underline-offset-2">Clear sample data</button></p>
+            <HeroDrop signedUp={account.signedUp} />
+            {launched && account.sample
+              ? <p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">Sample bills are loaded in this browser. <button type="button" onClick={() => { void import("@/lib/data/store").then((s) => { s.actions.removeSample(); setDemoLaunched(false); }); }} className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-foreground underline underline-offset-2">Clear sample data</button></p>
               : null}
           </motion.div>
         </div>

@@ -5,16 +5,13 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { deliver } from "@/lib/drop-inbox";
 import { routeDrop } from "@/lib/drop-route";
-import { INTAKE_ACCEPT } from "@/lib/ingest/convert";
+import { INTAKE_ACCEPT } from "@/lib/ingest/accept";
 import { track } from "@/lib/funnel";
-import { useAppState } from "@/lib/data/store";
 import { PasteButton } from "@/components/paste-button";
 
 /** The hero's drop zone: the button asks a visitor to sign up first and picks a file for everyone else; drag a file onto it, or paste anywhere (the page-wide paste handler takes that). Hands the files to the upload flow and opens it. */
-export function HeroDrop({ className, label = "Check a bill, free", sampleLabel = "See how it works", note }: { className?: string; label?: string; sampleLabel?: string; note?: string }) {
+export function HeroDrop({ className, label = "Check a bill, free", sampleLabel = "See how it works", note, signedUp = false }: { className?: string; label?: string; sampleLabel?: string; note?: string; signedUp?: boolean }) {
   const router = useRouter();
-  const { email } = useAppState().user;
-  const signedUp = email !== "" && email !== "demo@overbill.example";
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   // Fetch the upload screen while the visitor reads the page, so the first drop opens it at once.

@@ -166,7 +166,7 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
   const cited = verifyCitations(citationsFor(f, invoice, opts.cite), { lineIds: invoice.lineItems.map((l) => l.id), invoiceIds: (opts.cite?.invoices ?? []).map((i) => i.id), vendorId: invoice.vendorId, dates: [invoice.date, invoice.dueDate] });
   const citations = cited.valid;
 
-  // Billed vs Expected vs Delta, in every tone: the figures are what make the note easy to act on.
+  // Billed, Expected and Difference, in every tone: the figures are what make the note easy to act on.
   const rows = hasCompare ? [compareRow(f, invoice.currency, lines.length === 1 ? lines[0].description : undefined)] : [];
   const table = rows.length ? ["", ...comparisonTable(rows)] : [];
   const greeting = `Hello ${invoice.vendorName} team,`;

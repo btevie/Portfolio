@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("overbill:business-tools", "1")); }); // the advanced tools are off by default
+
 test("all checks run in a worker, show proofs, and are served from the cache the second time", async ({ page }) => {
   const errors: string[] = [];
   await page.addInitScript(() => { // count the audit's own worker replies: a production build gives every worker file the same name

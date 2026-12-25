@@ -20,7 +20,7 @@ import { D, formatMoney } from "../audit/money";
 import { applyEvent, caseFigures, MAX_EVENTS, validateEvent, type EventInput } from "../recovery";
 import { milestoneFromEvent } from "../audit/evidenceMap";
 import { hydrateBig, isKnownRaw, localRepository, needsHydration, onBigDataChanged, type Repository } from "./repository";
-import { parseStoredState } from "./validate-state";
+import { parseStoredState, MAX_RECORDS } from "./validate-state";
 import { clearSnapshot, migrate, readSnapshot } from "./snapshot";
 import { onSaveStatus, saveBroken } from "./save-status";
 import { clearHistory, record, step } from "./history";
@@ -343,10 +343,15 @@ export function setRepository(r: Repository) {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
 }
 
+/** True when adding this many would pass what a saved file can hold. */
+export const isFull = (s: AppState, bills: number, vendors: number): boolean => s.invoices.length + bills > MAX_RECORDS.invoices || s.vendors.length + vendors > MAX_RECORDS.vendors;
+
 export const actions = {
   undo() { travel("undo"); },
   redo() { travel("redo"); },
   addInvoices(invoices: Invoice[], newVendors: Vendor[] = []) {
+    // Past these limits the next load would skip the extra records, so nothing is added.
+    if (isFull(current(), invoices.length, newVendors.length)) return;
     return tracked("Invoices added", () => {
     const ingestedAt = new Date().toISOString();
     const sealed = invoices.map((i) => i.source === "demo" || i.extraction === "mock" ? i : sealInvoice(i, ingestedAt));
@@ -1143,7 +1148,14 @@ export const actions = {
   /** Remove only the fictional sample invoices (and what hangs off them). Anything the person added is kept. */
   removeSample() {
     keepCopy("Before removing sample data");
-    withUndo("Sample data removed", () => update((s) => {
+    withUndo("Sample data removed", () => actions.dropSample());
+  },
+  /** The same removal with no undo message, for when a visit ends. */
+  dropSample() {
+    if (!current().invoices.some((i) => i.source === "demo")) return;
+    const named = nextLabel;
+    nextLabel = "Sample data removed"; // the removal itself writes no log line
+    update((s) => {
       const demo = new Set(s.invoices.filter((i) => i.source === "demo").map((i) => i.id));
       const seedIds = new Set(seedRecovery.map((r) => r.id)); // saved data from before records were labelled
       const invoices = s.invoices.filter((i) => !demo.has(i.id));
@@ -1160,10 +1172,11 @@ export const actions = {
       const decisionReasons = Object.fromEntries(Object.entries(s.decisionReasons ?? {}).filter(([findingId]) => !prefixes.some((prefix) => findingId.startsWith(prefix))));
       const medicalBills = Object.fromEntries(Object.entries(s.medicalBills ?? {}).filter(([invId]) => !demo.has(invId)));
       const removedCases = new Set(s.recovery.filter((r) => r.source === "demo" || seedIds.has(r.id)).map((r) => r.id));
-      return pruneLinks(pruneVisits(pruneCredits({ ...s, activity: undefined, invoices, vendors, decisionReasons, medicalBills, contractRates: s.contractRates.filter((r) => kept.has(r.vendorId) && (!seedRateIds.has(r.id) || stillUsed(r.vendorId))),
+      return pruneLinks(pruneVisits(pruneCredits({ ...s, activity: hasOwnData(s) ? s.activity : undefined, invoices, vendors, decisionReasons, medicalBills, contractRates: s.contractRates.filter((r) => kept.has(r.vendorId) && (!seedRateIds.has(r.id) || stillUsed(r.vendorId))),
         // Sample cases go. A case the person created stays, even if it pointed at a sample invoice: it just loses that link.
         recovery: s.recovery.filter((r) => !(r.source === "demo" || seedIds.has(r.id))).map((r) => (r.invoiceId && demo.has(r.invoiceId) ? { ...r, invoiceId: undefined, findingId: undefined } : r)), decisions }, creditCtx())), { invoices: demo, vendors: new Set(s.vendors.filter((v) => !kept.has(v.id)).map((v) => v.id)), cases: removedCases }, invoices.length);
-    }));
+    });
+    nextLabel = named;
   },
   /** Put a promised discount, fee waiver or credit on watch. It is checked against the vendor's next bill. */
   addDeal(input: Omit<Deal, "id" | "vendorName">): { ok: true; id: string } | { ok: false; error: string } {

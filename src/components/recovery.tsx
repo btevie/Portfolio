@@ -1,4 +1,5 @@
 "use client";
+import { useBusinessTools } from "@/lib/prefs";
 import { stillClaimed } from "@/lib/recovery";
 import { useAudited } from "@/lib/data/hooks";
 import { DisputeOutcomes } from "@/components/insights-panels";
@@ -87,6 +88,7 @@ type Filter = (typeof FILTERS)[number]["value"];
 const PAGE_SIZE = 8;
 
 export function Recovery() {
+  const business = useBusinessTools();
   const state = useAppState();
   const cur = state.settings.currency;
   const stats = useMemo(() => recoveryStats(state.recovery, cur, state), [state, cur]);
@@ -135,7 +137,7 @@ export function Recovery() {
         <p className="mt-1 text-sm text-muted-foreground">See what you have asked for and what you got back.</p>
       </div>
 
-      <p className="mb-2 text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check quotes and statements</Link></p>
+      {business && <p className="mb-2 text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check quotes and statements</Link></p>}
       <ClawbackWatch />
       <CaseChainPanel />
       <CreditWaitList records={state.recovery} />

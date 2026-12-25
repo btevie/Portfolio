@@ -34,7 +34,7 @@ export function vendorRequest(f: AuditFinding, invoice: Invoice): string {
 /**
  * Drafts a clarification/dispute note for the whole invoice. Nothing is ever sent: the user edits and copies it.
  * Wording is deliberately hedged for unconfirmed anomalies and firmer only after the user confirms. The tone picks the
- * register (Friendly, Firm, Final Notice); the Billed / Expected / Delta table is the same in all of them.
+ * register (Friendly, Firm, Final Notice); the Billed / Expected / Difference block is the same in all of them.
  */
 export function draftNote(invoice: Invoice, findings: AuditFinding[], decisions: Record<string, FindingDecision>, senderName: string, tone: DisputeTone = "friendly"): string {
   const confirmed = findings.some((f) => decisions[f.id] === "confirmed");

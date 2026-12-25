@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { isMedicalText } from "@/lib/extraction/medical-text";
 import { timingSafeEqualStrings } from "@/lib/crypto/constant-time";
 import { getDb, transaction } from "./db";
 import { keyed, open, seal } from "./secrets";
@@ -67,9 +68,12 @@ export function userForRecipient(recipient: string): string | null {
   return row?.user_id ?? null;
 }
 
-const MEDICAL = /\b(ziekenhuis|huisarts|tandarts|apotheek|fysio\w*|zorgverzeker\w*|zorgkosten|declaratie|hospital|clinic|physician|pharmacy|dental|dentist|patient|medical|health ?care|explanation of benefits|eob|lab ?results?|radiolog\w*|ggz|polikliniek)\b/i;
-/** True when the sender, subject or file name suggests a medical bill. Those never leave the person's device. */
-export const looksMedical = (...parts: string[]): boolean => MEDICAL.test(parts.join(" "));
+const MEDICAL = /\b(hospital|clinic|physician|pharmacy|dental|dentist|patient|medical|health ?care|explanation of benefits|eob|lab ?results?|radiolog\w*|ggz|declaratie)\b/i;
+/** True when the sender, subject, file name or text suggests a medical bill. Those are never stored. Pictures and PDF contents are not read here. */
+export const looksMedical = (...parts: string[]): boolean => {
+  const text = parts.join(" ").replace(/_/g, " "); // "factuur_tandarts.pdf"
+  return MEDICAL.test(text) || isMedicalText(text);
+};
 
 export const sniff = (name: string, bytes: Buffer): boolean => {
   if (!ALLOWED.test(name)) return false;

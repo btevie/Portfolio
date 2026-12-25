@@ -4,8 +4,11 @@
  * Detection is only a hint (the person can switch it on or off); nothing here judges whether a charge is medically or legally correct.
  */
 
+/** Dutch care words, matched from their start so compounds count ("Tandartspraktijk", "Huisartsenpraktijk", "mondzorg"). */
+export const DUTCH_CARE = /\b(?:tandarts|tandheelkund|mondzorg|mondhygi|mondonderzoek|r[oö]ntgen|huisarts|apothe(?:ek|ker)|ziekenhuis|fysiotherap|fysio|orthodont|polikliniek|zorgverzeker|zorgkosten)[a-zë]*/i;
+
 /** Words that on their own point to healthcare. */
-const STRONG = /\b(hospitals?|clinics?|medical|surger(?:y|ies)|surgeons?|physicians?|dentists?|dental|orthodont\w*|pharmac(?:y|ies)|patients?|radiolog\w*|x-?ray|mri|ct scan|ultrasound|physio\w*|ambulance|anesth\w*|anaesth\w*|copay|co-pay|coinsurance|explanation of benefits|eob|cpt|icd-?\d*|drg|ziekenhuis\w*|huisarts\w*|tandarts\w*|apotheek\w*|zorgverzekeraar|eigen risico|dbc|krankenhaus\w*|zahnarzt\w*|arztpraxis\w*|apotheke|klinik\w*|h[ôo]pital|m[ée]decin|pharmacie|m[ée]dico|farmacia)\b/gi;
+const STRONG = /\b(hospitals?|clinics?|medical|surger(?:y|ies)|surgeons?|physicians?|dentists?|dental|orthodont\w*|pharmac(?:y|ies)|patients?|radiolog\w*|x-?ray|mri|ct scan|ultrasound|physio\w*|ambulance|anesth\w*|anaesth\w*|copay|co-pay|coinsurance|explanation of benefits|eob|cpt|icd-?\d*|drg|ziekenhuis\w*|huisarts\w*|tandarts\w*|tandheelkund\w*|mondzorg\w*|mondhygi\w*|mondonderzoek\w*|r[oö]ntgen\w*|apotheek\w*|zorgverzekeraar|eigen risico|dbc|krankenhaus\w*|zahnarzt\w*|arztpraxis\w*|apotheke|klinik\w*|h[ôo]pital|m[ée]decin|pharmacie|m[ée]dico|farmacia)\b/gi;
 /** Words that suggest healthcare only together with something else. */
 const WEAK = /\b(insurance|insurer|laborator\w*|lab|therap\w*|emergency|prescription|consultation|treatment|diagnos\w*|zorg|fysio|verzekering|deductible|doctors?|dr\.)\b/gi;
 

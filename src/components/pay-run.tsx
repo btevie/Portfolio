@@ -1,5 +1,6 @@
 "use client";
 
+import { useBusinessTools } from "@/lib/prefs";
 import { CashSplit } from "@/components/ap/cash-split";
 import { cashBills } from "@/lib/payments/split-cash";
 import { caseFigures } from "@/lib/recovery";
@@ -82,6 +83,7 @@ function PassedChecks({ inv }: { inv: Invoice }) {
 
 /** The weekly ritual: before paying a batch, see what is clear to pay and what to hold. */
 export function PayRun() {
+  const business = useBusinessTools();
   const { state, audits } = useAudited();
   const [overrides, setOverrides] = useState<string[]>([]); // held bills the person chose to include in the payment list, one by one
   const [note, setNote] = useState("");
@@ -200,7 +202,7 @@ export function PayRun() {
       <header className="mb-4 sm:mb-6">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Bills to pay</h1>
         <p className="mt-1 text-sm text-muted-foreground">What you can pay now, and what to wait on.</p>
-        <div className="mt-1 flex flex-wrap gap-x-5 text-sm"><Link href="/payments" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check a bank statement for double payments</Link><Link href="/close" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Month-end close checklist</Link>
+        <div className="mt-1 flex flex-wrap gap-x-5 text-sm">{business && <Link href="/payments" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check a bank statement for double payments</Link>}{business && <Link href="/close" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Month-end close checklist</Link>}
         <button type="button" onClick={exportCalendar} className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary hover:underline">Add due dates to your calendar (.ics)</button></div>
       </header>
       <PayWarnings />

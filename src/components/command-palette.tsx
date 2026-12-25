@@ -1,4 +1,5 @@
 "use client";
+import { useBusinessTools } from "@/lib/prefs";
 import { CuteScan } from "@/components/ui/cute-icons";
 import { markBackedUp } from "@/lib/backup";
 import { casesCsv, invoicesCsv } from "@/lib/bulk";
@@ -12,7 +13,7 @@ import { subActions } from "@/lib/subs/store";
 import { notify } from "@/lib/toast";
 import { isTypingTarget } from "@/lib/keys";
 import { useRouter } from "next/navigation";
-import { ROUTES } from "@/lib/nav";
+import { BUSINESS_ROUTES, ROUTES } from "@/lib/nav";
 import { setSearch } from "@/lib/search-intent";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCheck, Download, FileSpreadsheet, FileText, Filter, LayoutDashboard, ListChecks, Lock, PiggyBank, Search, Settings, Store, type LucideIcon, Upload, Wallet } from "lucide-react";
@@ -36,6 +37,7 @@ const ICONS: Record<string, LucideIcon | typeof CuteScan> = { check: CuteScan, h
 export function CommandPalette() {
   const router = useRouter();
   const state = useAppState();
+  const business = useBusinessTools();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
@@ -67,7 +69,7 @@ export function CommandPalette() {
   const items = useMemo<Item[]>(() => {
     const go = (href: string) => () => router.push(href);
     const pages: Item[] = [
-      ...ROUTES.map((r) => ({ id: `p-${r.id}`, label: r.label, keywords: r.keywords, icon: ICONS[r.id] ?? FileText, run: go(r.href) })),
+      ...ROUTES.filter((r) => business || !BUSINESS_ROUTES.has(r.id)).map((r) => ({ id: `p-${r.id}`, label: r.label, keywords: r.keywords, icon: ICONS[r.id] ?? FileText, run: go(r.href) })),
       { id: "p-acc", label: "Export findings for your accountant", hint: "Data", icon: FileSpreadsheet, run: go("/data") },
       { id: "p-bak", label: "Download a backup", hint: "Data", icon: Download, run: go("/data") },
     ];
@@ -103,7 +105,7 @@ export function CommandPalette() {
     );
     // Bills come before "Mark paid": Enter on a name opens the bill, it does not record a payment.
     return [...pages, ...filters, ...exports, lock, ...vendors, ...invoices, ...cases, ...pay];
-  }, [state, router]);
+  }, [state, router, business]);
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();

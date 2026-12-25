@@ -92,7 +92,7 @@ export function appendActivity(log: readonly ActivityEntry[], input: { kind: Act
   return next.length > ACTIVITY_MAX ? next.slice(next.length - ACTIVITY_MAX) : next;
 }
 
-const NOUN: Record<string, string> = { invoices: "bill", vendors: "vendor", contractRates: "agreed rate", recovery: "dispute", credits: "credit note", retainers: "retainer", decisions: "decision", decisionReasons: "decision", triage: "triage choice", snoozes: "reminder", medicalBills: "medical bill", medicalVisits: "visit statement", medicalPlan: "insurance plan", plan: "out-of-pocket plan", guard: "deal", settings: "setting", user: "profile", "ap.payeeBaselines": "payment details", "ap.verified": "payment check", "ap.coding": "cost code" };
+const NOUN: Record<string, string> = { invoices: "bill", vendors: "vendor", contractRates: "agreed rate", recovery: "dispute", credits: "credit note", retainers: "retainer", decisions: "decision", decisionReasons: "decision", triage: "prioritise choice", snoozes: "reminder", medicalBills: "medical bill", medicalVisits: "visit statement", medicalPlan: "insurance plan", plan: "out-of-pocket plan", guard: "deal", settings: "setting", user: "profile", "ap.payeeBaselines": "payment details", "ap.verified": "payment check", "ap.coding": "cost code" };
 /** A plain name for an otherwise unnamed change: "Updated bill". */
 const nameOf = (changes: ActivityChange[]): string => {
   const c = changes[0], noun = NOUN[c.key] ?? "record", more = new Set(changes.map((x) => x.key)).size > 1 ? " and more" : "";

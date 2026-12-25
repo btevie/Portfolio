@@ -20,14 +20,12 @@ export function compareRow(f: Pick<AuditFinding, "title" | "actual" | "expected"
   };
 }
 
-/** Plain-text table with padded columns, so it reads the same in any mail client (no HTML, no tabs). */
+/**
+ * The comparison as short labelled lines. Padded columns only line up in a fixed-width font, and most mail apps
+ * (above all on a phone) are not one, so each figure gets its own line.
+ */
 export function comparisonTable(rows: CompareRow[]): string[] {
-  if (!rows.length) return [];
-  const head: CompareRow = { item: "Item", billed: "Billed", expected: "Expected", delta: "Delta" };
-  const all = [head, ...rows], w = (k: keyof CompareRow) => Math.max(...all.map((r) => r[k].length));
-  const widths = { item: w("item"), billed: w("billed"), expected: w("expected"), delta: w("delta") };
-  const line = (r: CompareRow) => `${r.item.padEnd(widths.item)} | ${r.billed.padStart(widths.billed)} | ${r.expected.padStart(widths.expected)} | ${r.delta.padStart(widths.delta)}`;
-  return [line(head), `${"-".repeat(widths.item)}-+-${"-".repeat(widths.billed)}-+-${"-".repeat(widths.expected)}-+-${"-".repeat(widths.delta)}`, ...rows.map(line)];
+  return rows.flatMap((r, i) => [...(i ? [""] : []), `${r.item}:`, `  Billed: ${r.billed}`, `  Expected: ${r.expected}`, `  Difference: ${r.delta}`]);
 }
 
 /** Sum of the plain-amount deltas, or null when any row is not a plain amount (the rows are then not additive). */

@@ -1,4 +1,6 @@
 "use client";
+import { DentalCheck } from "@/components/dental-check";
+import { useBusinessTools } from "@/lib/prefs";
 import { billsListHref } from "@/lib/list-return";
 import { ReconciliationBanner } from "@/components/reconciliation-banner";
 import { DisputeRange } from "@/components/dispute-range";
@@ -107,6 +109,7 @@ const LINE_WINDOW = 60;
 export function InvoiceDetail({ id }: { id: string }) {
   const { state, audits } = useAudited();
   const router = useRouter();
+  const business = useBusinessTools();
   const inv = state.invoices.find((i) => i.id === id);
   const audit = inv ? audits[inv.id] : undefined;
   const [asked, setNoteFor] = useState<AuditFinding[] | null | undefined>(undefined);
@@ -276,6 +279,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!inv.isCredit && !simulated && <EarlierReadNotice inv={inv} />}
       {!inv.isCredit && !simulated && inv.voided && <VoidedRefundCue inv={inv} />}
       {!inv.isCredit && inv.medical && <MedicalNotice />}
+      {!inv.isCredit && inv.medical && !simulated && !held && <DentalCheck key={`dc-${inv.id}`} inv={inv} />}
       {inv.isCredit ? (<>
       <div role="status" className="mb-4 rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm"><strong>Credit note.</strong> This records money owed to you. It is not a bill to pay and is not audited as an invoice.</div>
       <CreditTracker credit={inv} />
@@ -313,11 +317,11 @@ export function InvoiceDetail({ id }: { id: string }) {
         <summary className="flex min-h-12 cursor-pointer items-center rounded-xl border border-[var(--card-edge)] bg-card px-5 text-sm font-semibold">More details<span className="ml-2 font-normal text-muted-foreground">totals, proof, tools</span></summary>
         {mountedMore && <div className="mt-3">
       {!simulated && !inv.isCredit && open.length > 0 && <SnoozeControl className="mb-4" itemKey={`inv:${inv.id}`} dueDate={inv.dueDate} what="this review" />}
-      {!simulated && audit.findings.length > 1 && <CatchBoard findings={open} currency={inv.currency} />}
+      {business && !simulated && audit.findings.length > 1 && <CatchBoard findings={open} currency={inv.currency} />}
       {!simulated && !inv.isCredit && <CostBar bills={[inv]} atRisk={() => exposure} />}
       {!simulated && !inv.isCredit && <BillDiff inv={inv} />}
       {!simulated && !inv.isCredit && !held && <WhyChanged inv={inv} invoices={state.invoices.filter(isVerified)} />}
-      {!simulated && !inv.isCredit && !inv.voided && !held && <LevelVerdicts inv={inv} />}
+      {business && !simulated && !inv.isCredit && !inv.voided && !held && <LevelVerdicts inv={inv} />}
       {!simulated && !inv.isCredit && <VoidBill inv={inv} others={state.invoices} />}
       {!simulated && !inv.isCredit && !inv.voided && <PartialPayment key={inv.paidAmount ?? "none"} inv={inv} exposure={exposure.toFixed(2)} />}
       {!simulated && <Totals findings={audit.findings} inv={inv} />}
@@ -326,12 +330,12 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!inv.isCredit && !simulated && <Coverage inv={inv} />}
       {!inv.isCredit && !simulated && !held && (inv.medical ? <p className="border-t border-line pt-3 text-sm text-muted-foreground">AI second opinion is switched off for medical bills, so health information never leaves this device.</p> : <AiSecondOpinionCard invoice={inv} />)}
       </Disclosure>}
-      {!simulated && !inv.isCredit && <InvoiceForensics inv={inv} />}
+      {business && !simulated && !inv.isCredit && <InvoiceForensics inv={inv} />}
       {!simulated && !inv.isCredit && <InvoiceVat inv={inv} />}
-      {!simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><ApprovedPanel key={`ap-${inv.id}`} inv={inv} /><PayloadPanel key={`pl-${inv.id}`} inv={inv} /><LineEditor key={`le-${inv.id}`} inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /><ShortPayCard key={`sp-${inv.id}`} inv={inv} /><InvoiceTimeline inv={inv} /></>}
-      {!simulated && !inv.isCredit && <BillLab key={`lab-${inv.id}`} inv={inv} />}
-      <QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} />
-      {!simulated && !inv.isCredit && !held && <><div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div><div className="mt-4"><LineActions inv={inv} findings={open} /></div><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /></>}
+      {business && !simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><ApprovedPanel key={`ap-${inv.id}`} inv={inv} /><PayloadPanel key={`pl-${inv.id}`} inv={inv} /><LineEditor key={`le-${inv.id}`} inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /><ShortPayCard key={`sp-${inv.id}`} inv={inv} /><InvoiceTimeline inv={inv} /></>}
+      {business && !simulated && !inv.isCredit && <BillLab key={`lab-${inv.id}`} inv={inv} />}
+      {business && <QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} />}
+      {!simulated && !inv.isCredit && !held && <>{business && <div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div>}<div className="mt-4"><LineActions inv={inv} findings={open} /></div>{business && <><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /></>}</>}
         </div>}
       </details>
       </TabsContent>

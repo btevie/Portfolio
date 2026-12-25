@@ -51,7 +51,7 @@ import { today } from "@/lib/data/selectors";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { reviewReconcile } from "@/lib/extraction/reconcile";
-import { Camera, AlertCircle, Check, CheckCircle2, Download, Eye, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, RefreshCw, ShieldCheck, X, ClipboardPaste, ArrowRight } from "lucide-react";
+import { Camera, AlertCircle, Check, CheckCircle2, Download, Eye, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, RefreshCw, ShieldCheck, X, ClipboardPaste, ArrowRight, Pencil } from "lucide-react";
 import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification } from "@/lib/data/selectors";
 import { isSimulated } from "@/lib/evidence";
@@ -61,7 +61,7 @@ import { Owl } from "@/components/ui/owl";
 import { ShimmerText } from "@/components/ui/fx";
 import { otherReading, readTypedDate, spelledDate, type TypedDate } from "@/lib/date-reading";
 import { CURRENCIES, currencyName, isCurrency } from "@/lib/currencies";
-import { actions, getSnapshotState, useAppState } from "@/lib/data/store";
+import { actions, getSnapshotState, useAppState, isFull } from "@/lib/data/store";
 import { buildInvoice } from "@/lib/extraction/build";
 import { extractInvoice, splitPdfInvoices } from "@/lib/extraction";
 import { CSV_TEMPLATE, isExampleText, MESSY_EXAMPLES, SAMPLE_TEXT } from "@/lib/extraction/parsers";
@@ -492,6 +492,7 @@ export function UploadFlow() {
         if (dupe && example) { upd(job.id, { state: "done", progress: 100, stage: "", invoiceId: dupe.match.id, extracted: undefined, file: undefined }); return; } // tried before: show that result again
         if (dupe) { upd(job.id, { state: "duplicate", progress: 100, stage: "Already saved?", dupe, extracted, file: undefined }); return; }
       }
+      if (isFull(getSnapshotState(), 1, newVendor ? 1 : 0)) { upd(job.id, { state: "failed", progress: 100, stage: "", error: "Overbill is full (5,000 bills or 1,000 vendors). Delete old bills, then try again. Nothing was added.", extracted, file: undefined }); return; }
       actions.addInvoices([invoice], newVendor ? [newVendor] : []);
       // Kept in memory for this tab only, so the flagged lines can be shown on the bill itself. Never stored.
       if (job.blob instanceof File && /\.(pdf|png|jpe?g|webp)$/i.test(job.blob.name)) keepForSession(invoice.id, job.blob);
@@ -559,7 +560,8 @@ export function UploadFlow() {
         } catch { return null; } // one unreadable file stays waiting and does not hold up the others
       }));
       const got = files.filter((f): f is File => f !== null);
-      if (got.length) await addShared.current(got, { auto: got.length === 1 });
+      // Held until the person presses the button: a shared file is never read into their bills on its own.
+      if (got.length) await addShared.current(got, { hold: true });
     })();
   }, [wantsShared]);
   // Several photos waiting are often the pages of one bill, so they can be read together.
@@ -617,7 +619,6 @@ export function UploadFlow() {
         <div className="space-y-4">
           {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping", "duplicate"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
           <Handoff jobs={jobs} onMore={() => { setTab("files"); setTimeout(() => (document.querySelector('[data-slot="file-dropzone"] input[type="file"]') as HTMLInputElement | null)?.click(), 150); }} />
-          {firstRun && <IntakeCard onGo={goToBill} />}
           <ol aria-label="How it works" className="hidden grid-cols-3 gap-2 sm:grid">
             {["Add your bill", "We check it against your history", "See what we found"].map((s, n) => (
               <motion.li key={s} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.08 * n, ease: [0.23, 1, 0.32, 1] }}
@@ -675,6 +676,8 @@ export function UploadFlow() {
           )}
 
           <p role="status" className="min-h-5 text-sm text-warn">{notice}</p>
+          {/* Below the upload box: adding the bill comes first, the questions are for someone who is not ready to. */}
+          {firstRun && <IntakeCard onGo={goToBill} />}
           {statements.map((st, i) => (
             <div key={`${st.name}-${i}`} role="status" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/50 px-4 py-3 text-sm">
               <p><strong>{st.name}</strong> looks like a bank statement ({st.rows} row{st.rows === 1 ? "" : "s"}), not a bill. It is checked for payments made twice, on this device.</p>
@@ -808,7 +811,7 @@ function ScanProgress({ job }: { job: Job }) {
   const cheer = encouragement(active, steps.length);
   return (
     <div className="mt-3" role="group" aria-label={`Progress for ${job.name}`}>
-      <p className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground"><Owl size={32} mood="scan" />{job.state === "review" ? "Almost there. Check these for me?" : "Hoo's counting? Your owl is checking every line."}</p>
+      <p className="mb-2 flex items-center gap-2.5 text-sm font-medium text-muted-foreground"><Owl size={32} mood="scan" />{job.state === "review" ? "Almost there. Check these for me?" : "Hoo's counting? Your owl is checking every line."}</p>
       <ol className="space-y-1.5">
         {steps.map(({ name, detail }, i) => {
           const label = name;
@@ -816,7 +819,7 @@ function ScanProgress({ job }: { job: Job }) {
           const now = i === active && job.state === "running";
           return (
             <li key={label} aria-current={now ? "step" : undefined} className={cn("flex items-center gap-2.5 text-sm transition-colors", now ? "text-foreground" : done ? "text-muted-foreground" : "text-muted-foreground/70")}>
-              <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold transition-colors", done ? "bg-primary text-primary-foreground" : now ? "bg-primary/15 text-primary ring-1 ring-primary/40" : "bg-muted text-muted-foreground")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span>
+              <span className="flex w-8 shrink-0 justify-center"><span className={cn("grid size-5 place-items-center rounded-full text-xs font-semibold transition-colors", done ? "bg-primary text-primary-foreground" : now ? "bg-primary/15 text-primary ring-1 ring-primary/40" : "bg-muted text-muted-foreground")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span></span>
               <span><span className={cn(now && "font-medium")}>{now && job.state === "running" ? <ShimmerText>{label}</ShimmerText> : label}</span>{detail ? <span className="text-muted-foreground"> · {detail}</span> : null}{now ? "…" : ""}</span>
             </li>
           );
@@ -1008,10 +1011,11 @@ const LABELS: Record<FieldKey, string> = { vendorName: "vendor", number: "invoic
 
 function LineConfidence({ row, reconciled, line, onFix }: { row: { description: string; quantity: string; unitPrice: string; total: string }; reconciled: boolean; line: number; onFix: (k: "quantity" | "unitPrice" | "total", value: string) => void }) {
   const c = checkLine(row, reconciled);
+  if (c.confidence === "high") return null; // a line with nothing wrong stays quiet
   const names = { quantity: "quantity", unitPrice: "unit price", total: "line total" } as const;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs">
-      <span className={cn("font-medium", c.confidence === "high" ? "text-ok" : c.confidence === "medium" ? "text-muted-foreground" : "text-warn")}>{c.confidence === "unreconciled" ? "Needs review · Unreconciled" : `${c.confidence === "high" ? "High" : c.confidence === "medium" ? "Medium" : "Low"} confidence`}</span>
+      <span className={cn("font-medium", c.confidence === "medium" ? "text-muted-foreground" : "text-warn")}>{c.confidence === "unreconciled" ? "Needs review · Unreconciled" : `${c.confidence === "medium" ? "Medium" : "Low"} confidence`}</span>
       <span className="text-muted-foreground">{c.reason}</span>
       {c.fixes.map((f) => <button key={f.field} type="button" aria-label={`Line ${line}: set ${names[f.field]} to ${f.value}`} onClick={() => onFix(f.field, f.value)} className="min-h-9 cursor-pointer font-medium text-primary hover:underline">Set {names[f.field]} to {f.value}</button>)}
     </div>
@@ -1019,8 +1023,8 @@ function LineConfidence({ row, reconciled, line, onFix }: { row: { description: 
 }
 
 function TagChip({ tag }: { tag: FieldTag | undefined }) {
-  if (!tag) return null;
-  return <span data-tag={tag} className={cn("rounded-full px-1.5 py-px text-[10px] font-semibold", tag === "verified" ? "bg-ok-bg text-ok" : tag === "vendor-overcharge" ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn")}>{TAG_LABEL[tag]}</span>;
+  if (!tag || tag === "verified") return null;
+  return <span data-tag={tag} className={cn("rounded-full px-1.5 py-px text-[10px] font-semibold", tag === "vendor-overcharge" ? "bg-bad-bg text-bad" : "bg-warn-bg text-warn")}>{TAG_LABEL[tag]}</span>;
 }
 
 /** Spells the date out ("4 May 2026") so a day/month mix-up shows, and offers the other reading when the bill was ambiguous. */
@@ -1059,6 +1063,8 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const vendorHint = suggestVendor(v.vendorName, [...knownVendors, ...KNOWN_UTILITIES]);
   const [rows, setRows] = useState(e.lines);
   const [edited, setEdited] = useState(false);
+  const [openLines, setOpenLines] = useState<ReadonlySet<number>>(new Set()); // clean lines the person opened, or is typing in
+  const openLine = (i: number) => setOpenLines((s) => (s.has(i) ? s : new Set([...s, i])));
   const [recalc, setRecalc] = useState(false);
   const prov = useMemo(() => fieldProvenance(e), [e]);
   // A reload or crash keeps the edits made on this screen (this tab only, never sent anywhere); the file itself is never stored.
@@ -1087,6 +1093,9 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const tagOf = (key: string): FieldTag | undefined => (confirmedKeys.has(key) && foot.tags[key] && foot.tags[key] !== "verified" && foot.tags[key] !== "vendor-overcharge" ? "verified" : foot.tags[key]);
   const order = rows.flatMap((_, i) => (["quantity", "unitPrice", "total"] as const).map((f) => fieldKey(i, f)));
   const uncertain = new Set(order.filter((k) => { const t = tagOf(k); return t === "check-decimal" || t === "wrapped-line"; }));
+  // The same charge twice is the commonest thing worth a question, so it is said here, before anything is confirmed.
+  const lineKey = (l: (typeof rows)[number]) => [l.description.trim().toLowerCase(), l.quantity, l.unitPrice, l.total].join("|");
+  const repeats = rows.flatMap((l, i) => { const first = rows.findIndex((x) => lineKey(x) === lineKey(l)); return first < i ? [{ line: i + 1, first: first + 1 }] : []; });
   const applyFix = (r: Repair) => {
     setEdited(true); setConfirmedKeys(new Set());
     if (r.why === "merge" && r.line !== null) setRows(rows.flatMap((l, n) => (n === r.line! - 1 ? [] : n === r.line ? [{ ...l, description: `${rows[n - 1].description} ${l.description}`.trim() }] : [l])));
@@ -1131,32 +1140,45 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
       {medical && <p className="mb-3 flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-foreground ring-1 ring-primary/30"><HeartPulse className="mt-0.5 size-4 shrink-0" aria-hidden />This looks like a medical bill. Check every figure below against the paper or portal copy.</p>}
       {(e.notes?.length ?? 0) > 0 && <ul className="mb-3 list-disc space-y-1 pl-9 text-xs text-muted-foreground">{e.notes!.map((n, i) => <li key={i}>{n}</li>)}</ul>}
       {(e.advisories?.length ?? 0) > 0 && <div className="mb-3 text-xs text-muted-foreground" data-testid="advisories"><p className="font-medium">For your information (nothing is blocked by these)</p><ul className="mt-1 list-disc space-y-1 pl-9">{e.advisories!.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
-      <p className="mb-3 text-xs text-muted-foreground">We only need you to check the highlighted details. You can edit anything else that doesn’t match the bill.</p>
       {e.lines.length > 0 && (
         <section aria-labelledby="read-h" className="mb-5 text-sm">
           <h3 id="read-h" className="text-base font-semibold">What Overbill read</h3>
           <p className="mt-0.5 text-sm text-muted-foreground">{rows.length} line{rows.length === 1 ? "" : "s"}{e.notes ? ", partly guessed" : ""}. Fix anything that was misread.</p>
           {uncertain.size > 0 && <p className="mt-1 text-xs text-muted-foreground" data-testid="field-nav-hint">{uncertain.size} figure{uncertain.size === 1 ? "" : "s"} to check. Tab jumps to the next one, Enter confirms it.</p>}
           {foot.diagnoses.filter((d) => d.line === null).map((d, n) => <p key={n} data-testid="cross-foot" className="mt-1 text-xs text-warn">{d.message}</p>)}
-          <ul className="mt-3 grid gap-3">{rows.map((l, i) => (
-            <li key={i} className="rounded-xl bg-muted/60 p-4">
-              <div className="flex items-end gap-1">
-                <label className="min-w-0 flex-1"><span className="mb-1 block text-xs text-muted-foreground">Item {i + 1}</span><input aria-label={`Line ${i + 1} description`} className={fieldClass} maxLength={MAX_DESC_CHARS} value={l.description} onChange={(ev) => editRow(i, "description", ev.target.value)} /></label>
-                <button type="button" aria-label={`Remove line ${i + 1}`} onClick={() => { setEdited(true); setRows(rows.filter((_, n) => n !== i)); }} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-bad"><X className="size-4" aria-hidden /></button>
+          {repeats.map((r) => <p key={r.line} data-testid="repeated-line" className="mt-2 rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn ring-1 ring-warn-line">Line {r.line} is the same as line {r.first}. Check you really had it twice.</p>)}
+          <ul className="mt-3 grid gap-2">{rows.map((l, i) => {
+            const clean = checkLine(l, reconciled).confidence === "high" && !foot.diagnoses.some((d) => d.line === i) && !swaps.some((s) => s.rows.includes(i)) && !(["quantity", "unitPrice", "total"] as const).some((f) => uncertain.has(fieldKey(i, f)));
+            if (clean && !openLines.has(i)) return (
+              <li key={i}>
+                <button type="button" aria-label={`Edit line ${i + 1}: ${l.description}, ${l.total}`} onClick={() => openLine(i)} className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl bg-muted/60 px-3 py-2 text-left hover:bg-muted">
+                  <span className="min-w-0 flex-1"><span className="block break-words font-medium">{l.description}</span><span className="num block text-xs text-muted-foreground">{l.quantity} × {l.unitPrice}</span></span>
+                  <span className="num font-semibold">{l.total}</span>
+                  <Pencil className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                </button>
+              </li>
+            );
+            return (
+            <li key={i} onFocusCapture={() => openLine(i)} className="rounded-xl bg-muted/60 p-3">
+              <div className="mb-1 flex items-center justify-between">
+                <span aria-hidden className="text-xs text-muted-foreground">Item {i + 1}</span>
+                <button type="button" aria-label={`Remove line ${i + 1}`} onClick={() => { setEdited(true); setOpenLines(new Set()); setRows(rows.filter((_, n) => n !== i)); }} className="-my-2 -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-bad"><X className="size-4" aria-hidden /></button>
               </div>
-              <div className="mt-2 grid grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 [&_input]:px-2.5">
+              <input aria-label={`Line ${i + 1} description`} className={fieldClass} maxLength={MAX_DESC_CHARS} value={l.description} onChange={(ev) => editRow(i, "description", ev.target.value)} />
+              <div className="mt-2 grid grid-cols-3 gap-2 [&_input]:px-2.5">
                 {([["quantity", "Qty"], ["unitPrice", "Unit price"], ["total", "Line total"]] as const).map(([k, name]) => (
-                  <label key={k} className="min-w-0"><span className="mb-1 flex items-center justify-between gap-1 text-xs text-muted-foreground">{name}<TagChip tag={!reconciled && tagOf(fieldKey(i, k)) === "verified" ? undefined : tagOf(fieldKey(i, k))} /></span><input ref={(el) => { refs.current[fieldKey(i, k)] = el; }} data-field={fieldKey(i, k)} aria-label={`Line ${i + 1} ${k === "unitPrice" ? "unit price" : k}`} inputMode="decimal" className={cn(fieldClass, "num text-right", uncertain.has(fieldKey(i, k)) && "ring-2 ring-warn-line")} value={l[k]} onKeyDown={onFieldKey(fieldKey(i, k))} onChange={(ev) => editRow(i, k, ev.target.value)} /></label>
+                  <label key={k} className="min-w-0"><span className="mb-1 flex items-center justify-between gap-1 whitespace-nowrap text-xs text-muted-foreground">{name}<TagChip tag={!reconciled && tagOf(fieldKey(i, k)) === "verified" ? undefined : tagOf(fieldKey(i, k))} /></span><input ref={(el) => { refs.current[fieldKey(i, k)] = el; }} data-field={fieldKey(i, k)} aria-label={`Line ${i + 1} ${k === "unitPrice" ? "unit price" : k}`} inputMode="decimal" className={cn(fieldClass, "num text-right", uncertain.has(fieldKey(i, k)) && "ring-2 ring-warn-line")} value={l[k]} onKeyDown={onFieldKey(fieldKey(i, k))} onChange={(ev) => editRow(i, k, ev.target.value)} /></label>
                 ))}
               </div>
               <LineConfidence row={l} reconciled={reconciled} onFix={(k, value) => editRow(i, k, value)} line={i + 1} />
               {swaps.filter((s) => s.rows.includes(i)).map((s) => <p key={s.kind} data-testid="column-swap" className="mt-1.5 text-xs text-warn">{s.message}</p>)}
-              {proofs[i]?.source && <p data-testid="line-source" className="mt-1 text-xs break-words text-muted-foreground">Read from{proofs[i].page ? ` page ${proofs[i].page}` : ""}: <code className="text-foreground">{proofs[i].source}</code></p>}
+              {proofs[i]?.source && (checkLine(l, reconciled).confidence !== "high" || foot.diagnoses.some((d) => d.line === i) || swaps.some((s) => s.rows.includes(i))) && <p data-testid="line-source" className="mt-1 text-xs break-words text-muted-foreground">Read from{proofs[i].page ? ` page ${proofs[i].page}` : ""}: <code className="text-foreground">{proofs[i].source}</code></p>}
               {foot.diagnoses.filter((d) => d.line === i).map((d, n) => (
                 <p key={n} data-testid="cross-foot" className={cn("mt-1.5 text-xs", d.kind === "ocr_glitch" || d.kind === "wrapped_line" ? "text-warn" : "text-bad")}>{d.message}{d.repair && <button type="button" onClick={() => applyFix(d.repair!)} className="ml-2 min-h-9 cursor-pointer font-semibold text-primary hover:underline">{d.repair.why === "merge" ? "Merge lines" : `Fix to ${d.repair.to}`}</button>}</p>
               ))}
             </li>
-          ))}</ul>
+            );
+          })}</ul>
           {edited && <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={recalc} onChange={(ev) => setRecalc(ev.target.checked)} />Recalculate subtotal and fees from these lines (leave off to check the bill&apos;s own figures)</label>}
           {!rowsOk && <p role="alert" className="mt-2 text-bad">Keep at least one line, each with a description and valid numbers.</p>}
         </section>
@@ -1174,14 +1196,14 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
           <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-3"><input type="checkbox" checked={printed} onChange={(ev) => setPrintedFor(ev.target.checked ? figureKey : "")} className="size-5 shrink-0 accent-[var(--primary)]" />The bill really prints these figures</label>
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" onFocus={() => setFocus("vendorName")} list="rv-vendors" autoComplete="off" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /><datalist id="rv-vendors">{[...new Set(knownVendors)].map((n) => <option key={n} value={n} />)}</datalist></Field>
+      <div className="grid grid-cols-2 items-start gap-3">
+        <div className="min-w-0 max-sm:col-span-2"><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" onFocus={() => setFocus("vendorName")} list="rv-vendors" autoComplete="off" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /><datalist id="rv-vendors">{[...new Set(knownVendors)].map((n) => <option key={n} value={n} />)}</datalist></Field>
           {vendorHint && <p className="mt-1 text-xs text-muted-foreground" data-testid="vendor-suggestion">Did you mean <strong className="font-semibold text-ink">{vendorHint}</strong>? <button type="button" className="min-h-9 cursor-pointer font-medium text-primary hover:underline" onClick={() => setV({ ...v, vendorName: vendorHint })}>Use this name</button></p>}</div>
-        <div style={{ order: flagged("number") ? 0 : 1 }}><Field label="Invoice number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" onFocus={() => setFocus("number")} className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field></div>
-        <div style={{ order: flagged("date") ? 0 : 1 }}><Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD, blank = today"><input id="rv-date" onFocus={() => setFocus("date")} className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /><DateHint read={dRead} flagged={flagged("date")} onPick={(iso) => setV({ ...v, date: iso })} /></Field></div>
-        <div style={{ order: flagged("dueDate") ? 0 : 1 }}><Field label="Due date" htmlFor="rv-due" flagged={flagged("dueDate")} hint="YYYY-MM-DD, blank = 30 days later"><input id="rv-due" onFocus={() => setFocus("dueDate")} className={fieldClass} value={v.dueDate} onChange={set("dueDate")} placeholder="2026-12-25" /><DateHint read={dueRead} flagged={flagged("dueDate")} onPick={(iso) => setV({ ...v, dueDate: iso })} /></Field></div>
-        <div style={{ order: flagged("currency") ? 0 : 1 }}><Field label="Currency" htmlFor="rv-currency" flagged={flagged("currency")}><SelectMenu id="rv-currency" label="Currency" value={v.currency} searchable options={CURRENCIES.map((c) => ({ value: c, label: `${currencyName(c)} (${c})` }))} onChange={(currency) => setV({ ...v, currency })} /></Field></div>
-        <div style={{ order: flagged("total") ? 0 : 1 }}><Field label={`Total (${v.currency})`} htmlFor="rv-total" flagged={flagged("total")}><input id="rv-total" onFocus={() => setFocus("total")} inputMode="decimal" className={fieldClass} value={v.total} onChange={set("total")} /></Field></div>
+        <div className="min-w-0 max-sm:col-span-2"><Field label="Invoice number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" onFocus={() => setFocus("number")} className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field></div>
+        <div className="min-w-0"><Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")}><input id="rv-date" onFocus={() => setFocus("date")} className={fieldClass} value={v.date} onChange={set("date")} placeholder="Blank = today" /><DateHint read={dRead} flagged={flagged("date")} onPick={(iso) => setV({ ...v, date: iso })} /></Field></div>
+        <div className="min-w-0"><Field label="Due date" htmlFor="rv-due" flagged={flagged("dueDate")}><input id="rv-due" onFocus={() => setFocus("dueDate")} className={fieldClass} value={v.dueDate} onChange={set("dueDate")} placeholder="Blank = +30 days" /><DateHint read={dueRead} flagged={flagged("dueDate")} onPick={(iso) => setV({ ...v, dueDate: iso })} /></Field></div>
+        <div className="min-w-0"><Field label="Currency" htmlFor="rv-currency" flagged={flagged("currency")}><SelectMenu id="rv-currency" label="Currency" value={v.currency} searchable options={CURRENCIES.map((c) => ({ value: c, label: `${currencyName(c)} (${c})` }))} onChange={(currency) => setV({ ...v, currency })} /></Field></div>
+        <div className="min-w-0"><Field label={`Total (${v.currency})`} htmlFor="rv-total" flagged={flagged("total")}><input id="rv-total" onFocus={() => setFocus("total")} inputMode="decimal" className={fieldClass} value={v.total} onChange={set("total")} /></Field></div>
       </div>
       {focus && e.rawText && <p data-testid="source-snippet" aria-live="polite" className="mt-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{snippet ? <>Read from: <code className="break-words whitespace-pre-wrap text-foreground">{snippet.before}<mark className={cn("rounded px-0.5 text-foreground", snippet.unsure ? "bg-warn-bg ring-1 ring-warn-line" : "bg-primary/15")}>{snippet.match}</mark>{snippet.after}</code></> : "This value is not in the text word for word, so there is no source line to show. Compare it with the bill by eye."}</p>}
       {focus && <p data-testid="provenance-tier" data-tier={prov[focus].tier} className="mt-1 text-xs text-muted-foreground"><span className="font-medium text-foreground">{TIER_LABEL[prov[focus].tier]}.</span> {prov[focus].why}</p>}

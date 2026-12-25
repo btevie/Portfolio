@@ -1,6 +1,7 @@
 "use client";
 import { StorageBanner } from "@/components/storage-banner";
 import { hasSensitiveData } from "@/lib/data/sensitive";
+import { dropSampleFromEndedVisit } from "@/lib/data/sample-visit";
 import { isSignedOut, subscribeSignedOut } from "@/lib/data/signed-out";
 import { TabConflictBanner } from "@/components/tab-conflict-banner";
 import { useCalm } from "@/lib/prefs";
@@ -57,12 +58,12 @@ import { flushSave } from "@/lib/data/store";
 import { notify } from "@/lib/toast";
 
 import { LockRequired, useLockNeeded } from "@/components/lock-required";
-const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/methodology", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
 
 const ICONS = { home: CuteHome, bills: CuteBills, todo: ListChecks, outlook: CutePurse, disputes: CuteChat, settings: CuteSliders } as const;
 const NAV = SIDEBAR.map(({ id, also }) => ({ id, href: route(id).href, label: route(id).label, icon: ICONS[id], match: [route(id).href, ...also] as string[] }));
 const navItem = (id: (typeof SIDEBAR)[number]["id"]) => NAV.find((n) => n.id === id)!;
 
+const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/methodology", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
 function Brand() {
   const { collapsed } = useSidebar();
   return (
@@ -74,12 +75,14 @@ function Brand() {
 }
 
 function Privacy() {
+  const sample = useAppState().invoices.some((i) => i.source === "demo");
+  const text = sample ? "Sample data is erased when you log out or close this tab." : "Your data stays in this browser.";
   const { collapsed } = useSidebar();
-  if (collapsed) return <ShieldCheck className="size-4 text-muted-foreground" aria-label="Your data stays in this browser" />;
+  if (collapsed) return <ShieldCheck className="size-4 text-muted-foreground" aria-label={text} />;
   return (
     <p className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
       <ShieldCheck className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
-      <span>Your data stays in this browser.</span>
+      <span>{text}</span>
     </p>
   );
 }
@@ -159,6 +162,7 @@ export function AppShell({ children, serverAuth = false }: { children: React.Rea
   const appState = useAppState();
   const profile = appState.user;
   const hasSample = appState.invoices.some((i) => i.source === "demo");
+  useEffect(() => { void dropSampleFromEndedVisit(); }, []);
   const onSampleProfile = profile.id === "u-demo" && profile.email === "demo@overbill.example";
   const [typing, setTyping] = useState(false);
   useEffect(() => {
@@ -237,7 +241,7 @@ export function AppShell({ children, serverAuth = false }: { children: React.Rea
           <GlobalDrop />
           <MilestoneWatcher />
           <nav aria-label="Main" data-typing={typing} className="fixed inset-x-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between rounded-full transition-transform duration-200 data-[typing=true]:translate-y-[200%] bg-nav p-1.5 shadow-lg lg:hidden">
-            {[{ ...navItem("home"), match: ["/dashboard", "/pay-run", "/close", "/books", "/forensics", "/todo", "/triage", "/findings"] }, navItem("bills"), { href: "/invoices/new", label: "Check", icon: CuteScan, match: ["/invoices/new"] }, ...(appState.invoices.length > 0 ? [navItem("outlook"), navItem("disputes")] : [navItem("settings")])].map((n) => {
+            {[{ ...navItem("home"), match: ["/dashboard", "/pay-run", "/close", "/books", "/forensics", "/todo", "/triage", "/findings"] }, navItem("bills"), { href: "/invoices/new", label: "Check", icon: CuteScan, match: ["/invoices/new"] }, navItem("outlook"), navItem("disputes")].map((n) => {
               const active = n.href === "/invoices/new" ? path === n.href : n.match.some((m) => onScreen(path, m)) && path !== "/invoices/new";
               return (
                 <Link key={n.href} href={n.href} onClick={() => haptic(6)} aria-current={active ? "page" : undefined} aria-label={n.href === "/invoices/new" ? "Check a bill" : undefined} className={cn("relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-full transition-colors", n.href === "/invoices/new" ? "-mt-5 text-[var(--btn-blue-fg,var(--primary-foreground))]" : active ? "text-btn-ink" : "text-nav-muted")}>

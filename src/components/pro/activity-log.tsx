@@ -7,9 +7,9 @@ import { fmtDate } from "@/lib/format";
 import { dayOf } from "@/lib/calendar-date";
 import { Button, Card, Pill, SectionHeader, fieldClass } from "@/components/ui";
 
-const KIND: Record<string, string> = { edit: "Edit", triage: "Triage", decision: "Decision", rate: "Rate", dispute: "Dispute", credit: "Credit", retainer: "Retainer", import: "Import", payment: "Payment", close: "Close", undo: "Undo", other: "Other" };
+const KIND: Record<string, string> = { edit: "Edit", triage: "Prioritise", decision: "Decision", rate: "Rate", dispute: "Dispute", credit: "Credit", retainer: "Retainer", import: "Import", payment: "Payment", close: "Close", undo: "Undo", other: "Other" };
 
-/** The append-only change log: every edit, triage choice, rate and dispute change, with one-click undo for anything that is still as it was left. */
+/** The append-only change log: every edit, prioritise choice, rate and dispute change, with one-click undo for anything that is still as it was left. */
 export function ActivityLog() {
   const { activity } = useAppState();
   const log = useMemo(() => activity ?? [], [activity]);

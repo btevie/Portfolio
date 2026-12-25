@@ -270,11 +270,10 @@ export const fieldClass = "h-11 w-full min-w-0 rounded-xl border border-input bg
 export function Field({ label, htmlFor, hint, children, flagged }: { label: string; htmlFor: string; hint?: string; children: ReactNode; flagged?: boolean }) {
   return (
     <div>
-      <div className="mb-1.5 flex items-center gap-2">
-        <label htmlFor={htmlFor} className="text-sm font-medium">{label}</label>
-        {flagged && <Pill tone="warn" className="px-1.5 text-xs font-semibold">Please confirm</Pill>}
-      </div>
-      {children}
+      <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium">{label}</label>
+      {/* The flag sits under the box, so boxes side by side stay level. */}
+      <div className={cn(flagged && "[&_input]:ring-2 [&_input]:ring-warn-line")}>{children}</div>
+      {flagged && <p className="mt-1 text-xs font-semibold text-warn">Please confirm</p>}
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );

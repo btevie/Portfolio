@@ -37,6 +37,11 @@ const calm = pref("overbill:calm", (v) => { if (v === "1") document.documentElem
 export const setCalm = (on: boolean) => calm.set(on ? "1" : "");
 export const useCalm = () => calm.use() === "1";
 
+/** Accounting and analysis tools, hidden from menus and bill pages until switched on. Their addresses still work. */
+const business = pref("overbill:business-tools");
+export const setBusinessTools = (on: boolean) => business.set(on ? "1" : "");
+export const useBusinessTools = () => business.use() === "1";
+
 const equiv = pref("overbill:equivalents");
 export const setEquivalents = (on: boolean) => equiv.set(on ? "1" : "");
 export const useEquivalents = () => equiv.use() === "1";

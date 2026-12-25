@@ -2,7 +2,8 @@ import { pdfLinesToText } from "./pdf-layout";
 import { stripImageMetadata } from "./strip-exif";
 import { keepCreditSignal } from "./credit";
 import { cleanOcrLines, diagnoseOcr, scoreOcr } from "./ocr-clean";
-import { preprocessForOcr, VisionRejected } from "./vision-preprocess";
+import { VisionRejected } from "./vision-preprocess";
+import { preprocessOffThread } from "./vision-offthread";
 import { firstReadIsSufficient, fuseHypotheses, type Hypothesis } from "./ocr-ensemble";
 import { bindColumns, boundLinesToText, type Binding, scaleAnchors } from "./column-bind";
 import { stitchPages } from "./stitch-pages";
@@ -38,7 +39,7 @@ export async function ocrToText(images: Blob[]): Promise<string> { return (await
 
 export async function ocrRead(images: Blob[]): Promise<OcrResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new OcrError("Reading this photo took too long, so we stopped. Try a smaller or sharper image, crop to the bill, or use a PDF with selectable text.")), OCR_TIMEOUT_MS); });
+  const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => { stopWorker(); reject(new OcrError("Reading this photo took too long, so we stopped. Try a smaller or sharper image, crop to the bill, or use a PDF with selectable text.")); }, OCR_TIMEOUT_MS); });
   try { return await Promise.race([stripAll(images).then(ocrCore), limit]); } finally { clearTimeout(timer); }
 }
 
@@ -75,14 +76,17 @@ async function getWorker(): Promise<Worker> {
   return workerPromise;
 }
 
+/** Ends the reader and whatever it is still working on, so a retry starts on a fresh one. */
+function stopWorker() {
+  const p = workerPromise; workerPromise = null;
+  void p?.then((w) => w.terminate()).catch(() => {});
+}
+
 function scheduleIdleTerminate() {
   active = Math.max(0, active - 1);
   if (active > 0) return;
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => {
-    const p = workerPromise; workerPromise = null;
-    void p?.then((w) => w.terminate()).catch(() => {});
-  }, IDLE_MS);
+  idleTimer = setTimeout(stopWorker, IDLE_MS);
 }
 
 async function ocrCore(images: Blob[]): Promise<OcrResult> {
@@ -106,7 +110,7 @@ async function ocrCore(images: Blob[]): Promise<OcrResult> {
     for (const original of images) {
       const hyps: Hypothesis[] = [];
       const run = async (rotate: 0 | 90 | 180 | 270, onlyFirst: boolean) => {
-        const pre = await preprocessForOcr(original, rotate);
+        const pre = await preprocessOffThread(original, rotate);
         dims = { width: pre.width, height: pre.height, contrast: pre.triage.contrast };
         for (const w of pre.warnings) warnings.add(w);
         for (const p of onlyFirst ? pre.passes.slice(0, 1) : pre.passes) {

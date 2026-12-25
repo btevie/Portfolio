@@ -245,7 +245,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
         ) : <CleanMinimalSignIn
           mode={mode}
           title={up ? "Sign up now. It’s free!" : "Welcome back"}
-          subtitle={!up || !server ? undefined : server.enabled ? "Save your own bills and come back to them." : "If you save a medical bill, this password encrypts your bills on this device. We can’t reset it."}
+          subtitle={up && server?.enabled ? "Save your own bills and come back to them." : undefined}
           notice={notice}
           fields={[
                         { id: "a-email", label: "Email", placeholder: "name@company.com", type: "email", inputMode: "email" as const, autoComplete: "username", value: email, icon: "mail" as const, onChange: (v: string) => { setEmail(v); setError(""); } },
@@ -266,7 +266,6 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
             <fieldset className="space-y-2 text-sm">
               <legend className="sr-only">Before you sign up</legend>
               <p className="text-xs text-muted-foreground">By signing up you agree to the <Link href="/terms" className="font-medium underline underline-offset-2">Terms</Link> and <Link href="/privacy" className="font-medium underline underline-offset-2">Privacy Policy</Link>.{!server?.enabled && <> If you save a medical bill, this password encrypts your bills on this device. Nobody, including us, can reset it.</>}</p>
-              <p className="text-xs text-muted-foreground">Overbill gives information only, not legal, tax or financial advice.</p>
             </fieldset>
           )}</>}
           error={error}

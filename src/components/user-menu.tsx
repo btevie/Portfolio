@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus, LogOut, Settings, Store, LockKeyhole } from "lucide-react";
 import { lockNow } from "@/components/lock-gate";
 import { setSignedOut } from "@/lib/data/signed-out";
+import { actions } from "@/lib/data/store";
 import { notify } from "@/lib/toast";
 import { vaultEnabled } from "@/lib/data/vault-session";
 import { Avatar } from "@/components/avatar";
@@ -33,10 +34,12 @@ export function UserMenu({ size = 40, align = "right" }: { size?: number; align?
   }, [open]);
 
   async function logOut() {
+    actions.dropSample(); // sample bills never outlast a log out; the person's own stay
     // A server session only ends if the server says so: never show "logged out" while it is still signed in.
     if (serverOn) { const r = await authPost("logout"); if (!r.ok) { notify({ message: r.error ?? "Could not log out. Try again.", tone: "bad" }); return; } }
     if (vaultEnabled() && !(await lockNow())) { notify({ message: serverOn ? "You are logged out of your account, but your latest changes could not be saved on this device. Keep this tab open and try again." : "Your latest changes could not be saved, so you are still logged in.", tone: "bad" }); return; }
     if (!serverOn) setSignedOut(true);
+    if (!serverOn && !vaultEnabled()) notify({ message: "Logged out. Your bills stay in this browser and are not locked. To protect them, turn on the lock in Settings." });
     router.push("/log-in");
   }
 

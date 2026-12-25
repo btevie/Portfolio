@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("overbill:business-tools", "1")); }); // the advanced tools are off by default
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 test("a copied message is recorded only after a yes, and the case shows one next letter", async ({ page }) => {
   const errors: string[] = [];

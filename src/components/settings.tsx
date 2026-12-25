@@ -35,7 +35,7 @@ import { LocalAiHelp } from "@/components/local-ai-help";
 import { localAiStatus, setLocalAi, useLocalAi } from "@/lib/extraction/local-ai";
 import { setSound, useSound } from "@/lib/sound";
 import { setTactile, useTactile } from "@/lib/haptics";
-import { setCalm, useCalm } from "@/lib/prefs";
+import { setBusinessTools, setCalm, useBusinessTools, useCalm } from "@/lib/prefs";
 import { EraseDialog } from "@/components/erase-dialog";
 import { FeedbackLink } from "@/components/feedback-link";
 import { Button, Disclosure, Field, fieldClass, Modal, Toggle } from "@/components/ui";
@@ -138,6 +138,7 @@ export function SettingsView() {
   const sound = useSound();
   const tactile = useTactile();
   const calm = useCalm();
+  const business = useBusinessTools();
   const toggleRule = (id: RuleId, on: boolean) => { actions.updateSettings({ disabledRules: on ? st.disabledRules.filter((r) => r !== id) : [...st.disabledRules, id] }); saved(`Saved: ${RULE_META.find((r) => r.id === id)?.name} ${on ? "on" : "off"}.`); };
   const setReminder = (patch: Partial<typeof st.reminders>) => { actions.updateSettings({ reminders: { ...st.reminders, ...patch } }); saved("Saved."); };
 
@@ -206,8 +207,14 @@ export function SettingsView() {
               )}
 
               {tab === "account" && (
+                <Group title="Tools">
+                  <div className="px-4"><Toggle id="business-tools" label="Business tools" description="Bank statement check, month-end close, books, forensic review and the analysis panels on each bill. Off by default." checked={business} onChange={setBusinessTools} /></div>
+                </Group>
+              )}
+
+              {tab === "account" && (
                 <Group title="Feel">
-                  <div className="px-4"><Toggle id="sounds" label="Sounds" description="Quiet cues when you triage, record money back or clear a bill. Off by default." checked={sound} onChange={setSound} /></div>
+                  <div className="px-4"><Toggle id="sounds" label="Sounds" description="Quiet cues when you prioritise, record money back or clear a bill. Off by default." checked={sound} onChange={setSound} /></div>
                   <div className="px-4"><Toggle id="tactile" label="Tactile click" description="A soft mechanical tick with taps, for screens that cannot vibrate. Off by default; Reduce motion silences it." checked={tactile} onChange={setTactile} /></div>
                   <div className="px-4"><Toggle id="calm" label="Reduce motion" description="Skips the line sweep, card slides and counting numbers." checked={calm} onChange={setCalm} /></div>
                 </Group>

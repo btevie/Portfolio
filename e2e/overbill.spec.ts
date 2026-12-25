@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test as base, type Page } from "@playwright/test";
 
+
 /** Pages are server-rendered first; wait for hydration so clicks and file inputs are never lost to a race. */
 const test = base.extend({
   page: async ({ page }, use) => {
@@ -14,6 +15,8 @@ const test = base.extend({
     await use(page);
   },
 });
+
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("overbill:business-tools", "1")); }); // the advanced tools are off by default
 const openDetails = (page: Page) => page.getByRole("tab", { name: "Line items" }).click();
 
 const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 demo") });
@@ -871,6 +874,9 @@ test("a messy pasted bill is read, confirmed and checked instead of rejected", a
   await page.getByRole("button", { name: "A note to myself" }).click();
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByText("What Overbill read")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: /^Check this bill/ })).toBeVisible();
+  const closed = page.getByRole("button", { name: /^Edit line \d+/ });
+  while (await closed.count()) await closed.first().click(); // clean lines are one row until opened
   await expect.poll(() => page.getByRole("textbox", { name: /Line \d+ description/ }).evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value).join(" "))).toContain("backup addon");
   await page.getByRole("checkbox", { name: /I checked/ }).check();
   await page.getByRole("button", { name: "Check this bill" }).click();

@@ -1,5 +1,6 @@
 import { expect, test as base } from "@playwright/test";
 
+
 const test = base.extend({
   page: async ({ page }, use) => {
     const goto = page.goto.bind(page);
@@ -12,6 +13,8 @@ const test = base.extend({
     await use(page);
   },
 });
+
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("overbill:business-tools", "1")); }); // the advanced tools are off by default
 
 for (const width of [390, 1280]) {
   test(`price watch saves a promo and projects the next bill (${width}px)`, async ({ page }) => {

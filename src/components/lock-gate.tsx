@@ -128,6 +128,12 @@ function UnlockScreen() {
 
 /** Shows the unlock screen instead of the app while the lock is on and the data is sealed. */
 export function LockGate({ children }: { children: ReactNode }) {
+  const locked = useLockTimers();
+  return locked ? <UnlockScreen /> : <>{children}</>;
+}
+
+/** The idle and hidden-tab timers and the lock-all-tabs listener. Also used by the word-only pages, which skip the gate. */
+export function useLockTimers(): boolean {
   const locked = useSyncExternalStore(subscribeLock, isLocked, () => false);
   const enabled = useSyncExternalStore(subscribeLock, vaultEnabled, () => false);
   useAutoLock(enabled && !locked);
@@ -138,5 +144,5 @@ export function LockGate({ children }: { children: ReactNode }) {
     lockChannel.addEventListener("message", onMsg);
     return () => lockChannel.removeEventListener("message", onMsg);
   }, [enabled]);
-  return locked ? <UnlockScreen /> : <>{children}</>;
+  return locked;
 }

@@ -11,13 +11,8 @@ import { readWorkbook, rowsToCsv, trimToTable } from "./sheets";
 import { looksLikeOfx, looksLikeQif, ofxToStatement, qifToStatement } from "./statements";
 import { camtToStatement, looksLikeCamt, looksLikeMt940, mt940ToStatement } from "./bank-formats";
 
-export const SHEET_EXT = ["xlsx", "xlsm", "xls", "ods", "tsv"] as const;
-export const STATEMENT_EXT = ["ofx", "qbo", "qif", "sta", "mt940", "940"] as const;
-export const DOCUMENT_EXT = ["docx", "rtf", "txt", "html", "htm"] as const;
-export const IMAGE_EXT = ["png", "jpg", "jpeg", "webp", "heic", "heif", "tif", "tiff", "bmp"] as const;
-export const INTAKE_EXT = ["pdf", "csv", "xml", "eml", "msg", "zip", ...SHEET_EXT, ...STATEMENT_EXT, ...DOCUMENT_EXT, ...IMAGE_EXT] as const;
-/** For the file picker. */
-export const INTAKE_ACCEPT = INTAKE_EXT.map((e) => `.${e}`).join(",");
+import { IMAGE_EXT, INTAKE_EXT } from "./accept";
+export { DOCUMENT_EXT, IMAGE_EXT, INTAKE_ACCEPT, INTAKE_EXT, SHEET_EXT, STATEMENT_EXT } from "./accept";
 export const extOf = (name: string) => name.split(".").pop()?.toLowerCase() ?? "";
 export const isIntake = (name: string) => (INTAKE_EXT as readonly string[]).includes(extOf(name));
 
