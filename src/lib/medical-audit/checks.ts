@@ -181,7 +181,9 @@ export function roomDayChecks(bill: ProviderBill): MedicalFinding[] {
   if (amount <= 0) return [];
   const lineAmounts: Record<string, number> = {};
   let left = amount;
-  for (const l of [...rooms].reverse()) { const part = Math.min(left, l.amountMinor); if (part > 0) lineAmounts[l.id] = part; left -= Math.max(0, part); }
+  // A night dated after discharge is the one to question first, so both checks land on the same line and it counts once.
+  const late = (l: ProviderLine) => Number(!!l.serviceDate && l.serviceDate > bill.dischargeDate!);
+  for (const l of [...rooms].reverse().sort((a, b) => late(b) - late(a))) { const part = Math.min(left, l.amountMinor); if (part > 0) lineAmounts[l.id] = part; left -= Math.max(0, part); }
   const f = (n: number) => fmt(n, bill.currency);
   return [{ id: "room-days", kind: "room_days", title: `${billed} room days billed for a ${allowed}-day stay`, amountMinor: amount, lineIds: Object.keys(lineAmounts), lineAmounts,
     proof: [`Admitted ${bill.admitDate}, discharged ${bill.dischargeDate}: usually ${allowed} day${allowed === 1 ? "" : "s"}`, `Billed ${billed} room days for ${f(total)}`, `${f(total)} × ${billed - allowed} ÷ ${billed} = ${f(amount)} to ask about. A change of room or unit on one day can explain it.`] }];

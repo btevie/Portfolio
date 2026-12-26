@@ -770,6 +770,7 @@ export function activeReminders(state: AppState, audits: Audits, now = Date.now(
   }
   if (r.upcomingDue) {
     for (const i of state.invoices) {
+      if (isSimulated(i) || !canNotify(i.vendorId)) continue;
       const end = parseISO(covers[i.id] ?? "");
       const left = end === null ? -1 : Math.round((end - (parseISO(today()) ?? 0)) / day);
       if (left >= 0 && left <= r.dueWithinDays) out.push({ id: `cover:${i.id}:${covers[i.id]}`, kind: "renewal", text: `Return or warranty date for ${i.vendorName} is ${left === 0 ? "today" : `on ${covers[i.id]}`}`, href: `/invoices/${i.id}` });

@@ -40,11 +40,11 @@ const num = (s: string | undefined, thousands = true): string | undefined => {
   return isValidDecimal(plain) && !plain.startsWith("-") ? plain : undefined;
 };
 /** A line figure that may carry a sign ("-5.00", "−5.00", "(5.00)", "5.00-", "5.00 CR"). The digits are read exactly like any other amount; a zero never keeps a sign. */
-const signedNum = (s: string | undefined): string | undefined => {
+const signedNum = (s: string | undefined, thousands = true): string | undefined => {
   if (!s) return undefined;
   const sp = splitSign(s);
   if (!sp) return undefined;
-  const v = num(sp.core);
+  const v = num(sp.core, thousands);
   return v === undefined ? undefined : signed(v, sp.negative);
 };
 const optionalNumber = (raw: string | undefined, field: string, thousands = true): string | undefined => {
@@ -289,7 +289,7 @@ function parseCsvCore(text: string, defaultCurrency: Currency): ExtractedInvoice
   const problems: string[] = [];
   const lines: Line[] = [];
   rows.slice(1).forEach((r, i) => {
-    const q = signedNum(col(r, "quantity")), p = signedNum(col(r, "unit_price"));
+    const q = signedNum(col(r, "quantity"), false), p = signedNum(col(r, "unit_price"));
     if (!q || !p) { problems.push(`Row ${i + 2}: ${!q ? "quantity" : "unit price"} "${(col(r, !q ? "quantity" : "unit_price") ?? "").slice(0, 20)}" is not a number (up to 12 digits; a credit or adjustment line may be negative)`); return; }
     if (q.startsWith("-") && p.startsWith("-")) { problems.push(`Row ${i + 2}: quantity and unit price are both negative, which would turn a credit into a charge. Give the sign once.`); return; }
     const kind = col(r, "kind")?.toLowerCase() === "fee" ? "fee" : "item";
@@ -379,7 +379,7 @@ function parseTextCore(text: string, defaultCurrency: Currency, method: "text" |
     if (!l.startsWith("|") && l.split("|").length >= 3) {
       if (!/\d/.test(l)) continue; // column names or a ruled line: no figure on it, so it is not a line of the bill
       const [d, q, p, t, k] = l.split("|").map((x) => x.trim());
-      const qn = num(q), pn = signedNum(p); // a credit is written on the money; a negative quantity is still refused
+      const qn = num(q, false), pn = signedNum(p); // a credit is written on the money; a negative quantity is still refused
       if (lines.length >= MAX_LINES) throw new Error(`More than ${MAX_LINES} line items. Split it into smaller invoices.`);
       if (!(d && qn && pn)) throw new Error(`Couldn't read the line "${l.slice(0, 60)}". Use: description | quantity | unit price | total`);
       const tn = t?.trim() ? signedNum(t) : undefined;

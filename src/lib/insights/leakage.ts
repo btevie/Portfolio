@@ -24,5 +24,8 @@ export function annualLeakage(state: AppState, audits: Audits, currency: Currenc
   // Findings on one bill can overlap (a repeat bill that also has a new fee), so together they never count more than the bill.
   const room = (id: string, value: Decimal) => Decimal.min(value, D(byId.get(id)!.total));
   const oneOff = [...once].reduce((a, [id, v]) => a.plus(room(id, v)), D(0));
-  return [...latest.values()].reduce((a, x) => a.plus(room(x.invoiceId, x.value).times(x.per)), oneOff);
+  // Repeating findings from several rules on one bill share what is left of it after the one-off ones.
+  const repeating = new Map<string, { value: Decimal; per: number }>();
+  for (const x of latest.values()) repeating.set(x.invoiceId, { value: x.value.plus(repeating.get(x.invoiceId)?.value ?? 0), per: x.per });
+  return [...repeating].reduce((a, [id, x]) => a.plus(Decimal.min(x.value, D(byId.get(id)!.total).minus(room(id, once.get(id) ?? D(0)))).times(x.per)), oneOff);
 }

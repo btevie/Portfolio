@@ -82,6 +82,10 @@ const LABELS: [RegExp, string][] = [
 /** Lines that carry a number with decimals but are not charges: contact details, account numbers, dates, page counters. */
 const NOT_A_CHARGE = /\b(iban|bic|swift|btw|vat\s*(no|nr|number)|kvk|tel|phone|fax|account|rekening|page|pagina|date|datum|due|vervaldatum|invoice|factuur|reference|kenmerk|customer|klant)\b/i;
 
+const CUSTOMER_ACCOUNT = /incass|afschrijv|uw rekening|your account|lastschrift/i;
+/** Drops the lines naming the customer's own account; a label on its own takes the number printed under it along. */
+const withoutCustomerAccount = (lines: string[]) => lines.filter((l, i) => !CUSTOMER_ACCOUNT.test(l) && !(i > 0 && CUSTOMER_ACCOUNT.test(lines[i - 1]) && !findIbans(lines[i - 1]).some(isKnownIbanCountry)));
+
 export function pdfLinesToText(inputLines: string[]): string {
   const rawLines = inputLines.slice(0, 5_000).map((l) => (l.length > MAX_LINE_CHARS ? l.slice(0, MAX_LINE_CHARS) : l));
   const lines = rawLines.flatMap((r) => splitLabelled(r)).map((l) => normalizeSignMarkers(clean(l))).filter(Boolean);
@@ -141,7 +145,7 @@ export function pdfLinesToText(inputLines: string[]): string {
   }
   dropRollupRows(out);
   // The account to pay is usually in the header or footer, which is not a charge row. A line about collecting from the customer names their own account.
-  const iban = findIbans(rawLines.filter((l) => !/incass|afschrijv|uw rekening|your account|lastschrift/i.test(l)).join("\n")).find(isKnownIbanCountry);
+  const iban = findIbans(withoutCustomerAccount(rawLines).join("\n")).find(isKnownIbanCountry);
   if (iban) put("IBAN", trimIban(iban));
   // Several tax lines (VAT 9% and VAT 21%): add the amounts and do not apply any single rate to every item.
   // A tax row with no rate that equals the rated rows together is their total, not a further tax.

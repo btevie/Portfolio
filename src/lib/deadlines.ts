@@ -36,7 +36,7 @@ export function upcomingDeadlines(state: AppState, audits: Audits, now = Date.no
   for (const s of subs) if (s.paused && s.mark !== "cancelled") out.push({ uid: `resume-${s.key}-${s.paused}`, date: s.paused, title: `Pause ends: ${s.name}`, note: "Charges start again. Cancel or extend the pause first if you want." });
   for (const i of state.invoices) {
     const end = covers[i.id];
-    if (end && parseISO(end) !== null && !isSimulated(i)) out.push({ uid: `cover-${i.id}-${end}`, date: end, title: `Return or warranty ends: ${i.vendorName}`, note: "The date you set for this bill. Report any problem before it." });
+    if (end && parseISO(end) !== null && !isSimulated(i) && notify(i.vendorId)) out.push({ uid: `cover-${i.id}-${end}`, date: end, title: `Return or warranty ends: ${i.vendorName}`, note: "The date you set for this bill. Report any problem before it." });
   }
   const wait = state.settings.reminders.replyAfterDays;
   for (const c of state.recovery) {

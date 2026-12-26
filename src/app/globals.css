@@ -277,6 +277,8 @@ html { scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transpar
 @keyframes shimmer-x { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 .shimmer-x { animation: shimmer-x 1.8s ease-in-out infinite; }
 :root[data-calm] .scan-beam { display: none; }
+:root[data-calm] { scroll-behavior: auto; }
+:root[data-calm] .hero-mist { animation: none; }
 
 @keyframes dash-march { to { stroke-dashoffset: -11; } }
 @keyframes ig-spin { to { transform: rotate(360deg); } }

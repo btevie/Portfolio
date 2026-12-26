@@ -9,6 +9,7 @@ import { useAudited } from "@/lib/data/hooks";
 import { actions } from "@/lib/data/store";
 import { D, isValidDecimal } from "@/lib/audit/money";
 import { sha256Hex } from "@/lib/state-ledger";
+import { currencyDigits } from "@/lib/engine/minor";
 import { AiBlocked, assertAiAllowed, cleanAiText, loopbackOllamaUrl } from "@/lib/extraction/ai-guard";
 import { safeJsonParse } from "@/lib/safe-json";
 import { CLOUD_REFUSAL, NOT_INSTALLED, isInstalled, readTags, runsRemotely } from "@/lib/extraction/model-name";
@@ -31,18 +32,18 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
   useEffect(() => { setMedicalEgressLock(invoice.medical === true); return () => setMedicalEgressLock(false); }, [invoice.medical]); // the egress firewall refuses all model traffic while a medical bill is open
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [findings, setFindings] = useState<AiFinding[] | null>(null);
+  const [answer, setAnswer] = useState<{ findings: AiFinding[]; about: string } | null>(null);
 
   const [preview, setPreview] = useState(false);
   const { state, audits } = useAudited();
   const comparison = audits[invoice.id]?.comparison;
   const caseId = (f: AiFinding) => `${invoice.id}:ai:${sha256Hex(f.reason).slice(0, 12)}`;
   const track = (f: AiFinding) => {
-    const claimed = f.overcharge !== undefined && isValidDecimal(String(f.overcharge)) ? D(String(f.overcharge)) : D(0);
+    const claimed = D(f.overcharge !== undefined && isValidDecimal(String(f.overcharge)) ? String(f.overcharge) : "0").toDecimalPlaces(currencyDigits(invoice.currency));
     actions.addRecovery({
       vendorId: invoice.vendorId, vendorName: invoice.vendorName, invoiceId: invoice.id, findingId: caseId(f), currency: invoice.currency,
       title: `${f.code || "AI observation"} on invoice ${invoice.number}`,
-      amount: claimed.gt(0) && claimed.lte(D(invoice.total)) ? claimed.toFixed(2) : "0.00", // a model's figure is never allowed past the bill
+      amount: claimed.gt(0) && claimed.lte(D(invoice.total)) ? claimed.toFixed(currencyDigits(invoice.currency)) : "0.00", // a model's figure is never allowed past the bill
       notes: `Suggested by a local AI model and not verified. ${f.reason}${f.action ? ` Suggested check: ${f.action}` : ""}`,
     });
   };
@@ -65,6 +66,9 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
       taxRate: l.taxRate ?? invoice.taxRate,
     })),
   };
+  // An answer belongs to the figures that were sent: once the bill changes, it is no longer shown or tracked.
+  const about = JSON.stringify(payload);
+  const findings = answer?.about === about ? answer.findings : null;
   // Only Ollama on this computer is accepted: any other host, port or scheme is refused, so a bill can never be sent elsewhere.
   const target = loopbackOllamaUrl(endpoint);
   const host = target?.host ?? "";
@@ -76,7 +80,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
     setPreview(false);
     setLoading(true);
     setError(null);
-    setFindings(null);
+    setAnswer(null);
     try {
       const chosen = model.trim() || "qwen2.5:7b";
       // Checked before any bill text is sent. If the list cannot be read, nothing is sent.
@@ -118,7 +122,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
       const clean: AiFinding[] = list.filter((f): f is Record<string, unknown> => f !== null && typeof f === "object" && typeof (f as { reason?: unknown }).reason === "string")
         .map((f) => ({ code: typeof f.code === "string" ? cleanAiText(f.code, 60) : undefined, overcharge: typeof f.overcharge === "number" || typeof f.overcharge === "string" ? cleanAiText(String(f.overcharge), 30) : undefined, reason: cleanAiText(f.reason as string, 500), action: typeof f.action === "string" ? cleanAiText(f.action, 300) : undefined }));
       if (clean.length < list.length) throw new Error("Some of the model's findings were not in the expected format");
-      setFindings(clean);
+      setAnswer({ findings: clean, about });
     } catch (e) {
       setError(
         e instanceof Error

@@ -20,7 +20,7 @@ export function PayQr({ inv }: { inv: Invoice }) {
   const iban = d.iban ?? (isValidIban(typed) ? normalizeIban(typed) : "");
   const earlier = invoices.filter((i) => i.id !== inv.id && i.vendorId === inv.vendorId).map((i) => readPayDetails(i).iban ?? "").filter(Boolean);
   const changed = !!iban && ibanChangedVsHistory(iban, earlier).changed;
-  const reference = d.reference ?? inv.number;
+  const reference = inv.payDetails?.reference ?? d.reference ?? inv.number;
   const text = changed || !iban ? null : epcText({ name: d.payee ?? inv.vendorName, iban, amount: Number(inv.total), reference });
   return (
     <details className="open:w-full" data-testid="pay-qr" onToggle={(e) => setShow(e.currentTarget.open)}>

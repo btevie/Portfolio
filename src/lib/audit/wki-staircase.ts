@@ -78,7 +78,10 @@ export function wkiStaircaseFindings(inv: Invoice, ctx: AuditContext): AuditFind
   const taxed = feeLines.filter((l) => D(l.taxRate ?? "0").gt(0));
   if (taxed.length && D(inv.taxAmount).gt(0)) {
     const inside = isTaxInclusive(inv, D("0.01"));
-    const vat = taxed.reduce((acc, l) => { const r = D(l.taxRate!); return acc.plus(D(l.total).times(r).div(inside ? r.plus(100) : D(100))); }, D(0));
+    // An invoice-wide discount lowers every line's tax base in proportion, as in the tax check.
+    const gross = inv.lineItems.reduce((a, l) => a.plus(D(l.total)), D(0));
+    const kept = gross.isZero() ? D(1) : gross.minus(D(inv.discounts)).div(gross);
+    const vat = taxed.reduce((acc, l) => { const r = D(l.taxRate!); return acc.plus(D(l.total).times(kept).times(r).div(inside ? r.plus(100) : D(100))); }, D(0));
     out.push(
       makeFinding(inv, {
         ruleId: "unexpected_fee",

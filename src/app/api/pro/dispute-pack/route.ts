@@ -17,7 +17,7 @@ const MAX_BODY = 200_000;
 // One allowance per caller, so one script cannot use up everyone's. Without a trusted proxy all callers count as one.
 const limiters = new Map<string, ReturnType<typeof makeLimiter>>();
 function allow(ip: string) {
-  if (limiters.size > 5_000) limiters.clear();
+  if (limiters.size > 5_000) limiters.delete(limiters.keys().next().value!); // the oldest caller, never everyone's count at once
   let l = limiters.get(ip);
   if (!l) limiters.set(ip, (l = makeLimiter(60, 60_000)));
   return l();

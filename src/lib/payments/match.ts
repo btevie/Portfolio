@@ -318,7 +318,7 @@ export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): Dupli
   for (const t of txs.filter((x) => !used.has(x.line))) {
     const candidates = bills.filter((i) => sameAmount(t, i) && vendorInMemo(t, i));
     if (!candidates.length) continue;
-    const key = `${normalizeVendor(candidates[0].vendorName)}|${t.amount}|${t.currency ?? ""}`;
+    const key = `${normalizeVendor(candidates[0].vendorName)}|${t.amount}|${t.currency ?? candidates[0].currency}`;
     const g = byVendorAmount.get(key) ?? { vendor: candidates, hits: [] };
     g.hits.push(t); byVendorAmount.set(key, g);
   }
@@ -379,7 +379,7 @@ export function applyCorrections(dups: DuplicatePayment[], c: Corrections): { sh
     const linked = d.alternatives?.find((i) => i.id === c.relinked.get(d.id)) ?? d.invoice;
     // Payments need not be equal (a bill paid in full, then a near amount again). Full payments of the bill explain the invoices on
     // file first; whatever is left over is what was paid too much.
-    const full = (t: BankTx) => (d.invoice && D(t.amount).eq(D(d.invoice.total)) ? 1 : 0);
+    const full = (t: BankTx) => (linked && D(t.amount).eq(D(linked.total)) ? 1 : 0);
     const extra = [...txs].sort((a, b) => full(b) - full(a)).slice(covered);
     const paid = txs.every((t) => D(t.amount).eq(D(txs[0].amount))) ? `of ${txs[0].amount}` : `(${txs.map((t) => t.amount).join(" and ")})`;
     const changed = txs.length !== d.txs.length || linked !== d.invoice;

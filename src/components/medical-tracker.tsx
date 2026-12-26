@@ -317,7 +317,7 @@ function PlanCard({ inv, m }: { inv: Invoice; m: MedicalBill }) {
     <Disclosure title="Your plan year" subtitle={plan ? `Deductible and out-of-pocket figures from ${fmtDate(plan.asOf ?? today())}` : "Optional: deductible and out-of-pocket maximum"}>
       <div className="space-y-3 px-5 py-4">
         <p className="text-xs text-muted-foreground">Copy these from your insurer’s statement or plan summary ({inv.currency}). They are saved once for all your medical bills, and only used to raise questions.</p>
-        {inv.currency === "EUR" && (isDutchDental(inv) || looksDutch(inv) || /zorg|ziekenhuis|huisarts|apotheek|fysio/i.test(inv.vendorName)) && (
+        {inv.currency === "EUR" && (isDutchDental(inv) || looksDutch(inv) || /zorg|ziekenhuis|huisarts|apotheek|fysio/i.test(inv.vendorName) || inv.lineItems.some((l) => /eigen\s*risico/i.test(l.description))) && (
           <div className="rounded-lg bg-muted/60 p-3">
             <p className="text-sm font-medium">Dutch eigen risico (yearly deductible, €{EIGEN_RISICO})</p>
             <p className="mt-0.5 text-xs text-muted-foreground">Enter what is left (see your insurer). Bills are checked for double counting and GP care, which should not count.</p>

@@ -120,8 +120,9 @@ export function quarters(state: Input, currency: Currency, today: string): Quart
   const matched = creditTargets(state);
   for (const c of state.invoices) {
     if (!c.isCredit || c.currency !== currency || !matched.has(c.id) || parseISO(c.date) === null) continue;
-    const q = by.get(name(c.date));
-    if (q) q.creditTax = q.creditTax.plus(D(c.taxAmount || 0).abs());
+    if (D(c.taxAmount || 0).isZero()) continue;
+    const q = at(name(c.date));
+    q.creditTax = q.creditTax.plus(D(c.taxAmount || 0).abs());
   }
   return [...by].sort((a, b) => b[0].localeCompare(a[0])).map(([quarter, q]) => ({
     quarter, bills: q.bills, billed: str2(q.billed), credited: str2(q.billed.minus(q.spent)), spent: str2(q.spent), tax: str2(q.tax), fees: str2(q.fees), creditTax: str2(q.creditTax),

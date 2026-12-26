@@ -288,7 +288,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       <div className="mt-3 flex flex-wrap items-start justify-center gap-2 empty:hidden">
         {!inv.isCredit && inv.medical && !simulated && !held && <DentalCheck key={`dc-${inv.id}`} inv={inv} />}
         {!inv.isCredit && !inv.medical && !simulated && <CoverDate key={`cv-${inv.id}`} invoiceId={inv.id} />}
-        {!inv.isCredit && !held && ok && isVerified(inv) && paymentStatus !== "paid" && <PayQr key={`qr-${inv.id}`} inv={inv} />}
+        {!inv.isCredit && !inv.voided && !simulated && !held && ok && isVerified(inv) && paymentStatus !== "paid" && <PayQr key={`qr-${inv.id}`} inv={inv} />}
       </div>
       {inv.isCredit ? (<>
       <div role="status" className="mb-4 rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm"><strong>Credit note.</strong> This records money owed to you. It is not a bill to pay and is not audited as an invoice.</div>

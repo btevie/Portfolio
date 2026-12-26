@@ -91,7 +91,8 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
   // When the lines already add up to the subtotal, only a line worded as a summary is suspect.
   const balanced = sum(inv.lineItems.map((l) => D(l.total))).eq(D(inv.subtotal));
   for (const candidate of sorted.slice(0, 4)) {
-    if (balanced && !/\b(total|totaal|subtotaal|subtotal|bundle|pakket|package|summary)\b/i.test(candidate.description)) continue;
+    const labelled = ROLLUP_LABEL.test(candidate.description) || /\b(totaa?l|package|bundle|pakket|all[- ]in|combined|consolidated|subtotal)\b/i.test(candidate.description);
+    if (balanced && !labelled && !/\b(subtotaal|bundle|summary)\b/i.test(candidate.description)) continue;
     const targetCents = Number(toMinor(candidate.total, "EUR"));
     if (targetCents < 1000) continue; // ignore trivial amounts under 10.00
     // A rollup header already excluded from the arithmetic is not a billed line: the document balances without it.
@@ -100,7 +101,6 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
       if (rest.minus(D(inv.total)).abs().lte("0.02") || rest.plus(D(inv.taxAmount)).minus(D(inv.total)).abs().lte("0.02")) continue;
     }
     const others = positiveLines.filter((l) => l.id !== candidate.id);
-    const labelled = ROLLUP_LABEL.test(candidate.description) || /\b(totaa?l|package|bundle|pakket|all[- ]in|combined|consolidated|subtotal)\b/i.test(candidate.description);
     // The solver is skipped only when no two or more lines could possibly make this amount.
     if (!canReach(others.map((l) => Number(toMinor(l.total, "EUR"))).filter((c) => c >= MIN_LINE_CENTS), targetCents, 1)) continue;
     const match = solveLineSubsetSum(others, targetCents, 1);
