@@ -5,7 +5,7 @@ import { clearSeenFlag } from "../eviction";
 import { forgetRecon } from "../recon/store";
 
 /** What Overbill keeps outside the main saved state. "Erase everything" has to reach these too, or it is not everything. */
-const EXTRA_KEYS = ["overbill:draft", "overbill:recon", "overbill:vault-side:overbill:recon", "overbill:quant-cache", "overbill:vault-side:overbill:quant-cache", "overbill-ws", "overbill:ref-salt", "overbill:conflict-mine"];
+const EXTRA_KEYS = ["overbill:draft", "overbill:recon", "overbill:vault-side:overbill:recon", "overbill:quant-cache", "overbill:vault-side:overbill:quant-cache", "overbill-ws", "overbill:ref-salt", "overbill:conflict-mine", "overbill:agent-journal"];
 const isExtra = (k: string) => EXTRA_KEYS.some((n) => k === n || k.startsWith(`${n}:`) || k.startsWith(`${n}-`));
 
 export function deleteMedicalVault(): Promise<boolean> {
