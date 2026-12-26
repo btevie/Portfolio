@@ -1,4 +1,5 @@
 "use client";
+import { imageDimensions, imageSizeOk } from "@/lib/image-size";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/audit/money";
@@ -86,6 +87,8 @@ function Viewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
   async function attach(f: File | undefined) {
     if (!f) return;
     const error = !/\.(pdf|png|jpe?g|webp)$/i.test(f.name) ? "Choose a PDF, PNG, JPG or WebP file." : f.size > MAX_FILE_BYTES ? `This file is ${Math.ceil(f.size / 1048576)} MB. The limit is ${Math.floor(MAX_FILE_BYTES / 1048576)} MB.` : validateFile(f) ?? (await sniffFile(f));
+    // A small file can still unpack to billions of pixels: read the size from its header before anything decodes it.
+    if (!error && !/\.pdf$/i.test(f.name) && !imageSizeOk(imageDimensions(new Uint8Array(await f.arrayBuffer())))) { alert("That image is too large in pixels. Choose a smaller one."); return; }
     if (error) { alert(error); return; }
     keepForSession(inv.id, f); setFile(f);
   }
