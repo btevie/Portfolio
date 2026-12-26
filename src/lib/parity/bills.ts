@@ -4,7 +4,7 @@ import { baseService } from "../domain/tariff-rules";
 import type { Invoice, Vendor } from "../types";
 
 export type BillCategory = "utility" | "telecom" | "medical" | "subscription" | "general";
-export const CATEGORY_LABEL: Record<BillCategory, string> = { utility: "Utility", telecom: "Telecom", medical: "Medical / EOB", subscription: "Subscription", general: "General invoice" };
+export const CATEGORY_LABEL: Record<BillCategory, string> = { utility: "Utility", telecom: "Telecom", medical: "Medical / EOB", subscription: "Subscription", general: "General bill" };
 
 const UTILITY = /\b(kwh|electricity|elektriciteit|stroom|gas|water|energy|energie|netbeheer|heating|warmte|sewer)\b/i;
 const TELECOM = /\b(mobile|mobiel|broadband|internet|fib(re|er)|glasvezel|sim|roaming|telecom|data bundle|static ip)\b/i;

@@ -1,4 +1,5 @@
 "use client";
+import { fmtDate } from "@/lib/format";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CalendarClock, History, Microscope, Phone } from "lucide-react";
@@ -27,7 +28,7 @@ const TONE = { open: "ok", closing: "warn", urgent: "bad", expired: "neutral" } 
 /** Countdown badge: color and words, never color alone. */
 export function ClockBadge({ clock, label }: { clock: DisputeClock | null; label: string }) {
   if (!clock) return null;
-  return <span title={`${regimeById(clock.regime).label}: ${clock.status === "expired" ? "closed on" : "closes"} ${clock.deadline}`}><Pill tone={TONE[clock.status]}>{label} · {clock.badge}</Pill></span>;
+  return <span title={`${regimeById(clock.regime).label}: ${clock.status === "expired" ? "closed on" : "closes"} ${clock.deadline ? fmtDate(clock.deadline) : ""}`}><Pill tone={TONE[clock.status]}>{label} · {clock.badge}</Pill></span>;
 }
 
 const money = (cents: number, cur: string) => formatMoney(fromCents(cents), cur);
@@ -77,7 +78,7 @@ export function ForensicsHome() {
             {live.slice(0, 5).map((c) => (
               <li key={c.invoiceId} className="py-2.5">
                 <Link href={`/invoices/${c.invoiceId}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <span className="min-w-0"><span className="block truncate text-sm font-medium">{c.vendorName}{c.number ? ` ${c.number}` : ""}</span><span className="num block text-xs text-muted-foreground">{money(c.atRiskCents, c.currency)} at stake · billed {c.date}</span></span>
+                  <span className="min-w-0"><span className="block truncate text-sm font-medium">{c.vendorName}{c.number ? ` ${c.number}` : ""}</span><span className="num block text-xs text-muted-foreground">{money(c.atRiskCents, c.currency)} at stake · billed {fmtDate(c.date)}</span></span>
                   <span className="flex flex-wrap gap-1.5"><ClockBadge clock={c.short} label={short.days ? `${short.days}-day` : short.label} /><ClockBadge clock={c.long} label={long.years ? `${long.years}-year` : long.label} /></span>
                 </Link>
               </li>

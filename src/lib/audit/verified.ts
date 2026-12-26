@@ -54,7 +54,7 @@ export interface Hold {
   confirmable: boolean;
 }
 
-const NAMES: Record<string, string> = { vendorName: "Vendor", number: "Invoice number", date: "Invoice date", dueDate: "Due date", currency: "Currency", total: "Total" };
+const NAMES: Record<string, string> = { vendorName: "Vendor", number: "Bill number", date: "Bill date", dueDate: "Due date", currency: "Currency", total: "Total" };
 
 const memo = new WeakMap<Invoice, Hold | null>();
 /** Only bills a reader parsed are gated: not demo data, not credit notes, and not figures the person already confirmed. Bills are replaced, never edited, so this is kept per object. */
@@ -75,7 +75,7 @@ function compute(inv: Invoice): Hold | null {
   const add = (reason: HoldReason, field: string, label: string, why: string) => fields.push({ reason, field, label, why });
 
   // A date is never released by a confirmation: "05/04/2026" is two different days until it is typed as one.
-  if (parseISO(inv.date) === null) add("bad_date", "date", "Invoice date", inv.date ? `"${inv.date}" can be read more than one way, or is not a date.` : "No invoice date was read.");
+  if (parseISO(inv.date) === null) add("bad_date", "date", "Bill date", inv.date ? `"${inv.date}" can be read more than one way, or is not a date.` : "No bill date was read.");
   if (inv.dueDate && parseISO(inv.dueDate) === null) add("bad_date", "dueDate", "Due date", `"${inv.dueDate}" can be read more than one way, or is not a date.`);
   if (!residual && toMinor(inv.total || "0", inv.currency) !== BigInt(0)) add("no_lines", "lines", "Line items", "No lines were read, so the total cannot be checked against anything.");
   if (!confirmed) {

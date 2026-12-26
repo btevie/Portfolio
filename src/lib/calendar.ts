@@ -30,8 +30,8 @@ export function dueDatesCalendar(invoices: Invoice[], flagged: Set<string>, stam
         `DTSTART;VALUE=DATE:${start}`,
         `DTEND;VALUE=DATE:${end}`,
         fold(`SUMMARY:${esc(`${hold ? "Review before paying: " : "Pay "}${i.vendorName} ${i.number} (${balanceDue(i)} ${i.currency})`)}`),
-        fold(`DESCRIPTION:${esc(hold ? "Overbill flagged findings on this invoice. Review them before you pay." : "No issues detected by Overbill's checks. Not a guarantee.")}`),
-        "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P2D", "DESCRIPTION:Invoice due in 2 days", "END:VALARM",
+        fold(`DESCRIPTION:${esc(hold ? "Overbill flagged findings on this bill. Review them before you pay." : "No issues detected by Overbill's checks. Not a guarantee.")}`),
+        "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P2D", "DESCRIPTION:Bill due in 2 days", "END:VALARM",
         "END:VEVENT",
       ];
     });

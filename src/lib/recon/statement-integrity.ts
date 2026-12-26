@@ -65,7 +65,7 @@ export function statementIntegrity(st: Statement, invoices: Invoice[], all: Stat
       title: `Credit balance still on the statement: ${st.label}`,
       detail: `The statement closes at -${m(-c)}: the vendor holds ${m(-c)} in your favour. Ask for it to be applied to the next bill or refunded.`,
       expected: "0.00", actual: `-${m(-c)}`, amount: m(-c), evidence: [`${src}: closing ${st.closing}`],
-      uncertainty: "It may be applied automatically to the next invoice; check the following statement." }));
+      uncertainty: "It may be applied automatically to the next bill; check the following statement." }));
   }
 
   // Charges the vendor lists that are not in your records (the reference match and the amount match are the same ones the main reconciliation uses).

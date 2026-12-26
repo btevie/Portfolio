@@ -1,3 +1,4 @@
+import { fmtDate } from "./format";
 import { localISODate } from "./parse-guards";
 import { escalationFor } from "./escalation";
 import type { ISODate, RecoveryRecord } from "./types";
@@ -34,7 +35,7 @@ export function stageLetter(stage: Exclude<DisputeStage, "day0">, inv: Invoice, 
   };
   const e = escalationFor({ ...record, status: record.status === "recovered" || record.status === "dismissed" ? "disputed" : record.status, events: (record.events ?? []).filter((ev) => ev.kind !== "vendor_response") }, addDays(sent, stage === "day14" ? 14 : 28), sender);
   if (!e?.letter) return null;
-  const fix = (t: string) => (logged ? t : t.split(sent).join(FIRST_MESSAGE_DATE));
+  const fix = (t: string) => (logged ? t : t.split(sent).join(FIRST_MESSAGE_DATE).split(fmtDate(sent)).join(FIRST_MESSAGE_DATE));
   return { subject: fix(e.letter.subject), body: fix(e.letter.body), regulator: stage === "day28" ? e.body : undefined };
 }
 

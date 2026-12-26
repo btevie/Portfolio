@@ -1,4 +1,5 @@
 "use client";
+import { fmtDate } from "@/lib/format";
 import { sharePct } from "@/lib/format";
 import { useState } from "react";
 import { Disclosure } from "@/components/ui";
@@ -98,7 +99,7 @@ export function ReceiptPreview({ inv, atRisk }: { inv: Invoice; atRisk: Decimal 
         {raw ? <pre className="whitespace-pre-wrap break-words">{receiptText(inv)}</pre> : (
           <>
             <p className="text-center text-sm font-bold">{inv.vendorName}</p>
-            <p className="text-center">{inv.number} · {inv.date}</p>
+            <p className="text-center">{inv.number} · {fmtDate(inv.date)}</p>
             <ul className="mt-3 border-y border-dashed border-foreground/30 py-2">
               {inv.lineItems.map((l) => <li key={l.id} className="flex justify-between gap-3 py-0.5"><span className="min-w-0 break-words">{l.description}{l.quantity !== "1" && ` × ${l.quantity}`}</span><span className="shrink-0">{m(l.total)}</span></li>)}
             </ul>

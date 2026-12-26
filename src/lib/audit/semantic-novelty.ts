@@ -115,7 +115,7 @@ export function semanticNoveltyFindings(inv: Invoice, ctx: AuditContext): AuditF
           difference: formatMoney(line.total, inv.currency, { signed: true }),
           evidence: [
             `TF-IDF + character trigram cosine similarity: ${Math.round(maxSim * 100)}% (${noveltyPct}% novel)`,
-            `Compared against ${docs.length} historical lines across ${prior.length} earlier invoices`,
+            `Compared against ${docs.length} historical lines across ${prior.length} earlier bills`,
           ],
           confidence: "medium",
           confidenceReason: "Vector-space TF-IDF and character n-gram comparison against this vendor's historical billing vocabulary.",

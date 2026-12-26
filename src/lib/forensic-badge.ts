@@ -16,7 +16,7 @@ export function forensicBadge(f: AuditFinding): ForensicBadge | null {
   if (id.includes("reverse-charge")) return { label: "EU reverse-charge rule", tone: "info", hint: "Cross-border B2B supplies are normally billed at 0% VAT." };
   if (id.includes("nl-vat9")) return { label: "Dutch 9% VAT rule", tone: "info", hint: "Reduced-rate goods billed at 21%." };
   if (id.includes("iban-mod97")) return { label: "IBAN checksum fail", tone: "warn", hint: "The account number fails the mod-97 check." };
-  if (id.includes("iban-swap")) return { label: "Payee account changed", tone: "warn", hint: "The IBAN differs from earlier invoices." };
+  if (id.includes("iban-swap")) return { label: "Payee account changed", tone: "warn", hint: "The IBAN differs from earlier bills." };
   if (id.includes("cusum")) return { label: "CUSUM drift detected", tone: "warn", hint: "Small rises added up to a lasting shift (cumulative-sum test)." };
   if (id.includes("holt")) return { label: "Seasonal forecast breach", tone: "warn", hint: "Outside the seasonal forecast for this vendor." };
   if (id.includes("ols-ci95")) return { label: "Outside 95% forecast band", tone: "warn", hint: "Outside the trend line's 95% confidence interval." };
@@ -30,9 +30,9 @@ export function forensicBadge(f: AuditFinding): ForensicBadge | null {
   switch (f.ruleId) {
     case "arithmetic": case "tax": return { label: "Exact math proof", tone: "ok", hint: "Recomputed with exact decimal arithmetic. No estimation involved." };
     case "duplicate_invoice": case "duplicate_line": return { label: "Exact match", tone: "ok", hint: "Identical vendor, figures and wording." };
-    case "price_history": return id.includes(":cap") ? { label: "Your contract cap", tone: "info", hint: "Measured against a limit you entered." } : { label: "History comparison", tone: "neutral", hint: "Compared with this vendor's earlier invoices." };
+    case "price_history": return id.includes(":cap") ? { label: "Your contract cap", tone: "info", hint: "Measured against a limit you entered." } : { label: "History comparison", tone: "neutral", hint: "Compared with this vendor's earlier bills." };
     case "contract_rate": return { label: "Your contract rate", tone: "info", hint: "Measured against a rate you entered." };
-    case "unexpected_fee": return { label: "New fee", tone: "neutral", hint: "A fee that never appeared on earlier invoices." };
+    case "unexpected_fee": return { label: "New fee", tone: "neutral", hint: "A fee that never appeared on earlier bills." };
     default: return null;
   }
 }

@@ -153,7 +153,7 @@ export function adversarialFindings(inv: Invoice, ctx: AuditContext): AuditFindi
     if (worse) {
       out.push(tactic(inv, {
         ruleId: "dates", key: "sequence", confidence: "low", severity: "low",
-        title: `Invoice number ${inv.number} is lower than ${worse.o.number}, but dated later`,
+        title: `Bill number ${inv.number} is lower than ${worse.o.number}, but dated later`,
         explanation: `${inv.vendorName} numbered ${worse.o.number} on ${worse.o.date}. This bill is dated ${inv.date} and has a lower number, so numbering and dates disagree.`,
         expected: `A number above ${worse.o.number}`, actual: inv.number,
         evidence: [`Earlier: ${worse.o.number}, ${worse.o.date}`, `This bill: ${inv.number}, ${inv.date}`],

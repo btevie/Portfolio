@@ -52,7 +52,7 @@ export function shrinkflationFindings(inv: Invoice, ctx: AuditContext): AuditFin
       explanation: `The included amount went from ${before.size.toString()} to ${now.size.toString()} ${now.unit} while the price went from ${m(before.price)} to ${m(D(line.unitPrice))}. Per ${now.unit} that is ${rise}% more.`,
       expected: rate(oldRate), actual: rate(newRate), difference: `+${m(extra)}`,
       evidence: [`Previous (${before.number}): "${before.text}" at ${m(before.price)}`, `Current (${inv.number}): "${line.description}" at ${m(D(line.unitPrice))}`],
-      confidence: "medium", confidenceReason: "Compares the size written in the line description across your own invoices.",
+      confidence: "medium", confidenceReason: "Compares the size written in the line description across your own bills.",
       uncertainty: "You may have chosen a smaller plan or pack, where a higher unit price is normal.",
       recommendedAction: "Ask whether the included amount was reduced and whether that change was agreed.",
       amountAtRisk: withTax(extra, taxFactor(inv, line.taxRate)),

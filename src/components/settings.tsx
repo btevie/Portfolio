@@ -93,7 +93,7 @@ function DataFacts({ invoices, sample }: { invoices: number; sample: number }) {
   const backupText = backup === undefined ? "Checking…" : backup === null ? "Never" : backup === 0 ? "Today" : `${backup} day${backup === 1 ? "" : "s"} ago`;
   return (
     <dl className="grid gap-5 border-b border-border pb-6 sm:grid-cols-3" data-testid="data-facts">
-      <div><dt className="text-sm text-muted-foreground">Kept in this browser</dt><dd className="mt-0.5 text-sm font-medium">{invoices} invoice{invoices === 1 ? "" : "s"}{sample > 0 && (sample === invoices ? ", all sample data" : `, ${sample} of them sample data`)}</dd></div>
+      <div><dt className="text-sm text-muted-foreground">Kept in this browser</dt><dd className="mt-0.5 text-sm font-medium">{invoices} bill{invoices === 1 ? "" : "s"}{sample > 0 && (sample === invoices ? ", all sample data" : `, ${sample} of them sample data`)}</dd></div>
       <div><dt className="text-sm text-muted-foreground">Lock</dt><dd className="mt-0.5 text-sm font-medium">{locked ? "On, data is encrypted" : <>Off, data is not encrypted. <button type="button" onClick={() => document.querySelector('[data-testid="lock-settings"]')?.scrollIntoView({ behavior: "smooth", block: "center" })} className="cursor-pointer font-semibold text-primary underline">Turn on the lock</button></>}</dd></div>
       <div><dt className="text-sm text-muted-foreground">Last backup</dt><dd className="mt-0.5 text-sm font-medium">{backupText}{backup === null && invoices > sample && <>. <Link href="/data" className="font-semibold text-primary underline">Back up now</Link></>}</dd></div>
     </dl>
@@ -232,8 +232,8 @@ export function SettingsView() {
 
               {tab === "reminders" && (
                 <Group title="Remind me about" description="These show in the notification bell. Nothing is emailed or pushed to your phone.">
-                  <div className="px-4"><Toggle id="r-review" icon={AlarmClock} label="Overdue reviews" description="An invoice with open findings that nobody has looked at." checked={st.reminders.overdueReview} onChange={(v) => setReminder({ overdueReview: v })} /></div>
-                  <div className="px-4"><Toggle id="r-due" icon={CalendarClock} label="Upcoming due dates" description="An unpaid invoice with open findings that is almost due." checked={st.reminders.upcomingDue} onChange={(v) => setReminder({ upcomingDue: v })} /></div>
+                  <div className="px-4"><Toggle id="r-review" icon={AlarmClock} label="Overdue reviews" description="A bill with open findings that nobody has looked at." checked={st.reminders.overdueReview} onChange={(v) => setReminder({ overdueReview: v })} /></div>
+                  <div className="px-4"><Toggle id="r-due" icon={CalendarClock} label="Upcoming due dates" description="An unpaid bill with open findings that is almost due." checked={st.reminders.upcomingDue} onChange={(v) => setReminder({ upcomingDue: v })} /></div>
                   <div className="px-4"><Toggle id="r-reply" icon={MessageCircle} label="Vendor replies" description="A dispute that has had no update for a while." checked={st.reminders.vendorReply} onChange={(v) => setReminder({ vendorReply: v })} /></div>
                 </Group>
               )}
@@ -272,7 +272,7 @@ export function SettingsView() {
                 </Group>
 
                 <Group title="Screen sharing">
-                  <div className="px-4"><Toggle id="redact-mode" label="Privacy mode" description="Blurs names, account and invoice numbers, emails and addresses it recognises. Check your screen before sharing: it can miss some." checked={redact} onChange={setRedact} /></div>
+                  <div className="px-4"><Toggle id="redact-mode" label="Privacy mode" description="Blurs names, account and bill numbers, emails and addresses it recognises. Check your screen before sharing: it can miss some." checked={redact} onChange={setRedact} /></div>
                   <HiddenWords />
                 </Group>
 
@@ -301,7 +301,7 @@ export function SettingsView() {
       </div>
 
       <Modal open={confirm === "sample"} onClose={() => setConfirm(null)} title="Replace your data with sample data?">
-        <p className="text-sm text-muted-foreground">This swaps your invoices, credit notes, vendors, agreed rates, review decisions and recovery cases for the fictional sample set. Your profile and settings stay. Export a copy first if you want to keep what you have.</p>
+        <p className="text-sm text-muted-foreground">This swaps your bills, credit notes, vendors, agreed rates, review decisions and recovery cases for the fictional sample set. Your profile and settings stay. Export a copy first if you want to keep what you have.</p>
         <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setConfirm(null)}>Cancel</Button><Button variant="primary" onClick={loadSample}>Load sample data</Button></div>
       </Modal>
       {confirm === "clear" && <EraseDialog action="Delete everything" onClose={() => setConfirm(null)} onBackup={exportData} hasOwnData={hasOwnData(s)} onDone={(ok) => saved(ok ? "All data deleted." : "Data erased, but a copy from before an update could not be removed. Clear this site’s data in your browser settings.")} />}

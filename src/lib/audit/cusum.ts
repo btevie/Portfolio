@@ -72,7 +72,7 @@ export function cusumChangePointFindings(inv: Invoice, ctx: AuditContext): Audit
         ...(changeStartDate && prevCusum <= thresholdH ? [`Regime shift onset: ${changeStartDate}`] : []),
       ],
       confidence: "high",
-      confidenceReason: "Computed via Page's tabular CUSUM statistical process control chart across chronological invoices.",
+      confidenceReason: "Computed via Page's tabular CUSUM statistical process control chart across chronological bills.",
       uncertainty: "Gradual volume growth, seat additions, or agreed indexation steps can produce a sustained upward CUSUM signal.",
       recommendedAction: "Review whether incremental increases since your initial bills were authorized, or ask the vendor to restore your original rate.",
       amountAtRisk: withTax(D(driftStr), taxFactor(inv, inv.taxRate)),

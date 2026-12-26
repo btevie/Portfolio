@@ -9,6 +9,7 @@ import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import type { AppState, PayDetails, PayMethod, Vendor } from "@/lib/types";
 import { Button, Card, Pill, SectionHeader, fieldClass } from "@/components/ui";
+import { DriftLine } from "@/components/drift-line";
 
 const METHODS: { value: PayMethod | ""; label: string }[] = [{ value: "", label: "Not set" }, { value: "bank_transfer", label: "Bank transfer" }, { value: "direct_debit", label: "Direct debit" }, { value: "card", label: "Card" }, { value: "cheque", label: "Cheque" }, { value: "mobile_wallet", label: "Mobile wallet or QR" }, { value: "other", label: "Other" }];
 const maskIban = (i: string) => `${i.slice(0, 4)} … ${i.slice(-4)}`;
@@ -70,7 +71,7 @@ export function PayeeGuard({ vendor, state }: { vendor: Vendor; state: AppState 
                   {held ? <Pill tone="bad">Hold: details differ</Pill> : res.status === "drift" ? <Pill tone="ok">Checked with vendor</Pill> : res.status === "match" ? <Pill tone="ok"><ShieldCheck className="size-3" aria-hidden />Matches</Pill> : <Pill>{res.status === "no_baseline" ? "No baseline" : "No details on bill"}</Pill>}
                 </div>
                 <p className="num text-xs text-muted-foreground">{d.iban ? maskIban(d.iban) : d.accountSuffix ? `…${d.accountSuffix}` : "no account on the bill"}{d.payee ? ` · ${d.payee}` : ""}{d.method ? ` · ${METHODS.find((m) => m.value === d.method)?.label}` : ""}</p>
-                {res.diffs.map((x) => <p key={x.field + x.actual} className="text-xs text-bad">{x.field === "iban" || x.field === "accountSuffix" ? "Account" : x.field === "method" ? "Method" : "Payee"}: expected {x.expected}, bill says {x.actual}. {x.note}</p>)}
+                {res.diffs.map((x) => <div key={x.field + x.actual} className="text-xs text-bad"><DriftLine d={x} /></div>)}
                 {notes.map((n) => <p key={n} className="text-xs text-bad">{n}</p>)}
                 <div className="flex flex-wrap gap-3 text-xs">
                   {held && <button type="button" className="font-medium text-primary hover:underline" onClick={() => actions.verifyPayee(b.id)}>I checked these with the vendor</button>}

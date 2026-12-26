@@ -54,7 +54,7 @@ export function wkiStaircaseFindings(inv: Invoice, ctx: AuditContext): AuditFind
         classification: staleStaffel ? "REVIEW_NEEDED" : "LIKELY_ERROR",
         severity: "high",
         title: `Collection fee (${m(str2(chargedFee))}) exceeds Dutch statutory BIK cap (${m(str2(maxAllowed))})`,
-        explanation: `Under the Dutch Besluit vergoeding voor buitengerechtelijke incassokosten (BIK), the maximum collection fee on a principal of ${m(str2(principal))} is ${m(str2(maxAllowed))} (15% on first €2,500, min. €40). This invoice charges ${m(str2(chargedFee))} (+${m(str2(excess))} above the legal maximum).`,
+        explanation: `Under the Dutch Besluit vergoeding voor buitengerechtelijke incassokosten (BIK), the maximum collection fee on a principal of ${m(str2(principal))} is ${m(str2(maxAllowed))} (15% on first €2,500, min. €40). This bill charges ${m(str2(chargedFee))} (+${m(str2(excess))} above the legal maximum).`,
         expected: `${m(str2(maxAllowed))} at most (Dutch BIK staffel)`,
         actual: m(str2(chargedFee)),
         difference: formatMoney(str2(excess), "EUR", { signed: true }),
@@ -65,9 +65,9 @@ export function wkiStaircaseFindings(inv: Invoice, ctx: AuditContext): AuditFind
         ],
         confidence: staleStaffel ? "low" : "medium",
         confidenceReason: staleStaffel
-          ? `The BIK staffel held is dated ${staffelYear} and this invoice is from a later year, so the cap may have changed. Verify before disputing.`
-          : "Exact arithmetic against the statutory BIK sliding scale, but the principal is inferred from this invoice's total, so the cap is only as reliable as that assumption.",
-        uncertainty: "Verify whether the fee covers multiple combined overdue invoices not listed on this single document. The cap is worked out on the invoice total including VAT; if the principal on the original notice is lower, the real cap is lower too.",
+          ? `The BIK staffel held is dated ${staffelYear} and this bill is from a later year, so the cap may have changed. Verify before disputing.`
+          : "Exact arithmetic against the statutory BIK sliding scale, but the principal is inferred from this bill's total, so the cap is only as reliable as that assumption.",
+        uncertainty: "Verify whether the fee covers multiple combined overdue bills not listed on this single document. The cap is worked out on the bill total including VAT; if the principal on the original notice is lower, the real cap is lower too.",
         recommendedAction: "Dispute any amount above the statutory BIK cap. Note that collection fees also require a prior 14-day formal notice (14-dagenbrief) and cannot include 21% VAT if the creditor is VAT-registered.",
         amountAtRisk: str2(excess),
       })
@@ -91,7 +91,7 @@ export function wkiStaircaseFindings(inv: Invoice, ctx: AuditContext): AuditFind
           classification: "REVIEW_NEEDED",
           severity: "high",
           title: `Possible WKI cumulative collection-fee stacking (${priorBikBills.length + 1} notices in 180 days)`,
-          explanation: `${inv.vendorName} has charged collection/dunning fees across ${priorBikBills.length + 1} invoices within 180 days. Under the Dutch Wet kwaliteit incassodiensten (WKI), stacking full €40+ collection fees onto consecutive recurring installments is strictly limited.`,
+          explanation: `${inv.vendorName} has charged collection/dunning fees across ${priorBikBills.length + 1} bills within 180 days. Under the Dutch Wet kwaliteit incassodiensten (WKI), stacking full €40+ collection fees onto consecutive recurring installments is strictly limited.`,
           expected: "WKI-compliant capped cumulative fee across recurring installments",
           actual: `${priorBikBills.length + 1} separate collection-fee charges in 180 days`,
           difference: formatMoney(str2(chargedFee), "EUR", { signed: true }),

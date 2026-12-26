@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("back from a bill returns to the filtered list", async ({ page }) => {
   await page.goto("/invoices?status=attention&sort=amount_desc");
   await page.locator("html[data-hydrated]").waitFor();
-  await page.getByRole("table", { name: "Invoices and audit results" }).or(page.getByRole("list", { name: /^Invoices/ })).first().locator('a[href^="/invoices/"]').first().click();
+  await page.getByRole("table", { name: "Bills and audit results" }).or(page.getByRole("list", { name: /^Bills/ })).first().locator('a[href^="/invoices/"]').first().click();
   await expect(page).toHaveURL(/\/invoices\/[^/?]+$/, { timeout: 30_000 });
   await page.getByRole("main").getByRole("link", { name: "Bills", exact: true }).click();
   await expect(page).toHaveURL(/\/invoices\?status=attention&sort=amount_desc$/);

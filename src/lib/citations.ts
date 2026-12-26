@@ -42,7 +42,7 @@ export function citationsFor(f: AuditFinding, inv: Invoice, ctx: CiteContext = {
       detail: `${l.quantity} × ${l.unitPrice} = ${cents(computed)}; the bill says ${cents(D(l.total))}${diff.isZero() ? "" : ` (off by ${cents(diff)})`}` });
   }
   if (f.ruleId === "dates" || /:(dates?|due|terms)(-|:|$)/i.test(f.id)) {
-    out.push({ kind: "date", label: "Invoice date", detail: inv.date, anchor: anchorFor.issue });
+    out.push({ kind: "date", label: "Bill date", detail: inv.date, anchor: anchorFor.issue });
     out.push({ kind: "date", label: "Due date", detail: inv.dueDate, anchor: anchorFor.due });
   }
   if (["arithmetic", "tax", "duplicate_invoice"].includes(f.ruleId) || !out.length) {

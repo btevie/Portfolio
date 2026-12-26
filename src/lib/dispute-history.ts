@@ -1,3 +1,5 @@
+import { formatMoney } from "./audit/money";
+import { fmtDate } from "./format";
 import { daysBetween, parseISO } from "./audit/normalize";
 import { toMinor, fromMinor } from "./engine/minor";
 import { caseFigures } from "./recovery";
@@ -28,7 +30,7 @@ export function priorDisputes(state: Pick<AppState, "recovery">, inv: Pick<Invoi
     const onThisBill = r.invoiceId === inv.id;
     const claimed = fromMinor(toMinor(f.claimed.toFixed(8), cur), cur), outstanding = fromMinor(left, cur);
     out.push({ caseId: r.id, title: r.title, status: r.status, currency: cur, claimed, outstanding, since: r.createdAt, ageDays: age, onThisBill, overdue,
-      text: `${onThisBill ? "This bill has" : "An earlier bill has"} an unresolved dispute from ${r.createdAt}: "${r.title}", ${outstanding} ${cur} still not back${overdue ? ` and its follow-up was due ${r.followUpDate}` : ""}. Mention it when you pay or reply.` });
+      text: `${onThisBill ? "This bill has" : "An earlier bill has"} an unresolved dispute from ${fmtDate(r.createdAt)}: "${r.title}", ${formatMoney(outstanding, cur)} still not back${overdue ? ` and its follow-up was due ${fmtDate(r.followUpDate!)}` : ""}. Mention it when you pay or reply.` });
   }
   return out.sort((a, b) => b.ageDays - a.ageDays || (a.caseId < b.caseId ? -1 : 1));
 }

@@ -71,7 +71,7 @@ function MatchCard({ pos }: { pos: CreditPosition }) {
 
   return (
     <Card>
-      <SectionHeader title="1. Which bill does it relate to?" description="Pick the invoice this credit corrects, or the later bill it should come off. This only records the relationship." />
+      <SectionHeader title="1. Which bill does it relate to?" description="Pick the bill this credit corrects, or the later bill it should come off. This only records the relationship." />
       <div className="px-5 pb-5">
         {related ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 px-3 py-3">
@@ -79,7 +79,7 @@ function MatchCard({ pos }: { pos: CreditPosition }) {
             <Button size="sm" onClick={() => { const r = actions.linkCredit(credit.id, null); setErr(r.ok ? "" : r.error); }}><Link2Off className="size-3.5" aria-hidden />Unlink</Button>
           </div>
         ) : options.length === 0 ? (
-          <p role="status" className="rounded-xl bg-warn-bg px-3 py-3 text-sm text-warn">No {credit.currency} bills from {credit.vendorName} have been added yet, so there is nothing to match. Add the related invoice, then come back. This credit stays in your unmatched list until then.</p>
+          <p role="status" className="rounded-xl bg-warn-bg px-3 py-3 text-sm text-warn">No {credit.currency} bills from {credit.vendorName} have been added yet, so there is nothing to match. Add the related bill, then come back. This credit stays in your unmatched list until then.</p>
         ) : (
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-56 flex-1">
@@ -128,7 +128,7 @@ function SettleCard({ pos }: { pos: CreditPosition }) {
         <fieldset>
           <legend className="mb-1.5 text-sm font-medium">What happened</legend>
           <div className="grid gap-2 sm:grid-cols-2">
-            {([["applied", "Applied to a bill", "The vendor took it off an invoice you owe or paid."], ["refunded", "Refunded to me", "The money was paid back to you."]] as const).map(([v, label, hint]) => (
+            {([["applied", "Applied to a bill", "The vendor took it off a bill you owe or paid."], ["refunded", "Refunded to me", "The money was paid back to you."]] as const).map(([v, label, hint]) => (
               <label key={v} className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary ${kind === v ? "border-primary bg-primary/5" : "border-line"}`}>
                 <input type="radio" name="credit-kind" className="mt-0.5 size-4 accent-[var(--primary)]" checked={kind === v} onChange={() => setKind(v)} />
                 <span><span className="block font-medium">{label}</span><span className="text-xs text-muted-foreground">{hint}</span></span>
@@ -218,7 +218,7 @@ export function LinkedCredits({ bill }: { bill: Invoice }) {
     <section aria-labelledby="linked-credits-h" className="mb-4">
       <Card className="p-4 sm:p-5">
         <h2 id="linked-credits-h" className="text-base font-semibold tracking-tight">Credit notes linked to this bill</h2>
-        <p className="mt-1 text-sm text-muted-foreground">The amount shown above is still the invoice total. Credits are shown here for reference and are not subtracted from what you owe.</p>
+        <p className="mt-1 text-sm text-muted-foreground">The amount shown above is still the bill total. Credits are shown here for reference and are not subtracted from what you owe.</p>
         <ul className="mt-3 divide-y divide-line">
           {linked.map((p) => {
             const onThis = p.live.filter((e) => e.kind === "applied" && e.invoiceId === bill.id).reduce((a, e) => a.plus(e.amount ?? 0), D(0));

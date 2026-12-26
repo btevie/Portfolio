@@ -13,7 +13,7 @@ test("bill patterns and dispute outcomes break down, and ⌘K leaves a text box 
   await expect(panel.getByRole("table")).toBeVisible();
   await panel.getByRole("button", { name: "Digit check" }).click();
   await expect(panel.getByText(/First-digit check needs 100/)).toBeVisible();
-  const search = page.getByRole("searchbox", { name: "Search invoices" });
+  const search = page.getByRole("searchbox", { name: "Search bills" });
   await search.focus();
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByRole("dialog", { name: "Command palette" })).toHaveCount(0);

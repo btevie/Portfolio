@@ -96,7 +96,7 @@ export function forecastAnomalyFindings(inv: Invoice, ctx: AuditContext): AuditF
         classification: "REVIEW_NEEDED",
         severity: currNet.minus(upper95).gte(scaled(50, inv.currency)) ? "medium" : "low",
         title: `Above 95% econometric forecast envelope (${m(str2(currNet))} vs ${m(fc.projectedNext)} expected)`,
-        explanation: `Based on a least-squares regression across ${fc.sampleSize} prior bills, ${inv.vendorName}'s expected charge was ${m(fc.projectedNext)} (95% range: ${m(fc.ci95Low)}–${m(fc.ci95High)}). This invoice breaks above the upper confidence bound.`,
+        explanation: `Based on a least-squares regression across ${fc.sampleSize} prior bills, ${inv.vendorName}'s expected charge was ${m(fc.projectedNext)} (95% range: ${m(fc.ci95Low)}–${m(fc.ci95High)}). This bill breaks above the upper confidence bound.`,
         expected: `${m(fc.projectedNext)} (95% CI: ${m(fc.ci95Low)}–${m(fc.ci95High)})`,
         actual: m(str2(currNet)),
         difference: formatMoney(str2(excess), inv.currency, { signed: true }),

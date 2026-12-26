@@ -8,7 +8,7 @@ import { pref } from "./prefs";
  * it never touches an amount, and phrases are cleaned before use so they cannot smuggle control or direction-changing characters into a letter.
  */
 export const OWL_MOODS = [
-  { id: "calm", label: "Calm", desc: "A slow, gentle bob", owl: "idle" },
+  { id: "calm", label: "Calm", desc: "Stays still", owl: "idle" },
   { id: "curious", label: "Curious", desc: "Tilts side to side, as if reading your bills", owl: "scan" },
   { id: "watchful", label: "Watchful", desc: "A small wobble, always on guard", owl: "alert" },
   { id: "cheerful", label: "Cheerful", desc: "A happy hop", owl: "win" },

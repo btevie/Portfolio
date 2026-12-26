@@ -11,6 +11,7 @@ import { isRemittanceHeld, remittanceReview } from "@/lib/ap/remittance-alerts";
 import { timingFlag, timingHeld } from "@/lib/ap/pre-payment";
 import { Button, Modal } from "@/components/ui";
 import { StakeNote } from "@/components/stake-note";
+import { DriftLine } from "@/components/drift-line";
 import { payeeStake } from "@/lib/stakes";
 import { D } from "@/lib/audit/money";
 
@@ -56,7 +57,7 @@ export function PayGuard() {
       {inv && drift && (
         <div role="alert" className="mb-3 rounded-lg bg-bad-bg px-3 py-2 text-sm text-bad ring-1 ring-bad-line">
           <p className="flex items-center gap-2 font-semibold"><IbanHold className="size-4 shrink-0" aria-hidden />{drift.headline}</p>
-          <ul className="mt-1 space-y-1 text-xs">{drift.diffs.map((d) => <li key={d.field + d.actual}>{d.field === "iban" || d.field === "accountSuffix" ? "Account" : d.field === "method" ? "Method" : "Payee"}: expected {d.expected}, bill says {d.actual}. {d.note}</li>)}</ul>
+          <ul className="mt-1 space-y-2 text-xs">{drift.diffs.map((d) => <li key={d.field + d.actual}><DriftLine d={d} /></li>)}</ul>
           {drift.notes.length > 0 && <ul className="mt-1 space-y-1 text-xs">{drift.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
           <p className="mt-2 text-xs">Call the vendor on a number you already had (not one from this bill) before paying.</p>
         </div>

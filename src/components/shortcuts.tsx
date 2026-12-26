@@ -1,4 +1,5 @@
 "use client";
+import { markChanged } from "@/lib/row-return";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Modal } from "@/components/ui";
 import { actions } from "@/lib/data/store";
@@ -20,7 +21,7 @@ export function Shortcuts() {
     const key = (e: KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented || isTypingTarget(e.target) || document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"][data-open]')) return;
       const k = e.key.toLowerCase();
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && (k === "z" || (k === "y" && e.ctrlKey))) { e.preventDefault(); if (k === "y" || e.shiftKey) actions.redo(); else actions.undo(); }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (k === "z" || (k === "y" && e.ctrlKey))) { e.preventDefault(); markChanged(() => { if (k === "y" || e.shiftKey) actions.redo(); else actions.undo(); }); }
       else if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       else if (e.key === "?") { e.preventDefault(); setOpen(true); }
       else if (goAt && Date.now() - goAt < 1500 && GO_KEYS[k]) { e.preventDefault(); e.stopImmediatePropagation(); goAt = 0; router.push(GO_KEYS[k].href); }
@@ -46,7 +47,7 @@ export function Shortcuts() {
     ["Go to", [...Object.entries(GO_KEYS).map(([k, g]): [string[], string] => [["G", k.toUpperCase()], g.label]), [["/"], "Search this page"]]],
     ["Moving around", [[["Tab"], "Next control"], [["⇧", "Tab"], "Previous control"], [["Enter"], "Open or press"], [["↑", "↓"], "Move through search results and menus"]]],
     ["In a list of bills or plans", LIST_SHORTCUTS],
-    ["On an invoice", [[["J", "K"], "Next or previous finding"], [["C"], "Confirm"], [["X"], "Dismiss"], [["O"], "Reopen"], [["P"], "Mark paid"]]],
+    ["On a bill", [[["J", "K"], "Next or previous finding"], [["C"], "Confirm"], [["X"], "Dismiss"], [["O"], "Reopen"], [["P"], "Mark paid"]]],
   ];
   return (
     <Modal open={open} onClose={() => setOpen(false)} title="Keyboard shortcuts">

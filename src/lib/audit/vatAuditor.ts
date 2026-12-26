@@ -105,7 +105,7 @@ export function buildVatCorrectionRequest(inv: Invoice, findings: VatFinding[], 
   const reverse = f.some((x) => x.code === "reverse-charge-missing");
   const items = f.map((x, i) => `${i + 1}. ${x.title}: ${m(x.atRiskCents)}.\n   ${x.detail}`).join("\n");
   const body = [
-    `Dear ${inv.vendorName} billing team,`,
+    `Hello ${inv.vendorName} team,`,
     `I am writing about ${ref}, total ${formatMoney(inv.total, inv.currency)}, which includes VAT of ${formatMoney(inv.taxAmount, inv.currency)}.`,
     `I believe the VAT on this invoice is wrong:\n${items}`,
     reverse ? `My VAT identification number is ${who.buyerVatId ? normalizeVatId(who.buyerVatId) : "[your VAT ID]"} (${who.buyerCountry ?? "[country]"}). For a business-to-business supply from ${who.supplierCountry} to ${who.buyerCountry ?? "my country"}, the customer normally accounts for the VAT (reverse charge, article 196 of Directive 2006/112/EC where it applies), and the invoice should say so.` : "Please check the VAT treatment against the rules that apply to these charges.",

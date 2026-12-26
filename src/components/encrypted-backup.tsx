@@ -117,7 +117,7 @@ export function EncryptedBackup({ state }: { state: AppState }) {
           </div>
           {pending && (
             <div role="alert" className="mt-3 rounded-xl border p-3 text-sm">
-              <p>This backup holds {pending.invoices} invoice{pending.invoices === 1 ? "" : "s"} and {pending.cases} recovery case{pending.cases === 1 ? "" : "s"}{pending.dropped ? ` (${pending.dropped} invalid records will be skipped)` : ""}. Restoring replaces everything currently here. Download a backup first if you may need it.</p>
+              <p>This backup holds {pending.invoices} bill{pending.invoices === 1 ? "" : "s"} and {pending.cases} recovery case{pending.cases === 1 ? "" : "s"}{pending.dropped ? ` (${pending.dropped} invalid records will be skipped)` : ""}. Restoring replaces everything currently here. Download a backup first if you may need it.</p>
               <div className="mt-2 flex gap-2"><Button onClick={() => setPending(null)}>Cancel</Button><Button variant="primary" disabled={busy} onClick={confirmRestore}>Replace my data</Button></div>
             </div>
           )}

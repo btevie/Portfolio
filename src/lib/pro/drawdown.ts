@@ -28,7 +28,7 @@ function checkApplication(state: AppState, fund: { vendorId: string; currency: s
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(Date.parse(`${input.date}T00:00:00Z`))) return { error: "Enter the date it happened (YYYY-MM-DD)." };
   if (input.date > ctx.today) return { error: "That date is in the future. Only record something that has already happened." };
   const ref = input.reference.trim();
-  if (!ref) return { error: "Add a reference as evidence, such as a statement number or the line on the vendor's invoice." };
+  if (!ref) return { error: "Add a reference as evidence, such as a statement number or the line on the vendor's bill." };
   if (ref.length > 200 || (input.note ?? "").length > 1000) return { error: "That reference or note is too long." };
   if (amount > fund.remaining) return { error: `That is more than the ${fromMinor(fund.remaining, cur)} still unapplied.` };
   const open = billOpen(state, bill.id);

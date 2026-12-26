@@ -21,7 +21,7 @@ export function WatchView({ bare = false, hideCreep = false }: { bare?: boolean;
   const day = today();
   const w = useMemo(() => billWatch(state, day), [state, day]);
   const base = (c: { vendorName: string; currency: string }) => ({ vendorName: c.vendorName, currency: c.currency, sender: senderName(state.user) });
-  const cliffContext = (c: PromoCliff): PlayContext => ({ ...base(c), kind: "promo_cliff", category: c.category, detail: `My promotional rate for “${c.match}” (${formatMoney(c.promoPrice, c.currency)}) ends on ${c.ends}, after which it becomes ${formatMoney(c.standardPrice, c.currency)}.` });
+  const cliffContext = (c: PromoCliff): PlayContext => ({ ...base(c), kind: "promo_cliff", category: c.category, detail: `My promotional rate for “${c.match}” (${formatMoney(c.promoPrice, c.currency)}) ends on ${fmtDate(c.ends)}, after which it becomes ${formatMoney(c.standardPrice, c.currency)}.` });
   return (
     <>
       {!bare && <PageHeader title="Subscriptions and price watch" description="Price creep, overlapping plans and promos about to expire, from the bills saved on this device." />}
@@ -49,7 +49,7 @@ export function WatchView({ bare = false, hideCreep = false }: { bare?: boolean;
               <p className="flex flex-wrap items-center gap-2"><strong>{c.vendorName}</strong><Pill>{CATEGORY_LABEL[c.category]}</Pill><Pill tone="warn">+{c.pct}%</Pill></p>
               <p className="num">{c.description}: {c.from} ({fmtDate(c.fromDate)}) → {c.to} {c.currency}; {formatMoney(c.extraPerBill, c.currency)} more per bill before tax{c.steps > 1 ? `, in ${c.steps} steps` : ""}</p>
               <Link className={linkClass} href={`/invoices/${c.invoiceId}`}>Open the latest bill</Link>
-              <Disclosure title="Negotiate or cancel"><PlaybookView context={{ ...base(c), kind: "price_increase", category: c.category, detail: `The price of “${c.description}” rose from ${c.from} to ${c.to} ${c.currency} (+${c.pct}%) between ${c.fromDate} and ${c.toDate}.` }} /></Disclosure>
+              <Disclosure title="Negotiate or cancel"><PlaybookView context={{ ...base(c), kind: "price_increase", category: c.category, detail: `The price of “${c.description}” rose from ${c.from} to ${c.to} ${c.currency} (+${c.pct}%) between ${fmtDate(c.fromDate)} and ${fmtDate(c.toDate)}.` }} /></Disclosure>
             </li>
           ))}</ul>
         )}

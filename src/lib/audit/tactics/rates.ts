@@ -121,7 +121,7 @@ export function rateFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
         title: "Tax worked out before the discount",
         explanation: `${rate.toString()}% of ${m(str2(base))} (before ${m(inv.discounts)} discount) is ${m(onGross)}, the tax stated. After the discount it is ${m(right)}.`,
         expected: m(right), actual: m(stated), evidence: [`Taxable before discount: ${m(str2(base))}`, `Taxable after discount: ${m(str2(net))}`], why: "Exact arithmetic: the stated tax matches the pre-discount base.",
-        uncertainty: "Some vouchers are not discounts for tax purposes.", action: "Ask for a corrected invoice with tax on the discounted amount.", amount: str2(stated.minus(right)),
+        uncertainty: "Some vouchers are not discounts for tax purposes.", action: "Ask for a corrected bill with tax on the discounted amount.", amount: str2(stated.minus(right)),
       }));
     }
   }

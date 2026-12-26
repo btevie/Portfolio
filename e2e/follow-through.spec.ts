@@ -34,7 +34,7 @@ test("a phone gets a paste button", async ({ browser }) => {
 test("joined photos are actually read, not rejected as an unknown file", async ({ page }) => {
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   await page.goto("/invoices/new"); await page.waitForSelector("html[data-hydrated]");
-  await page.getByLabel("Choose invoice files").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: png }, { name: "p2.png", mimeType: "image/png", buffer: png }]);
+  await page.getByLabel("Choose bill files").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: png }, { name: "p2.png", mimeType: "image/png", buffer: png }]);
   await page.getByRole("button", { name: "Read 2 photos as one bill" }).click();
   const row = page.locator("[data-job]");
   await expect(row).toHaveCount(1);
@@ -73,7 +73,7 @@ test("pasted text waiting to be checked comes back in a new tab, once", async ({
   await page.goto("/invoices/new"); await page.waitForSelector("html[data-hydrated]");
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.locator("#paste").fill("Invoice from somewhere\nWidget 20.00");
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
   await expect(page.locator("[data-job]")).toHaveAttribute("data-state", "review", { timeout: 20_000 });
   await page.waitForTimeout(500);
   await page.close();
@@ -98,7 +98,7 @@ test("leaving the upload page and coming back keeps a bill waiting for confirmat
   await page.goto("/invoices/new"); await page.waitForSelector("html[data-hydrated]");
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.locator("#paste").fill("Invoice from somewhere\nWidget 20.00");
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
   await expect(page.locator("[data-job]")).toHaveAttribute("data-state", "review", { timeout: 20_000 });
   await page.getByRole("link", { name: "Home" }).first().click();
   await expect(page).toHaveURL(/dashboard/);

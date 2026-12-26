@@ -155,7 +155,7 @@ export function PaymentsCheck() {
       <p className="mb-2 text-sm"><Link href="/pay-run" className="inline-flex min-h-11 items-center gap-1 rounded-full bg-card px-4 ring-1 ring-border"><ChevronLeft className="-ml-1 size-4" aria-hidden />Bills to pay</Link></p>
       <header className="mb-4">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Paid twice?</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Drop a bank or card statement (CSV). Overbill compares it with your invoices to suggest payments that may have been made more than once. The file is read on this device and never uploaded or saved.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Drop a bank or card statement (CSV). Overbill compares it with your bills to suggest payments that may have been made more than once. The file is read on this device and never uploaded or saved.</p>
       </header>
 
       <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv,.ofx,.qbo,.qif,.xml,.sta,.mt940,.940,.xlsx,.xlsm,.xls,.ods" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional, or press Ctrl/Cmd+V to paste rows, up to 5 MB" />
@@ -194,13 +194,13 @@ export function PaymentsCheck() {
               {parsed.unreadable.length > 0 && <> <strong className="text-foreground">{parsed.unreadable.length}</strong> row{parsed.unreadable.length === 1 ? "" : "s"} couldn’t be read.</>}</p>
             {parsed.convention && <p className="mt-1 text-xs">Reading amounts as: {CONVENTION_LABEL[parsed.convention]}.{" "}
               {parsed.convention !== "split-columns" && <button type="button" className="min-h-11 cursor-pointer font-semibold text-primary hover:underline" onClick={() => { const next = parsed.convention === "negative-out" ? "positive-out" : "negative-out"; if (file) rememberConvention(file.text, next); setConvention(next); setRemoved(new Set()); setRelinked(new Map()); }}>That’s wrong, switch</button>}</p>}
-            <p className="mt-1 text-xs">Statement currency isn’t read: amounts are compared with invoice totals as written, so check the currency matches.</p>
+            <p className="mt-1 text-xs">Statement currency isn’t read: amounts are compared with bill totals as written, so check the currency matches.</p>
           </div>
 
           {subs.length > 0 && (
             <div className="rounded-xl bg-card p-4 ring-1 ring-border" data-testid="subscription-leaks">
               <h2 className="text-base font-semibold">Recurring charges ({subs.length})</h2>
-              <p className="mt-1 text-xs text-muted-foreground">Payees charged most months. Rises and double charges are suggestions: check them against your bank app. {subs.reduce((t, x) => t + x.leaks.filter((l) => l.kind === "price_rise").length, 0) > 0 && "Price rises sent without any invoice are easy to miss."}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Payees charged most months. Rises and double charges are suggestions: check them against your bank app. {subs.reduce((t, x) => t + x.leaks.filter((l) => l.kind === "price_rise").length, 0) > 0 && "Price rises sent without any bill are easy to miss."}</p>
               <ul className="mt-2 divide-y divide-line text-sm">
                 {subs.map((x) => (
                   <li key={x.key} className="py-2">
@@ -213,7 +213,7 @@ export function PaymentsCheck() {
           )}
 
           {shown.length === 0 ? (
-            <div className="space-y-3"><div className="flex items-start gap-2 rounded-xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line"><CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /><p className="text-sm font-medium">No possible double payments found. That only covers payments that name a vendor or invoice number we have on file, so it isn’t proof nothing was paid twice.</p></div><ContinueFromData ctx={{ skip: ["/payments"] }} className="max-w-none" /></div>
+            <div className="space-y-3"><div className="flex items-start gap-2 rounded-xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line"><CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /><p className="text-sm font-medium">No possible double payments found. That only covers payments that name a vendor or bill number we have on file, so it isn’t proof nothing was paid twice.</p></div><ContinueFromData ctx={{ skip: ["/payments"] }} className="max-w-none" /></div>
           ) : shown.map((d) => (
             <article key={d.id} className="rounded-xl bg-card p-4 ring-1 ring-border">
               <div className="flex flex-wrap items-center gap-2"><Pill tone={TONE[d.strength]}>{STRENGTH_LABEL[d.strength]}</Pill><span className="text-xs text-muted-foreground">Suggestion, not confirmed</span></div>
@@ -237,17 +237,17 @@ export function PaymentsCheck() {
 
               {d.invoice ? (
                 <>
-                  <h3 className="eyebrow mt-3">Related invoice</h3>
+                  <h3 className="eyebrow mt-3">Related bill</h3>
                   <div className="mt-1 rounded-xl bg-muted/60 px-3 py-2 text-sm">
                     <Link href={`/invoices/${d.invoice.id}`} className="font-semibold text-primary hover:underline">{d.invoice.vendorName}, {d.invoice.number}</Link>
                     <p className="num text-xs text-muted-foreground">Dated {fmtDate(d.invoice.date)}, total {formatMoney(d.invoice.total, d.invoice.currency)}</p>
                     {(d.alternatives?.length ?? 0) > 1 && (
-                      <label className="mt-2 block text-xs text-muted-foreground">Wrong invoice? Link another from this vendor
-                        <SelectMenu label="Link another invoice from this vendor" className="mt-1" value={d.invoice.id} onChange={(v) => set(setRelinked, (p: Map<string, string>) => new Map(p).set(d.id, v))} options={d.alternatives!.map((i) => ({ value: i.id, label: `${i.number}, ${fmtDate(i.date)}, ${formatMoney(i.total, i.currency)}` }))} /></label>
+                      <label className="mt-2 block text-xs text-muted-foreground">Wrong bill? Link another from this vendor
+                        <SelectMenu label="Link another bill from this vendor" className="mt-1" value={d.invoice.id} onChange={(v) => set(setRelinked, (p: Map<string, string>) => new Map(p).set(d.id, v))} options={d.alternatives!.map((i) => ({ value: i.id, label: `${i.number}, ${fmtDate(i.date)}, ${formatMoney(i.total, i.currency)}` }))} /></label>
                     )}
                   </div>
                 </>
-              ) : <p className="mt-3 text-xs text-muted-foreground">No invoice on file matches, so this can’t be tracked in Recovery. Check whether it should have been one payment.</p>}
+              ) : <p className="mt-3 text-xs text-muted-foreground">No bill on file matches, so this can’t be tracked in Recovery. Check whether it should have been one payment.</p>}
 
               {d.invoice && !canTrack && <UpgradeCard feature="bank-track" className="mt-3" />}
               <div className="mt-3 flex flex-wrap justify-end gap-2">
@@ -277,7 +277,7 @@ export function PaymentsCheck() {
               <ul className="mt-2 divide-y divide-line text-sm">{parsed.incoming.slice(0, 50).map((t) => <li key={t.line} className={cn("flex justify-between gap-3 py-1.5")}><span className="min-w-0 break-words">{fmtDate(t.date)}, {t.description}</span><span className="num shrink-0">{t.amount}</span></li>)}</ul>
             </details>
           )}
-          <p className="text-xs text-muted-foreground">These are possible double payments, not confirmed ones. Partial payments, deposits and instalments can look alike. Overbill never contacts your bank or vendor, Dismissals are remembered in this browser until you choose “Undo all”. Removed payments and changed invoice links last only until you leave this page.</p>
+          <p className="text-xs text-muted-foreground">These are possible double payments, not confirmed ones. Partial payments, deposits and instalments can look alike. Overbill never contacts your bank or vendor, Dismissals are remembered in this browser until you choose “Undo all”. Removed payments and changed bill links last only until you leave this page.</p>
         </section>
       )}
       {!file && !error && <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Landmark className="size-4" aria-hidden />Tip: export the last 3 months from your online banking.</p>}

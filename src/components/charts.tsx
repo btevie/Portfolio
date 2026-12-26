@@ -17,7 +17,7 @@ export function Sparkline({ values: given, tone = "neutral", className }: { valu
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - 2 - ((v - min) / span) * (h - 4)}`).join(" ");
   const stroke = tone === "bad" ? "var(--color-bad)" : tone === "warn" ? "var(--color-warn)" : tone === "ok" ? "var(--color-ok)" : "var(--muted-foreground)";
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className={cn("h-6 w-[72px]", className)} role="img" aria-label={`Trend over ${values.length} invoices`}>
+    <svg viewBox={`0 0 ${w} ${h}`} className={cn("h-6 w-[72px]", className)} role="img" aria-label={`Trend over ${values.length} bills`}>
       <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={stroke} stopOpacity="0.16" /><stop offset="100%" stopColor={stroke} stopOpacity="0.16" /></linearGradient></defs>
       {band && <rect x="0" width={w} y={h - 2 - ((band[1] - min) / span) * (h - 4)} height={((band[1] - band[0]) / span) * (h - 4)} fill="var(--muted-foreground)" fillOpacity="0.14" />}
       <polyline points={`0,${h} ${pts} ${w},${h}`} fill={`url(#${gid})`} stroke="none" />
@@ -59,7 +59,7 @@ export function LineChart({ points: given, average, currency, ariaLabel }: { poi
   const range = normalRange(points.map((p) => p.value));
   if (average != null && !Number.isFinite(average)) average = null;
   // The scale always covers every series, so hiding one never moves the others.
-  const legend: LegendItem[] = [{ key: "total", label: "Invoice total", swatch: "bg-primary" }, ...(average ? [{ key: "average", label: "Average", swatch: "bg-foreground/40" }] : []), ...(range ? [{ key: "range", label: "Normal range", swatch: "bg-primary/20" }] : []), ...(points.some((p) => p.flagged) ? [{ key: "flagged", label: "Has findings", swatch: "bg-chart-3" }] : [])];
+  const legend: LegendItem[] = [{ key: "total", label: "Bill total", swatch: "bg-primary" }, ...(average ? [{ key: "average", label: "Average", swatch: "bg-foreground/40" }] : []), ...(range ? [{ key: "range", label: "Normal range", swatch: "bg-primary/20" }] : []), ...(points.some((p) => p.flagged) ? [{ key: "flagged", label: "Has findings", swatch: "bg-chart-3" }] : [])];
   const shown = (k: string) => !hidden.has(k);
   const vals = points.map((p) => p.value).concat(average ? [average] : []).concat(range ?? []);
   const lo = Math.min(...vals), hi = Math.max(...vals);

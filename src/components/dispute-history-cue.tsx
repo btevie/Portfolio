@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { formatMoney } from "@/lib/audit/money";
 import { useMemo } from "react";
 import { History } from "lucide-react";
 import { useAudited } from "@/lib/data/hooks";
@@ -30,7 +31,7 @@ export function VoidedRefundCue({ inv }: { inv: Invoice }) {
   return (
     <p role="note" className="mb-4 flex items-start gap-2 rounded-lg bg-warn/10 px-3 py-2 text-sm ring-1 ring-warn/30">
       <History className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <span className="min-w-0">This bill was voided after {due.paid} {due.currency} was paid. {due.back !== "0.00" && `${due.back} has come back. `}<strong>{due.due} {due.currency}</strong> is still owed to you.</span>
+      <span className="min-w-0">This bill was voided after {formatMoney(due.paid, due.currency)} was paid. {due.back !== "0.00" && `${formatMoney(due.back, due.currency)} has come back. `}<strong>{formatMoney(due.due, due.currency)}</strong> is still owed to you.</span>
     </p>
   );
 }

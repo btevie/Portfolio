@@ -144,7 +144,7 @@ export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another
         <SheetTitle className="text-base leading-snug">{r.title}</SheetTitle>
         <SheetDescription>
           {r.vendorId && vendorExists ? <Link href={vendorHref(r.vendorId)} className="text-primary hover:underline">{r.vendorName}</Link> : r.vendorName}
-          {r.invoiceId && <>, <Link href={r.findingId ? findingHref(r.invoiceId, r.findingId) : `/invoices/${r.invoiceId}`} className="text-primary hover:underline">View invoice and finding</Link></>}
+          {r.invoiceId && <>, <Link href={r.findingId ? findingHref(r.invoiceId, r.findingId) : `/invoices/${r.invoiceId}`} className="text-primary hover:underline">View bill and finding</Link></>}
           {!r.invoiceId && <>, Added by hand, not linked to a finding</>}
         </SheetDescription>
       </SheetHeader>

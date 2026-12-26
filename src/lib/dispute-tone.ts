@@ -14,5 +14,5 @@ export function toneLetter(tone: Tone, c: { vendorName: string; title: string; a
   }[tone];
   const evidence = findings.flatMap((f) => [`- ${f.title}: expected ${f.expected}, billed ${f.actual}`, ...f.evidence.map((e) => `    ${e}`)]);
   const total = findings.length > 1 ? [`Amounts listed per finding may overlap (sum ${formatMoney(str2(sum(findings.map((f) => D(f.amountAtRisk)))), c.currency)}).`] : [];
-  return [`Dear ${c.vendorName},`, "", body, ...(evidence.length ? ["", "Evidence:", ...evidence, ...total] : []), "", "Kind regards,", sender].join("\n").trim();
+  return [tone === "formal" ? `Dear ${c.vendorName},` : `Hello ${c.vendorName} team,`, "", body, ...(evidence.length ? ["", "Evidence:", ...evidence, ...total] : []), "", "Kind regards,", sender].join("\n").trim();
 }

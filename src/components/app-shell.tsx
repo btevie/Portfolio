@@ -1,4 +1,5 @@
 "use client";
+import { rememberRowClick, returnToRow } from "@/lib/row-return";
 import { StorageBanner } from "@/components/storage-banner";
 import { TabConflictBanner } from "@/components/tab-conflict-banner";
 import { useCalm } from "@/lib/prefs";
@@ -8,7 +9,7 @@ import { BackupNudge } from "@/components/backup-nudge";
 import { lockVault, vaultEnabled } from "@/lib/data/vault-session";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from "react";
 import { useAudited } from "@/lib/data/hooks";
 import { nextActions } from "@/lib/data/selectors";
 import { SIDEBAR, onScreen, route } from "@/lib/nav";
@@ -165,6 +166,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => { document.removeEventListener("focusin", on); document.removeEventListener("focusout", on); };
   }, []);
   useEffect(() => { document.documentElement.dataset.hydrated = "1"; }, []);
+  // Back from a row returns to that row, briefly marked.
+  const lastPath = useRef(path);
+  useEffect(() => {
+    const on = (e: MouseEvent) => rememberRowClick(e.target);
+    document.addEventListener("click", on, true);
+    return () => document.removeEventListener("click", on, true);
+  }, []);
+  useEffect(() => { const previous = lastPath.current; lastPath.current = path; return returnToRow(path, previous); }, [path]);
   const railed = useSyncExternalStore(subscribeRail, () => readRail(), () => false);
   // Server login: the server decides. A missing, expired or half-finished (password only) session is sent to the log-in page.
   const serverSession = useServerSession();
@@ -221,7 +230,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Slot>{persist.dropped > 0 ? <div role="status" className="border-b border-warn-line bg-warn-bg px-4 py-2 text-center text-xs text-warn">{persist.dropped} saved record{persist.dropped === 1 ? " was" : "s were"} invalid and skipped when loading.</div> : null}</Slot>
 
           <main id="main" className="mx-auto w-full max-w-[1180px] px-5 pt-3 pb-32 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
-            <div key={path} className="slide-in-r"><LockRequired active={path !== "/settings" && serverSession?.enabled === true && hasOwnData(appState)}>{onClient ? children : <div role="status" aria-busy="true" aria-label="Loading" className="space-y-4"><Skeleton className="h-9 w-48 rounded-full" /><Skeleton className="h-40 rounded-2xl" /><Skeleton className="h-24 rounded-2xl" /></div>}</LockRequired></div>
+            <div key={path}><LockRequired active={path !== "/settings" && serverSession?.enabled === true && hasOwnData(appState)}>{onClient ? children : <div role="status" aria-busy="true" aria-label="Loading" className="space-y-4"><Skeleton className="h-9 w-48 rounded-full" /><Skeleton className="h-40 rounded-2xl" /><Skeleton className="h-24 rounded-2xl" /></div>}</LockRequired></div>
           </main>
 
           <Celebration />

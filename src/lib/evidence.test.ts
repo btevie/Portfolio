@@ -31,7 +31,7 @@ describe("extractionInfo", () => {
     expect(extractionInfo({ source: "upload" }).kind).toBe("unknown");
   });
   it("lists fields the user confirmed", () => {
-    expect(uncertainFieldLabels({ uncertainFields: ["date", "dueDate"] })).toEqual(["invoice date", "due date"]);
+    expect(uncertainFieldLabels({ uncertainFields: ["date", "dueDate"] })).toEqual(["bill date", "due date"]);
   });
 });
 
@@ -40,7 +40,7 @@ describe("findingGuide", () => {
     const f = auditInvoice(base, ctx([base])).findings.find((x) => x.ruleId === "arithmetic")!;
     const g = findingGuide(f, base);
     expect(g.checked).toMatch(/line 1/);
-    expect(g.compared.map((r) => r.label)).toEqual(["Expected", "Invoice says", "Difference"]);
+    expect(g.compared.map((r) => r.label)).toEqual(["Expected", "Bill says", "Difference"]);
     expect(g.compared[0].value).toBe(f.expected);
     expect(g.compared[0].from).toMatch(/recalculated/i);
     expect(g.compared[1].from).toMatch(/from your CSV/);
@@ -58,7 +58,7 @@ describe("findingGuide", () => {
     const pdf = { ...base, extraction: "pdf" as const, uncertainFields: ["date"] };
     const g = findingGuide(auditInvoice(pdf, ctx([pdf])).findings[0], pdf);
     expect(g.verify[0]).toMatch(/match what is printed/);
-    expect(g.readingNotes.join(" ")).toMatch(/invoice date/);
+    expect(g.readingNotes.join(" ")).toMatch(/bill date/);
   });
 });
 

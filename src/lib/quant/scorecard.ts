@@ -17,7 +17,7 @@ export interface Scorecard {
   casesTested: number;
 }
 
-const LABEL: Record<string, string> = { arithmetic: "Arithmetic mistakes", duplicate_invoice: "Duplicate invoices", price_hike: "Price rises", unexpected_fee: "Unexpected fees", tax_error: "Tax errors" };
+const LABEL: Record<string, string> = { arithmetic: "Arithmetic mistakes", duplicate_invoice: "Duplicate bills", price_hike: "Price rises", unexpected_fee: "Unexpected fees", tax_error: "Tax errors" };
 
 export function accuracyScorecard(figures: Figures = baseline.figures as Figures, rules: Record<string, { fired: number }> = baseline.rulePrecision): Scorecard {
   const recall = Object.entries(LABEL).filter(([k]) => typeof figures[`recall.${k}`] === "number").map(([k, label]) => ({ label, rate: figures[`recall.${k}`] }));

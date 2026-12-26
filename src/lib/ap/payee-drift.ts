@@ -44,7 +44,7 @@ export function readPayDetails(inv: Invoice): PayDetails {
 }
 
 export type DriftField = "iban" | "accountSuffix" | "method" | "payee" | "swift" | "account" | "taxId" | "remitEmail";
-export interface DriftDiff { field: DriftField; expected: string; actual: string; severity: "high" | "medium"; note: string }
+export interface DriftDiff { field: DriftField; expected: string; actual: string; severity: "high" | "medium"; note: string; /** The two numbers in full, for the screen only: a masked pair can hide the characters that differ. */ full?: { expected: string; actual: string } }
 export type DriftStatus = "match" | "no_baseline" | "nothing_to_compare" | "drift";
 export interface DriftResult {
   invoiceId: string;
@@ -81,12 +81,12 @@ export function checkPayeeDrift(inv: Invoice, baseline: PayeeBaseline | undefine
   if (baseline) {
     if (baseline.iban && actual.iban) {
       const c = ibanChangedVsHistory(actual.iban, [baseline.iban]);
-      if (c.changed) diffs.push({ field: "iban", expected: mask(normalizeIban(baseline.iban)), actual: mask(normalizeIban(actual.iban)), severity: "high", note: c.lookAlike ? `Differs in ${c.diffPositions.length} character${c.diffPositions.length === 1 ? "" : "s"}: a likely look-alike swap.` : "A different account from the one you confirmed." });
+      if (c.changed) diffs.push({ field: "iban", full: { expected: normalizeIban(baseline.iban), actual: normalizeIban(actual.iban) }, expected: mask(normalizeIban(baseline.iban)), actual: mask(normalizeIban(actual.iban)), severity: "high", note: c.lookAlike ? `Differs in ${c.diffPositions.length} character${c.diffPositions.length === 1 ? "" : "s"}: a likely look-alike swap.` : "A different account from the one you confirmed." });
     } else if (baseline.accountSuffix && actual.accountSuffix && !sameEnding(baseline.accountSuffix, actual.accountSuffix)) {
       diffs.push({ field: "accountSuffix", expected: `…${baseline.accountSuffix}`, actual: `…${actual.accountSuffix}`, severity: "high", note: "The account ending changed." });
     }
-    if (baseline.swift && actual.swift && !sameSwift(baseline.swift, actual.swift)) diffs.push({ field: "swift", expected: maskSwift(baseline.swift), actual: maskSwift(actual.swift), severity: "high", note: "The bank (SWIFT/BIC) changed: the money would go through a different bank." });
-    if (baseline.account && actual.account && !sameAccount(baseline.account, actual.account)) diffs.push({ field: "account", expected: maskAccount(baseline.account), actual: maskAccount(actual.account), severity: "high", note: "A different account number (or sort code) from the one you confirmed." });
+    if (baseline.swift && actual.swift && !sameSwift(baseline.swift, actual.swift)) diffs.push({ field: "swift", full: { expected: baseline.swift, actual: actual.swift }, expected: maskSwift(baseline.swift), actual: maskSwift(actual.swift), severity: "high", note: "The bank (SWIFT/BIC) changed: the money would go through a different bank." });
+    if (baseline.account && actual.account && !sameAccount(baseline.account, actual.account)) diffs.push({ field: "account", full: { expected: baseline.account.replace("|", " ").trim(), actual: actual.account.replace("|", " ").trim() }, expected: maskAccount(baseline.account), actual: maskAccount(actual.account), severity: "high", note: "A different account number (or sort code) from the one you confirmed." });
     if (baseline.taxId && actual.taxId && baseline.taxId !== actual.taxId) diffs.push({ field: "taxId", expected: `…${baseline.taxId.slice(-6)}`, actual: `…${actual.taxId.slice(-6)}`, severity: "high", note: "The vendor's tax or company number changed: a different legal entity, or a forged bill." });
     if (baseline.remitEmail && actual.remitEmail && baseline.remitEmail !== actual.remitEmail) diffs.push({ field: "remitEmail", expected: baseline.remitEmail, actual: actual.remitEmail, severity: "high", note: "Remittance advice is now asked for at a different address." });
     if (baseline.method && actual.method && baseline.method !== actual.method) diffs.push({ field: "method", expected: METHOD_LABEL[baseline.method], actual: METHOD_LABEL[actual.method], severity: "medium", note: "The vendor now asks to be paid another way." });
@@ -95,7 +95,7 @@ export function checkPayeeDrift(inv: Invoice, baseline: PayeeBaseline | undefine
     diffs.push({ field: "payee", expected: vendorName, actual: actual.payee, severity: "medium", note: "The payee does not match the vendor name. Confirm it is the same company." });
   }
 
-  const dedup = diffs.filter((d, i) => diffs.findIndex((x) => x.field === d.field && x.actual === d.actual) === i);
+  const dedup = diffs.filter((d, i) => diffs.findIndex((x) => x.field === d.field && x.actual === d.actual && x.expected === d.expected) === i); // an invalid number that also changed keeps both warnings
   if (dedup.length) {
     const high = dedup.some((d) => d.severity === "high");
     return { ...base, status: "drift", diffs: dedup, hold: true, headline: `${high ? "Do not pay yet" : "Check before paying"}: ${dedup.map((d) => ({ iban: "account", accountSuffix: "account", account: "account", swift: "bank", taxId: "tax number", remitEmail: "remittance address", method: "payment method", payee: "payee" })[d.field]).filter((x, i, a) => a.indexOf(x) === i).join(" and ")} ${dedup.length === 1 ? "differs" : "differ"} from what you confirmed.` };

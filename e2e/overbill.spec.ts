@@ -25,8 +25,8 @@ async function pasteAndCheck(page: Page, text: string) {
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.locator("#paste").fill(text);
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
-  const link = page.getByRole("link", { name: /See what we found|Open invoice/ });
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
+  const link = page.getByRole("link", { name: /See what we found|Open bill/ });
   await expect(link).toBeVisible({ timeout: 15_000 });
   await link.click();
 }
@@ -59,7 +59,7 @@ test("2. navigation works", async ({ page }) => {
 
 test("3. upload validates files, lets you remove them, and runs the flow", async ({ page }) => {
   await page.goto("/invoices/new");
-  const input = page.getByLabel("Choose invoice files");
+  const input = page.getByLabel("Choose bill files");
   const picker = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: /Add your bills/ }).click();
   await (await picker).setFiles({ name: "song.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("hello") });
@@ -74,7 +74,7 @@ test("3. upload validates files, lets you remove them, and runs the flow", async
   const csv = (n: string) => ({ name: n, mimeType: "text/csv", buffer: Buffer.from("vendor,invoice_number,date,description,quantity,unit_price\nAcme Supplies,AC-1,2026-11-25,Paper,2,10.00\n") });
   await input.setInputFiles([csv("one.csv"), csv("two.csv")]);
   // picked files are read at once: no second button
-  await expect(page.getByRole("button", { name: /Read and check \d+ invoice/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Read and check \d+ bill/ })).toHaveCount(0);
   await expect(page.getByRole("progressbar").or(page.getByText(/couldn't be extracted confidently|See what we found/)).first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -82,7 +82,7 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
   test.setTimeout(120_000);
   await pasteAndCheck(page, bill({ vendor: "Cedar Legal Services", number: "CL-1", lines: ["Monthly retainer | 1 | 138.00 | 138.00"], subtotal: "138.00", tax: "28.98", total: "166.98" }));
   await expect(page.getByRole("heading", { name: /Cedar Legal Services/, level: 1 })).toBeVisible();
-  await expect(page.getByText("No findings")).toBeVisible();
+  await expect(page.getByText("Nothing flagged.", { exact: true })).toBeVisible();
 
   const resent = bill({ vendor: "Harbor Telecom", number: "HT-9001", date: "2026-11-03", lines: ["Business fibre 500/500 | 1 | 49.00 | 49.00"], subtotal: "49.00", tax: "10.29", total: "59.29" });
   await pasteAndCheck(page, resent);
@@ -90,11 +90,11 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.locator("#paste").fill(resent);
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
   const prompt = page.getByTestId("dupe-prompt");
   await expect(prompt).toBeVisible({ timeout: 15_000 });
   await prompt.getByRole("button", { name: "Keep separate" }).click();
-  const again = page.getByRole("link", { name: /See what we found|Open invoice/ });
+  const again = page.getByRole("link", { name: /See what we found|Open bill/ });
   await expect(again).toBeVisible({ timeout: 15_000 });
   await again.click();
   await expect(page.getByText("The same file is saved twice").first()).toBeVisible();
@@ -110,7 +110,7 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
   await expect(page.getByText(/\(\+20\.0%\) with Brightline Telecom/).first()).toBeVisible();
 
   await pasteAndCheck(page, bill({ vendor: "Orbit Workspace", number: "OW-1", lines: ["Dedicated desk – monthly | 1 | 280.00 | 280.00", "Cleaning surcharge | 1 | 12.00 | 12.00 | fee"], subtotal: "280.00", tax: "58.80", total: "350.80" }));
-  await expect(page.getByText(/New fee that wasn't on earlier invoices: "Cleaning surcharge"/).first()).toBeVisible();
+  await expect(page.getByText(/New fee that wasn't on earlier bills: "Cleaning surcharge"/).first()).toBeVisible();
 });
 
 test("5. seeded arithmetic discrepancy is detected", async ({ page }) => {
@@ -123,23 +123,23 @@ test("5. seeded arithmetic discrepancy is detected", async ({ page }) => {
 
 test("6. seeded duplicate invoice is detected", async ({ page }) => {
   await page.goto("/invoices/inv-orbit-resend");
-  await expect(page.getByText("Exact duplicate of an invoice you already have").first()).toBeVisible();
+  await expect(page.getByText("Exact duplicate of a bill you already have").first()).toBeVisible();
   await expect(page.getByText("Likely error").first()).toBeVisible();
 });
 
 test("7. seeded price increase is an anomaly, not a confirmed error", async ({ page }) => {
   await page.goto("/invoices/inv-northwind-7");
-  await expect(page.getByText(/15\.0% higher than the previous invoice|\+15\.0%/).first()).toBeVisible();
+  await expect(page.getByText(/15\.0% higher than the previous bill|\+15\.0%/).first()).toBeVisible();
   await expect(page.getByText("Confirmed error", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Review needed").first()).toBeVisible();
 });
 
 test("8. clear invoice and legitimate variable-cost invoice show no findings", async ({ page }) => {
   await page.goto("/invoices/inv-brightline-4");
-  await expect(page.getByText("No findings")).toBeVisible();
+  await expect(page.getByText("Nothing flagged.", { exact: true })).toBeVisible();
   await expect(page.getByText("Everything looks consistent").first()).toBeVisible();
   await page.goto("/invoices/inv-lumen-7");
-  await expect(page.getByText("No findings")).toBeVisible();
+  await expect(page.getByText("Nothing flagged.", { exact: true })).toBeVisible();
   await openDetails(page);
   await expect(page.getByText("Change vs rolling 6-month average")).toBeVisible();
 });
@@ -236,12 +236,12 @@ test("12. vendor search, filter, sort and detail", async ({ page }) => {
   await page.getByLabel("Search vendors").fill("northwind");
   await page.locator('a[href="/vendors/v-northwind"]').first().click();
   await expect(page.getByRole("heading", { name: "Northwind Hosting", level: 1 })).toBeVisible();
-  await expect(page.getByRole("img", { name: /invoice totals/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /bill totals/ })).toBeVisible();
   await expect(page.getByText(/Looks like a monthly charge/)).toBeVisible();
   // user-defined expected amount drives a new finding
   await page.getByRole("tab", { name: "Rules & settings" }).click();
   await page.getByRole("button", { name: /What you expect to pay/ }).click();
-  await page.getByLabel(/Expected invoice total/).fill("145.20");
+  await page.getByLabel(/Expected bill total/).fill("145.20");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Expected amount saved.")).toBeVisible();
   await page.goto("/invoices/inv-northwind-7");
@@ -288,10 +288,10 @@ test("13b. sensitivity changes how seriously a price increase is rated", async (
 
 test("14. demo data can be cleared and reset", async ({ page }) => {
   await page.goto("/invoices/inv-stackly-4");
-  await page.getByRole("button", { name: "Delete invoice" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete invoice" }).click();
+  await page.getByRole("button", { name: "Delete bill" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete bill" }).click();
   await expect(page).toHaveURL(/\/invoices$/);
-  await page.getByLabel("Search invoices").fill("Stackly"); // the register is paginated, so narrow it first
+  await page.getByLabel("Search bills").fill("Stackly"); // the register is paginated, so narrow it first
   await expect(page.getByRole("link", { name: "Stackly Software" })).toHaveCount(3); // 4 before, the deleted one is gone
 
   await page.goto("/settings");
@@ -320,25 +320,25 @@ test("pasted text and CSV are parsed for real; missing fields trigger a review s
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.getByRole("button", { name: "Try a sample bill" }).click();
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
-  await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("link", { name: /See what we found|Open invoice/ }).click();
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
+  await expect(page.getByRole("link", { name: /See what we found|Open bill/ })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("link", { name: /See what we found|Open bill/ }).click();
   await expect(page.getByRole("heading", { name: /Brightline Telecom.*BT-88105/ })).toBeVisible();
-  await expect(page.getByText("No findings")).toBeVisible();
+  await expect(page.getByText("Nothing flagged.", { exact: true })).toBeVisible();
 
   await page.goto("/invoices/new");
   const csv = "description,quantity,unit_price\nConsulting,10,90.00\n";
-  await page.getByLabel("Choose invoice files").setInputFiles({ name: "acme.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByLabel("Choose bill files").setInputFiles({ name: "acme.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   // a single file is checked as soon as it is picked
   await expect(page.getByText(/A few details are unclear/)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("Please confirm").first()).toBeVisible();
   await page.getByLabel("Vendor", { exact: true }).fill("Meridian Accounting");
-  await page.getByLabel("Invoice number", { exact: true }).fill("MA-400");
-  await page.getByLabel("Invoice date", { exact: true }).fill("2026-11-24");
+  await page.getByLabel("Bill number", { exact: true }).fill("MA-400");
+  await page.getByLabel("Bill date", { exact: true }).fill("2026-11-24");
   await page.getByLabel("Due date", { exact: true }).fill("2026-12-15");
   await page.getByLabel(/I checked the highlighted fields/).check();
   await page.getByRole("button", { name: "Check this bill" }).click();
-  await page.getByRole("link", { name: /See what we found|Open invoice/ }).click({ timeout: 15_000 });
+  await page.getByRole("link", { name: /See what we found|Open bill/ }).click({ timeout: 15_000 });
   // typed "Consulting" doesn't match the "bookkeeping" contract rate, so only the history/arith rules apply
   await expect(page.getByRole("heading", { name: /Meridian Accounting.*MA-400/ })).toBeVisible();
 });
@@ -359,7 +359,7 @@ test("mobile layout: bottom bar navigates", async ({ page }) => {
 
 test("an unreadable PDF is refused instead of showing made-up figures", async ({ page }) => {
   await page.goto("/invoices/new");
-  await page.getByLabel("Choose invoice files").setInputFiles(pdf("my-real-invoice.pdf"));
+  await page.getByLabel("Choose bill files").setInputFiles(pdf("my-real-invoice.pdf"));
   // a single file is checked as soon as it is picked
   await expect(page.getByText(/could not be opened|can't be read|couldn.t read/i).first()).toBeVisible({ timeout: 15_000 });
   await page.goto("/invoices");
@@ -368,9 +368,9 @@ test("an unreadable PDF is refused instead of showing made-up figures", async ({
 
 test("a file whose contents don't match its extension is refused", async ({ page }) => {
   await page.goto("/invoices/new");
-  await page.getByLabel("Choose invoice files").setInputFiles({ name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from("<html><script>alert(1)</script></html>") });
+  await page.getByLabel("Choose bill files").setInputFiles({ name: "invoice.pdf", mimeType: "application/pdf", buffer: Buffer.from("<html><script>alert(1)</script></html>") });
   await expect(page.locator("main [role=alert]")).toContainText("contents don't match");
-  await expect(page.getByRole("button", { name: /Read and check \d+ invoice/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Read and check \d+ bill/ })).toHaveCount(0);
 });
 
 test("damaged saved data never bricks the app", async ({ page }) => {
@@ -402,9 +402,9 @@ test("distinct non-Latin vendors stay separate vendors", async ({ page }) => {
   const paste = async (vendor: string, number: string) => {
     await page.goto("/invoices/new");
     await page.getByRole("tab", { name: "Paste text" }).click();
-    await page.getByLabel("Paste invoice text").fill(`Vendor: ${vendor}\nInvoice #: ${number}\nInvoice date: 2026-11-20\nDue date: 2026-12-20\nCurrency: EUR\nMonthly fee | 1 | 10.00 | 10.00\nTotal: 10.00`);
-    await page.getByRole("button", { name: "Check pasted invoice" }).click();
-    await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
+    await page.getByLabel("Paste bill text").fill(`Vendor: ${vendor}\nInvoice #: ${number}\nInvoice date: 2026-11-20\nDue date: 2026-12-20\nCurrency: EUR\nMonthly fee | 1 | 10.00 | 10.00\nTotal: 10.00`);
+    await page.getByRole("button", { name: "Check pasted bill" }).click();
+    await expect(page.getByRole("link", { name: /See what we found|Open bill/ })).toBeVisible({ timeout: 15_000 });
   };
   await paste("株式会社アルファ", "A-1");
   await paste("株式会社ベータ", "A-1");
@@ -417,8 +417,8 @@ test("distinct non-Latin vendors stay separate vendors", async ({ page }) => {
 test("bidi/invisible characters pasted into an invoice are stripped", async ({ page }) => {
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
-  await page.getByLabel("Paste invoice text").fill("Vendor: Acme‮gnirts Ltd\nInvoice #: S-1\nInvoice date: 2026-11-20\nDue date: 2026-12-20\nCurrency: EUR\nItem | 1 | 10.00 | 10.00\nTotal: 10.00");
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  await page.getByLabel("Paste bill text").fill("Vendor: Acme‮gnirts Ltd\nInvoice #: S-1\nInvoice date: 2026-11-20\nDue date: 2026-12-20\nCurrency: EUR\nItem | 1 | 10.00 | 10.00\nTotal: 10.00");
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
   await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 15_000 }); // a single clean bill opens by itself
   const title = page.getByRole("heading", { level: 1 });
   await expect(title).toContainText("Acmegnirts Ltd"); // the reversing control is gone, so the name reads in order
@@ -429,7 +429,7 @@ test("bidi/invisible characters pasted into an invoice are stripped", async ({ p
 test("an oversized CSV is rejected with a clear message", async ({ page }) => {
   await page.goto("/invoices/new");
   const rows = "description,quantity,unit_price\n" + Array.from({ length: 501 }, () => "Item,1,1.00").join("\n");
-  await page.getByLabel("Choose invoice files").setInputFiles({ name: "big.csv", mimeType: "text/csv", buffer: Buffer.from(rows) });
+  await page.getByLabel("Choose bill files").setInputFiles({ name: "big.csv", mimeType: "text/csv", buffer: Buffer.from(rows) });
   // a single file is checked as soon as it is picked
   await expect(page.locator("main [role=alert]")).toContainText("more than 500 line items");
 });
@@ -564,19 +564,19 @@ test("a backup can be downloaded, the data erased, then restored", async ({ page
   await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByText("All data deleted.")).toBeVisible();
-  await expect(page.getByText(/Right now: 0 invoices/)).toBeVisible();
+  await expect(page.getByText(/Right now: 0 bills/)).toBeVisible();
   await page.getByLabel("Choose backup file").setInputFiles(path);
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Replace your data with this backup?" })).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "Replace my data" }).click();
   await expect(page.getByText("Backup restored.")).toBeVisible();
-  await expect(page.getByText(/Right now: 34 invoices/)).toBeVisible();
+  await expect(page.getByText(/Right now: 34 bills/)).toBeVisible();
 });
 
 test("a file that is not a backup is refused and nothing changes", async ({ page }) => {
   await openData(page);
   await page.getByLabel("Choose backup file").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"hello":1}') });
   await expect(page.getByText("not an Overbill backup")).toBeVisible();
-  await expect(page.getByText(/Right now: 34 invoices/)).toBeVisible();
+  await expect(page.getByText(/Right now: 34 bills/)).toBeVisible();
 });
 
 test("one tap on the sample opens a real audit: exact amount first, next steps below the findings", async ({ page }) => {
@@ -685,7 +685,7 @@ test("quick search in the top bar opens the matching invoices", async ({ page })
   await page.keyboard.press("Enter"); // opens search with the word already in it
   await page.getByRole("button", { name: "Search bills for “Stackly”" }).click();
   await expect(page).toHaveURL(/\/invoices$/, { timeout: 20_000 }); // search text is kept out of the address bar
-  await expect(page.getByLabel("Search invoices")).toHaveValue("Stackly");
+  await expect(page.getByLabel("Search bills")).toHaveValue("Stackly");
 });
 
 test("a signed-in person can load sample data from Settings, with a warning if they have their own invoices", async ({ page }) => {
@@ -743,8 +743,8 @@ test("/demo asks before replacing data the person created", async ({ page }) => 
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.locator("#paste").fill(bill({ vendor: "Own Vendor", number: "OW-1", lines: ["Paper | 2 | 10.00"], subtotal: "20.00", tax: "4.20", total: "24.20" }));
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
-  await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
+  await expect(page.getByRole("link", { name: /See what we found|Open bill/ })).toBeVisible({ timeout: 15_000 });
   await page.goto("/demo");
   await expect(page.getByRole("heading", { name: "Replace your data with sample data?" })).toBeVisible({ timeout: 20_000 });
   await expect(page).toHaveURL(/\/demo/); // nothing was replaced by just opening the link
@@ -820,9 +820,9 @@ test("a credit note is matched to a bill, only counts once the user confirms it,
   // Add a credit note by pasting its text.
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
-  await page.getByLabel("Paste invoice text").fill("Document type: Credit note\nVendor: Brightline Telecom\nInvoice #: CN-9001\nInvoice date: 2026-11-20\nDue date: 2026-11-20\nCurrency: EUR\nTax rate: 21%\nCredit for network fee | 1 | 7.50 | 7.50\nSubtotal: 7.50\nTax: 1.58\nTotal: 9.08");
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
-  await page.getByRole("link", { name: /See what we found|Open invoice/ }).click();
+  await page.getByLabel("Paste bill text").fill("Document type: Credit note\nVendor: Brightline Telecom\nInvoice #: CN-9001\nInvoice date: 2026-11-20\nDue date: 2026-11-20\nCurrency: EUR\nTax rate: 21%\nCredit for network fee | 1 | 7.50 | 7.50\nSubtotal: 7.50\nTax: 1.58\nTotal: 9.08");
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
+  await page.getByRole("link", { name: /See what we found|Open bill/ }).click();
 
   // It starts unmatched, with the full amount unaccounted for: issued is not received.
   await expect(page.getByRole("heading", { name: "Where this credit stands" })).toBeVisible();
@@ -868,7 +868,7 @@ test("a messy pasted bill is read, confirmed and checked instead of rejected", a
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.getByRole("button", { name: "A note to myself" }).click();
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
   await expect(page.getByText("What Overbill read")).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => page.getByRole("textbox", { name: /Line \d+ description/ }).evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value).join(" "))).toContain("backup addon");
   await page.getByRole("checkbox", { name: /I checked/ }).check();
@@ -880,7 +880,7 @@ test("a medical bill is highlighted, always confirmed, and held out of the clear
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.locator("#paste").fill("City Hospital\nPatient: J Doe\nInvoice no: H-2291 date 03-11-2026\nConsultation 120,00\nX-ray 80,00\nTotal due 200,00");
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
   await expect(page.getByText("This looks like a medical bill")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("checkbox", { name: /I checked/ }).check();
   // Nothing is filled in for a medical bill: the currency and due date it does not state come from the person.
@@ -925,14 +925,14 @@ test("after the fields are confirmed, a bill with nothing wrong is not left on R
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.locator("#paste").fill("Corner Bakery\nReceipt 2291\n12 Nov 2026\nTotal due: 12.70");
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
   await expect(page.getByText("What Overbill read")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("checkbox", { name: /I checked/ }).check();
   await page.getByRole("button", { name: "Check this bill" }).click();
   await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 15_000 }); // a single clean bill opens by itself
   await expect(page.getByRole("heading", { name: /Corner Bakery/, level: 1 })).toBeVisible();
   await expect(page.getByText("Review needed")).toHaveCount(0);
-  await expect(page.getByText("No findings")).toBeVisible();
+  await expect(page.getByText("Nothing flagged.", { exact: true })).toBeVisible();
 });
 
 test("forensic mode shows telemetry, runs the red team and verifies its own receipt", async ({ page }) => {
@@ -981,7 +981,7 @@ test("what-if sandbox applies and the escalation letter cites evidence", async (
 test("a ZIP of invoices and an email with a billing table are read on the upload page", async ({ page }) => {
   await page.goto("/invoices/new");
   const html = "<p>Invoice number: ZZ-77</p><p>Invoice date: 2026-11-01</p><p>Due date: 2026-12-01</p><p>Currency: EUR</p><table><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr><tr><td>Hosting</td><td>2</td><td>10.00</td><td>20.00</td></tr><tr><td>Total</td><td>20.00</td></tr></table>";
-  await page.getByLabel("Choose invoice files").setInputFiles({ name: "mail.eml", mimeType: "message/rfc822", buffer: Buffer.from(`From: "Zed Hosting" <bill@zed.test>\r\nSubject: Invoice\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${html}`) });
+  await page.getByLabel("Choose bill files").setInputFiles({ name: "mail.eml", mimeType: "message/rfc822", buffer: Buffer.from(`From: "Zed Hosting" <bill@zed.test>\r\nSubject: Invoice\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${html}`) });
   // a single file is checked as soon as it is picked
   await expect(page.getByText(/confirm/i).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("#rv-date")).toHaveValue("2026-11-01");
@@ -999,7 +999,7 @@ test("a ZIP of invoices and an email with a billing table are read on the upload
     v.setUint32(e, 0x06054b50, true); v.setUint16(e + 10, 1, true); v.setUint32(e + 12, 46 + name.length, true); v.setUint32(e + 16, d, true);
     return Array.from(out);
   });
-  await page.getByLabel("Choose invoice files").setInputFiles({ name: "bundle.zip", mimeType: "application/zip", buffer: Buffer.from(zip) });
+  await page.getByLabel("Choose bill files").setInputFiles({ name: "bundle.zip", mimeType: "application/zip", buffer: Buffer.from(zip) });
   await expect(page.getByText("in-zip.csv").first()).toBeVisible();
   await expect(page.getByText(/1 file unpacked on this device/)).toBeVisible();
 });
@@ -1037,5 +1037,5 @@ test("an example chip catches something in one tap and stays out of your own bil
   await page.goto("/invoices/new?example=3&run=1");
   await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 20_000 });
   await expect(page.getByTestId("headline-catch")).toContainText("Possibly overcharged by");
-  await expect(page.getByText("Demo invoice with a fictional vendor and amounts.")).toBeAttached();
+  await expect(page.getByText("Demo bill with a fictional vendor and amounts.")).toBeAttached();
 });

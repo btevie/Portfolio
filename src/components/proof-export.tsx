@@ -50,8 +50,8 @@ function Body({ f, inv }: { f: AuditFinding; inv: Invoice }) {
   return (
     <div className="space-y-3">
       <canvas ref={setCanvas} data-testid="proof-canvas" role="img" aria-label={`${model.vendor}. ${model.title}. Expected ${model.expected}, billed ${model.billed}, difference ${model.difference}. ${model.reference}.`} className="h-auto w-full rounded-xl border border-border bg-white" />
-      {!model.medical && <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={showNumber} onChange={(e) => { setShowNumber(e.target.checked); setStatus(null); }} />Show the invoice number</label>}
-      <p className="text-xs text-muted-foreground">{model.medical ? "This looks like a medical bill, so the provider, invoice number and description are left out. " : "Your name, email and account numbers are masked where Overbill recognises them. "}Look it over before you send it. It is made on this device and not uploaded.</p>
+      {!model.medical && <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={showNumber} onChange={(e) => { setShowNumber(e.target.checked); setStatus(null); }} />Show the bill number</label>}
+      <p className="text-xs text-muted-foreground">{model.medical ? "This looks like a medical bill, so the provider, bill number and description are left out. " : "Your name, email and account numbers are masked where Overbill recognises them. "}Look it over before you send it. It is made on this device and not uploaded.</p>
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" className="min-h-11" onClick={() => void copy()}><Copy className="size-4" aria-hidden />Copy image</Button>
         <Button className="min-h-11" onClick={() => void save()}><Download className="size-4" aria-hidden />Download PNG</Button>

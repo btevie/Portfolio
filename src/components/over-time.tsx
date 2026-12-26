@@ -1,8 +1,10 @@
 "use client";
+import { fmtDate } from "@/lib/format";
 import Link from "next/link";
 import { useMemo } from "react";
 import { Disclosure } from "@/components/ui";
 import { formatMoney } from "@/lib/audit/money";
+import { humanDates } from "@/lib/format";
 import { useAudited } from "@/lib/data/hooks";
 import { actions } from "@/lib/data/store";
 import { liveFindings, longitudinalSignals } from "@/lib/longitudinal";
@@ -19,8 +21,8 @@ export function OverTime({ vendorId }: { vendorId: string }) {
       <ul className="space-y-4 text-sm">{signals.map((s) => (
         <li key={s.id}>
           <p className="font-medium">{s.headline}{s.extra !== "0.00" && <span className="num ml-2 text-warn">{formatMoney(s.extra, s.currency)}</span>}</p>
-          <p className="text-muted-foreground">{s.detail}</p>
-          <p className="flex flex-wrap gap-x-3">{s.invoiceIds.slice(-4).map((id) => { const i = state.invoices.find((x) => x.id === id); return i ? <Link key={id} href={`/invoices/${id}`} className="inline-flex min-h-9 items-center font-medium text-primary hover:underline">{i.number || i.date}</Link> : null; })}</p>
+          <p className="text-muted-foreground">{humanDates(s.detail)}</p>
+          <p className="flex flex-wrap gap-x-3">{s.invoiceIds.slice(-4).map((id) => { const i = state.invoices.find((x) => x.id === id); return i ? <Link key={id} href={`/invoices/${id}`} className="inline-flex min-h-9 items-center font-medium text-primary hover:underline">{i.number || fmtDate(i.date)}</Link> : null; })}</p>
         </li>
       ))}</ul>
       <p className="mt-3 text-xs text-muted-foreground">These totals can overlap with findings on single bills. Do not add them together.</p>
@@ -43,7 +45,7 @@ export function PriceHistoryBills({ vendorId }: { vendorId: string }) {
         <li key={i.id}>
           <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
             <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={excluded} onChange={(e) => actions.setExcludedFromHistory(i.id, e.target.checked)} />
-            <span className="min-w-0"><span className="block">Leave out {i.number || "bill"} · {i.date} · <span className="num">{formatMoney(i.total, i.currency)}</span></span>{reason && <span className="block text-warn">{reason}</span>}</span>
+            <span className="min-w-0"><span className="block">Leave out {i.number || "bill"} · {fmtDate(i.date)} · <span className="num">{formatMoney(i.total, i.currency)}</span></span>{reason && <span className="block text-warn">{reason}</span>}</span>
           </label>
         </li>
       ))}</ul>

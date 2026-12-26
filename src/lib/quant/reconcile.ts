@@ -41,15 +41,15 @@ export function reconcile(txs: BankTx[], invoices: Invoice[], credits: OpenCredi
     const sum = debits.reduce((a, t) => a.plus(D(t.amount)), D(0)), diff = sum.minus(D(bill.total));
     const last = debits[debits.length - 1], base = { invoiceId: bill.id, line: last.line };
     const what = debits.length === 1 ? `${last.amount} was debited on ${last.date}` : `${debits.length} debits totalling ${str2(sum)} (the last on ${last.date}) were taken`;
-    if (diff.gt("0.01")) out.push({ ...base, kind: "overdebit", amount: str2(diff), why: `${what} for invoice ${bill.number}, which totals ${bill.total}.` });
-    if (diff.gte("-0.01") && bill.paymentStatus !== "paid") out.push({ ...base, kind: "paid_but_open", amount: str2(D(bill.total)), why: `Debits up to ${last.date} cover invoice ${bill.number}, but it is not marked paid. Don't pay it again.` });
+    if (diff.gt("0.01")) out.push({ ...base, kind: "overdebit", amount: str2(diff), why: `${what} for bill ${bill.number}, which totals ${bill.total}.` });
+    if (diff.gte("-0.01") && bill.paymentStatus !== "paid") out.push({ ...base, kind: "paid_but_open", amount: str2(D(bill.total)), why: `Debits up to ${last.date} cover bill ${bill.number}, but it is not marked paid. Don't pay it again.` });
     if (diff.abs().gt("0.01")) continue;
     // Paid in full although the same vendor already owed a credit when this bill was issued.
     const c = credits.find((x) => !used.has(x.credit.id) && x.credit.vendorId === bill.vendorId && x.credit.currency === bill.currency && D(x.remaining).gt(0) && (parseISO(x.credit.date) ?? Infinity) <= (parseISO(bill.date) ?? -Infinity));
     if (!c) continue;
     used.add(c.credit.id);
     const amount = D(c.remaining).lt(D(bill.total)) ? D(c.remaining) : D(bill.total);
-    out.push({ ...base, kind: "unapplied_credit", amount: str2(amount), why: `Invoice ${bill.number} was paid in full while credit ${c.credit.number} (${c.remaining} outstanding) had not been applied.` });
+    out.push({ ...base, kind: "unapplied_credit", amount: str2(amount), why: `Bill ${bill.number} was paid in full while credit ${c.credit.number} (${c.remaining} outstanding) had not been applied.` });
   }
   return out;
 }

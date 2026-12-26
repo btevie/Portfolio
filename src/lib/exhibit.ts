@@ -1,3 +1,4 @@
+import { humanDates } from "./format";
 import { hash53 } from "./audit/fast-path";
 import { exactTotals, footerText, type TotalInput } from "./dossier-footer";
 import { matcher, maskText, privateTerms } from "./redact";
@@ -22,7 +23,7 @@ export function writer(state?: AppState, redact = false, terms?: string[]): Writ
   // A server has no app state: it is handed only the words to mask.
   const hidden = redact ? (terms ?? (state ? privateTerms(state) : null)) : null;
   const res = hidden ? matcher(hidden) : null;
-  const e = (s: string) => (res ? maskText(s, res) : s).replace(/[&<>"']/g, (c) => ESC[c]!);
+  const e = (s: string) => humanDates(res ? maskText(s, res) : s).replace(/[&<>"']/g, (c) => ESC[c]!);
   const table: Writer["table"] = (head, rows, opts) => {
     const num = new Set(opts?.numeric ?? []);
     const cell = (tag: string, c: string, i: number) => `<${tag}${num.has(i) ? ' class="n"' : ""}>${e(c)}</${tag}>`;

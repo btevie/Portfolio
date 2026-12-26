@@ -156,7 +156,7 @@ export function compareToHistory(inv: Invoice, ctx: AuditContext): HistoricalCom
   const ignored = variable && !seasonal ? window6.length - kept.length : 0;
   const baseline = !variable ? previous : seasonal ? avg(withoutOutliers(window6.map((p) => net(p).div(season!.get(p.date.slice(5, 7))!))))!.times(here).toDecimalPlaces(2) : avg(kept);
   const periodNote = restated && period ? `${restated} earlier bill${restated === 1 ? " was" : "s were"} restated for a ${period.days}-day billing period before comparing.` : undefined;
-  const baselineLabel = variable && seasonal ? "rolling 6-month average, adjusted for the season" : variable ? `rolling 6-month average${ignored ? ` (${ignored} outlier${ignored === 1 ? "" : "s"} ignored)` : ""}` : "previous invoice";
+  const baselineLabel = variable && seasonal ? "rolling 6-month average, adjusted for the season" : variable ? `rolling 6-month average${ignored ? ` (${ignored} outlier${ignored === 1 ? "" : "s"} ignored)` : ""}` : "previous bill";
   const reliable = prior.length >= ctx.config.minHistory;
   const absDiff = baseline ? current.minus(baseline) : null;
   return {

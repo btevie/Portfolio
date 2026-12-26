@@ -42,7 +42,7 @@ export function centCheck(i: Invoice): { lines: { description: string; computed:
 }
 
 function timeline({ invoice: i, findings, allFindings = findings, decisions = {}, reasons = {}, cases }: BundleInput): string[][] {
-  const rows: string[][] = [[i.date, "Invoice dated"], [i.dueDate, "Payment due"]];
+  const rows: string[][] = [[i.date, "Bill dated"], [i.dueDate, "Payment due"]];
   for (const [k, e] of Object.entries(i.edits ?? {})) rows.push([e.at, `Figure corrected by hand (${k.startsWith("line:") ? "a line" : k}): ${e.from} → ${e.to}`]);
   for (const f of allFindings) { const d = decisions[f.id]; if (d && d !== "open") rows.push(["", `Finding “${f.title}” marked ${d}${reasons[f.id] ? `: ${reasons[f.id]}` : ""}`]); }
   for (const c of cases) {
@@ -64,7 +64,7 @@ export function evidenceBundleHtml(input: BundleInput, now = new Date(), opts: B
   const prior = history.filter((o) => o.id !== i.id && o.vendorId === i.vendorId && o.currency === i.currency && !o.isCredit && o.date <= i.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12);
   const edits = Object.entries(i.edits ?? {}).map(([k, ed]) => [k.replace(/^line:(.+):/, (_, id) => `${i.lineItems.find((l) => l.id === id)?.description ?? "line"}: `), ed.from, ed.to, ed.at]);
   const caseRows = cases.flatMap((c) => [...(c.notes ? [[c.createdAt, c.title, c.notes]] : []), ...(c.events ?? []).filter((ev) => ev.kind !== "status").map((ev) => [ev.date ?? dayOf(ev.at), c.title, `${ev.text}${ev.amount ? ` (${m(ev.amount)})` : ""}${ev.reference ? `, ref ${ev.reference}` : ""}`])]);
-  const amounts: [string, string][] = [["Invoice total", m(i.total)], ...(i.paidAmount ? [["Already paid", m(i.paidAmount)], ["Held", m(balanceDue(i))]] as [string, string][] : []),
+  const amounts: [string, string][] = [["Bill total", m(i.total)], ...(i.paidAmount ? [["Already paid", m(i.paidAmount)], ["Held", m(balanceDue(i))]] as [string, string][] : []),
     ...(i.fx ? [[`Total in ${i.fx.to} (rate ${i.fx.rate} pinned ${i.fx.date})`, formatMoney(converted(i.total, i.fx), i.fx.to)]] as [string, string][] : [])];
   const flagged = findings.map((f, n) => `<h3>${n + 1}. ${e(f.title)}</h3><p>${e(f.explanation)}</p>${table(["Expected", "Billed", "Difference", "At stake"], [[f.expected, f.actual, f.difference, m(f.amountAtRisk)]], { numeric: [0, 1, 2, 3] })}<ul>${filled(f.evidence).map((x) => `<li>${e(x)}</li>`).join("")}</ul>${(opts.sources?.[f.id] ?? []).length ? `<p class="src">Where to check it: ${(opts.sources![f.id]).map(e).join(" · ")}</p>` : ""}<p class="s">${e(f.confidence)} confidence: ${e(f.confidenceReason)} ${e(f.uncertainty)}</p>${reasons[f.id] ? `<p>My note: ${e(reasons[f.id])}</p>` : ""}`).join("") || "<p>No open findings.</p>";
   const sections: ExhibitSection[] = [
@@ -79,8 +79,8 @@ export function evidenceBundleHtml(input: BundleInput, now = new Date(), opts: B
     ...(edits.length ? [{ title: "Figures I corrected by hand", body: table(["Field", "As read", "Corrected to", "On"], edits) }] : []),
   ];
   return exhibitHtml({
-    title: i.number.trim() ? `Evidence summary: invoice ${i.number}` : "Evidence summary", subtitle: `${i.vendorName} · dated ${i.date}`, now, w, redacted: w.redacted, sections,
-    totals: [{ label: "Invoice total", currency: i.currency, amount: i.total }, ...findings.filter((f) => !D(f.amountAtRisk).isZero()).map((f) => ({ label: "Flagged (can overlap)", currency: i.currency, amount: f.amountAtRisk }))],
+    title: i.number.trim() ? `Evidence summary: bill ${i.number}` : "Evidence summary", subtitle: `${i.vendorName} · dated ${i.date}`, now, w, redacted: w.redacted, sections,
+    totals: [{ label: "Bill total", currency: i.currency, amount: i.total }, ...findings.filter((f) => !D(f.amountAtRisk).isZero()).map((f) => ({ label: "Flagged (can overlap)", currency: i.currency, amount: f.amountAtRisk }))],
     lead: table(["Amounts", ""], [...amounts, ["Sum of the amounts flagged below (they can overlap)", m(findings.reduce((a, f) => a.plus(D(f.amountAtRisk)), D(0)).toFixed(2))]], { numeric: [1] }),
     note: "Findings come from automated checks and are not confirmed errors unless I say so.",
   });

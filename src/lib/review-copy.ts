@@ -16,7 +16,7 @@ import type { AppState, AuditFinding, Invoice } from "./types";
  * if any survives, no file is made.
  */
 export const REVIEW_COPY_KIND = "overbill-review-copy";
-export const REVIEW_COPY_NOTICE = "REVIEW COPY. Read only. Not a backup: it cannot be imported or used to restore anything. Names, contact details, account numbers and invoice numbers were masked. Figures are exactly as saved on the day shown.";
+export const REVIEW_COPY_NOTICE = "REVIEW COPY. Read only. Not a backup: it cannot be imported or used to restore anything. Names, contact details, account numbers and bill numbers were masked. Figures are exactly as saved on the day shown.";
 
 export interface ReviewLine { description: string; quantity: string; unitPrice: string; total: string; kind: string; taxRate?: string }
 export interface ReviewBill {

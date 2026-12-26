@@ -59,7 +59,7 @@ export function VendorAliases({ vendor }: { vendor: Vendor }) {
   return (
     <section aria-label="Other names for this vendor" className="mb-5 rounded-xl bg-card px-4 py-3 ring-1 ring-line" data-testid="vendor-aliases">
       <h2 className="flex items-center gap-2 text-sm font-semibold"><GitMerge className="size-4" aria-hidden />Also known as</h2>
-      <p className="mt-0.5 text-xs text-muted-foreground">A card statement may show a different name than the invoice. Link it here and bills under that name join this vendor&apos;s price history, billing pattern and duplicate checks.</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">A card statement may show a different name than the bill. Link it here and bills under that name join this vendor&apos;s price history, billing pattern and duplicate checks.</p>
       {(vendor.aliases?.length ?? 0) > 0 && (
         <ul className="mt-2 flex flex-wrap gap-2">
           {vendor.aliases!.map((a) => <li key={a} className="flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-xs"><span>{a}</span><button type="button" aria-label={`Unlink ${a}`} className="grid size-5 place-items-center rounded-full hover:bg-line" onClick={() => actions.removeVendorAlias(vendor.id, a)}><X className="size-3" aria-hidden /></button></li>)}

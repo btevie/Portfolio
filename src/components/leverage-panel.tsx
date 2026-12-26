@@ -1,4 +1,5 @@
 "use client";
+import { fmtDate } from "@/lib/format";
 import { senderName } from "@/lib/sender";
 import { useEffect, useMemo, useState } from "react";
 import { actions } from "@/lib/data/store";
@@ -47,7 +48,7 @@ function ContractScanCard({ vendor }: { vendor: Vendor }) {
     const patch = contractPatch(scan);
     if (!Object.keys(patch).length) return setMsg("Nothing to save: no renewal date, notice or cap was found.");
     actions.updateVendor(vendor.id, { contract: { ...vendor.contract, ...patch } });
-    setMsg(`Saved to the contract${patch.renewalDate ? `: renewal ${patch.renewalDate}${scan.cancelBy ? `, cancel by ${scan.cancelBy}` : ""}` : ""}. The renewal countdown now uses it.`);
+    setMsg(`Saved to the contract${patch.renewalDate ? `: renewal ${fmtDate(patch.renewalDate)}${scan.cancelBy ? `, cancel by ${fmtDate(scan.cancelBy)}` : ""}` : ""}. The renewal countdown now uses it.`);
   };
   return (
     <Disclosure title="Contract and terms scanner" subtitle="Paste the terms: lock-in, auto-renewal, notice, exit fee and price-rise clauses">
@@ -58,7 +59,7 @@ function ContractScanCard({ vendor }: { vendor: Vendor }) {
           <div className="space-y-3 text-sm">
             <ul className="space-y-2">{scan.gotchas.map((g) => <li key={g.id}><Pill tone={g.severity === "high" ? "bad" : "warn"}>{g.severity}</Pill> <span className="font-medium">{g.title}</span><span className="block text-xs text-muted-foreground">{g.detail}</span></li>)}</ul>
             <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-              {scan.renewalDate && <><dt className="text-muted-foreground">Renewal date</dt><dd className="num">{scan.renewalDate}</dd></>}
+              {scan.renewalDate && <><dt className="text-muted-foreground">Renewal date</dt><dd className="num">{fmtDate(scan.renewalDate)}</dd></>}
               {scan.cancelBy && <><dt className="text-muted-foreground">Cancel by</dt><dd className="num font-semibold">{scan.cancelBy}</dd></>}
               {scan.lockInMonths && <><dt className="text-muted-foreground">Lock-in</dt><dd>{scan.lockInMonths.value} months</dd></>}
               {et && <><dt className="text-muted-foreground">Leaving early today</dt><dd className="num">{(() => { const c = earlyTerminationCents(et, monthly, left); return c === null ? "needs a monthly fee" : `${money(c, state.settings.currency)} (${left} months left)`; })()}</dd></>}
@@ -204,8 +205,8 @@ export function InvoiceVat({ inv }: { inv: Invoice }) {
         {supplier && findings.length === 0 && <p>No VAT problems found from the rates and VAT ID you gave. A VAT ID is only checked for its format, not against the official register.</p>}
         <ul className="space-y-2">{findings.map((f) => <li key={f.id}><span className="font-medium">{f.title}</span>{f.atRiskCents > 0 && <span className="num ml-2 font-semibold">{money(f.atRiskCents, inv.currency)}</span>}<span className="block text-xs text-muted-foreground">{f.detail}</span></li>)}</ul>
         {req && !("error" in req) && <div className="space-y-2">
-          <textarea readOnly aria-label="Corrected invoice and VAT credit note request" className={`${fieldClass} h-56 py-2 font-mono text-xs`} value={`Subject: ${req.subject}\n\n${req.body}`} />
-          <div className="flex flex-wrap gap-2"><Button onClick={() => { void copySensitive(`Subject: ${req.subject}\n\n${req.body}`); setCopied(true); }}>{copied ? "Copied" : "Copy request"}</Button><Button onClick={() => { void logMilestone({ kind: "dispute_sent", vendorId: inv.vendorId, invoiceId: inv.id, summary: `Asked for a corrected invoice and a VAT credit note of ${money(req.creditCents, inv.currency)}`, amountCents: req.creditCents, currency: inv.currency }); }}>Log as sent</Button></div>
+          <textarea readOnly aria-label="Corrected bill and VAT credit note request" className={`${fieldClass} h-56 py-2 font-mono text-xs`} value={`Subject: ${req.subject}\n\n${req.body}`} />
+          <div className="flex flex-wrap gap-2"><Button onClick={() => { void copySensitive(`Subject: ${req.subject}\n\n${req.body}`); setCopied(true); }}>{copied ? "Copied" : "Copy request"}</Button><Button onClick={() => { void logMilestone({ kind: "dispute_sent", vendorId: inv.vendorId, invoiceId: inv.id, summary: `Asked for a corrected bill and a VAT credit note of ${money(req.creditCents, inv.currency)}`, amountCents: req.creditCents, currency: inv.currency }); }}>Log as sent</Button></div>
         </div>}
       </div>
     </Disclosure>

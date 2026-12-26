@@ -109,13 +109,13 @@ function SortMenu({ value, onChange }: { value: keyof typeof SORTS; onChange: (v
   }, [open]);
   return (
     <div ref={ref} className="relative shrink-0">
-        <button type="button" aria-label="Sort invoices" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        <button type="button" aria-label="Sort bills" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
         className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-muted px-3 text-sm font-medium outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring active:scale-95">
         <ArrowUpDown className="size-4 text-muted-foreground" aria-hidden /><span className="max-sm:sr-only">{SORTS[value]}</span><ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       <AnimatePresence>
         {open && (
-          <motion.ul role="listbox" aria-label="Sort invoices" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }} transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
+          <motion.ul role="listbox" aria-label="Sort bills" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }} transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
             className="absolute top-full right-0 z-30 mt-2 w-44 origin-top-right overflow-hidden rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-border">
             {Object.entries(SORTS).map(([key, label]) => (
               <li key={key} role="option" aria-selected={key === value}>
@@ -341,7 +341,7 @@ export function InvoiceList() {
             <BillHealth clear={counts.clear} review={counts.attention - counts.overdue} overdue={counts.overdue} stake={stake.top ? formatMoney(stake.top[1], stake.top[0]) : null} split={split} others={stake.others} onReview={() => set("status", "attention")} />
           </div>
 
-          <section aria-label="Invoice register" className={cn(card, "p-5 sm:p-6")}>
+          <section aria-label="Bill register" className={cn(card, "p-5 sm:p-6")}>
             <div className="mb-4 flex min-h-11 flex-wrap items-start justify-between gap-2">
             <h2 className="font-heading text-base font-semibold leading-5">Bill register</h2>
             <div data-no-print className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -353,14 +353,14 @@ export function InvoiceList() {
               <div className="relative min-w-0 flex-1 -translate-y-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <DissolveGhost text={dissolve.ghost} className="right-10 left-10" />
-                <input aria-label="Search invoices" type="search" enterKeyHint="search" placeholder="Search" value={q} onChange={(event) => setQ(event.target.value)} className="h-11 w-full min-w-0 rounded-full bg-muted pr-10 pl-10 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden" />
+                <input aria-label="Search bills" type="search" enterKeyHint="search" placeholder="Search" value={q} onChange={(event) => setQ(event.target.value)} className="h-11 w-full min-w-0 rounded-full bg-muted pr-10 pl-10 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden" />
                 {q && <button type="button" onClick={dissolve.clear} aria-label="Clear search" className="absolute top-1/2 right-0.5 grid size-9 -translate-y-1/2 place-items-center rounded-full text-muted-foreground active:scale-90"><X className="size-4" aria-hidden /></button>}
               </div>
               <span className="hidden sm:contents"><SortMenu value={sort} onChange={(v) => set("sort", v)} /></span>
               <button type="button" data-filter-focus aria-expanded={filtersOpen} aria-controls="more-filters" onClick={() => setFiltersShown(!filtersOpen)} className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-muted px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"><SlidersHorizontal className="size-4" aria-hidden />Filter</button>
             </div>
 
-            <div role="group" aria-label="Filter invoices by status" className="mt-3 flex flex-wrap gap-2">
+            <div role="group" aria-label="Filter bills by status" className="mt-3 flex flex-wrap gap-2">
               {FILTERS.filter((f) => f.value === "all" || f.value === "attention" || (filtersOpen && (f.value !== "credits" || counts.credits > 0))).map((f) => {
                 const active = status === f.value;
                 return (
@@ -417,7 +417,7 @@ export function InvoiceList() {
                   {groups.map((g) => (
                     <div key={g.label || "all"}>
                       {g.label && <div className="mb-2 flex items-center justify-between rounded-lg bg-muted px-3.5 py-2.5 text-xs text-muted-foreground"><span>{g.label}</span><span className="num">{monthCounts.get(g.label) ?? g.items.length} {(monthCounts.get(g.label) ?? g.items.length) === 1 ? "invoice" : "invoices"}</span></div>}
-                      <ul aria-label={g.label ? `Invoices, ${g.label}` : "Invoices"}>
+                      <ul aria-label={g.label ? `Bills, ${g.label}` : "Invoices"}>
                         {g.items.map(({ invoice, classification, finding, amountAtRisk, hidden, i }) => (
                           <MotionItem key={invoice.id} i={i}>
                             <div className="flex items-center gap-1">
@@ -457,7 +457,7 @@ export function InvoiceList() {
 
               <div className="hidden overflow-x-auto md:block print:block print:overflow-visible">
                 <table className="w-full min-w-[720px] text-sm print:min-w-0">
-                  <caption className="sr-only">Invoices and audit results</caption>
+                  <caption className="sr-only">Bills and audit results</caption>
                   <thead className="text-left text-xs text-muted-foreground"><tr>{sel.on && <th scope="col" data-no-print className="w-11"><span className="sr-only">Select</span></th>}<th scope="col" className="px-5 pt-4 pb-2 font-medium">Invoice</th><th scope="col" className="px-3 pt-4 pb-2 font-medium">Finding</th><th scope="col" className="px-3 pt-4 pb-2 text-right font-medium">Total</th><th scope="col" className="px-5 pt-4 pb-2 font-medium">Result</th></tr></thead>
                   <tbody className="divide-y divide-line">
                     {pageRows.map(({ invoice, classification, finding, amountAtRisk, hidden }, i) => (

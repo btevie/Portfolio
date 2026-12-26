@@ -38,8 +38,8 @@ export function MirrorRestore() {
     <div role="alert" className="fixed inset-x-3 bottom-24 z-50 mx-auto flex max-w-md items-start gap-3 rounded-xl bg-card p-4 shadow-lg ring-1 ring-border lg:bottom-6">
       <DatabaseBackup className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
       <div className="min-w-0 flex-1 text-sm">
-        <p className="font-semibold">Your saved invoices were found</p>
-        <p className="mt-0.5 text-muted-foreground">This browser cleared the main copy of your data, but a backup copy with {saved.invoices} invoice{saved.invoices === 1 ? "" : "s"} is still here.</p>
+        <p className="font-semibold">Your saved bills were found</p>
+        <p className="mt-0.5 text-muted-foreground">This browser cleared the main copy of your data, but a backup copy with {saved.invoices} bill{saved.invoices === 1 ? "" : "s"} is still here.</p>
         <div className="mt-3 flex gap-2"><Button variant="primary" size="sm" onClick={() => {
           // Check again: if new data was saved since the offer appeared, restoring would silently replace it.
           if (!hasOwnData(getSnapshotState()) && !mainCopyHasPersonalData()) actions.restore(saved.json);

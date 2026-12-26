@@ -69,11 +69,11 @@ export function Card({ className, children, interactive, onPointerMove, ...p }: 
   return <ShCard className={cn("gap-0 py-0", interactive && "squish spotlight cursor-pointer hover:bg-muted/40 active:bg-muted/60", className)} onPointerMove={interactive ? (e) => { trackSpotlight(e); onPointerMove?.(e); } : onPointerMove} {...p}>{children}</ShCard>;
 }
 
-/** Number that rolls to its value with a spring (useSpring) on mount and on every change. Tabular digits keep it from jittering; reduced motion jumps straight to the value. */
+/** Number that rolls with a spring when its value changes while on screen. Tabular digits keep it from jittering; reduced motion jumps straight to the value. */
 export function CountUp({ value, format = (n) => String(Math.round(n)), className }: { value: number; format?: (n: number) => string; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const reduce = useStill();
-  const spring = useSpring(value * 0.7, { stiffness: 140, damping: 24, restDelta: 0.001 }); // starts near the real value so a slow load never flashes a misleading 0
+  const spring = useSpring(value, { stiffness: 140, damping: 24, restDelta: 0.001 }); // starts at the value: opening a screen is not a change
   useMotionValueEvent(spring, "change", (v) => { if (ref.current) ref.current.textContent = format(v); });
   useEffect(() => {
     if (reduce) { spring.jump(value); if (ref.current) ref.current.textContent = format(value); } else spring.set(value);
@@ -228,7 +228,7 @@ export function EmptyState({ title, children, action, compact }: { icon: LucideI
    - Clear: nothing found
    Confirmed errors and recovered money are shown with <Pill tone="ok"> / the recovery status, not these badges. */
 const CLASS_META: Record<Classification, { label: string; hint: string; cls: string; Icon: LucideIcon }> = {
-  CLEAR: { label: "Nothing flagged", hint: "Our checks found nothing unusual. This is not a guarantee the invoice is correct", cls: "border-ok-line bg-ok-bg text-ok", Icon: CheckCircle2 },
+  CLEAR: { label: "Nothing flagged", hint: "Our checks found nothing unusual. This is not a guarantee the bill is correct", cls: "border-ok-line bg-ok-bg text-ok", Icon: CheckCircle2 },
   REVIEW_NEEDED: { label: "Review needed", hint: "Possible problem, not confirmed", cls: "border-warn-line bg-warn-bg text-warn", Icon: AlertTriangle },
   LIKELY_ERROR: { label: "Likely error", hint: "Strong evidence, but unconfirmed until you decide", cls: "border-bad-line bg-bad-bg text-bad", Icon: ShieldAlert },
 };

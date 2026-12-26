@@ -65,9 +65,9 @@ export function settle(input: { invoices: Invoice[]; payments: Payment[]; credit
         if (sets.length > 1) break;
       }
       if (sets.length === 1) { targets = sets[0]; inferred = true; }
-      else if (sets.length > 1) { outcomes.push({ paymentId: p.id, class: "ambiguous", gross: fmt(gross), allocated: "0.00", unallocated: fmt(gross), fee: fmt(stated), shortfall: "0.00", excessFee: "0.00", invoiceIds: [], inferred: false, note: "More than one set of bills adds up to this payment and it names no invoice. Nothing was allocated." }); continue; }
+      else if (sets.length > 1) { outcomes.push({ paymentId: p.id, class: "ambiguous", gross: fmt(gross), allocated: "0.00", unallocated: fmt(gross), fee: fmt(stated), shortfall: "0.00", excessFee: "0.00", invoiceIds: [], inferred: false, note: "More than one set of bills adds up to this payment and it names no bill. Nothing was allocated." }); continue; }
     }
-    if (!targets.length) { outcomes.push({ paymentId: p.id, class: "unmatched", gross: fmt(gross), allocated: "0.00", unallocated: fmt(gross), fee: fmt(stated), shortfall: "0.00", excessFee: "0.00", invoiceIds: [], inferred: false, note: refs.length ? "No saved bill matches the invoice numbers on this payment." : "No open bill of this vendor fits this payment." }); continue; }
+    if (!targets.length) { outcomes.push({ paymentId: p.id, class: "unmatched", gross: fmt(gross), allocated: "0.00", unallocated: fmt(gross), fee: fmt(stated), shortfall: "0.00", excessFee: "0.00", invoiceIds: [], inferred: false, note: refs.length ? "No saved bill matches the bill numbers on this payment." : "No open bill of this vendor fits this payment." }); continue; }
 
     // Fill the targets in the order named (or oldest due first when inferred). Cash goes first; the stated fee settles what cash cannot.
     let pool = gross, cashLeft = cash, shortAfter = D(0);

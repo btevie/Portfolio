@@ -41,13 +41,13 @@ import { DEFAULT_CONFIG, SENSITIVITY_SCALE, type AuditConfig, type AuditContext,
 
 export const RULES: (AuditRule & { run: Rule })[] = deepFreeze([
   { id: "arithmetic", name: "Arithmetic", description: "Quantity × price, line sums and subtotal − discounts + tax + fees = total, with rounding tolerance.", run: arithmeticRule },
-  { id: "tax", name: "Tax", description: "Tax amount against the stated rate(s); supports several rates on one invoice.", run: taxRule },
-  { id: "duplicate_invoice", name: "Duplicate invoices", description: "Exact duplicates and suspicious near-duplicates by vendor, number, total and date.", run: duplicateInvoiceRule },
+  { id: "tax", name: "Tax", description: "Tax amount against the stated rate(s); supports several rates on one bill.", run: taxRule },
+  { id: "duplicate_invoice", name: "Duplicate bills", description: "Exact duplicates and suspicious near-duplicates by vendor, number, total and date.", run: duplicateInvoiceRule },
   { id: "duplicate_line", name: "Duplicate line items", description: "Identical repeated lines (same description, quantity and price).", run: duplicateLineRule },
-  { id: "dates", name: "Dates & terms", description: "Invalid ranges, due before invoice date, future dates, changed payment terms.", run: datesRule },
+  { id: "dates", name: "Dates & terms", description: "Invalid ranges, due before bill date, future dates, changed payment terms.", run: datesRule },
   { id: "price_history", name: "Price history", description: "Compares against previous, average, 3- and 6-month baselines with configurable thresholds.", run: priceHistoryRule },
   { id: "contract_rate", name: "Contract rates", description: "Line prices against rates and expected amounts you entered.", run: contractRateRule },
-  { id: "unexpected_fee", name: "Unexpected fees", description: "Fee lines that never appeared on this vendor's earlier invoices.", run: unexpectedFeeRule },
+  { id: "unexpected_fee", name: "Unexpected fees", description: "Fee lines that never appeared on this vendor's earlier bills.", run: unexpectedFeeRule },
 ]);
 
 export const RULE_META: AuditRule[] = RULES.map(({ id, name, description }) => ({ id, name, description }));

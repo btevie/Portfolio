@@ -1,4 +1,5 @@
 "use client";
+import { fmtDate } from "@/lib/format";
 import { useMemo } from "react";
 import Link from "next/link";
 import { formatMoney } from "@/lib/audit/money";
@@ -23,7 +24,7 @@ export function ExpectedBillsPanel({ period, onPeriod }: { period: string; onPer
             {rows.map((r) => (
               <li key={`${r.vendorId}|${r.currency}`} className="flex flex-wrap items-start justify-between gap-2 py-2 text-sm">
                 <div className="min-w-0"><Link href={vendorHref(r.vendorId)} className="font-medium text-primary hover:underline">{r.vendorName}</Link><p className="text-xs text-muted-foreground">{r.basis}</p></div>
-                <div className="num text-right"><p>{r.daysLate > 0 ? `${r.daysLate} day${r.daysLate === 1 ? "" : "s"} late` : `due ${r.expectedOn}`}</p><p className="text-xs text-muted-foreground">usually {formatMoney(r.typicalAmount, r.currency)}</p>{r.confidence === "medium" && <Pill>fewer bills to go on</Pill>}</div>
+                <div className="num text-right"><p>{r.daysLate > 0 ? `${r.daysLate} day${r.daysLate === 1 ? "" : "s"} late` : `due ${fmtDate(r.expectedOn)}`}</p><p className="text-xs text-muted-foreground">usually {formatMoney(r.typicalAmount, r.currency)}</p>{r.confidence === "medium" && <Pill>fewer bills to go on</Pill>}</div>
               </li>
             ))}
           </ul>

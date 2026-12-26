@@ -26,7 +26,7 @@ export const AttentionPill = ({ value }: { value: VendorInsight["attention"] }) 
 
 /** Signed % with an icon so direction is never colour-only. */
 export function ChangeFigure({ pct, className }: { pct: number | null; limit?: number; className?: string }) {
-  if (pct === null) return <span className={cn("text-muted-foreground", className)} title="Needs at least one earlier invoice in the same currency">—</span>;
+  if (pct === null) return <span className={cn("text-muted-foreground", className)} title="Needs at least one earlier bill in the same currency">—</span>;
   const Icon = pct >= 1 ? ArrowUpRight : pct <= -1 ? ArrowDownRight : Minus;
   const tone = pct > 0 ? "border-bad-line bg-bad-bg text-bad" : pct < 0 ? "border-ok-line bg-ok-bg text-ok" : "border-border bg-secondary text-muted-foreground";
   return (
@@ -48,7 +48,7 @@ export function Spark({ values, currency, tone }: { values: number[]; currency: 
   const stroke = tone === "up" ? "#991b1b" : tone === "down" ? "#166534" : "#64748b";
   const f = (n: number) => new Intl.NumberFormat("en-IE", { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" className="shrink-0" aria-label={`Last ${v.length} invoice totals, ${f(v[0])} to ${f(v[v.length - 1])}, range ${f(min)} to ${f(max)}`}>
+    <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" className="shrink-0" aria-label={`Last ${v.length} bill totals, ${f(v[0])} to ${f(v[v.length - 1])}, range ${f(min)} to ${f(max)}`}>
       <motion.polyline points={v.map((n, i) => `${x(i)},${y(n)}`).join(" ")} fill="none" stroke={stroke} strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round"
         initial={reduce ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.7, ease: "easeOut" }} />
       <motion.circle cx={x(v.length - 1)} cy={y(v[v.length - 1])} r="3" fill={stroke} stroke="#fff" strokeWidth="1.5"

@@ -55,7 +55,7 @@ export function receiptText(inv: Invoice): string {
   const m = (v: string) => formatMoney(v, inv.currency);
   return [
     inv.vendorName,
-    `Invoice ${inv.number || "(no number)"}`,
+    `Bill ${inv.number || "(no number)"}`,
     `Dated ${inv.date}, due ${inv.dueDate}`,
     "",
     ...inv.lineItems.map((l) => `${l.description} | ${l.quantity} x ${m(l.unitPrice)} | ${m(l.total)}`),
@@ -139,7 +139,7 @@ export function chipCounts(rows: ChipFacts[], active: readonly ChipId[]): Record
 
 export interface DiffRow { label: string; before: string; after: string; money: boolean }
 
-const FIELD: Record<string, string> = { vendorName: "Vendor", number: "Invoice number", date: "Invoice date", dueDate: "Due date", taxAmount: "Tax", total: "Total" };
+const FIELD: Record<string, string> = { vendorName: "Vendor", number: "Bill number", date: "Bill date", dueDate: "Due date", taxAmount: "Tax", total: "Total" };
 
 /** Hand corrections: what was first read against what the bill says now. */
 export function correctionDiff(inv: Invoice): DiffRow[] {

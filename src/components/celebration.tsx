@@ -45,13 +45,13 @@ export function Celebration() {
   }, []);
   return (
     <>
-      {c && !reduce && (c.kind === "win" || c.kind === "catch") && <Burst key={c.id} big={c.kind === "win"} />}
+      {c && !reduce && c.kind === "win" && <Burst key={c.id} big={c.kind === "win"} />}
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-16 z-[70] flex justify-center px-4 lg:top-6">
         <AnimatePresence>
           {c?.message && (
             <motion.p key={c.id} initial={{ opacity: 0, y: -16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ type: "spring", stiffness: 420, damping: 26 }}
               className={cn("inline-flex items-center gap-2 rounded-full border bg-card px-4 py-2.5 text-sm font-semibold shadow-lg shadow-primary/20", c.kind === "alert" ? "border-bad-line text-bad" : c.kind === "step" ? "border-border text-foreground" : "border-ok-line text-ok")}>
-              {c.kind === "win" || c.kind === "catch" ? <Owl size={28} mood="win" /> : c.kind === "alert" ? <Owl size={28} mood="alert" /> : <ShieldCheck className="size-4" aria-hidden />}<span className="num">{c.message}</span>
+              {c.kind === "win" ? <Owl size={28} mood="win" /> : c.kind === "catch" ? <Owl size={28} mood="still" /> : c.kind === "alert" ? <Owl size={28} mood="alert" /> : <ShieldCheck className="size-4" aria-hidden />}<span className="num">{c.message}</span>
             </motion.p>
           )}
         </AnimatePresence>

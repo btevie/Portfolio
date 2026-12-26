@@ -93,12 +93,12 @@ function decompose(latest: Invoice, prior: Invoice[], variable: boolean): Change
   const latestTax = r1.times(100).toDecimalPlaces(1).toNumber();
 
   const all: ChangeComponent[] = [
-    { kind: "rate", label: "Unit price", amount: gross(rate), detail: rateLines.join(" · ") || "Price per unit vs earlier invoices." },
-    { kind: "volume", label: variable ? "Usage or quantity" : "Quantity or items", amount: gross(volume), detail: "More or fewer units, or lines that weren't on earlier invoices." },
+    { kind: "rate", label: "Unit price", amount: gross(rate), detail: rateLines.join(" · ") || "Price per unit vs earlier bills." },
+    { kind: "volume", label: variable ? "Usage or quantity" : "Quantity or items", amount: gross(volume), detail: "More or fewer units, or lines that weren't on earlier bills." },
     { kind: "mismatch", label: "Line total ≠ qty × price", amount: gross(mismatch), detail: "A printed line total differs from quantity × unit price." },
     { kind: "fees", label: "Fees", amount: gross(fees), detail: "Fee lines that are new or higher than usual." },
-    { kind: "taxRate", label: "Tax rate", amount: taxRate, detail: `Effective tax ${latestTax}% vs ${usualTax.toFixed(1)}% on earlier invoices.` },
-    { kind: "other", label: "Unreconciled", amount: other, detail: "Part of the stated total that none of the invoice lines explain." },
+    { kind: "taxRate", label: "Tax rate", amount: taxRate, detail: `Effective tax ${latestTax}% vs ${usualTax.toFixed(1)}% on earlier bills.` },
+    { kind: "other", label: "Unreconciled", amount: other, detail: "Part of the stated total that none of the bill lines explain." },
   ];
   return all.filter((c) => c.amount.abs().gte(EPS)).map((c) => ({ ...c, amount: round2(c.amount) }));
 }
@@ -106,17 +106,17 @@ function decompose(latest: Invoice, prior: Invoice[], variable: boolean): Change
 function verdictFor(i: { pct: number | null; limit: number; components: ChangeComponent[]; variable: boolean; typical: Decimal | null; cur: Currency; priorCount: number }): Verdict | null {
   const { pct, limit, components, variable, priorCount } = i;
   if (pct === null || priorCount < 1) return null;
-  if (Math.abs(pct) < 1) return { tone: "ok", headline: "In line with usual", body: "The latest invoice is within 1% of this vendor's typical total." };
+  if (Math.abs(pct) < 1) return { tone: "ok", headline: "In line with usual", body: "The latest bill is within 1% of this vendor's typical total." };
   const top = [...components].sort((a, b) => b.amount.abs().comparedTo(a.amount.abs()))[0];
   const up = pct > 0;
   const lead = top?.kind;
   const body =
-    lead === "rate" ? "The unit price is different from earlier invoices. That fits a rate change — check whether you were notified or agreed to it. It isn't an error unless it breaks your agreement."
+    lead === "rate" ? "The unit price is different from earlier bills. That fits a rate change — check whether you were notified or agreed to it. It isn't an error unless it breaks your agreement."
     : lead === "volume" ? (variable ? "Driven by usage or quantity, not by a different unit price. Normal for usage-based billing." : "Driven by quantity or new items, not by a different unit price. Check the plan or seat count is what you expect.")
     : lead === "mismatch" ? "Mainly a printed line total that does not equal quantity × unit price. This is a detected anomaly to verify, not a confirmed error."
     : lead === "fees" ? "Mainly a new or higher fee. The fee may be allowed by your agreement — worth asking what it covers."
-    : lead === "taxRate" ? "Mainly a different tax rate than earlier invoices. Check the VAT treatment on the invoice."
-    : "Part of the total isn't explained by the invoice lines.";
+    : lead === "taxRate" ? "Mainly a different tax rate than earlier bills. Check the VAT treatment on the bill."
+    : "Part of the total isn't explained by the bill lines.";
   const words = up ? (pct >= limit ? "higher than usual" : "slightly higher than usual") : "lower than usual";
   return { tone: up && pct >= limit ? "warn" : "neutral", headline: `${Math.abs(pct).toFixed(1)}% ${words}`, body };
 }

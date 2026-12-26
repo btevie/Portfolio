@@ -6,8 +6,8 @@ test("data that outgrows localStorage moves to IndexedDB and survives a reload",
   await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.getByRole("button", { name: "Try a sample bill" }).click();
-  await page.getByRole("button", { name: "Check pasted invoice" }).click();
-  await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Check pasted bill" }).click();
+  await expect(page.getByRole("link", { name: /See what we found|Open bill/ })).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => page.evaluate(() => localStorage.getItem("overbill:big"))).toBe("1");
   expect(await page.evaluate(() => localStorage.getItem("overbill:v1"))).toBeNull();
 
@@ -25,7 +25,7 @@ test("a second tab adopts big data saved in the first", async ({ browser }) => {
   await a.waitForFunction(() => document.documentElement.dataset.hydrated === "1");
   await a.getByRole("tab", { name: "Paste text" }).click();
   await a.getByRole("button", { name: "Try a sample bill" }).click();
-  await a.getByRole("button", { name: "Check pasted invoice" }).click();
+  await a.getByRole("button", { name: "Check pasted bill" }).click();
   await expect.poll(() => a.evaluate(() => localStorage.getItem("overbill:big"))).toBe("1");
   const b = await ctx.newPage();
   await b.goto("/invoices");
@@ -35,8 +35,8 @@ test("a second tab adopts big data saved in the first", async ({ browser }) => {
   await a.goto("/invoices/new");
   await a.getByRole("tab", { name: "Paste text" }).click();
   await a.locator("#paste").fill("Vendor: Cedar Legal Services\nInvoice #: CL-1\nInvoice date: 2026-11-25\nDue date: 2026-12-25\nCurrency: EUR\nTax rate: 21%\nRetainer | 1 | 100.00 | 100.00\nSubtotal: 100.00\nTax: 21.00\nTotal: 121.00");
-  await a.getByRole("button", { name: "Check pasted invoice" }).click();
-  await expect(a.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
+  await a.getByRole("button", { name: "Check pasted bill" }).click();
+  await expect(a.getByRole("link", { name: /See what we found|Open bill/ })).toBeVisible({ timeout: 15_000 });
   await expect(b.getByText("CL-1").first()).toBeAttached({ timeout: 10_000 });
   await ctx.close();
 });

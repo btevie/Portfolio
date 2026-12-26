@@ -8,7 +8,7 @@ const MAX_ITEM = 48;
 const clip = (s: string) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > MAX_ITEM ? `${t.slice(0, MAX_ITEM - 1)}…` : t; };
 
 /**
- * One row of "Billed vs Expected vs Delta" for a finding. When both figures are plain amounts the delta is computed here, exactly,
+ * One row of "Billed vs Expected vs Difference" for a finding. When both figures are plain amounts the delta is computed here, exactly,
  * so the table can never disagree with its own columns; otherwise the rule's own difference text is used as written.
  */
 export function compareRow(f: Pick<AuditFinding, "title" | "actual" | "expected" | "difference">, currency: Currency, item?: string): CompareRow {
@@ -23,7 +23,7 @@ export function compareRow(f: Pick<AuditFinding, "title" | "actual" | "expected"
 /** Plain-text table with padded columns, so it reads the same in any mail client (no HTML, no tabs). */
 export function comparisonTable(rows: CompareRow[]): string[] {
   if (!rows.length) return [];
-  const head: CompareRow = { item: "Item", billed: "Billed", expected: "Expected", delta: "Delta" };
+  const head: CompareRow = { item: "Item", billed: "Billed", expected: "Expected", delta: "Difference" };
   const all = [head, ...rows], w = (k: keyof CompareRow) => Math.max(...all.map((r) => r[k].length));
   const widths = { item: w("item"), billed: w("billed"), expected: w("expected"), delta: w("delta") };
   const line = (r: CompareRow) => `${r.item.padEnd(widths.item)} | ${r.billed.padStart(widths.billed)} | ${r.expected.padStart(widths.expected)} | ${r.delta.padStart(widths.delta)}`;

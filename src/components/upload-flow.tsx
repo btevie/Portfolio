@@ -1,4 +1,5 @@
 "use client";
+import { fmtDate } from "@/lib/format";
 import { gapText, OCR_MIN_CONFIDENCE, residualOf } from "@/lib/audit/reconcile-gate";
 import { autoConfirmTotal } from "@/lib/extraction/auto-confirm";
 import { keepForSession } from "@/lib/insights/session-files";
@@ -410,7 +411,7 @@ export function UploadFlow() {
           if (!alive()) return;
           const made: Job[] = parts.map((p) => ({ id: newId(), name: `${job.name} · ${p.label}`, text: p.text, blob: job.blob ?? new Blob([p.text], { type: "text/plain" }), type: job.blob ? job.type : "text/plain", state: "ready", medical: job.medical, progress: 0, stage: "", readNotes: p.notes, confirmTotal: p.incomplete }));
           setJobs((js) => { const at = js.findIndex((j) => j.id === job.id); return at < 0 ? [...js, ...made] : [...js.slice(0, at), ...made, ...js.slice(at + 1)]; });
-          notify({ message: `${job.name} holds ${parts.length} invoices. Each is checked on its own.` });
+          notify({ message: `${job.name} holds ${parts.length} bills. Each is checked on its own.` });
           const q = queue.current;
           for (const m of made) { if (queue.current !== q) break; await process(m); }
           return;
@@ -436,7 +437,7 @@ export function UploadFlow() {
             if (!alive()) return;
             const made: Job[] = groups.map((g) => ({ id: newId(), name: `${job.name.replace(/\.csv$/i, "")} · ${g.label}.csv`, text: undefined, csvText: g.csv, blob: new Blob([g.csv], { type: "text/csv" }), type: "text/csv", state: "ready", medical: job.medical, progress: 0, stage: "" }));
             setJobs((js) => { const at = js.findIndex((j) => j.id === job.id); return at < 0 ? [...js, ...made] : [...js.slice(0, at), ...made, ...js.slice(at + 1)]; });
-            notify({ message: `${job.name} lists ${groups.length} invoices. Each is checked on its own.` });
+            notify({ message: `${job.name} lists ${groups.length} bills. Each is checked on its own.` });
             const q = queue.current;
             for (const m of made) { if (queue.current !== q) break; await process(m); }
             return;
@@ -493,7 +494,7 @@ export function UploadFlow() {
     } catch (e) {
       if (!alive()) return;
       haptic([40, 60, 40]); // a short double buzz: this one did not work
-      upd(job.id, { state: "failed", progress: 0, stage: "", file: undefined, error: e instanceof Error ? e.message : "Something went wrong reading this invoice." });
+      upd(job.id, { state: "failed", progress: 0, stage: "", file: undefined, error: e instanceof Error ? e.message : "Something went wrong reading this bill." });
     }
   }
 
@@ -516,7 +517,7 @@ export function UploadFlow() {
     if (!/\d/.test(t)) { setNotice("There are no amounts in that text yet. Add the vendor, one or two lines with prices and the total, or tap Try a sample bill to see the format."); return false; }
     // One paste may hold several bills (divider lines, or "Vendor:" repeated): check each as its own invoice.
     const bills = splitBills(t);
-    const made: Job[] = bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `Pasted bill ${n + 1} of ${bills.length}` : "Pasted invoice text", text: b, blob: new Blob([b], { type: "text/plain" }), type: "text/plain", state: "ready", medical, progress: 0, stage: "" }));
+    const made: Job[] = bills.map((b, n) => ({ id: newId(), name: bills.length > 1 ? `Pasted bill ${n + 1} of ${bills.length}` : "Pasted bill text", text: b, blob: new Blob([b], { type: "text/plain" }), type: "text/plain", state: "ready", medical, progress: 0, stage: "" }));
     setJobs((js) => [...js, ...made]);
     begin();
     const q = queue.current;
@@ -601,7 +602,7 @@ export function UploadFlow() {
             <>
               <label className="pointer-fine:hidden inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground active:scale-[0.98]">
                 <Camera className="size-5" aria-hidden />Snap a bill
-                <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of an invoice" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
+                <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo of a bill" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
               </label>
               <label className="pointer-fine:hidden -mt-2 inline-flex min-h-11 cursor-pointer items-center justify-center text-sm font-medium underline underline-offset-4">
                 Several pages? Photograph them one by one
@@ -609,7 +610,7 @@ export function UploadFlow() {
               </label>
               <PasteButton onPasted={(d) => handleDrop({ ...d, medical: routeDrop(d.files, d.text) === "medical" })} />
               <FileDropzone
-                onFiles={(l) => { const all = Array.from(l); void addFiles(all, { auto: !(all.length > 1 && all.every((f) => IS_PHOTO.test(f.name))) }); /* several photos may be pages of one bill, so they wait to be joined */ }} accept={INTAKE_ACCEPT} inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
+                onFiles={(l) => { const all = Array.from(l); void addFiles(all, { auto: !(all.length > 1 && all.every((f) => IS_PHOTO.test(f.name))) }); /* several photos may be pages of one bill, so they wait to be joined */ }} accept={INTAKE_ACCEPT} inputLabel="Choose bill files" label="Add your bills" status={dropStatus(jobs)}
                 hint={`PDF, photo or scan, spreadsheet, bank file, Word, email or ZIP, mixed together · up to ${MAX_FILES} files`}
               />
               <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Your file is read in this browser. We check totals, line items, tax and price changes; you review any flagged charges before acting.</p>
@@ -626,14 +627,14 @@ export function UploadFlow() {
             </>
           ) : (
             <Card className="p-4">
-              <label htmlFor="paste" className="mb-1 block text-sm font-medium">Paste invoice text{pasted && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal">Pasted from clipboard</span>}</label>
+              <label htmlFor="paste" className="mb-1 block text-sm font-medium">Paste bill text{pasted && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal">Pasted from clipboard</span>}</label>
               <p className="mb-2 text-xs text-muted-foreground">Paste an email, receipt or note, in English or Dutch. You see what was read before anything is checked.</p>
               <Textarea id="paste" value={text} onChange={(e) => setText(e.target.value)} rows={11} placeholder={"Paste anything, for example:\n\nNorthwind Hosting, invoice 2026-0047\nServer 166.98\nBackup add-on 9.99\nTotal 176.97"} className="text-sm leading-relaxed" />
               <PastePreview text={text} />
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>Try a messy one:</span>{MESSY_EXAMPLES.map((x) => <button key={x.label} type="button" onClick={() => setText(x.text)} className="inline-flex min-h-9 cursor-pointer items-center rounded-full bg-muted px-3 font-medium text-foreground hover:bg-accent">{x.label}</button>)}</div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <button type="button" onClick={downloadCsvTemplate} className="mr-4 cursor-pointer text-sm font-medium text-primary hover:underline">Download CSV template</button><button type="button" onClick={() => setText(SAMPLE_TEXT)} className="cursor-pointer text-sm font-medium text-primary hover:underline">Try a sample bill</button>
-                <Button variant="primary" disabled={!text.trim() || busy} onClick={addText}>Check pasted invoice</Button>
+                <Button variant="primary" disabled={!text.trim() || busy} onClick={addText}>Check pasted bill</Button>
               </div>
             </Card>
           )}
@@ -674,7 +675,7 @@ export function UploadFlow() {
                 </div>
               )}
               {ready.length > 0 && (
-                <div className="flex justify-end border-t border-line p-4"><Button variant="primary" disabled={busy} onClick={runAll}>{busy ? <LoaderCircle className="ig-spin size-4" aria-hidden /> : null}Read and check {ready.length} invoice{ready.length === 1 ? "" : "s"}</Button></div>
+                <div className="flex justify-end border-t border-line p-4"><Button variant="primary" disabled={busy} onClick={runAll}>{busy ? <LoaderCircle className="ig-spin size-4" aria-hidden /> : null}Read and check {ready.length} bill{ready.length === 1 ? "" : "s"}</Button></div>
               )}
             </Card>
           )}
@@ -715,7 +716,7 @@ function RuleProposals({ invoiceId, proposals }: { invoiceId: string; proposals:
       <p className="font-medium">The local AI found terms in this bill. Check the quoted line, then save or skip.</p>
       <ul className="mt-1 divide-y divide-line">{left.map(({ p, n }) => (
         <li key={n} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-          <span className="min-w-0 flex-1"><strong>{p.kind === "contract_rate" ? `Agreed rate: ${p.match} at ${p.unitPrice} per ${p.unit}` : `Renews ${p.date}${p.noticeDays !== undefined ? `, ${p.noticeDays} days notice` : ""}`}</strong><span className="block break-words text-xs text-muted-foreground">From: “{p.evidence}”</span></span>
+          <span className="min-w-0 flex-1"><strong>{p.kind === "contract_rate" ? `Agreed rate: ${p.match} at ${p.unitPrice} per ${p.unit}` : `Renews ${fmtDate(p.date)}${p.noticeDays !== undefined ? `, ${p.noticeDays} days notice` : ""}`}</strong><span className="block break-words text-xs text-muted-foreground">From: “{p.evidence}”</span></span>
           <Button size="sm" onClick={() => save(p, n)}>Save</Button>
           <button type="button" className="min-h-9 cursor-pointer text-xs text-muted-foreground hover:text-foreground" onClick={() => setGone([...gone, n])}>Skip</button>
         </li>))}</ul>
@@ -748,7 +749,7 @@ function ResultChip({ id }: { id: string }) {
     <div className="flex flex-wrap items-center gap-3">
       {invoice?.isCredit ? <Pill tone="info">Credit note</Pill> : invoice && isSimulated(invoice) ? <Pill tone="bad">Simulated: not your bill</Pill> : <ClassBadge value={c} size="sm" />}
       <span className="text-sm text-muted-foreground">{invoice?.isCredit ? "Tracked separately, not audited or payable" : invoice && isSimulated(invoice) ? "Your file was not read. This is a demo example, not an audit." : a.findings.some((f) => !f.informational) ? `${a.findings.filter((f) => !f.informational).length} finding${a.findings.filter((f) => !f.informational).length === 1 ? "" : "s"}` : a.findings.length ? "Nothing flagged. One check could not run (see the notice)" : "Nothing flagged by our checks (not a guarantee)"}</span>
-      <Link href={`/invoices/${id}`} className="inline-flex min-h-11 items-center rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">{a.findings.length ? "See what we found" : "Open invoice"}</Link>
+      <Link href={`/invoices/${id}`} className="inline-flex min-h-11 items-center rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">{a.findings.length ? "See what we found" : "Open bill"}</Link>
       {top && invoice && <button type="button" data-testid="push-back-top" onClick={() => { void pushBack(invoice, top, state.user.name); }} className="num inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-primary/40 px-3 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"><Check className="size-4" aria-hidden />Dispute {formatMoney(top.amountAtRisk, invoice.currency)}</button>}
       {invoice && !invoice.isCredit && !isSimulated(invoice) && <p className="num w-full text-xs text-muted-foreground">{others ? `${others} other bill${others === 1 ? "" : "s"} from ${invoice.vendorName} on file to compare with.` : `No other bills from ${invoice.vendorName} on file to compare with yet.`}</p>}
       {invoice && !invoice.isCredit && !isSimulated(invoice) && <ScanSweep inv={invoice} findings={a.findings.filter((f) => isOpen(state, f))} />}
@@ -968,7 +969,7 @@ function Handoff({ jobs, onMore }: { jobs: Job[]; onMore: () => void }) {
   );
 }
 
-const LABELS: Record<FieldKey, string> = { vendorName: "vendor", number: "invoice number", date: "invoice date", dueDate: "due date", currency: "currency", total: "total" };
+const LABELS: Record<FieldKey, string> = { vendorName: "vendor", number: "bill number", date: "bill date", dueDate: "due date", currency: "currency", total: "total" };
 
 function LineConfidence({ row, reconciled, line, onFix }: { row: { description: string; quantity: string; unitPrice: string; total: string }; reconciled: boolean; line: number; onFix: (k: "quantity" | "unitPrice" | "total", value: string) => void }) {
   const c = checkLine(row, reconciled);
@@ -1077,12 +1078,12 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const dRead = readTypedDate(v.date), dueRead = readTypedDate(v.dueDate);
   const dateOk = dRead.kind === "empty" || dRead.kind === "ok", dueOk = dueRead.kind === "empty" || dueRead.kind === "ok";
   const valid = Boolean(v.vendorName.trim() && dateOk && dueOk && isCurrency(v.currency) && isValidDecimal(totalClean) && (!totalClean.startsWith("-") || e.total.startsWith("-")) && checked && rowsOk);
-  const missing = medical ? [...(!v.vendorName.trim() ? ["vendor"] : []), ...(currencyAssumed ? ["currency"] : []), ...(!v.date.trim() ? ["invoice date"] : []), ...(!v.dueDate.trim() ? ["due date"] : [])] : [];
+  const missing = medical ? [...(!v.vendorName.trim() ? ["vendor"] : []), ...(currencyAssumed ? ["currency"] : []), ...(!v.date.trim() ? ["bill date"] : []), ...(!v.dueDate.trim() ? ["due date"] : [])] : [];
   const ready = valid && !missing.length;
   const finish = (): ExtractedInvoice => {
     const date = dRead.kind === "ok" ? dRead.iso : localISODate();
     const due = dueRead.kind === "ok" ? dueRead.iso : new Date(Date.parse(`${date}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
-    const assumed = [...(e.notes ?? []), ...(!v.date.trim() ? ["No invoice date: today's date was used."] : []), ...(!v.dueDate.trim() ? ["No due date: 30 days after the invoice date was assumed."] : []), ...(!v.number.trim() ? ["No invoice number: duplicate checks by number are limited."] : [])];
+    const assumed = [...(e.notes ?? []), ...(!v.date.trim() ? ["No bill date: today's date was used."] : []), ...(!v.dueDate.trim() ? ["No due date: 30 days after the bill date was assumed."] : []), ...(!v.number.trim() ? ["No bill number: duplicate checks by number are limited."] : [])];
     return { ...e, ...v, ...figures, lines: cleanRows, date, dueDate: due, total: totalClean, medical, lowConfidence: [], confirmedFields: toCheck, ...(printed && (gap || hardPhoto) ? { figuresConfirmed: true } : {}), notes: [...assumed, ...(edited ? ["You edited the line items before the check."] : [])] };
   };
   const set = (k: keyof typeof v) => (ev: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, [k]: ev.target.value });
@@ -1135,8 +1136,8 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
       <div className="grid gap-3 sm:grid-cols-2">
         <div style={{ order: flagged("vendorName") ? 0 : 1 }}><Field label="Vendor" htmlFor="rv-vendor" flagged={flagged("vendorName")}><input id="rv-vendor" onFocus={() => setFocus("vendorName")} list="rv-vendors" autoComplete="off" className={fieldClass} value={v.vendorName} onChange={set("vendorName")} /><datalist id="rv-vendors">{[...new Set(knownVendors)].map((n) => <option key={n} value={n} />)}</datalist></Field>
           {vendorHint && <p className="mt-1 text-xs text-muted-foreground" data-testid="vendor-suggestion">Did you mean <strong className="font-semibold text-ink">{vendorHint}</strong>? <button type="button" className="min-h-9 cursor-pointer font-medium text-primary hover:underline" onClick={() => setV({ ...v, vendorName: vendorHint })}>Use this name</button></p>}</div>
-        <div style={{ order: flagged("number") ? 0 : 1 }}><Field label="Invoice number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" onFocus={() => setFocus("number")} className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field></div>
-        <div style={{ order: flagged("date") ? 0 : 1 }}><Field label="Invoice date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD, blank = today"><input id="rv-date" onFocus={() => setFocus("date")} className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /><DateHint read={dRead} flagged={flagged("date")} onPick={(iso) => setV({ ...v, date: iso })} /></Field></div>
+        <div style={{ order: flagged("number") ? 0 : 1 }}><Field label="Bill number" htmlFor="rv-number" flagged={flagged("number")}><input id="rv-number" onFocus={() => setFocus("number")} className={fieldClass} value={v.number} onChange={set("number")} placeholder="Optional" /></Field></div>
+        <div style={{ order: flagged("date") ? 0 : 1 }}><Field label="Bill date" htmlFor="rv-date" flagged={flagged("date")} hint="YYYY-MM-DD, blank = today"><input id="rv-date" onFocus={() => setFocus("date")} className={fieldClass} value={v.date} onChange={set("date")} placeholder="2026-11-25" /><DateHint read={dRead} flagged={flagged("date")} onPick={(iso) => setV({ ...v, date: iso })} /></Field></div>
         <div style={{ order: flagged("dueDate") ? 0 : 1 }}><Field label="Due date" htmlFor="rv-due" flagged={flagged("dueDate")} hint="YYYY-MM-DD, blank = 30 days later"><input id="rv-due" onFocus={() => setFocus("dueDate")} className={fieldClass} value={v.dueDate} onChange={set("dueDate")} placeholder="2026-12-25" /><DateHint read={dueRead} flagged={flagged("dueDate")} onPick={(iso) => setV({ ...v, dueDate: iso })} /></Field></div>
         <div style={{ order: flagged("currency") ? 0 : 1 }}><Field label="Currency" htmlFor="rv-currency" flagged={flagged("currency")}><SelectMenu id="rv-currency" label="Currency" value={v.currency} searchable options={CURRENCIES.map((c) => ({ value: c, label: `${currencyName(c)} (${c})` }))} onChange={(currency) => setV({ ...v, currency })} /></Field></div>
         <div style={{ order: flagged("total") ? 0 : 1 }}><Field label={`Total (${v.currency})`} htmlFor="rv-total" flagged={flagged("total")}><input id="rv-total" onFocus={() => setFocus("total")} inputMode="decimal" className={fieldClass} value={v.total} onChange={set("total")} /></Field></div>
@@ -1147,7 +1148,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
       {toCheck.length > 0 && (
         <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 text-sm">
           <input type="checkbox" checked={checked} onChange={(ev) => setChecked(ev.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" />
-          <span>I checked the highlighted fields ({toCheck.map((k) => LABELS[k]).join(", ")}) and they match my invoice.</span>
+          <span>I checked the highlighted fields ({toCheck.map((k) => LABELS[k]).join(", ")}) and they match my bill.</span>
         </label>
       )}
       {currencyAssumed && (
@@ -1155,7 +1156,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
       )}
       {missing.length > 0 && <p role="status" data-testid="medical-missing" className="mt-2 text-sm text-warn">A medical bill needs these from you before it can be checked: {missing.join(", ")}.</p>}
       {!ready && !missing.length && <p role="status" data-testid="why-not-yet" className="mt-2 text-sm text-warn">Before this can be checked: {[
-        !v.vendorName.trim() && "enter the vendor", !dateOk && "fix the invoice date", !dueOk && "fix the due date", !isCurrency(v.currency) && "choose a currency",
+        !v.vendorName.trim() && "enter the vendor", !dateOk && "fix the bill date", !dueOk && "fix the due date", !isCurrency(v.currency) && "choose a currency",
         (!isValidDecimal(totalClean) || (totalClean.startsWith("-") && !e.total.startsWith("-"))) && "enter the total as a number", !rowsOk && "fix the line items", !checked && "tick the box above",
       ].filter(Boolean).join(", ")}.</p>}
       <div className="mt-3 flex justify-end"><Button type="button" variant="primary" disabled={!ready || done} onClick={() => { if (!ready || done) return; setDone(true); clearDraft(); onConfirm(finish()); }}>{done ? "Checking…" : "Check this bill"}</Button></div>

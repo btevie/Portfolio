@@ -54,7 +54,7 @@ export function MedicalAuditApp() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Private medical bill audit" description="Compare a provider bill with your insurer's statement (EOB). Everything is encrypted before it is saved, and nothing leaves this device." />
+      <PageHeader title="Medical audit" description="Compare a provider bill with your insurer's statement (EOB). Everything is encrypted before it is saved, and nothing leaves this device." />
       {status}
       {state === "loading" ? null : state !== "unlocked" ? (
         <Card className="max-w-lg space-y-3 p-4">

@@ -49,7 +49,7 @@ export function TriageView() {
 
   return (
     <>
-      <PageHeader title="Triage" description="A approve · D dispute · S snooze 7 days · E edit. Approving records your decision; it pays nothing." />
+      <PageHeader title="One at a time" description="A approve · D dispute · S snooze 7 days · E edit. Approving records your decision; it pays nothing." />
       <QueueTabs current="/triage" />
       <p role="status" className="mb-3 min-h-11 text-sm">{last && <>{last.text}. <button type="button" className="min-h-11 font-semibold text-primary hover:underline" onClick={() => { actions.setTriage(last.id, null); setLast(null); }}>Undo</button></>}</p>
       {!inv ? <Card><EmptyState icon={Inbox} title={total ? `All ${total} decided or snoozed` : "Nothing to decide"} action={<div className="flex w-full flex-col items-center gap-3"><LinkButton href="/pay-run">Go to Pay run</LinkButton><ContinueFromData ctx={{ skip: ["/triage", "/pay-run"] }} bare /></div>}>Nothing is waiting for a decision.</EmptyState></Card> : (
@@ -77,7 +77,7 @@ function EditForm({ inv, onDone }: { inv: Invoice; onDone: () => void }) {
   const [lines, setLines] = useState(inv.lineItems);
   const num = (s: string) => isValidDecimal(s) && !s.trim().startsWith("-");
   const valid = !!v.number.trim() && parseISO(v.date) !== null && parseISO(v.dueDate) !== null && [v.subtotal, v.taxAmount, v.total, ...lines.flatMap((l) => [l.quantity, l.unitPrice, l.total])].every(num);
-  const LABEL = { number: "Invoice number", date: "Invoice date", dueDate: "Due date", subtotal: "Subtotal", taxAmount: "Tax", total: "Total" } as const;
+  const LABEL = { number: "Bill number", date: "Bill date", dueDate: "Due date", subtotal: "Subtotal", taxAmount: "Tax", total: "Total" } as const;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!valid) return; actions.updateInvoice(inv.id, { ...v, lineItems: lines }); onDone(); }} className="space-y-3">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{(Object.keys(LABEL) as (keyof typeof LABEL)[]).map((k) => <Field key={k} label={LABEL[k]} htmlFor={`ed-${k}`}><input id={`ed-${k}`} type={k === "date" || k === "dueDate" ? "date" : "text"} maxLength={100} className={fieldClass} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></Field>)}</div>

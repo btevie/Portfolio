@@ -166,10 +166,10 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
   const cited = verifyCitations(citationsFor(f, invoice, opts.cite), { lineIds: invoice.lineItems.map((l) => l.id), invoiceIds: (opts.cite?.invoices ?? []).map((i) => i.id), vendorId: invoice.vendorId, dates: [invoice.date, invoice.dueDate] });
   const citations = cited.valid;
 
-  // Billed vs Expected vs Delta, in every tone: the figures are what make the note easy to act on.
+  // Billed vs Expected vs Difference, in every tone: the figures are what make the note easy to act on.
   const rows = hasCompare ? [compareRow(f, invoice.currency, lines.length === 1 ? lines[0].description : undefined)] : [];
   const table = rows.length ? ["", ...comparisonTable(rows)] : [];
-  const greeting = `Hello ${invoice.vendorName} team,`;
+  const greeting = opts.tone === "final" ? `Dear ${invoice.vendorName},` : `Hello ${invoice.vendorName} team,`;
   const closing = opts.tone === "firm" ? ["", "Please confirm which agreed term or price supports this charge, and reply in writing within 14 days."]
     : opts.tone === "final" ? ["", `This is my final notice on this point. Unless I receive a written answer or a corrected invoice or credit note within ${TONE_DAYS.final} days, I will treat the amount above as disputed in full, keep withholding it, and take it further with my bank or the relevant consumer or complaints body.`,
       ...(opts.sepa && invoice.paymentStatus === "paid" ? ["", "This was collected by SEPA direct debit. I note that for an authorised SEPA Core direct debit I may ask my bank for a refund within 8 weeks of the debit date."] : [])]

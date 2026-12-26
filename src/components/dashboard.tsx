@@ -5,7 +5,9 @@ import { TriageButton } from "@/components/triage-deck";
 import { CountUpMoney } from "@/components/count-up";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { checkedLine } from "@/lib/checked-line";
+import { previousVisit, sinceLine } from "@/lib/since-visit";
 import { AlertCircle, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, Clock3 } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
@@ -57,7 +59,7 @@ function When({ a }: { a: NextAction }) {
  * Each invoice appears once (findings rolled up). Amounts are possible, not confirmed, and shown per currency.
  * Row anatomy adapted from 21st.dev "Transaction List" (hari): round mark, name and detail, amount on the right.
  */
-function NextActions({ actions, compact = false }: { actions: NextAction[]; /** Phone: only the next one, with a quieter button, so the hero keeps the single main action. */ compact?: boolean }) {
+function NextActions({ actions, checked, compact = false }: { actions: NextAction[]; /** What "nothing flagged" covers. */ checked: string | null; /** Phone: only the next one, with a quieter button, so the hero keeps the single main action. */ compact?: boolean }) {
   const shown = actions.slice(0, compact ? 1 : 3);
   return (
     <section aria-labelledby="attn-h" data-testid="next-actions" className="board-card flex flex-col">
@@ -67,7 +69,7 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
       </div>
       <SnoozedList compact />
       {shown.length === 0 ? (
-        <p className="flex gap-3 rounded-xl bg-muted p-4 text-sm"><CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden />Nothing flagged and no follow-ups waiting. Our checks are not a guarantee, so keep reading bills before you pay.</p>
+        <p className="flex gap-3 rounded-xl bg-muted p-4 text-sm"><CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden /><span>Nothing flagged and no follow-ups waiting. {checked ?? "Our checks are not a guarantee, so keep reading bills before you pay."}</span></p>
       ) : (
         <ol className="flex flex-col gap-1">
           {shown.map((a, i) => {
@@ -113,6 +115,11 @@ export function Dashboard() {
   const actions = useMemo(() => nextActions(state, audits), [state, audits]);
 
 
+  const checked = useMemo(() => (m.needsReview.length ? null : checkedLine(state.invoices, audits, state)), [m, state, audits]);
+  const [since, setSince] = useState<number | null>(null);
+  useEffect(() => { const t = setTimeout(() => setSince(previousVisit()), 0); return () => clearTimeout(t); }, []);
+  const cameBack = sinceLine(state.recovery, since);
+
   if (!state.invoices.some((i) => !i.isCredit)) {
     return (
       <>
@@ -147,11 +154,11 @@ export function Dashboard() {
         <div className={column}>
           <section aria-label="Key figures" className="board-card relative text-center">
             <div className="flex flex-col items-center">
-              <p className="flex flex-col items-center gap-1 text-sm text-muted-foreground"><Owl size={28} mood={flagged || top ? "alert" : "win"} sparkles={!(flagged || top)} />{flagged || top ? "Possible overcharges to review" : "Bills checked for overcharges"}</p>
+              <p className="flex flex-col items-center gap-1 text-sm text-muted-foreground"><Owl size={28} mood="still" />{flagged || top ? "Possible overcharges to review" : "Bills checked for overcharges"}</p>
               <PrivacyToggle className="absolute top-2 right-2 size-11 lg:hidden" />
             </div>
             <Link href="/invoices?status=attention" className="num mt-2 block min-h-11 text-[2rem] leading-tight font-semibold break-words">
-              <CountUpMoney value={top ? top.amount.toString() : "0"} currency={top?.currency ?? cur} />
+              <CountUpMoney seenKey="home:at-stake" value={top ? top.amount.toString() : "0"} currency={top?.currency ?? cur} />
             </Link>
             <div className="mt-1 flex flex-col items-center gap-1">
               <Link href={flagged ? "/invoices?status=attention" : "/invoices"} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-chip px-3 text-sm font-medium text-chip-ink">
@@ -159,6 +166,8 @@ export function Dashboard() {
                 <ArrowUpRight className="size-4" aria-hidden />
               </Link>
               <span className="text-xs text-muted-foreground">{m.invoicesChecked} bill{m.invoicesChecked === 1 ? "" : "s"} checked</span>
+              {checked && <p className="max-w-[44ch] text-xs text-muted-foreground" data-testid="checked-line">{checked}</p>}
+              {cameBack && <Link href="/disputes" className="inline-flex min-h-11 items-center text-sm font-semibold text-ok" data-testid="since-visit">{cameBack}</Link>}
             </div>
             <div className="mt-4 flex gap-3">
               <TriageButton className={green} fallback={<Link href={flagged ? "/invoices?status=attention" : "/invoices"} className={green}>{flagged ? "Check flagged bills" : "See bills"}</Link>} />
@@ -171,7 +180,7 @@ export function Dashboard() {
           </TrendCard>
         </div>
         <div className={column}>
-          <NextActions actions={actions} />
+          <NextActions actions={actions} checked={checked} />
         </div>
       </div>
     </div>

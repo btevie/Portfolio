@@ -15,12 +15,12 @@ export function proofCardModel(state: AppState, inv: Invoice, f: AuditFinding, o
   const res = matcher(terms);
   const clean = (s: string) => maskText(s, res);
   const figure = (s: string) => (s && s !== "—" ? clean(s) : "—");
-  const shown = { vendor: medical ? "Provider hidden" : clean(inv.vendorName), reference: opts.showNumber && !medical ? `Invoice ${inv.number}` : "Invoice number hidden", title: medical ? "A charge on this bill needs checking" : clean(f.title), expected: figure(f.expected), billed: figure(f.actual), difference: figure(f.difference) };
+  const shown = { vendor: medical ? "Provider hidden" : clean(inv.vendorName), reference: opts.showNumber && !medical ? `Bill ${inv.number}` : "Bill number hidden", title: medical ? "A charge on this bill needs checking" : clean(f.title), expected: figure(f.expected), billed: figure(f.actual), difference: figure(f.difference) };
   const digest = sha256Sync(canonical({ ruleId: f.ruleId, rulesetVersion: RULESET_VERSION, ...shown }));
   return {
     ruleId: f.ruleId, rulesetVersion: RULESET_VERSION, digest,
     vendor: medical ? "Provider hidden" : clean(inv.vendorName),
-    reference: opts.showNumber && !medical ? `Invoice ${inv.number}` : "Invoice number hidden",
+    reference: opts.showNumber && !medical ? `Bill ${inv.number}` : "Bill number hidden",
     title: medical ? "A charge on this bill needs checking" : clean(f.title),
     expected: figure(f.expected), billed: figure(f.actual), difference: figure(f.difference),
     medical,

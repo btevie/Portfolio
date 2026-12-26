@@ -30,7 +30,7 @@ export const BILLING_TRAP_RULES: TrapRule[] = [
   {
     code: "ADDON_PAPER_BILL",
     category: "Optional Add-On",
-    label: "Paper invoice / payment surcharge",
+    label: "Paper bill / payment surcharge",
     confidence: "high",
     patterns: [/papieren factuur/i, /factuurkosten/i, /paper statement/i, /acceptgiro/i, /administratiekosten factuur/i],
     reason: "Avoidable monthly surcharge for paper billing or non-direct-debit payments when free digital invoicing is available.",
@@ -114,7 +114,7 @@ export const BILLING_TRAP_RULES: TrapRule[] = [
     label: "Third-party SMS / carrier billing charge",
     confidence: "high",
     patterns: [/diensten van derden/i, /betaalde sms/i, /carrier billing/i, /contentdiensten/i, /mobiel betalen/i],
-    reason: "External subscriptions or accidental clicks are sometimes billed directly through your mobile phone invoice without a separate checkout.",
+    reason: "External subscriptions or accidental clicks are sometimes billed directly through your mobile phone bill without a separate checkout.",
     action: "Block third-party carrier billing via Payinfo.nl immediately and dispute unauthorized charges."
   },
   {
@@ -156,10 +156,10 @@ export const BILLING_TRAP_RULES: TrapRule[] = [
   {
     code: "ERR_DIGITAL_ADMIN_FEE",
     category: "Unlawful / Junk Admin Fee",
-    label: "Digital invoice or payment administration fee",
+    label: "Digital bill or payment administration fee",
     confidence: "high",
     patterns: [/administratiekosten/i, /factuurkosten/i, /paperless billing/i, /adm-fee/i],
-    reason: "Under Dutch/EU consumer rules (ACM), providers generally cannot charge extra administration fees for sending a standard digital invoice.",
+    reason: "Under Dutch/EU consumer rules (ACM), providers generally cannot charge extra administration fees for sending a standard digital bill.",
     action: "Request removal of the administration fee under ACM consumer billing guidelines."
   },
   {

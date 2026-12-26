@@ -50,7 +50,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <div class="card ok"><span>Money recovered or applied</span><b>${esc(moneyRecovered)}</b></div>
 <div class="card"><span>Promised, still outstanding</span><b>${esc(pendingCredit)}</b></div>
 <div class="card"><span>Claimed, still open</span><b>${esc(stillOpen)}</b></div>
-<div class="card warn"><span>Possible overcharges on unpaid and paid invoices</span><b>${esc(stake)}</b></div>
+<div class="card warn"><span>Possible overcharges on unpaid and paid bills</span><b>${esc(stake)}</b></div>
 </div>
 <h2 style="font-size:18px">Cases</h2>
 ${rows ? `<table><thead><tr><th>Vendor</th><th>Case</th><th class="n">Amount</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>` : "<p>No cases yet.</p>"}

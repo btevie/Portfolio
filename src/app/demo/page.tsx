@@ -48,7 +48,7 @@ export default function Demo() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-5">
       <h1 className="text-2xl font-semibold tracking-tight">Replace your data with sample data?</h1>
-      <p className="text-base text-muted-foreground">This browser holds your own invoices or recovery cases. Loading the sample set would replace them with fictional ones. Your profile and settings stay. Download a backup first if you want a copy.</p>
+      <p className="text-base text-muted-foreground">This browser holds your own bills or recovery cases. Loading the sample set would replace them with fictional ones. Your profile and settings stay. Download a backup first if you want a copy.</p>
       <div className="grid gap-2 sm:flex sm:flex-wrap">
         <Link href="/dashboard" className="inline-flex h-12 items-center justify-center rounded-full border px-6 text-base font-semibold hover:bg-muted">Keep my data</Link>
         <Link href="/data" className="inline-flex h-12 items-center justify-center rounded-full border px-6 text-base font-semibold hover:bg-muted">Download a backup</Link>

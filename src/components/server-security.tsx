@@ -106,7 +106,7 @@ export function ServerSecurity() {
         <p className="font-medium">Passkeys</p>
         <p className="text-muted-foreground">Sign in with a fingerprint, face or device PIN instead of a password.</p>
         {keys.map((k) => (
-          <div key={k.id} className="flex items-center justify-between gap-2"><span>{k.name}, added {new Date(k.createdAt).toLocaleDateString()}</span><Button size="sm" variant="danger" onClick={() => void dropKey(k.id)}>Remove</Button></div>
+          <div key={k.id} className="flex items-center justify-between gap-2"><span>{k.name}, added {new Date(k.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span><Button size="sm" variant="danger" onClick={() => void dropKey(k.id)}>Remove</Button></div>
         ))}
         <Button onClick={() => void newKey()}>Add a passkey</Button>
       </div>

@@ -9,7 +9,7 @@ const BADGE: Record<RuleId, { label: string; title: string }> = {
   tax: { label: "Tax", title: "The tax amount was recomputed from the stated rate and agrees." },
   duplicate_invoice: { label: "Not a duplicate", title: "No other bill from this vendor has the same number, total and date." },
   duplicate_line: { label: "No repeated lines", title: "No line is repeated with the same description, quantity and price." },
-  dates: { label: "Dates", title: "Invoice and due dates are in a sensible order." },
+  dates: { label: "Dates", title: "Bill and due dates are in a sensible order." },
   price_history: { label: "In line with history", title: "Prices are within the usual range of this vendor's earlier bills." },
   contract_rate: { label: "Agreed rate", title: "Line prices match the rates or expected amount you entered." },
   unexpected_fee: { label: "No new fees", title: "Every fee line also appeared on earlier bills." },

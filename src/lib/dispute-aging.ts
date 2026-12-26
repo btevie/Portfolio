@@ -1,3 +1,4 @@
+import { humanDates } from "./format";
 import { formatMoney } from "./audit/money";
 import { daysBetween, parseISO } from "./audit/normalize";
 import { REFUND_WINDOW_DAYS } from "./direct-debit";
@@ -73,12 +74,12 @@ function templateFor(r: RecoveryRecord, stage: AgingStage, sentOn: ISODate | nul
   const amount = formatMoney(owed.toFixed(2), r.currency);
   const partly = returned.gt(0) ? ` (${formatMoney(returned.toFixed(2), r.currency)} of the ${formatMoney(r.amount, r.currency)} I claimed has already been returned)` : "";
   const sign = sender ? `\n\nKind regards,\n${sender}` : "\n\nKind regards";
-  const ref = inv ? ` (invoice ${inv.number} dated ${inv.date})` : "";
-  const first = sentOn ?? "[date of first message]";
-  const notice = formalNoticeOn(r) ?? FORMAL_NOTICE_DATE;
+  const ref = inv ? ` (invoice ${inv.number} dated ${humanDates(inv.date)})` : "";
+  const first = sentOn ? humanDates(sentOn) : "[date of first message]";
+  const notice = humanDates(formalNoticeOn(r) ?? FORMAL_NOTICE_DATE);
   if (stage === "initial") {
     return { route: "initial", to: r.vendorName, subject: `Please check ${inv ? `invoice ${inv.number}` : "a charge"}: ${r.title}`,
-      body: `Dear ${r.vendorName},\n\nI checked my bill${ref} and found a possible error: ${r.title}. The amount at stake is ${amount}${partly}.\n\nPlease review it and send a corrected invoice or credit note, or explain the charge in writing.${sign}`,
+      body: `Hello ${r.vendorName} team,\n\nI checked my bill${ref} and found a possible error: ${r.title}. The amount at stake is ${amount}${partly}.\n\nPlease review it and send a corrected invoice or credit note, or explain the charge in writing.${sign}`,
       notes: ["Send by email and keep a copy. Record the date in the case so the clock starts."] };
   }
   if (stage === "formal_demand") {
@@ -93,7 +94,7 @@ function templateFor(r: RecoveryRecord, stage: AgingStage, sentOn: ISODate | nul
     const left = sepa && paid ? REFUND_WINDOW_DAYS - Math.max(0, daysBetween(parseISO(paid) ?? 0, parseISO(asOf) ?? 0)) : null;
     return { route: "chargeback", to: sepa ? "My bank (direct debit refund request)" : "My card issuer (chargeback request)",
       subject: `${sepa ? "Refund request for a direct debit" : "Chargeback request"}: ${r.vendorName}, ${amount}`,
-      body: `Dear bank,\n\nI dispute ${amount} of a payment to ${r.vendorName}${ref}${partly}. Reason: ${r.title}.\n\nI contacted the merchant on ${first} and sent a formal notice of default on ${notice}. The matter is still not resolved. I enclose the invoice and my correspondence.\n\nPlease ${sepa ? "refund the debit" : "start a chargeback"} for ${amount}.${sign}`,
+      body: `Dear Sir or Madam,\n\nI dispute ${amount} of a payment to ${r.vendorName}${ref}${partly}. Reason: ${r.title}.\n\nI contacted the merchant on ${first} and sent a formal notice of default on ${notice}. The matter is still not resolved. I enclose the invoice and my correspondence.\n\nPlease ${sepa ? "refund the debit" : "start a chargeback"} for ${amount}.${sign}`,
       notes: [sepa ? `A SEPA Core debit can usually be refunded within ${REFUND_WINDOW_DAYS} days of the debit, no reason needed.${left !== null && left < 0 ? " That window looks closed for this payment, so ask for a dispute review instead." : ""}` : "Card issuers set their own dispute window; ask yours how long you have.", "Overbill does not send this. Check the wording with your bank."] };
   }
   const body = bodyFor(r.vendorName, r.title);

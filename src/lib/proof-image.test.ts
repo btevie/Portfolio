@@ -18,14 +18,14 @@ describe("proofCardModel", () => {
   });
   it("hides the invoice number unless asked to show it", () => {
     expect(all(proofCardModel(state, inv, f(), { showNumber: false }))).not.toContain("STK-5403");
-    expect(proofCardModel(state, inv, f(), { showNumber: true }).reference).toBe("Invoice STK-5403");
+    expect(proofCardModel(state, inv, f(), { showNumber: true }).reference).toBe("Bill STK-5403");
   });
   it.each(["Mei Wong", "Wong Studio", "mei@example.com", "NL91 ABNA 0417 1643 00", "+31 6 1234 5678"])("masks %s in the finding text", (secret) => {
     expect(all(proofCardModel(state, inv, f({ title: `Charged to ${secret}`, actual: `€124.00 ${secret}` }), { showNumber: false }))).not.toContain(secret);
   });
   it("says nothing about a bill marked medical beyond the figures", () => {
     const m = proofCardModel(state, { ...inv, medical: true, vendorName: "Harbor Oncology" }, f({ title: "Chemotherapy infusion billed twice" }), { showNumber: true });
-    expect(m).toMatchObject({ medical: true, vendor: "Provider hidden", reference: "Invoice number hidden", title: "A charge on this bill needs checking" });
+    expect(m).toMatchObject({ medical: true, vendor: "Provider hidden", reference: "Bill number hidden", title: "A charge on this bill needs checking" });
     expect(all(m)).not.toMatch(/Oncology|Chemotherapy|STK-5403/);
   });
 });

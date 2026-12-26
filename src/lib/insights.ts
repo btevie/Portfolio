@@ -68,8 +68,8 @@ export function vendorScorecard(vendor: Vendor, state: AppState, findingsByInvoi
   const flagged = mine.filter((i) => (findingsByInvoice[i.id] ?? []).some((f) => !f.informational)).length;
   const pct = mine.length ? Math.round((flagged / mine.length) * 100) : 0;
   const summary = mine.length < 3
-    ? `Only ${mine.length} invoice${mine.length === 1 ? "" : "s"} so far: too few to say anything about this vendor.`
-    : `${flagged} of ${mine.length} invoices had a possible issue (${pct}%). You confirmed ${confirmed}, resolved ${resolved}, and dismissed ${dismissed}; ${open} still open. Possible issues are not confirmed errors.`;
+    ? `Only ${mine.length} bill${mine.length === 1 ? "" : "s"} so far: too few to say anything about this vendor.`
+    : `${flagged} of ${mine.length} bills had a possible issue (${pct}%). You confirmed ${confirmed}, resolved ${resolved}, and dismissed ${dismissed}; ${open} still open. Possible issues are not confirmed errors.`;
   return { invoices: mine.length, findings: all.length, open, confirmed, dismissed, resolved, flaggedInvoicesPct: pct, summary };
 }
 

@@ -99,7 +99,7 @@ export function NotificationBell({ className }: { className?: string }) {
           <motion.section role="dialog" aria-label="Notifications" initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.98 }} transition={{ duration: 0.14 }}
             className="fixed flex flex-col inset-x-3 top-[calc(4.75rem+env(safe-area-inset-top))] z-50 max-h-[min(32rem,calc(100dvh-6rem))] overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-xl sm:left-auto sm:w-[22rem] sm:origin-top-right lg:top-[4.25rem] lg:right-6">
             <header className="flex items-center justify-between border-b px-4 py-3">
-              <div><h2 className="text-sm font-semibold">Notifications</h2><p className="mt-0.5 text-xs text-muted-foreground">Reminders from your invoices and cases</p></div>
+              <div><h2 className="text-sm font-semibold">Notifications</h2><p className="mt-0.5 text-xs text-muted-foreground">Reminders from your bills and cases</p></div>
               {unread > 0 && <button type="button" onClick={markAllRead} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><CheckCheck className="size-4" aria-hidden />Mark all read</button>}
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">

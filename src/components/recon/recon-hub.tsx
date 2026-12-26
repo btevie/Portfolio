@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { humanDates } from "@/lib/format";
 import { useMemo, useState } from "react";
 import { BadgeCheck, ShieldCheck, Trash2 } from "lucide-react";
 import { SlideView } from "@/components/ui/slide-view";
@@ -51,7 +52,7 @@ function FindingRow({ f, dismissed }: { f: ReconFinding; dismissed: boolean }) {
         {Number(f.amount) > 0 && <span className="num ml-auto font-semibold">{m(f.amount, f.currency)}</span>}</div>
       <p className="text-sm text-muted-foreground">{f.detail}</p>
       <details className="text-xs text-muted-foreground"><summary className="min-h-9 cursor-pointer">Evidence and what could explain it</summary>
-        <ul className="mt-1 list-disc pl-5">{f.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul><p className="mt-1">{f.uncertainty}</p></details>
+        <ul className="mt-1 list-disc pl-5">{f.evidence.map((e, i) => <li key={i}>{humanDates(e)}</li>)}</ul><p className="mt-1">{f.uncertainty}</p></details>
       <div className="flex flex-wrap gap-3 text-sm">
         {f.invoiceId && <Link className="inline-flex min-h-9 items-center font-medium text-primary hover:underline" href={`/invoices/${f.invoiceId}`}>Open the bill</Link>}
         <button type="button" className="min-h-9 cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => (dismissed ? reconActions.restore(f.id) : reconActions.dismiss(f.id))}>{dismissed ? "Show again" : "Dismiss"}</button>

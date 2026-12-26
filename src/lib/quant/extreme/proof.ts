@@ -83,11 +83,11 @@ export function verifyReceipt(input: unknown, state: AppState): ReceiptCheck {
   try {
     const { receiptHash, ...body } = r;
     if (digest(body) !== receiptHash) return { ok: false, problems: ["The receipt itself was edited: its own hash does not match."] };
-    if (followPath(r.invoiceLeaf, r.invoicePath) !== r.root) return { ok: false, problems: ["The invoice proof path does not lead to the receipt's root."] };
+    if (followPath(r.invoiceLeaf, r.invoicePath) !== r.root) return { ok: false, problems: ["The bill proof path does not lead to the receipt's root."] };
     const now = buildReceipt(state, r.invoiceId, r.asOf);
-    if (!now) return { ok: false, problems: ["That invoice is no longer here."] };
+    if (!now) return { ok: false, problems: ["That bill is no longer here."] };
     const problems: string[] = [];
-    if (now.invoiceLeaf !== r.invoiceLeaf) problems.push("The invoice figures changed.");
+    if (now.invoiceLeaf !== r.invoiceLeaf) problems.push("The bill figures changed.");
     const was = new Map(r.findings.map((f) => [f.id, f])), is = new Map(now.findings.map((f) => [f.id, f]));
     for (const [id, f] of was) {
       const g = is.get(id);
@@ -99,7 +99,7 @@ export function verifyReceipt(input: unknown, state: AppState): ReceiptCheck {
       }
     }
     for (const id of is.keys()) if (!was.has(id)) problems.push(`New finding on replay: ${id}`);
-    if (!problems.length && now.root !== r.root) problems.push("This invoice replays identically, but other data or settings changed since the receipt.");
+    if (!problems.length && now.root !== r.root) problems.push("This bill replays identically, but other data or settings changed since the receipt.");
     return { ok: !problems.length, problems };
   } catch { return { ok: false, problems: ["The receipt could not be read."] }; }
 }

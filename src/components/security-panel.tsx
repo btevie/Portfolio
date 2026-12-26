@@ -10,7 +10,7 @@ import { panic, type WipeGroup } from "@/security/panic";
 import { verifyBundle } from "@/security/manifest";
 
 const GROUPS: { id: WipeGroup; label: string }[] = [
-  { id: "data", label: "Invoices, vendors, cases and backups kept in this browser" },
+  { id: "data", label: "Bills, vendors, cases and backups kept in this browser" },
   { id: "sealed", label: "The encrypted lock and its sealed copy" },
   { id: "password", label: "The profile password and sign-in" },
   { id: "settings", label: "Settings and preferences" },

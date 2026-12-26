@@ -22,11 +22,11 @@ export const priceHistoryRule: Rule = (inv, ctx) => {
       title: `Increase of ${cmp.pctDiff}% is above the ${cap}% cap in your contract with ${inv.vendorName}`,
       explanation: `The net charge is ${m(cmp.current)} against a ${cmp.baselineLabel} of ${m(cmp.baseline)} (${formatMoney(diff, inv.currency, { signed: true })}, +${cmp.pctDiff}%). You told Overbill the contract caps increases at ${cap}%, which allows up to ${m(str2(allowed))}.`,
       expected: `${m(str2(allowed))} at most (${cap}% cap)`, actual: m(cmp.current), difference: formatMoney(over, inv.currency, { signed: true }),
-      evidence: [`Contract cap you entered: ${cap}%`, `${cmp.sampleSize} earlier invoices from this vendor`, `Change vs ${cmp.baselineLabel}: ${cmp.pctDiff}%`, `Previous: ${cmp.previous ?? "—"} · average: ${cmp.average ?? "—"}`, ...(cmp.periodNote ? [cmp.periodNote] : [])],
+      evidence: [`Contract cap you entered: ${cap}%`, `${cmp.sampleSize} earlier bills from this vendor`, `Change vs ${cmp.baselineLabel}: ${cmp.pctDiff}%`, `Previous: ${cmp.previous ?? "—"} · average: ${cmp.average ?? "—"}`, ...(cmp.periodNote ? [cmp.periodNote] : [])],
       confidence: "high",
-      confidenceReason: "The cap is a figure you entered, and the increase is measured from this vendor's own earlier invoices.",
+      confidenceReason: "The cap is a figure you entered, and the increase is measured from this vendor's own earlier bills.",
       uncertainty: "Check the cap really applies to this charge: it may only cover renewals, exclude added seats or usage, or have been amended since.",
-      recommendedAction: "Ask the vendor to explain the increase against the cap in your agreement, and to correct the invoice if it breaches it.",
+      recommendedAction: "Ask the vendor to explain the increase against the cap in your agreement, and to correct the bill if it breaches it.",
       amountAtRisk: str2(over.times(1 + taxFactor)),
     })];
   }
@@ -59,14 +59,14 @@ export const priceHistoryRule: Rule = (inv, ctx) => {
       : `The net charge is ${m(cmp.current)} against a ${cmp.baselineLabel} of ${m(cmp.baseline)} (${formatMoney(diff, inv.currency, { signed: true })}). This is an anomaly, not proof of an error. Vendors do raise prices.`,
     expected: m(cmp.baseline), actual: m(cmp.current), difference: formatMoney(diff, inv.currency, { signed: true }),
     evidence: [
-      `${cmp.sampleSize} earlier invoices from this vendor`,
+      `${cmp.sampleSize} earlier bills from this vendor`,
       `Previous: ${cmp.previous ?? "—"} · average: ${cmp.average ?? "—"} · 3-month avg: ${cmp.avg3m ?? "—"} · 6-month avg: ${cmp.avg6m ?? "—"}`,
       `Change vs ${cmp.baselineLabel}: ${cmp.pctDiff}%`,
       ...(cmp.periodNote ? [cmp.periodNote] : []),
     ],
     confidence,
     confidenceReason: stable
-      ? `High confidence the price changed: the previous ${cmp.sampleSize} invoices were effectively identical. Whether this is an error is a separate question.`
+      ? `High confidence the price changed: the previous ${cmp.sampleSize} bills were effectively identical. Whether this is an error is a separate question.`
       : variable
         ? "Low confidence: this vendor bills by usage, so month-to-month swings are normal and the baseline is noisy."
         : "Medium confidence: the baseline is real but short or slightly uneven.",

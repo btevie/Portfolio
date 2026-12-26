@@ -56,6 +56,6 @@ test("savings report hides vendor names by default; shortcuts navigate but not w
   await page.keyboard.press("g");
   await page.keyboard.press("b");
   await expect(page).toHaveURL(/\/invoices/);
-  await page.getByRole("searchbox", { name: "Search invoices" }).fill("gh");
+  await page.getByRole("searchbox", { name: "Search bills" }).fill("gh");
   await expect(page).toHaveURL(/\/invoices/);
 });

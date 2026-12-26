@@ -52,7 +52,7 @@ export function ToleranceEditor({ idPrefix, upper, lower, onChange, raw, setRaw 
     </div>
   );
   return (<>
-    {side("upper", upper, "Billed too much", "Applies to the unit price, the quantity maths and the invoice total. A difference is only flagged when it is bigger than the LOWER of the percentage of the correct figure or the cent cap. 0 and 0 means exact to the cent.")}
+    {side("upper", upper, "Billed too much", "Applies to the unit price, the quantity maths and the bill total. A difference is only flagged when it is bigger than the LOWER of the percentage of the correct figure or the cent cap. 0 and 0 means exact to the cent.")}
     {side("lower", lower, "Billed too little", "The same rule for a bill that comes to less than its own figures support. Often a missing line or a changed plan rather than an overcharge.")}
   </>);
 }
@@ -125,7 +125,7 @@ export function QuantControls() {
       </Group>
 
       <Group title="Checks you can switch" description="Each one is a separate pattern check. Turning one off means it never flags anything.">
-        <div className="px-4"><Toggle id="q-dup" label="Duplicate date-window matching" description={`Same vendor and amount, different invoice number, within ${p.dupDays} day${p.dupDays === 1 ? "" : "s"}.`} checked={p.duplicateWindow} onChange={(duplicateWindow) => set({ duplicateWindow })} /></div>
+        <div className="px-4"><Toggle id="q-dup" label="Duplicate date-window matching" description={`Same vendor and amount, different bill number, within ${p.dupDays} day${p.dupDays === 1 ? "" : "s"}.`} checked={p.duplicateWindow} onChange={(duplicateWindow) => set({ duplicateWindow })} /></div>
         <div className="px-4"><Toggle id="q-cadence" label="Payment-term and cadence shift" description="Payment terms that change from what the vendor usually gives." checked={p.cadenceShift} onChange={(cadenceShift) => set({ cadenceShift })} /></div>
         <div className="px-4"><Toggle id="q-round" label="Round-number and cent-ending check" description="A suddenly round lump sum from a vendor that normally bills to the cent." checked={p.roundNumber} onChange={(roundNumber) => set({ roundNumber })} /></div>
         <div className="px-4"><Toggle id="q-benford" label="Benford’s Law digit check" description={`Compares the first digits of a vendor's line amounts with the natural pattern. Only runs with ${BENFORD_MIN_LINES} or more line items from the vendor, because fewer say nothing.`} checked={p.benford} onChange={(benford) => set({ benford })} /></div>

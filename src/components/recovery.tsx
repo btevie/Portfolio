@@ -153,8 +153,8 @@ export function Recovery() {
           {state.recovery.length > 0 && (
             <div role="region" aria-label="Recovery figures" className="flex flex-col justify-between rounded-xl bg-card p-4">
               <dl className="grid grid-cols-2 gap-4">
-                <div><dt className="text-xs text-muted-foreground">Money back</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold text-ok"><CountUpMoney value={stats.recovered.toFixed(2)} currency={cur} /></dd></div>
-                <div><dt className="text-xs text-muted-foreground">Still to get. Not money in hand</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold"><CountUpMoney value={stats.potential.toFixed(2)} currency={cur} /></dd></div>
+                <div><dt className="text-xs text-muted-foreground">Money back</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold text-ok"><CountUpMoney seenKey="disputes:back" value={stats.recovered.toFixed(2)} currency={cur} /></dd></div>
+                <div><dt className="text-xs text-muted-foreground">Still to get. Not money in hand</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold"><CountUpMoney seenKey="disputes:owed" value={stats.potential.toFixed(2)} currency={cur} /></dd></div>
               </dl>
               {held.gt(0) && <p className="num mt-3 text-sm font-semibold">{money(held)} promised, not received yet</p>}
               <details className="mt-2 border-t border-border">

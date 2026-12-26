@@ -291,9 +291,9 @@ export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): Dupli
   for (const { inv, hits } of byInvoice.values()) {
     if (hits.length < 2) continue;
     out.push({ id: idOf(inv.id, hits), strength: "strong", alternatives: sameVendor(inv, bills),
-      reasons: [`Each payment is ${inv.total}, exactly the total of invoice ${inv.number}.`, `Each description contains the invoice number ${inv.number}.`, `${hits.length} payments, but the invoice was billed once.`],
+      reasons: [`Each payment is ${inv.total}, exactly the total of bill ${inv.number}.`, `Each description contains the bill number ${inv.number}.`, `${hits.length} payments, but the bill was billed once.`],
       kind: "same-invoice", vendorName: inv.vendorName, invoice: inv, txs: hits, refundable: D(inv.total).times(hits.length - 1),
-      why: `${hits.length} payments of ${inv.total} quote invoice ${inv.number} from ${inv.vendorName}, which was billed once.` });
+      why: `${hits.length} payments of ${inv.total} quote bill ${inv.number} from ${inv.vendorName}, which was billed once.` });
   }
 
   // 2. Only the vendor is in the memo: a vendor that bills the same amount monthly is normal, so flag only payments beyond the invoices on file.
@@ -316,10 +316,10 @@ export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): Dupli
     hits.forEach((t) => used.add(t.line)); // explained by an invoice, so the repeat-charge pattern below must not flag them again
     if (extra <= 0) continue;
     const ref = free[0] ?? vendor[0];
-    const n = (k: number) => `${k} invoice${k === 1 ? "" : "s"}`;
+    const n = (k: number) => `${k} bill${k === 1 ? "" : "s"}`;
     out.push({ id: idOf(ref.id, hits), strength: "medium", alternatives: sameVendor(ref, bills),
       reasons: [`Each payment is ${hits[0].amount}, the same as ${n(free.length)} from ${ref.vendorName} still unpaid by a quoted-number payment.`,
-        numbered.length ? `${numbered.length} payment${numbered.length === 1 ? "" : "s"} quote${numbered.length === 1 ? "s" : ""} an invoice number; the other ${vendorOnly.length} only mention the vendor name.` : `Descriptions mention the vendor name, but no invoice number.`,
+        numbered.length ? `${numbered.length} payment${numbered.length === 1 ? "" : "s"} quote${numbered.length === 1 ? "s" : ""} a bill number; the other ${vendorOnly.length} only mention the vendor name.` : `Descriptions mention the vendor name, but no bill number.`,
         `${hits.length} payments against ${n(free.length)} of that amount.`],
       kind: "same-invoice", covered: free.length, vendorName: ref.vendorName, invoice: ref, txs: hits, refundable: D(hits[0].amount).times(extra),
       why: `${hits.length} payments of ${hits[0].amount} went to ${ref.vendorName}, but only ${n(free.length)} of that amount ${free.length === 1 ? "is" : "are"} on file to explain them.` });
@@ -334,7 +334,7 @@ export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): Dupli
       twins.forEach((u) => seen.add(u.line));
       out.push({
         id: idOf(normalizeVendor(t.description), twins), strength: "weak",
-        reasons: [`Same amount (${t.amount}) and description, ${twins.length} times within 7 days.`, "No invoice on file matches, so this is only a pattern."],
+        reasons: [`Same amount (${t.amount}) and description, ${twins.length} times within 7 days.`, "No bill on file matches, so this is only a pattern."],
         kind: "repeat-charge", vendorName: t.description.slice(0, 60), txs: twins, refundable: D(t.amount).times(twins.length - 1),
         why: `The same ${t.amount} went to "${t.description.slice(0, 50)}" ${twins.length} times within a week. Fine for a subscription that bills often; worth a look if it should have been one payment.`,
       });
@@ -364,8 +364,8 @@ export function applyCorrections(dups: DuplicatePayment[], c: Corrections): { sh
     // The original reasons describe the original payments and invoice; once the user changes either, say so instead of repeating stale evidence.
     const edited = changed ? {
       strength: "weak" as const,
-      reasons: [`You adjusted this match: ${txs.length} payment${txs.length === 1 ? "" : "s"} of ${txs[0].amount}${linked ? `, compared with invoice ${linked.number} from ${linked.vendorName}` : ""}.`],
-      why: `After your changes, ${txs.length} payment${txs.length === 1 ? "" : "s"} of ${txs[0].amount} remain against ${covered} invoice${covered === 1 ? "" : "s"} on file.`,
+      reasons: [`You adjusted this match: ${txs.length} payment${txs.length === 1 ? "" : "s"} of ${txs[0].amount}${linked ? `, compared with bill ${linked.number} from ${linked.vendorName}` : ""}.`],
+      why: `After your changes, ${txs.length} payment${txs.length === 1 ? "" : "s"} of ${txs[0].amount} remain against ${covered} bill${covered === 1 ? "" : "s"} on file.`,
       ...(linked ? { vendorName: linked.vendorName } : {}),
     } : {};
     shown.push({ ...d, ...edited, invoice: linked, txs, refundable: D(txs[0].amount).times(txs.length - covered) });

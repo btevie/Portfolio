@@ -1,4 +1,5 @@
 import type { Sub } from "../subs/engine";
+import { humanDates } from "../format";
 import { billPaymentDays, inTransit } from "../timing";
 import { watchlist } from "../watchlist";
 import { caseAging, caseFigures, localDay, nextAction as caseNextAction } from "../recovery";
@@ -107,9 +108,17 @@ export function auditAllUncached(state: AppState, baseline: BaselinePolicy, asOf
     };
     // A vendor with a record of hard errors gets tighter price thresholds.
     if (!inv.isCredit && vendorTrust(inv.vendorName, ctx, inv).watch) ctx = { ...ctx, config: { ...ctx.config, sensitivityScale: ctx.config.sensitivityScale * WATCH_SCALE } };
-    out[inv.id] = stage === "fast" ? fastResult(inv, ctx) : auditCached(inv, ctx);
+    out[inv.id] = dated(stage === "fast" ? fastResult(inv, ctx) : auditCached(inv, ctx));
   }
   return out;
+}
+
+/** Findings are read by people, so their sentences carry dates the way every screen writes them. Kept per result, so a cached verdict stays the same object. */
+const datedCache = new WeakMap<AuditResult, AuditResult>();
+function dated(r: AuditResult): AuditResult {
+  let hit = datedCache.get(r);
+  if (!hit) datedCache.set(r, (hit = { ...r, findings: r.findings.map((f) => ({ ...f, title: humanDates(f.title), explanation: humanDates(f.explanation), expected: humanDates(f.expected), actual: humanDates(f.actual), evidence: f.evidence.map(humanDates) })) }));
+  return hit;
 }
 
 /** The audit of one invoice as of a given day, from the same inputs as the full audit. Used to replay audit receipts. */
@@ -690,7 +699,7 @@ export function activeReminders(state: AppState, audits: Audits, now = Date.now(
   const withOpen = state.invoices.filter((i) => canNotify(i.vendorId) && !isSimulated(i) && audits[i.id]?.findings.some((f) => isOpen(state, f, audits)));
   if (r.overdueReview) {
     const stale = withOpen.filter((i) => (now - i.createdAt) / day >= r.reviewAfterDays);
-    if (stale.length) out.push({ id: `review:${stale.map((i) => i.id).sort().join(",")}`, kind: "review", text: `${stale.length} flagged invoice${stale.length === 1 ? " has" : "s have"} waited over ${r.reviewAfterDays} days for review`, href: "/invoices?status=attention" });
+    if (stale.length) out.push({ id: `review:${stale.map((i) => i.id).sort().join(",")}`, kind: "review", text: `${stale.length} flagged bill${stale.length === 1 ? " has" : "s have"} waited over ${r.reviewAfterDays} days for review`, href: "/invoices?status=attention" });
   }
   if (r.upcomingDue) {
     for (const i of withOpen.filter((x) => x.paymentStatus !== "paid")) {

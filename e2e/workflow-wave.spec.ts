@@ -21,7 +21,7 @@ test("saved view, batch mark paid with one confirmation, and print shows every r
   await expect(page.getByText("Nothing matches that")).toBeVisible();
   await page.goto("/invoices");
   await ready(page);
-  await expect(page.getByRole("table", { name: "Invoices and audit results" })).toBeVisible(); // the list has mounted and is listening
+  await expect(page.getByRole("table", { name: "Bills and audit results" })).toBeVisible(); // the list has mounted and is listening
   await page.emulateMedia({ media: "print" });
   await expect.poll(async () => { await page.evaluate(() => window.dispatchEvent(new Event("beforeprint"))); return page.locator("table tbody tr").count(); }).toBeGreaterThan(8);
 });

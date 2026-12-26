@@ -56,7 +56,7 @@ export function unmatchedPayments(statements: Statement[], invoices: Invoice[]):
       if (alt.length) { for (const a of alt.slice(0, 1)) taken.add(a.id);
         out.push(make({ ...head, id: alt[0].id, date: l.date }, { key: `${st.id}:${l.id}:noref`, kind: "payment_unmatched", severity: "medium", title: `Payment with ${l.ref ? "an unknown" : "no"} reference fits ${alt.map((i) => i.number).join(" or ")}`,
           detail: `${m(amt)} on ${l.date} ${l.ref ? `names "${l.ref}", which is not one of your bills` : "has no reference"}, but exactly matches ${alt.length > 1 ? `${alt.length} open bills` : `the open bill ${alt[0].number}`}. Ask the vendor to apply it, then mark the bill paid.`, expected: "A reference that names the bill", actual: l.ref || "No reference", amount: m(amt),
-          evidence: [src(l), ...alt.map((i) => `Open bill ${i.number}: ${m(openMinor(i))}`)], uncertainty: "The same amount may belong to a different bill, or to an invoice you have not saved." }));
+          evidence: [src(l), ...alt.map((i) => `Open bill ${i.number}: ${m(openMinor(i))}`)], uncertainty: "The same amount may belong to a different bill, or to a bill you have not saved." }));
         continue; }
       // The payment you already recorded against a bill you marked paid is the expected one, not a stray.
       if (bills.some((b) => !b.voided && b.paymentStatus === "paid" && toMinor(b.total, cur) === amt)) continue;

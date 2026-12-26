@@ -1,4 +1,5 @@
 "use client";
+import { fmtDate } from "@/lib/format";
 import { useMemo, useState } from "react";
 import { formatMoney } from "@/lib/audit/money";
 import { actions, useAppState } from "@/lib/data/store";
@@ -58,12 +59,12 @@ function RetainerRow({ r }: { r: Retainer }) {
   }
   return (
     <div className="rounded-xl border border-border/60 p-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{r.label} <span className="font-normal text-muted-foreground">· {vendor?.name ?? "vendor"} · paid {r.receivedOn}</span></p><p className="num text-xs text-muted-foreground">{m(pos.total)} in · {m(pos.applied)} applied{Number(pos.refunded) > 0 ? ` · ${m(pos.refunded)} paid back` : ""}</p></div><div className="text-right"><p className="num text-base font-semibold">{m(pos.remaining)}</p><Pill tone={pos.status === "used" ? "neutral" : "ok"}>{pos.status === "used" ? "used up" : pos.status === "partial" ? "partly used" : "unused"}</Pill></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{r.label} <span className="font-normal text-muted-foreground">· {vendor?.name ?? "vendor"} · paid {fmtDate(r.receivedOn)}</span></p><p className="num text-xs text-muted-foreground">{m(pos.total)} in · {m(pos.applied)} applied{Number(pos.refunded) > 0 ? ` · ${m(pos.refunded)} paid back` : ""}</p></div><div className="text-right"><p className="num text-base font-semibold">{m(pos.remaining)}</p><Pill tone={pos.status === "used" ? "neutral" : "ok"}>{pos.status === "used" ? "used up" : pos.status === "partial" ? "partly used" : "unused"}</Pill></div></div>
       {pos.live.length > 0 && <ul className="mt-2 space-y-1 text-xs">{pos.live.map((e) => <li key={e.id} className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-words">{e.text} <span className="text-muted-foreground">Ref {e.reference}</span></span>{e.kind === "applied" && <Button size="sm" onClick={() => { const why = window.prompt("Why are you reversing this?"); if (why) { const x = actions.reverseRetainerApplication(r.id, e.id, why); if (!x.ok) setErr(x.error); } }}>Reverse</Button>}</li>)}</ul>}
       {Number(pos.remaining) > 0 && <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <label className="text-xs">Apply to bill<select className={`${fieldClass} mt-1 h-10`} value={a.invoiceId} onChange={(e) => setA({ ...a, invoiceId: e.target.value })}><option value="">Choose a bill…</option>{bills.map((i) => <option key={i.id} value={i.id}>{i.number} · {m(billOpen(state, i.id) ?? "0")} left</option>)}</select></label>
         <label className="text-xs">Amount ({r.currency})<input className={`${fieldClass} mt-1 h-10 num`} inputMode="decimal" value={a.amount} onChange={(e) => setA({ ...a, amount: e.target.value })} /></label>
-        <label className="text-xs">Reference (statement or invoice line)<input className={`${fieldClass} mt-1 h-10`} value={a.reference} maxLength={200} onChange={(e) => setA({ ...a, reference: e.target.value })} /></label>
+        <label className="text-xs">Reference (statement or bill line)<input className={`${fieldClass} mt-1 h-10`} value={a.reference} maxLength={200} onChange={(e) => setA({ ...a, reference: e.target.value })} /></label>
         <label className="text-xs">Date it was applied<input type="date" className={`${fieldClass} mt-1 h-10`} value={a.date} max={today()} onChange={(e) => setA({ ...a, date: e.target.value })} /></label>
         <label className="flex items-start gap-2 text-xs sm:col-span-2"><input type="checkbox" className="mt-0.5" checked={a.confirmed} onChange={(e) => setA({ ...a, confirmed: e.target.checked })} />I checked this against the vendor&apos;s account or my statement.</label>
         <div className="sm:col-span-2"><Button variant="primary" size="sm" onClick={apply} disabled={!a.invoiceId}>Apply</Button></div>

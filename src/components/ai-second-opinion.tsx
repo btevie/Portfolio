@@ -17,7 +17,7 @@ interface AiFinding {
 }
 
 const SYS_PROMPT =
-  "You are Overbill Audit AI. Inspect the JSON invoice lines for sneaky optional add-ons, vague surcharges, expired promo discounts, duplicate/overlapping coverage, Dutch 9% vs 21% BTW errors, EU B2B reverse-charge issues, healthcare tariff unbundling, or arithmetic errors. Frame everything cautiously as a possible overcharge to verify. Return strict JSON: {\"findings\": [{\"code\": \"...\", \"overcharge\": 0, \"reason\": \"...\", \"action\": \"...\"}], \"clean\": boolean}.";
+  "You are Overbill Audit AI. Inspect the JSON bill lines for sneaky optional add-ons, vague surcharges, expired promo discounts, duplicate/overlapping coverage, Dutch 9% vs 21% BTW errors, EU B2B reverse-charge issues, healthcare tariff unbundling, or arithmetic errors. Frame everything cautiously as a possible overcharge to verify. Return strict JSON: {\"findings\": [{\"code\": \"...\", \"overcharge\": 0, \"reason\": \"...\", \"action\": \"...\"}], \"clean\": boolean}.";
 
 export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
   const [endpoint, setEndpoint] = useState("http://localhost:11434/v1/chat/completions");
@@ -93,7 +93,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
       const obj = parsed && typeof parsed === "object" ? (parsed as { findings?: unknown; clean?: unknown }) : undefined;
       const list = obj?.findings;
       if (!Array.isArray(list) || typeof obj?.clean !== "boolean") throw new Error("The model's answer was not in the expected format");
-      if (list.length === 0 && obj.clean === false) throw new Error("The model did not give a clear answer (no findings, but it did not say the invoice is clean)");
+      if (list.length === 0 && obj.clean === false) throw new Error("The model did not give a clear answer (no findings, but it did not say the bill is clean)");
       const clean: AiFinding[] = list.filter((f): f is Record<string, unknown> => f !== null && typeof f === "object" && typeof (f as { reason?: unknown }).reason === "string")
         .map((f) => ({ code: typeof f.code === "string" ? cleanAiText(f.code, 60) : undefined, overcharge: typeof f.overcharge === "number" || typeof f.overcharge === "string" ? cleanAiText(String(f.overcharge), 30) : undefined, reason: cleanAiText(f.reason as string, 500), action: typeof f.action === "string" ? cleanAiText(f.action, 300) : undefined }));
       if (clean.length < list.length) throw new Error("Some of the model's findings were not in the expected format");
@@ -156,7 +156,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" variant="secondary" size="sm" onClick={() => setPreview((p) => !p)} disabled={loading || !host}>
             <FileSearch className="mr-1.5 size-3.5" aria-hidden />
-            {loading ? "Analyzing invoice…" : "Review what will be sent"}
+            {loading ? "Analyzing bill…" : "Review what will be sent"}
           </Button>
           {(error ?? endpointError) && <p role="alert" className="text-xs text-bad">{error ?? endpointError}</p>}
         </div>

@@ -11,7 +11,7 @@ export default function Privacy() {
   return (
     <PageShell title="Privacy" intro="Your bills are read and saved in this browser. A few features use our server, and each is listed below.">
       <Section title="What stays in this browser">
-        <p>Your invoices, vendors, recovery cases and profile are saved in this browser’s local storage, with copies in its built-in database and short-term undo copies.</p>
+        <p>Your bills, vendors, recovery cases and profile are saved in this browser’s local storage, with copies in its built-in database and short-term undo copies.</p>
         <ul>
           <li><strong>Saved:</strong> the details read from a bill (vendor, number, dates, lines, amounts), your decisions, notes, vendor replies you add to a case, your profile picture, licence key and settings.</li>
           <li><strong>If you choose a backup file:</strong> Overbill also writes your data to that file, where you put it.</li>
@@ -22,7 +22,7 @@ export default function Privacy() {
       </Section>
       <Section title="What goes to our server">
         <ul>
-          <li><strong>Dispute pack:</strong> what is printed on it (vendor, invoice number, amounts, the lines, your message and the original draft), your licence key if you have one and, if you hide names, the words to hide. The server builds the file, sends it back and does not save it. <strong>Medical bills are not sent:</strong> their pack is built in your browser.</li>
+          <li><strong>Dispute pack:</strong> what is printed on it (vendor, bill number, amounts, the lines, your message and the original draft), your licence key if you have one and, if you hide names, the words to hide. The server builds the file, sends it back and does not save it. <strong>Medical bills are not sent:</strong> their pack is built in your browser.</li>
           <li><strong>Vendor address lookup:</strong> only when you press the button, the vendor’s name is sent to find its dispute address. It is not saved. It is not offered for medical bills.</li>
           <li><strong>Leaked password check:</strong> when you choose a password, the first 5 characters of its SHA-1 fingerprint go through this app to Have I Been Pwned. The password itself is not sent. If the check cannot be reached, sign-up carries on.</li>
           <li><strong>Bills by email,</strong> only if you use it (see below).</li>

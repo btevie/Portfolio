@@ -38,7 +38,7 @@ describe("the verified gate names the field", () => {
   });
   it("says which field in the finding", () => {
     const r = audit(bill({ date: "05/04/2026" }), [bill({ date: "05/04/2026" })]);
-    expect(r.findings.some((f) => f.title === "Needs quick review: check Invoice date")).toBe(true);
+    expect(r.findings.some((f) => f.title === "Needs quick review: check Bill date")).toBe(true);
     expect(r.classification).toBe("REVIEW_NEEDED");
   });
 });

@@ -17,20 +17,20 @@ const locked = { name: "locked.pdf", mimeType: "application/pdf", buffer: Buffer
 
 test("a locked PDF, an empty file and a good CSV in one drop: the good one is read, the others say what to do", async ({ page }) => {
   await page.goto("/invoices/new");
-  await page.getByLabel("Choose invoice files").setInputFiles([csv("Hosting", "10.00"), locked, { name: "empty.csv", mimeType: "text/csv", buffer: Buffer.alloc(0) }]);
+  await page.getByLabel("Choose bill files").setInputFiles([csv("Hosting", "10.00"), locked, { name: "empty.csv", mimeType: "text/csv", buffer: Buffer.alloc(0) }]);
   const problems = page.getByTestId("intake-problem");
   await expect(problems).toHaveCount(2);
   await expect(page.locator('[data-code="locked"]')).toContainText(/password/i);
   await expect(page.locator('[data-code="locked"]').getByRole("button", { name: "Paste the text instead" })).toBeVisible();
   await expect(page.locator('[data-code="empty"]').getByRole("button", { name: "Remove" })).toBeVisible();
   await confirm(page);
-  await expect(page.getByRole("link", { name: /See what we found|Open invoice/ }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("link", { name: /See what we found|Open bill/ }).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("handoff")).toContainText(/1 bill checked/);
 });
 
 test("files added after the first batch carry on by themselves, and Remove clears a problem row", async ({ page }) => {
   await page.goto("/invoices/new");
-  const input = page.getByLabel("Choose invoice files");
+  const input = page.getByLabel("Choose bill files");
   await input.setInputFiles(csv("Alpha", "5.00"));
   // a single file is checked as soon as it is picked
   await confirm(page);
@@ -44,7 +44,7 @@ test("files added after the first batch carry on by themselves, and Remove clear
 
 test("a repeat offers Skip, Keep separate and, for a corrected total, Link as revision", async ({ page }) => {
   await page.goto("/invoices/new");
-  const input = page.getByLabel("Choose invoice files");
+  const input = page.getByLabel("Choose bill files");
   const bill = (total: string) => ({ name: "inv.csv", mimeType: "text/csv", buffer: Buffer.from(`vendor,invoice_number,date,description,quantity,unit_price\nZed Hosting,Z-1,2026-11-01,Plan,1,${total}\n`) });
   await input.setInputFiles(bill("100.00"));
   // a single file is checked as soon as it is picked
@@ -62,7 +62,7 @@ test("a repeat offers Skip, Keep separate and, for a corrected total, Link as re
 test("the first bill someone checks opens by itself, once", async ({ page }) => {
   await page.addInitScript(() => localStorage.removeItem("overbill:first-open"));
   await page.goto("/invoices/new");
-  await page.getByLabel("Choose invoice files").setInputFiles([csv("Hosting", "10.00")]);
+  await page.getByLabel("Choose bill files").setInputFiles([csv("Hosting", "10.00")]);
   const save = page.getByRole("button", { name: "Check this bill" });
   await expect(save.first()).toBeVisible({ timeout: 20_000 });
   const box = page.getByRole("checkbox", { name: /I checked the highlighted fields/ }).first();

@@ -39,7 +39,7 @@ export function FindingRecords({ inv, f }: { inv: Invoice; f: AuditFinding }) {
         {l.copies.map((c) => <li key={c.id}><Link className={link} href={`/invoices/${c.id}`}>Copy {c.number}, {c.date}</Link> {c.total}</li>)}
         {l.history.slice(-3).map((h) => <li key={h.id}><Link className={link} href={`/invoices/${h.id}`}>Earlier bill {h.number}, {h.date}</Link> {h.matchingLines.length ? `unit price ${h.matchingLines.map((x) => x.unitPrice).join(", ")}` : `total ${h.total}`}</li>)}
         {l.rules.rates.map((r) => <li key={r.id}><Link className={link} href={vendorHref(inv.vendorId)}>Agreed rate “{r.match}”</Link> {r.unitPrice} per {r.unit}{r.validFrom ? ` from ${r.validFrom}` : ""}{r.validTo ? ` to ${r.validTo}` : ""}</li>)}
-        <li className="text-muted-foreground">{inv.currency}{l.tax.rate ? `, tax ${l.tax.rate}%` : ", no invoice tax rate stated"}{l.certainty.checkOriginal ? ". Read from a document: compare with the original." : ""}</li>
+        <li className="text-muted-foreground">{inv.currency}{l.tax.rate ? `, tax ${l.tax.rate}%` : ", no bill tax rate stated"}{l.certainty.checkOriginal ? ". Read from a document: compare with the original." : ""}</li>
       </ul>
     </div>
   );

@@ -65,7 +65,7 @@ export function playbook(c: PlayContext, tone: PlayTone): Playbook {
     "Ask for written confirmation with the final date and final amount.",
     "Check the next bank statement; only then remove the direct debit if nothing is still owed.",
   ];
-  return { subject, letter: `Dear ${c.vendorName},\n\n${opening}\n\n${REQUEST[c.category]}\n\nKind regards,\n${c.sender}`.trim(), script, cancellation };
+  return { subject, letter: `Hello ${c.vendorName} team,\n\n${opening}\n\n${REQUEST[c.category]}\n\nKind regards,\n${c.sender}`.trim(), script, cancellation };
 }
 
 export const findingContext = (inv: Invoice, f: AuditFinding, category: BillCategory, sender: string): PlayContext => ({

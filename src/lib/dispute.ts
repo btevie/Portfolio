@@ -34,7 +34,7 @@ export function vendorRequest(f: AuditFinding, invoice: Invoice): string {
 /**
  * Drafts a clarification/dispute note for the whole invoice. Nothing is ever sent: the user edits and copies it.
  * Wording is deliberately hedged for unconfirmed anomalies and firmer only after the user confirms. The tone picks the
- * register (Friendly, Firm, Final Notice); the Billed / Expected / Delta table is the same in all of them.
+ * register (Friendly, Firm, Final Notice); the Billed / Expected / Difference table is the same in all of them.
  */
 export function draftNote(invoice: Invoice, findings: AuditFinding[], decisions: Record<string, FindingDecision>, senderName: string, tone: DisputeTone = "friendly"): string {
   const confirmed = findings.some((f) => decisions[f.id] === "confirmed");
@@ -54,13 +54,13 @@ export function draftNote(invoice: Invoice, findings: AuditFinding[], decisions:
   return [
     `Subject: ${tone === "final" ? "Final notice: disputed" : confirmed ? "Query on" : "Clarification requested for"} invoice ${invoice.number} (${fmtDate(invoice.date)})`,
     "",
-    `Hello ${invoice.vendorName} team,`,
+    tone === "final" ? `Dear ${invoice.vendorName},` : `Hello ${invoice.vendorName} team,`,
     "",
     ...(tone === "friendly" ? ["I hope you are well.", ""] : []),
     `I'm reviewing invoice ${invoice.number} dated ${fmtDate(invoice.date)} for ${formatMoney(invoice.total, invoice.currency)}, and ${confirmed ? "found" : "noticed"} ${findings.length === 1 ? "an item" : `${findings.length} items`} I'd like to ${confirmed ? "resolve" : "understand"} before payment:`,
     "",
     ...lines.flatMap((l) => [l, ""]),
-    ...(rows.length ? [...comparisonTable(rows), ...(delta ? [`Total delta: ${delta} (items can overlap)`] : []), ""] : []),
+    ...(rows.length ? [...comparisonTable(rows), ...(delta ? [`Total difference: ${delta} (items can overlap)`] : []), ""] : []),
     ...(total.gt(0) ? [`The amount in question is up to ${formatMoney(total, invoice.currency)} including tax.`, ""] : []),
     ask,
     ...(tone === "firm" ? ["", `Please reply in writing within ${days} days with the agreed term or price that supports each charge.`] : []),

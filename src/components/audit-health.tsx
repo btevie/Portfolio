@@ -28,7 +28,7 @@ export function AuditHealthCard() {
       <div className="min-w-0 flex-1">
         <h2 className="text-sm font-semibold">Audit health</h2>
         <p className="num text-xs text-muted-foreground">{h.clean} of {h.total} bill{h.total === 1 ? "" : "s"} clear · {h.openFindings} open finding{h.openFindings === 1 ? "" : "s"}{h.lateSurprises ? ` · ${h.lateSurprises} overdue with a flag` : ""}</p>
-        <p className="mt-1 text-sm"><span className="num font-heading text-lg font-semibold"><CountUpMoney value={caught.toFixed(2)} currency={cur} /></span> <span className="text-muted-foreground">Overbill caught</span></p>
+        <p className="mt-1 text-sm"><span className="num font-heading text-lg font-semibold"><CountUpMoney seenKey="health:caught" value={caught.toFixed(2)} currency={cur} /></span> <span className="text-muted-foreground">Overbill caught</span></p>
         {like && <button type="button" aria-pressed={on} onClick={() => setEquivalents(!on)} className="detent mt-1 inline-flex min-h-9 cursor-pointer items-center rounded-full bg-muted px-3 text-xs font-medium pointer-coarse:min-h-11">{on ? like : "What that money buys"}</button>}
       </div>
     </section>

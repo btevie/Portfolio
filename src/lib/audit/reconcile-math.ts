@@ -106,7 +106,7 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
           classification: "REVIEW_NEEDED",
           severity: "high",
           title: `Possible double-counted sub-bundle: "${candidate.description}" equals ${match.items.length} other lines`,
-          explanation: `Line "${candidate.description}" (${m(candidate.total)}) equals the exact mathematical sum of ${componentNames}. Vendors sometimes bill both itemized components and a rolled-up summary line on the same invoice.`,
+          explanation: `Line "${candidate.description}" (${m(candidate.total)}) equals the exact mathematical sum of ${componentNames}. Vendors sometimes bill both itemized components and a rolled-up summary line on the same bill.`,
           expected: `Either the summary line or the ${match.items.length} itemized lines`,
           actual: `Both billed (${m(candidate.total)} duplicated)`,
           difference: formatMoney(candidate.total, inv.currency, { signed: true }),

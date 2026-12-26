@@ -9,7 +9,7 @@ describe("annual estimate", () => {
   const s = createSampleState("history");
   it("is hidden for a single invoice and explained once there is history", () => {
     expect(buildNegotiationPlaybook(s.vendors[0], s.invoices.slice(0, 1), "2026-12-04")!.annualizedSpend).toBeNull();
-    expect(buildNegotiationPlaybook(s.vendors[0], s.invoices, "2026-12-04")!.annualizedBasis).toContain("from 7 invoices");
+    expect(buildNegotiationPlaybook(s.vendors[0], s.invoices, "2026-12-04")!.annualizedBasis).toContain("from 7 bills");
   });
 });
 

@@ -45,7 +45,7 @@ export function EraseDialog({ onClose, onBackup, hasOwnData, onDone, action = "E
   };
   return (
     <Modal open={!suspended} onClose={onClose} title="Erase all data?">
-      <p className="text-sm text-muted-foreground">This permanently removes every invoice, vendor, case, saved setting and your profile from this browser. Nothing is sent anywhere, and nothing can be recovered afterwards.</p>
+      <p className="text-sm text-muted-foreground">This permanently removes every bill, vendor, case, saved setting and your profile from this browser. Nothing is sent anywhere, and nothing can be recovered afterwards.</p>
       {hasOwnData && (
         <div className="mt-4 rounded-xl border border-border bg-muted/40 p-3 text-sm" data-testid="erase-backup">
           <p className="font-medium">1. Keep a copy first</p>

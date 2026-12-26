@@ -1,4 +1,5 @@
 "use client";
+import { fmtDate } from "@/lib/format";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button, Disclosure, PageHeader, Pill, fieldClass } from "@/components/ui";
 import { useAudited } from "@/lib/data/hooks";
@@ -132,7 +133,7 @@ function RailSection({ state, list }: { state: AppState; list: ReturnType<typeof
                   {st !== "escalated" && <Button size="sm" onClick={() => actions.reviewRailSignals(r.invoiceId, r.sig, "escalated", notes[r.invoiceId])}>Escalate: keep blocked</Button>}
                 </div>
               )}
-              {review && review.sig === r.sig && <p className="text-xs text-muted-foreground">{review.decision === "cleared" ? "Cleared" : "Escalated"} on {review.on}{review.note ? `: ${review.note}` : ""}. A change in these signals voids this review.</p>}
+              {review && review.sig === r.sig && <p className="text-xs text-muted-foreground">{review.decision === "cleared" ? "Cleared" : "Escalated"} on {fmtDate(review.on)}{review.note ? `: ${review.note}` : ""}. A change in these signals voids this review.</p>}
             </li>
           );
         })}

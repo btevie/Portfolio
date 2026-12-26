@@ -22,7 +22,7 @@ import { spendDrift } from "@/lib/vendors/drift";
 import type { VendorStats } from "@/lib/data/selectors";
 import { vendorHref } from "@/lib/private-ref";
 
-const SORTS = { name: "Name", change: "Price change", recent: "Last invoice", average: "Average charge" } as const;
+const SORTS = { name: "Name", change: "Price change", recent: "Last bill", average: "Average charge" } as const;
 const VENDOR_WINDOW = 48;
 
 export const statusTone = (s: VendorStats["status"]) => (s === "Needs review" || s === "Price change" ? "warn" : s === "Stable" ? "ok" : "neutral") as "warn" | "ok" | "neutral";
@@ -86,7 +86,7 @@ export function VendorList() {
           <div role="group" aria-label="View" className="hidden rounded-lg border bg-card p-0.5 sm:flex">{([["grid", LayoutGrid, "Cards"], ["table", Rows3, "Table"]] as const).map(([v, Icon, label]) => <button key={v} type="button" aria-pressed={view === v} aria-label={`${label} view`} onClick={() => setView(v)} className={cn("grid size-8 cursor-pointer place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}><Icon className="size-4" aria-hidden /></button>)}</div>
         </div>
         {state.vendors.length === 0 ? (
-          <EmptyState icon={Store} title="No vendors yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>Vendors are added automatically when you check an invoice. Upload a bill to begin.</EmptyState>
+          <EmptyState icon={Store} title="No vendors yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>Vendors are added automatically when you check a bill. Upload a bill to begin.</EmptyState>
         ) : rows.length === 0 ? (
           <EmptyState icon={Search} title="No vendor by that name" action={<button type="button" className={buttonClass("primary")} onClick={() => { setSearch("vendors", ""); set("category", "all"); set("status", "all"); }}>Clear filters</button>}>Try fewer letters, or clear the filters.</EmptyState>
         ) : view === "grid" ? (
@@ -96,7 +96,7 @@ export function VendorList() {
             <table className="w-full min-w-[860px] text-sm">
               <caption className="sr-only">Vendors</caption>
               <thead className="border-b border-line-strong bg-canvas/60 text-left text-xs tracking-wider text-muted-foreground "><tr>
-                {["Vendor", "Category", "Invoices", "Average", "Latest", "Change", "Last invoice", "Status", "Trend"].map((h, i) => <th key={h} scope="col" className={`px-3 py-2.5 font-medium first:pl-5 last:pr-5 ${[2, 3, 4, 5].includes(i) ? "text-right" : ""}`}>{h}</th>)}
+                {["Vendor", "Category", "Invoices", "Average", "Latest", "Change", "Last bill", "Status", "Trend"].map((h, i) => <th key={h} scope="col" className={`px-3 py-2.5 font-medium first:pl-5 last:pr-5 ${[2, 3, 4, 5].includes(i) ? "text-right" : ""}`}>{h}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-line">
                 {shown.map((s, i) => {
@@ -163,7 +163,7 @@ function VendorCard({ s, fallback, category }: { s: VendorStats; fallback: strin
           <div><dt className="text-muted-foreground">Average</dt><dd className="num mt-1 font-medium">{s.average ? formatMoney(s.average, cur) : "—"}</dd></div>
           <div><dt className="text-muted-foreground">Invoices</dt><dd className="num mt-1 font-medium">{s.invoiceCount}</dd></div>
         </dl>
-        <p className="mt-2 flex items-center justify-between text-xs sm:mt-3 text-muted-foreground"><span>{s.openFindings.length > 0 ? `${s.openFindings.length} open finding${s.openFindings.length === 1 ? "" : "s"}` : s.lastInvoiceDate ? `Last invoice ${fmtDate(s.lastInvoiceDate)}` : "No invoices yet"}</span><ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden /></p>
+        <p className="mt-2 flex items-center justify-between text-xs sm:mt-3 text-muted-foreground"><span>{s.openFindings.length > 0 ? `${s.openFindings.length} open finding${s.openFindings.length === 1 ? "" : "s"}` : s.lastInvoiceDate ? `Last bill ${fmtDate(s.lastInvoiceDate)}` : "No bills yet"}</span><ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden /></p>
       </Link>
     </li>
   );

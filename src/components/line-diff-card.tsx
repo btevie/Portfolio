@@ -33,11 +33,11 @@ export function LineDiffCard({ inv }: { inv: Invoice }) {
   const net = fromMinor(cmp.rows.reduce((a, r) => a + BigInt(r.deltaMinor), BigInt(0)), inv.currency);
   return (
     <Card className="mt-6">
-      <SectionHeader title={`Line by line vs ${cmp.previous.number || "the previous bill"}`} description={`Previous invoice from ${cmp.previous.vendorName}, ${fmtDate(cmp.previous.date)}. Lines are paired only when the descriptions match exactly; a price change is something to ask about, not a confirmed error.`} />
+      <SectionHeader title={`Line by line vs ${cmp.previous.number || "the previous bill"}`} description={`Previous bill from ${cmp.previous.vendorName}, ${fmtDate(cmp.previous.date)}. Lines are paired only when the descriptions match exactly; a price change is something to ask about, not a confirmed error.`} />
       <p className="num px-5 pb-3 text-xs text-muted-foreground">{count("new")} added · {count("gone")} removed · {count("changed")} changed · line totals {signed(net)}</p>
       <div className="overflow-x-auto">
         <table className="stack-sm w-full text-sm md:min-w-[520px]">
-          <caption className="sr-only">Line items compared with the previous invoice</caption>
+          <caption className="sr-only">Line items compared with the previous bill</caption>
           <thead className="border-b border-line-strong text-left text-xs text-muted-foreground"><tr><th scope="col" className="px-5 py-2.5 font-medium">Line</th><th scope="col" className="px-3 py-2.5 text-right font-medium">Before</th><th scope="col" className="px-3 py-2.5 text-right font-medium">Now</th><th scope="col" className="px-5 py-2.5 text-right font-medium">Change</th></tr></thead>
           <tbody className="divide-y divide-line">
             {cmp.rows.map((r, i) => (

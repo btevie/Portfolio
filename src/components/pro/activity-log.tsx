@@ -31,7 +31,7 @@ export function ActivityLog() {
         <ol className="divide-y divide-border/60 text-sm">
           {shown.map((e) => (
             <li key={e.seq} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Pill>{KIND[e.kind]}</Pill><span className="text-xs text-muted-foreground">{new Date(e.at).toLocaleString()}</span>{undone.has(e.seq) && <Pill tone="warn">undone</Pill>}</div><p className="mt-1 break-words">{e.label} <span className="text-xs text-muted-foreground">({e.changes.length} record{e.changes.length === 1 ? "" : "s"}{e.partial ? ", too many to undo" : ""})</span></p></div>
+              <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Pill>{KIND[e.kind]}</Pill><span className="text-xs text-muted-foreground">{new Date(e.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span>{undone.has(e.seq) && <Pill tone="warn">undone</Pill>}</div><p className="mt-1 break-words">{e.label} <span className="text-xs text-muted-foreground">({e.changes.length} record{e.changes.length === 1 ? "" : "s"}{e.partial ? ", too many to undo" : ""})</span></p></div>
               {!e.partial && !undone.has(e.seq) && <Button size="sm" onClick={() => { const r = actions.undoActivity(e.seq); setMsg(r.ok ? `${e.undoes !== undefined ? "Redone" : "Undone"}: ${e.label}` : r.error); }}>{e.undoes !== undefined ? "Redo" : "Undo"}</Button>}
             </li>
           ))}

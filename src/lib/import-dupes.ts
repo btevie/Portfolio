@@ -66,7 +66,7 @@ export function findImportDupe(c: Invoice, existing: Invoice[], sha?: string | n
     const m = nearest(c, resent);
     const days = gap(c, m);
     return { kind: "resend", incomingTotal: c.total, match: m, canLink: true, linkAs: "resend", headline: "This looks like a re-sent copy of a bill you already have",
-      detail: `Same vendor, invoice number and total (${money(m)}) as ${label(m)}${days === 0 ? ", with the same date" : `, dated ${days} day${days === 1 ? "" : "s"} apart`}.` };
+      detail: `Same vendor, bill number and total (${money(m)}) as ${label(m)}${days === 0 ? ", with the same date" : `, dated ${days} day${days === 1 ? "" : "s"} apart`}.` };
   }
 
   const number = normalizeInvoiceNumber(c.number);
@@ -74,14 +74,14 @@ export function findImportDupe(c: Invoice, existing: Invoice[], sha?: string | n
   const revised = number ? sameVendor.filter((o) => normalizeInvoiceNumber(o.number) === number && !D(o.total).eq(D(c.total))) : [];
   if (revised.length) {
     const m = nearest(c, revised);
-    return { kind: "overlap", incomingTotal: c.total, match: m, canLink: true, linkAs: "revision", headline: "This invoice number is already saved with a different total",
+    return { kind: "overlap", incomingTotal: c.total, match: m, canLink: true, linkAs: "revision", headline: "This bill number is already saved with a different total",
       detail: `${label(m)} is saved as ${money(m)} and this one says ${money(c)}. It may be a corrected version, or a misread.` };
   }
   const unnumbered = sameVendor.filter((o) => (!number || !normalizeInvoiceNumber(o.number)) && D(o.total).eq(D(c.total)) && gap(c, o) <= DUPLICATE_COPY_WINDOW_DAYS);
   if (unnumbered.length) {
     const m = nearest(c, unnumbered);
     return { kind: "overlap", incomingTotal: c.total, match: m, canLink: false, linkAs: "resend", headline: "A bill with the same vendor, total and date is already saved",
-      detail: `${label(m)}, ${money(m)}, dated ${m.date}. One of the two has no invoice number, so Overbill cannot tell if it is the same bill.` };
+      detail: `${label(m)}, ${money(m)}, dated ${m.date}. One of the two has no bill number, so Overbill cannot tell if it is the same bill.` };
   }
   return null;
 }

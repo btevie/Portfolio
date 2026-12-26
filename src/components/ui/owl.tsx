@@ -5,10 +5,10 @@ import { useCalm } from "@/lib/prefs";
 import { cn } from "@/lib/cn";
 import { owlAnimation, useWorkspace } from "@/lib/workspace";
 
-type Mood = "idle" | "scan" | "alert" | "win";
+type Mood = "idle" | "scan" | "alert" | "win" | "still";
 
 /**
- * The Overbill owl, transparent sticker cut-out. Moods are only motion on the same artwork: idle bobs, scan tilts side to side,
+ * The Overbill owl, transparent sticker cut-out. Moods are only motion on the same artwork: idle and still do not move, scan tilts side to side,
  * alert gives a small wobble, win hops with sparkles. All motion is CSS and stops for reduced motion and Calm (see globals.css).
  */
 /** Whole-character lean toward the pointer: at most 4° and 2px, fine pointers only, off for reduced motion and Calm. One shared listener, one frame at a time. */

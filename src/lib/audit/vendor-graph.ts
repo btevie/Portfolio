@@ -87,19 +87,19 @@ export function vendorGraphFindings(inv: Invoice, ctx: AuditContext): AuditFindi
           classification: "REVIEW_NEEDED",
           severity: sameRef ? "high" : "medium",
           title: `Cross-vendor duplicate match with "${peer.vendorName}" (${m(inv.total)})`,
-          explanation: `This invoice from ${inv.vendorName} (${inv.number}, ${m(inv.total)}) matches an earlier bill from a differently named entity, ${peer.vendorName} (${peer.number} on ${peer.date}), with ${sameRef ? "the same invoice reference" : `${Math.round(lineOverlap * 100)}% overlapping line descriptions`}. Vendors sometimes bill under both a trading name and a holding B.V.`,
+          explanation: `This bill from ${inv.vendorName} (${inv.number}, ${m(inv.total)}) matches an earlier bill from a differently named entity, ${peer.vendorName} (${peer.number} on ${peer.date}), with ${sameRef ? "the same bill reference" : `${Math.round(lineOverlap * 100)}% overlapping line descriptions`}. Vendors sometimes bill under both a trading name and a holding B.V.`,
           expected: "Single billing entity per charge",
           actual: `Billed by both ${peer.vendorName} and ${inv.vendorName}`,
           difference: m(inv.total),
           evidence: [
             `Entity 1: ${peer.vendorName} · #${peer.number} (${peer.date}) · ${m(peer.total)}`,
             `Entity 2: ${inv.vendorName} · #${inv.number} (${inv.date}) · ${m(inv.total)}`,
-            sameRef ? `Identical invoice number: ${inv.number}` : `Line-item keyword overlap: ${Math.round(lineOverlap * 100)}%`,
+            sameRef ? `Identical bill number: ${inv.number}` : `Line-item keyword overlap: ${Math.round(lineOverlap * 100)}%`,
           ],
           confidence: sameRef ? "high" : "medium",
           confidenceReason: "Cross-entity graph check matched identical amounts and shared references/descriptions across two vendor profiles.",
           uncertainty: "Two independent suppliers can occasionally charge an identical flat fee for similar work.",
-          recommendedAction: "Confirm whether both vendor names belong to the same supplier group before paying both invoices.",
+          recommendedAction: "Confirm whether both vendor names belong to the same supplier group before paying both bills.",
           amountAtRisk: str2(myTotal),
         })
       );

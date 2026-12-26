@@ -20,7 +20,7 @@ export function OutlierTelemetry({ inv }: { inv: Invoice }) {
   const { n, stats } = outlierStats(inv, state.invoices);
   const m = (v: number) => formatMoney(v.toFixed(2), inv.currency);
   return (
-    <Grid title="Robust outlier statistics (invoice total)">
+    <Grid title="Robust outlier statistics (bill total)">
       <Stat label="Earlier bills (n)" value={String(n)} />
       {stats ? <>
         <Stat label="Median" value={m(stats.median)} />
@@ -99,7 +99,7 @@ function BaselineCompare({ f, inv }: { f: AuditFinding; inv: Invoice }) {
         <dl className="num mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
           <div><dt className="text-xs text-muted-foreground">Billed</dt><dd>{formatMoney(line.unitPrice, inv.currency)}</dd></div>
           <div><dt className="text-xs text-muted-foreground">{o.label}</dt><dd>{formatMoney(o.unitPrice, inv.currency)}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Delta</dt><dd>{o.delta}{o.pct !== null ? ` (${o.pct}%)` : ""}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Difference</dt><dd>{o.delta}{o.pct !== null ? ` (${o.pct}%)` : ""}</dd></div>
           <div><dt className="text-xs text-muted-foreground">On this line ({line.quantity})</dt><dd>{o.onLine}</dd></div>
           <p className="col-span-full text-xs text-muted-foreground">{o.source}</p>
         </dl>

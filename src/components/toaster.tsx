@@ -5,6 +5,7 @@ import { Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { SuccessCheck } from "@/components/ui/fx";
+import { markChanged } from "@/lib/row-return";
 import { takePending, TOAST_EVENT, type Toast } from "@/lib/toast";
 
 type Shown = Toast & { id: number; undone?: boolean };
@@ -46,7 +47,7 @@ export function Toaster() {
               {t.tone === "ok" && <SuccessCheck size={18} className="shrink-0 text-background" />}
               <span className="min-w-0">{t.message}</span>
               {t.href && <Link href={t.href} onClick={() => setT(null)} className={pill}>{t.hrefLabel ?? "View"}</Link>}
-              {t.restore && !t.undone && <button type="button" onClick={() => { const run = t.restore; setT({ ...t, restore: undefined, href: undefined, undone: true, message: "Restored", tone: "ok" }); run?.(); }} className={pill}><Undo2 className="undo-spin size-3.5" aria-hidden />{t.actionLabel ?? "Undo"}</button>}
+              {t.restore && !t.undone && <button type="button" onClick={() => { const run = t.restore; setT({ ...t, restore: undefined, href: undefined, undone: true, message: "Restored", tone: "ok" }); if (run) markChanged(run); }} className={pill}><Undo2 className="undo-spin size-3.5" aria-hidden />{t.actionLabel ?? "Undo"}</button>}
               {!t.undone && (t.restore || t.href) && <span aria-hidden className="toast-timer absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-background/40" style={{ animationDuration: `${life}ms`, animationPlayState: held ? "paused" : "running" }} />}
               <button type="button" aria-label="Dismiss message" onClick={() => setT(null)} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full outline-none hover:bg-background/15 focus-visible:ring-2 focus-visible:ring-background"><X className="size-3.5" aria-hidden /></button>
             </motion.div>

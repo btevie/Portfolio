@@ -106,7 +106,7 @@ export function PeriodClose() {
           <ol className="divide-y divide-border/60 text-sm">
             {shown.map((e) => (
               <li key={e.seq} className="py-2">
-                <div className="flex flex-wrap items-center gap-2"><Pill>{KIND_LABEL[e.kind]}</Pill><span className="text-xs text-muted-foreground">{new Date(e.at).toLocaleString()}</span><span className="num text-xs text-muted-foreground">#{e.seq}</span></div>
+                <div className="flex flex-wrap items-center gap-2"><Pill>{KIND_LABEL[e.kind]}</Pill><span className="text-xs text-muted-foreground">{new Date(e.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span><span className="num text-xs text-muted-foreground">#{e.seq}</span></div>
                 <p className="mt-1">{e.summary}</p>
               </li>
             ))}

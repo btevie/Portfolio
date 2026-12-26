@@ -188,7 +188,7 @@ export function PayRun() {
       <>
         <header className="mb-4"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Bills to pay</h1></header>
         {credits.length > 0 && <p className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">You have {credits.length} credit note{credits.length === 1 ? "" : "s"} worth {totals(credits)}. They are not subtracted here. <Link href="/invoices?status=credits" className="font-medium text-primary hover:underline">Check whether each was applied or refunded</Link>.</p>}
-        <EmptyState icon={done ? CheckCircle2 : Wallet} title={done ? "Pay run done" : "Nothing to pay"} action={<LinkButton href="/invoices/new" variant={done ? "secondary" : "primary"}>Check a bill</LinkButton>}>{done ? doneText : state.invoices.some((i) => !i.isCredit) ? "Nothing is left to pay. New invoices you check will show up here." : "No bills have been added yet. Credit notes are tracked separately and are not payable."}</EmptyState>
+        <EmptyState icon={done ? CheckCircle2 : Wallet} title={done ? "Pay run done" : "Nothing to pay"} action={<LinkButton href="/invoices/new" variant={done ? "secondary" : "primary"}>Check a bill</LinkButton>}>{done ? doneText : state.invoices.some((i) => !i.isCredit) ? "Nothing is left to pay. New bills you check will show up here." : "No bills have been added yet. Credit notes are tracked separately and are not payable."}</EmptyState>
       </>
     );
   }
@@ -204,8 +204,8 @@ export function PayRun() {
       <PayWarnings />
 
       <section aria-label="Summary" className={cn("mb-4 grid gap-3", ready.length > 0 && "grid-cols-2")}>
-        {ready.length > 0 && <div className="rounded-xl bg-ok-bg px-3.5 py-3.5 text-ok ring-1 ring-ok-line"><p className="text-xs">OK to pay</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(ready.map((r) => r.invoice), payable)}</p><p className="text-xs opacity-80">{ready.length} invoice{ready.length === 1 ? "" : "s"}</p></div>}
-        <div className="rounded-xl bg-warn-bg px-3.5 py-3.5 text-warn ring-1 ring-warn-line"><p className="text-xs">Don’t pay yet</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(hold.map((r) => r.invoice), amountOf)}</p><p className="text-xs opacity-80">{hold.length} invoice{hold.length === 1 ? "" : "s"}</p></div>
+        {ready.length > 0 && <div className="rounded-xl bg-ok-bg px-3.5 py-3.5 text-ok ring-1 ring-ok-line"><p className="text-xs">OK to pay</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(ready.map((r) => r.invoice), payable)}</p><p className="text-xs opacity-80">{ready.length} bill{ready.length === 1 ? "" : "s"}</p></div>}
+        <div className="rounded-xl bg-warn-bg px-3.5 py-3.5 text-warn ring-1 ring-warn-line"><p className="text-xs">Don’t pay yet</p><p className="num mt-1 text-lg font-semibold sm:text-2xl">{totals(hold.map((r) => r.invoice), amountOf)}</p><p className="text-xs opacity-80">{hold.length} bill{hold.length === 1 ? "" : "s"}</p></div>
       </section>
 
       {copies.length > 0 && <p role="note" data-testid="resent-note" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">{copies.length} re-sent cop{copies.length === 1 ? "y is" : "ies are"} listed but not added to the totals ({totals(copies, (i) => i.total)}). Pay each bill once.</p>}

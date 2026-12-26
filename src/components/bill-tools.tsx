@@ -1,4 +1,5 @@
 "use client";
+import { fmtDate } from "@/lib/format";
 import { todayISO } from "@/lib/calendar-date";
 import { requestPaid } from "@/components/pay-guard";
 import { isTypingTarget } from "@/lib/keys";
@@ -31,7 +32,7 @@ export function VoidBill({ inv, others }: { inv: Invoice; others: Invoice[] }) {
   if (inv.isCredit) return null;
   if (inv.voided) {
     return (
-      <Disclosure className="mb-4" title="This bill is voided" subtitle={`${inv.voided.on}${inv.voided.reason ? `: ${inv.voided.reason}` : ""}. It is not owed and not counted as spend.`}>
+      <Disclosure className="mb-4" title="This bill is voided" subtitle={`${fmtDate(inv.voided.on)}${inv.voided.reason ? `: ${inv.voided.reason}` : ""}. It is not owed and not counted as spend.`}>
         {inv.voided.supersededBy && (() => { const c = replacementChain(others, inv.id); return c.head && (c.end === "bill" || c.end === "credit") ? <p className="mb-2 text-sm">{c.end === "credit" ? "Reversed by credit memo" : "Replaced by"} {c.head.number}{c.ids.length > 2 ? ` (through ${c.ids.length - 1} re-issues)` : ""}.</p> : <p role="alert" className="mb-2 text-sm text-bad">The replacement link is broken: the replacement is missing or was voided.</p>; })()}
         <Button onClick={() => actions.restoreInvoice(inv.id)}>Remove the void</Button>
       </Disclosure>
@@ -132,8 +133,8 @@ export function CorrectFigures({ inv }: { inv: Invoice }) {
     <Disclosure className="mb-4" title="Correct the figures" subtitle={n ? `${n} edited by you` : "Fix something that was read wrongly"}>
       <div className="grid gap-3 sm:grid-cols-2">
         <EditRow inv={inv} field="vendorName" label="Vendor name" />
-        <EditRow inv={inv} field="number" label="Invoice number" />
-        <EditRow inv={inv} field="date" label="Invoice date" type="date" />
+        <EditRow inv={inv} field="number" label="Bill number" />
+        <EditRow inv={inv} field="date" label="Bill date" type="date" />
         <EditRow inv={inv} field="dueDate" label="Due date" type="date" />
         <EditRow inv={inv} field="taxAmount" label="Tax amount" />
         <EditRow inv={inv} field="total" label="Total" />
@@ -159,7 +160,7 @@ export function PinnedRate({ inv }: { inv: Invoice }) {
   const [sRate, setSRate] = useState(""), [sDate, setSDate] = useState(""), [sError, setSError] = useState("");
   const split = fxSettlement(inv);
   return (
-    <Disclosure className="mb-4" title="Pinned exchange rate" subtitle={inv.fx ? `${formatMoney(converted(inv.total, inv.fx), inv.fx.to)} at ${inv.fx.rate}, ${inv.fx.date}` : "Fix a converted figure for this bill"}>
+    <Disclosure className="mb-4" title="Pinned exchange rate" subtitle={inv.fx ? `${formatMoney(converted(inv.total, inv.fx), inv.fx.to)} at ${inv.fx.rate}, ${fmtDate(inv.fx.date)}` : "Fix a converted figure for this bill"}>
       <form className="grid gap-2 text-sm sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); const nr = nowRate.trim().replace(",", "."); setError(actions.pinRate(inv.id, { to, rate: rate.trim().replace(",", "."), date, ...(nr ? { nowRate: nr, nowDate: nowDate || localISODate() } : {}), ...(inv.fx?.settledRate ? { settledRate: inv.fx.settledRate, settledDate: inv.fx.settledDate } : {}) }) ?? ""); }}>
         <label className="grid gap-1">Convert to<select className={fieldClass} value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose</option>{CURRENCIES.filter((c) => c !== inv.currency).map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
         <label className="grid gap-1">1 {inv.currency} equals<input inputMode="decimal" className={fieldClass} value={rate} onChange={(e) => setRate(e.target.value)} /></label>
@@ -174,7 +175,7 @@ export function PinnedRate({ inv }: { inv: Invoice }) {
       {inv.fx && (
         <div className="mt-3 space-y-2 border-t pt-3 text-sm">
           {split ? (
-            <p className="num">Settled at {split.settleRate} on {inv.fx.settledDate}: {formatMoney(split.billedAtSettlement, split.to)} against {formatMoney(split.billedAtCapture, split.to)} at capture. Currency movement {formatMoney(split.fxEffect, split.to, { signed: true })}. A pricing difference would show separately; none is recorded here.</p>
+            <p className="num">Settled at {split.settleRate} on {fmtDate(inv.fx.settledDate!)}: {formatMoney(split.billedAtSettlement, split.to)} against {formatMoney(split.billedAtCapture, split.to)} at capture. Currency movement {formatMoney(split.fxEffect, split.to, { signed: true })}. A pricing difference would show separately; none is recorded here.</p>
           ) : (
             <form className="grid gap-2 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); setSError(actions.recordSettlement(inv.id, sRate.trim().replace(",", "."), sDate || localISODate()) ?? ""); }}>
               <label className="grid gap-1">Rate it settled at<input inputMode="decimal" className={fieldClass} value={sRate} onChange={(e) => setSRate(e.target.value)} /></label>
@@ -197,7 +198,7 @@ export function PromoPanel({ inv }: { inv: Invoice }) {
   const [error, setError] = useState("");
   if (inv.isCredit) return null;
   return (
-    <Disclosure className="mb-4" title="Promo or discount end" subtitle={p ? `Discounted until ${p.ends}` : "Record when a discounted price runs out"}>
+    <Disclosure className="mb-4" title="Promo or discount end" subtitle={p ? `Discounted until ${fmtDate(p.ends)}` : "Record when a discounted price runs out"}>
       <form className="grid gap-2 text-sm sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); const n = price.trim().replace(",", "."); setError(actions.setPromo(inv.id, { ends, ...(match.trim() ? { match: match.trim().slice(0, 120) } : {}), ...(n ? { standardPrice: n } : {}) }) ?? ""); }}>
         <label className="grid gap-1">Last discounted day<input type="date" required className={fieldClass} value={ends} onChange={(e) => setEnds(e.target.value)} /></label>
         <label className="grid gap-1">Line contains (optional)<input className={fieldClass} maxLength={120} value={match} onChange={(e) => setMatch(e.target.value)} /></label>

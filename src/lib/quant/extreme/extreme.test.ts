@@ -139,7 +139,7 @@ describe("audit proofs", () => {
     expect(verifyReceipt(JSON.parse(JSON.stringify(receipt)), state)).toEqual({ ok: true, problems: [] });
     const edited = structuredClone(state);
     edited.invoices.find((i) => i.id === id)!.total = "1.00";
-    expect(verifyReceipt(receipt, edited).problems).toContain("The invoice figures changed.");
+    expect(verifyReceipt(receipt, edited).problems).toContain("The bill figures changed.");
     expect(verifyReceipt(receipt, { ...state, decisions: { ...state.decisions, [findingId]: "dismissed" } }).problems).toContain(`Decision changed: ${findingId}`);
     expect(verifyReceipt({ ...receipt, root: "0".repeat(64) }, state).ok).toBe(false);
     expect(verifyReceipt(null, state).ok).toBe(false);

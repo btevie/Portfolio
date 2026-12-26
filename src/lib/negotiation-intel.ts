@@ -60,7 +60,7 @@ export function buildNegotiationPlaybook(vendor: Vendor, invoices: Invoice[], to
   // The span includes one more billing month, so two monthly bills count as about two months.
   const spanDays = gapDays + 30;
   const annualized = canProject ? totalSpend.times(365).div(spanDays) : D(0);
-  const basis = canProject ? `${formatMoney(str2(totalSpend), currency)} over ${spanDays} days × 365, from ${valid.length} invoices. ${valid.length < 6 ? "Low" : "Moderate"} confidence.` : null;
+  const basis = canProject ? `${formatMoney(str2(totalSpend), currency)} over ${spanDays} days × 365, from ${valid.length} bills. ${valid.length < 6 ? "Low" : "Moderate"} confidence.` : null;
 
   const settled = valid.filter((i) => i.paymentStatus === "paid");
   const onTimeRatePct = valid.length > 0 ? Math.round((settled.length / valid.length) * 100) : 0;

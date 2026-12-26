@@ -6,7 +6,7 @@ import type { ContractRate, Currency, Invoice, InvoiceLineItem } from "./types";
 
 /** What a flagged line can be measured against. Each is exact arithmetic on figures the person already has; nothing is estimated. */
 export type BaselineKind = "contract" | "prior" | "median";
-export const BASELINE_LABEL: Record<BaselineKind, string> = { contract: "Contract rate", prior: "Prior invoice rate", median: "Historical median" };
+export const BASELINE_LABEL: Record<BaselineKind, string> = { contract: "Contract rate", prior: "Prior bill rate", median: "Historical median" };
 
 export interface BaselineOption {
   kind: BaselineKind;
@@ -56,7 +56,7 @@ export function compareBaselines(inv: Invoice, line: InvoiceLineItem, all: Invoi
   const prices = same.map((x) => D(x.l.unitPrice));
   return [
     option("contract", line, cur, rate ? D(rate.unitPrice) : null, rate ? `Agreed rate you entered: ${formatMoney(rate.unitPrice, cur)} per ${rate.unit}${rate.note ? ` (${rate.note})` : ""}` : "No agreed rate matches this line. Add one under the vendor to compare."),
-    option("prior", line, cur, last ? D(last.l.unitPrice) : null, last ? `Invoice ${last.o.number} dated ${last.o.date}` : "No earlier bill has this line."),
+    option("prior", line, cur, last ? D(last.l.unitPrice) : null, last ? `Bill ${last.o.number} dated ${last.o.date}` : "No earlier bill has this line."),
     option("median", line, cur, prices.length >= MIN_MEDIAN_SAMPLES ? mid(prices) : null, prices.length >= MIN_MEDIAN_SAMPLES ? `Median of ${prices.length} earlier bills` : `Needs ${MIN_MEDIAN_SAMPLES} earlier bills with this line (have ${prices.length}).`),
   ];
 }

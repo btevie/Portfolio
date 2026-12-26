@@ -9,7 +9,7 @@ export default function VendorsError({ retry }: { error: Error; retry: () => voi
   return (
     <Card>
       <Empty>
-        <EmptyHeader><EmptyMedia variant="icon"><TriangleAlert /></EmptyMedia><EmptyTitle>Couldn&apos;t load vendors</EmptyTitle><EmptyDescription>Something went wrong reading your vendor data. Your invoices are stored in this browser and haven&apos;t been changed.</EmptyDescription></EmptyHeader>
+        <EmptyHeader><EmptyMedia variant="icon"><TriangleAlert /></EmptyMedia><EmptyTitle>Couldn&apos;t load vendors</EmptyTitle><EmptyDescription>Something went wrong reading your vendor data. Your bills are stored in this browser and haven&apos;t been changed.</EmptyDescription></EmptyHeader>
         <EmptyContent className="flex-row justify-center"><Button onClick={() => retry()}>Try again</Button><Button variant="outline" nativeButton={false} render={<Link href="/dashboard" />}>Go to dashboard</Button></EmptyContent>
       </Empty>
     </Card>

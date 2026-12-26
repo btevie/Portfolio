@@ -64,9 +64,9 @@ describe("2. baselines and pass badges", () => {
 describe("3. dispute tones and table", () => {
   const s = createSeedState(), audits = auditAll(s), all = openFindings(s, audits);
   const f = all[0], inv = s.invoices.find((i) => i.id === f.invoiceId)!;
-  it("has three tones and a Billed / Expected / Delta table in each", () => {
+  it("has three tones and a Billed / Expected / Difference table in each", () => {
     const msgs = (["friendly", "firm", "final"] as const).map((tone) => buildDisputeKit(inv, f, undefined, "Sam", undefined, { tone }).message);
-    for (const m of msgs) expect(m).toMatch(/Item\s+\| +Billed \| +Expected \| +Delta/);
+    for (const m of msgs) expect(m).toMatch(/Item\s+\| +Billed \| +Expected \| +Difference/);
     expect(new Set(msgs).size).toBe(3);
     expect(msgs[2]).toMatch(/Final notice/);
   });

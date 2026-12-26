@@ -375,7 +375,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
 
       {step === 3 && (
         <div role="status" className="space-y-3">
-          <p className="flex items-center gap-2 text-base font-semibold text-ok"><Owl size={36} mood="win" /><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. It is on the case timeline." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
+          <p className="flex items-center gap-2 text-base font-semibold text-ok"><Owl size={36} mood="still" /><Check className="size-5" aria-hidden />{stage !== "day0" ? "Done. It is on the case timeline." : inScope.some((f) => !D(f.amountAtRisk).isZero()) ? "Done. This bill is now in Disputes." : "Done. No amount is at stake, so nothing was added to Disputes."}</p>
           {logProblem && <p role="alert" className="text-sm text-bad">{logProblem}</p>}
           {stage === "day0" && <p className="text-sm text-muted-foreground">Add a reminder to your calendar, so you hear about it if the vendor doesn’t reply within a week. Overbill can’t message you while it’s closed.</p>}
           <div className="flex flex-wrap gap-2"><a href="/disputes" className="inline-flex h-11 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">View Disputes</a><Button className="min-h-11" onClick={addFollowUp}><CalendarPlus className="size-4" aria-hidden />Add to calendar (7 days)</Button><Button className="min-h-11" onClick={onDone}>Close</Button></div>

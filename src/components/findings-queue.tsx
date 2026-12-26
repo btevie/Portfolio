@@ -110,7 +110,7 @@ export function FindingsQueue() {
   const total = items.length;
   return (
     <div>
-      <PageHeader title="Findings" description="Every open finding on every bill, biggest and most certain first. Each currency has its own list, and amounts are never added across currencies." />
+      <PageHeader title="All findings" description="Every open finding on every bill, biggest and most certain first. Each currency has its own list, and amounts are never added across currencies." />
       <QueueTabs current="/findings" />
       <BestUseOfTime currency={state.settings.currency} />
       <PillTabs id="queue-view" label="Show" value={view} onChange={(v) => { setView(v); sel.clear(); }} items={VIEWS} />

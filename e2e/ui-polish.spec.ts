@@ -127,8 +127,8 @@ test.describe("proof card", () => {
     const card = await openCard(page);
     await expect(card).toHaveAttribute("aria-label", /Expected €114\.00, billed €124\.00/);
     await expect(card).not.toHaveAttribute("aria-label", /STK-5403/);
-    await page.getByLabel("Show the invoice number").check();
-    await expect(card).toHaveAttribute("aria-label", /Invoice STK-5403/);
+    await page.getByLabel("Show the bill number").check();
+    await expect(card).toHaveAttribute("aria-label", /Bill STK-5403/);
     const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PNG" }).click()]);
     const bytes = await readFile((await file.path())!);
     expect(bytes.subarray(1, 4).toString()).toBe("PNG");

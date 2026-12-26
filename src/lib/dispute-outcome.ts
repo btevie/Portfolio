@@ -68,14 +68,14 @@ export function nextEscalationDraft(r: RecoveryRecord, asOf: ISODate, sender = "
   if (o === "partial") {
     const a = analyseOffer(r);
     if (!a || a.full) return { stage: "none", subject: "", body: "" };
-    return { stage: "counter", subject: `Re: ${r.title}: offer does not cover the claim`, body: `Dear ${r.vendorName},\n\nThank you for your offer of ${m(a.offered)}. My claim is ${m(a.claimed)} (${r.title}); the offer covers ${a.coversPct}% of it and leaves ${m(a.gap)} unexplained.\n\nPlease either credit the remaining ${m(a.gap)} or explain in writing, line by line, why it is not owed. Please reply within 7 days.${sign}` };
+    return { stage: "counter", subject: `Re: ${r.title}: offer does not cover the claim`, body: `Hello ${r.vendorName} team,\n\nThank you for your offer of ${m(a.offered)}. My claim is ${m(a.claimed)} (${r.title}); the offer covers ${a.coversPct}% of it and leaves ${m(a.gap)} unexplained.\n\nPlease either credit the remaining ${m(a.gap)} or explain in writing, line by line, why it is not owed. Please reply within 7 days.${sign}` };
   }
   if (o === "rejected") {
     const esc = escalationFor(r, asOf, sender);
     if (esc?.letter) return { stage: "formal", subject: esc.letter.subject, body: esc.letter.body };
     return { stage: "formal", subject: `Formal notice: ${r.title}`, body: `Dear ${r.vendorName},\n\nI disputed ${m(r.amount)} (${r.title}) and have either had no answer or been refused without a reason I can check. Please give me, in writing within 14 days, the contract clause or calculation that makes this amount payable, or credit it.\n\nIf I do not hear back I will take this to the relevant dispute body.${sign}` };
   }
-  return { stage: "chaser", subject: `Following up: ${r.title}`, body: `Dear ${r.vendorName},\n\nI wrote to you about ${m(r.amount)} (${r.title}) and have not yet had your answer. Could you confirm the status and when I can expect a decision?${sign}` };
+  return { stage: "chaser", subject: `Following up: ${r.title}`, body: `Hello ${r.vendorName} team,\n\nI wrote to you about ${m(r.amount)} (${r.title}) and have not yet had your answer. Could you confirm the status and when I can expect a decision?${sign}` };
 }
 
 // ---- Refund clawback watch ----

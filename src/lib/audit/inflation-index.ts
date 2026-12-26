@@ -78,14 +78,14 @@ export function inflationIndexFindings(inv: Invoice, ctx: AuditContext): AuditFi
     actual: `${m(str2(currNet))} (+${actualPct.toFixed(1)}%)`,
     difference: formatMoney(str2(excessAmount), inv.currency, { signed: true }),
     evidence: [
-      `Baseline invoice ${baselineInv.number} (${baselineInv.date}): ${m(str2(prevNet))}`,
-      `Current invoice ${inv.number} (${inv.date}): ${m(str2(currNet))} (+${actualPct.toFixed(1)}%)`,
+      `Baseline bill ${baselineInv.number} (${baselineInv.date}): ${m(str2(prevNet))}`,
+      `Current bill ${inv.number} (${inv.date}): ${m(str2(currNet))} (+${actualPct.toFixed(1)}%)`,
       `Reference inflation: ${bench.label} → real excess +${excessPts.toFixed(1)} percentage points`,
     ],
     confidence: bench.stale ? "low" : "medium",
     confidenceReason: bench.stale
-      ? `Benchmark data is stale: the newest inflation figure held is for ${bench.dataYear}, but this invoice is from ${year}. Treat the comparison as indicative only.`
-      : "The invoice totals are exact, but the benchmark is an annual national average and the vendor's contract terms are unknown, so this is a prompt to check, not a finding of error.",
+      ? `Benchmark data is stale: the newest inflation figure held is for ${bench.dataYear}, but this bill is from ${year}. Treat the comparison as indicative only.`
+      : "The bill totals are exact, but the benchmark is an annual national average and the vendor's contract terms are unknown, so this is a prompt to check, not a finding of error.",
     uncertainty: "A vendor's contract may permit CPI + a fixed surcharge (e.g., CPI + 2%), or the bill may include upgraded scope/seats.",
     recommendedAction: `Ask ${inv.vendorName} to justify the +${excessPts.toFixed(1)}% real increase above ${bench.label}, or request an adjustment aligned with actual CPI.`,
     amountAtRisk: bench.stale ? "0.00" : withTax(excessAmount, taxFactor(inv, inv.taxRate)),

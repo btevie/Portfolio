@@ -277,7 +277,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
         />}
       </main>
       <Modal open={ask} onClose={() => setAsk(false)} title="Start with sample data?">
-        <p className="text-sm text-muted-foreground">Sample data is a set of fictional vendors and invoices so you can look around first. You can load it or clear it any time from your profile menu.</p>
+        <p className="text-sm text-muted-foreground">Sample data is a set of fictional vendors and bills so you can look around first. You can load it or clear it any time from your profile menu.</p>
         <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
           <Button onClick={() => { actions.removeSample(); router.push("/dashboard"); }}>Start empty</Button>
           <Button variant="primary" onClick={() => router.push("/dashboard")}>Use sample data</Button>

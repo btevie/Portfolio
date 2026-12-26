@@ -17,7 +17,7 @@ export function startSteps(state: AppState): StartStep[] {
   return [
     // Seeing this list means the private workspace on this device already exists, so that first step is truly done.
     { label: "Set up your private workspace", done: true, href: "/settings" },
-    { label: "Check one of your own invoices", done: mine.length > 0, href: "/invoices/new" },
+    { label: "Check one of your own bills", done: mine.length > 0, href: "/invoices/new" },
     { label: "Review a finding", done: reviewed, href: "/invoices?status=attention" },
     { label: "Draft a dispute note", done: draftedDispute(state), href: "/invoices?status=attention" },
   ];

@@ -157,7 +157,7 @@ describe("vendor-only payments next to a double-paid numbered invoice", () => {
   it("says so when a quoted-number payment is part of a vendor-only group", () => {
     const found = findDuplicatePayments([tx(2, "2026-11-02", "Acme INV-2026-001"), tx(3, "2026-11-03", "ACME PAYMENT")], [inv("a", "INV-2026-001")]);
     expect(found).toHaveLength(1);
-    expect(found[0].reasons.join(" ")).toMatch(/quotes? an invoice number/);
+    expect(found[0].reasons.join(" ")).toMatch(/quotes? a bill number/);
   });
 });
 

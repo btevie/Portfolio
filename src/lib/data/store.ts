@@ -339,7 +339,7 @@ export const actions = {
   undo() { travel("undo"); },
   redo() { travel("redo"); },
   addInvoices(invoices: Invoice[], newVendors: Vendor[] = []) {
-    return tracked("Invoices added", () => {
+    return tracked("Bills added", () => {
     const ingestedAt = new Date().toISOString();
     const sealed = invoices.map((i) => i.source === "demo" || i.extraction === "mock" ? i : sealInvoice(i, ingestedAt));
     update((s) => ({
@@ -356,8 +356,8 @@ export const actions = {
     });
   },
   deleteInvoice(id: string) {
-    keepCopy("Before deleting an invoice");
-    withUndo("Invoice deleted", () => update((s) => {
+    keepCopy("Before deleting a bill");
+    withUndo("Bill deleted", () => update((s) => {
       const decisions = Object.fromEntries(Object.entries(s.decisions).filter(([findingId]) => !findingId.startsWith(`${id}:`)));
       const recovery = s.recovery.map((r) => r.invoiceId === id ? { ...r, invoiceId: undefined, findingId: undefined } : r);
       const decisionReasons = Object.fromEntries(Object.entries(s.decisionReasons ?? {}).filter(([findingId]) => !findingId.startsWith(`${id}:`)));
