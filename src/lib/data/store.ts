@@ -3,7 +3,7 @@ import { closeSnapshot } from "../ledger/snapshot";
 import { saveChain } from "../state-ledger";
 import { useSyncExternalStore } from "react";
 import type {
-  InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, RecoveryStatus, UserSettings, Vendor,
+  InvoiceLineItem, OutOfPocketPlan, RuleId, TriageEntry, AppState, ContractRate, ExceptionRuleId, FindingDecision, FxPin, Invoice, MedicalBill, MedicalPlan, RecoveryRecord, ProofRef, RecoveryStatus, UserSettings, Vendor,
 } from "../types";
 import { newId } from "../ids";
 import { logEvent } from "../diagnostics";
@@ -524,6 +524,11 @@ export const actions = {
       }),
     }));
     if (before && patch.status && patch.status !== before.status) withUndo(`Case moved to ${patch.status.replace("_", " ")}`, run); else run();
+    });
+  },
+  setCaseProofs(id: string, proofs: ProofRef[]) {
+    return tracked("Case proof updated", () => {
+    update((s) => ({ ...s, recovery: s.recovery.map((r) => (r.id === id ? { ...r, proofs: proofs.slice(0, 50) } : r)) }));
     });
   },
   /** Record something that happened on a case (contact, reply, promise, applied credit, money received). Returns an error message, or null when saved. */

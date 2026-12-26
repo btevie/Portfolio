@@ -9,6 +9,7 @@ import { VendorLeverage } from "@/components/leverage-panel";
 import { logMilestone } from "@/lib/leverage-store";
 import { PayeeGuard } from "@/components/ap/payee-guard";
 import { VendorScorecard } from "@/components/vendor-extras";
+import { BillingProfileCard, FeeRules } from "@/components/vendor-clauses";
 import { OverTime, PriceHistoryBills } from "@/components/over-time";
 import dynamic from "next/dynamic";
 // Charts pull in recharts; load them only on screens that draw one.
@@ -42,7 +43,7 @@ export function VendorDetail({ id }: { id: string }) {
   const [expected, setExpected] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
   const [sample, setSample] = useState(false);
-  const [rate, setRate] = useState({ match: "", unitPrice: "", unit: "hour", validFrom: "", validTo: "" });
+  const [rate, setRate] = useState({ match: "", unitPrice: "", unit: "hour", validFrom: "", validTo: "", promo: false });
   const [rateErr, setRateErr] = useState("");
   const recurring = useMemo(() => (s ? detectRecurring(s.unique) : null), [s]);
 
@@ -68,8 +69,8 @@ export function VendorDetail({ id }: { id: string }) {
     const unitPrice = amountOrRaw(rate.unitPrice);
     if (!rate.match.trim() || !isValidDecimal(unitPrice) || D(unitPrice).lte(0)) { setRateErr("Enter a keyword from the line description and a positive unit price."); return; }
     if (rate.validFrom && rate.validTo && rate.validTo < rate.validFrom) { setRateErr("The end date is before the start date."); return; }
-    actions.addContractRate({ vendorId: vendor.id, match: rate.match.trim(), unitPrice: D(unitPrice).toFixed(2), unit: rate.unit.trim() || "unit", currency: cur, ...(rate.validFrom ? { validFrom: rate.validFrom } : {}), ...(rate.validTo ? { validTo: rate.validTo } : {}) });
-    setRate({ match: "", unitPrice: "", unit: "hour", validFrom: "", validTo: "" }); setRateErr("");
+    actions.addContractRate({ vendorId: vendor.id, match: rate.match.trim(), unitPrice: D(unitPrice).toFixed(2), unit: rate.unit.trim() || "unit", currency: cur, ...(rate.validFrom ? { validFrom: rate.validFrom } : {}), ...(rate.validTo ? { validTo: rate.validTo } : {}), ...(rate.promo ? { promo: true } : {}) });
+    setRate({ match: "", unitPrice: "", unit: "hour", validFrom: "", validTo: "", promo: false }); setRateErr("");
   }
 
   return (
@@ -81,6 +82,7 @@ export function VendorDetail({ id }: { id: string }) {
       <TabsList variant="line" className="group-data-horizontal/tabs:h-11"><TabsTrigger value="overview">Overview &amp; bills</TabsTrigger><TabsTrigger value="rules">Rules &amp; settings</TabsTrigger></TabsList>
       <TabsContent value="overview" keepMounted>
       <VendorScorecard vendor={vendor} />
+      <BillingProfileCard vendor={vendor} />
       <div className="my-4"><PayeeGuard vendor={vendor} state={state} /></div>
       <VendorInsights vendor={vendor} />
       <SpendDecomposition vendorId={vendor.id} />
@@ -176,7 +178,7 @@ export function VendorDetail({ id }: { id: string }) {
 
           <Disclosure title="Agreed contract rates" subtitle={rates.length ? `${rates.length} recorded` : "None recorded"}>
             <ul className="divide-y divide-line">{rates.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span>“{r.match}”: <strong className="num">{formatMoney(r.unitPrice, r.currency)}</strong> / {r.unit}{(r.validFrom || r.validTo) && <span className="num block text-xs text-muted-foreground">{r.validFrom ? `from ${r.validFrom} ` : ""}{r.validTo ? `to ${r.validTo}` : ""}</span>}{r.note && <span className="block text-xs text-muted-foreground">{r.note}</span>}</span>
+              <li key={r.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span>“{r.match}”: <strong className="num">{formatMoney(r.unitPrice, r.currency)}</strong> / {r.unit}{r.promo && " (promo)"}{(r.validFrom || r.validTo) && <span className="num block text-xs text-muted-foreground">{r.validFrom ? `from ${r.validFrom} ` : ""}{r.validTo ? `to ${r.validTo}` : ""}</span>}{r.note && <span className="block text-xs text-muted-foreground">{r.note}</span>}</span>
                 <button type="button" aria-label={`Remove rate ${r.match}`} onClick={() => actions.removeContractRate(r.id)} className="cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-canvas hover:text-bad"><Trash2 className="size-4" /></button></li>
             ))}</ul>
             {rates.length === 0 && <p className="px-5 pt-4 text-sm text-muted-foreground">No agreed rates recorded for this vendor.</p>}
@@ -184,12 +186,13 @@ export function VendorDetail({ id }: { id: string }) {
               <input maxLength={200} aria-label="Line description keyword" placeholder="Keyword (e.g. consulting)" className={fieldClass} value={rate.match} onChange={(e) => setRate({ ...rate, match: e.target.value })} />
               <input aria-label="Agreed unit price" inputMode="decimal" placeholder="Rate" className={fieldClass} value={rate.unitPrice} onChange={(e) => setRate({ ...rate, unitPrice: e.target.value })} />
               <input maxLength={50} aria-label="Unit" placeholder="Unit" className={fieldClass} value={rate.unit} onChange={(e) => setRate({ ...rate, unit: e.target.value })} />
-              <div className="col-span-3 flex flex-wrap gap-3">{(["validFrom", "validTo"] as const).map((k) => <label key={k} className="text-xs">{k === "validFrom" ? "Valid from (optional)" : "Valid to (optional)"}<input type="date" className={fieldClass} value={rate[k]} onChange={(e) => setRate({ ...rate, [k]: e.target.value })} /></label>)}</div>
+              <div className="col-span-3 flex flex-wrap gap-3">{(["validFrom", "validTo"] as const).map((k) => <label key={k} className="text-xs">{k === "validFrom" ? "Valid from (optional)" : "Valid to (optional)"}<input type="date" className={fieldClass} value={rate[k]} onChange={(e) => setRate({ ...rate, [k]: e.target.value })} /></label>)}<label className="flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={rate.promo} onChange={(e) => setRate({ ...rate, promo: e.target.checked })} />Promo price</label></div>
               <Button variant="secondary" size="sm" className="col-span-3 justify-self-start" onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}><Plus className="size-3.5" aria-hidden />Add rate</Button>
               {rateErr && <p role="alert" className="col-span-3 text-xs text-bad">{rateErr}</p>}
             </form>
           </Disclosure>
 
+          <FeeRules vendor={vendor} currency={cur} />
           <ContractCard key={vendor.id} vendor={vendor} />
           <VendorLeverage key={`lev-${vendor.id}`} vendor={vendor} />
 

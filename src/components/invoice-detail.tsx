@@ -41,6 +41,7 @@ import { effectiveClassification, findingTotals, invoiceExposure, isOpen, paymen
 import { actions } from "@/lib/data/store";
 import { fmtDate, STATUS_LABEL } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { VendorMemoryNote } from "@/components/case-proofs";
 import { FindingRecords, MoneyTrail } from "@/components/money-trail";
 import { extractionInfo, findingBasis, findingGuide, isSimulated, joinList, uncertainFieldLabels } from "@/lib/evidence";
 import { MEDICAL_CHECKLIST, MEDICAL_INTRO, MEDICAL_TITLE } from "@/lib/medical";
@@ -235,6 +236,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!inv.isCredit && <SourceNotice inv={inv} />}
       {!inv.isCredit && !simulated && <EarlierReadNotice inv={inv} />}
       {!inv.isCredit && !simulated && <MoneyTrail inv={inv} />}
+      {!inv.isCredit && !simulated && <VendorMemoryNote vendorId={inv.vendorId} currency={inv.currency} />}
       {!inv.isCredit && inv.medical && <MedicalNotice />}
       {inv.isCredit ? (<>
       <div role="status" className="mb-4 rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm"><strong>Credit note.</strong> This records money owed to you. It is not a bill to pay and is not audited as an invoice.</div>

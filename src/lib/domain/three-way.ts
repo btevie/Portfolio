@@ -1,3 +1,4 @@
+import { ratesOn } from "../ledger/rates";
 import { D, Decimal, formatMoney, round2, str2 } from "../audit/money";
 import { normalizeDescription, parseISO } from "../audit/normalize";
 import { makeFinding, lineTaxFactor, withTax } from "../audit/rules/util";
@@ -35,6 +36,7 @@ export interface ThreeWayRow {
 
 /** Contract rate ↔ invoice ↔ usage log. A usage record belongs to the bill dated in the same month. Several lines for one item are added up. */
 export function threeWayMatch(inv: Invoice, rates: ContractRate[], usage: UsageRecord[]): ThreeWayRow[] {
+  rates = ratesOn(rates, inv.date);
   const month = inv.date.slice(0, 7), rows: ThreeWayRow[] = [], claimed = new Set<string>();
   const cents = (d: Decimal) => Decimal.max(0, d).times(100).round().toNumber();
   const items = inv.lineItems.filter((l) => l.kind === "item");

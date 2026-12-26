@@ -21,6 +21,7 @@ import { followUpCalendar } from "@/lib/calendar";
 import { shareFile, shareText, useCanShare } from "@/lib/share";
 import { draftOpzegbrief, isPriceRise, OPZEG_LABEL, opzegbriefText, type OpzegReason } from "@/lib/opzegbrief";
 import { buildBundleManifest } from "@/security/manifest";
+import { attachedProofs } from "@/lib/case-proofs";
 import { CiteChips } from "@/components/citations";
 import { applyPhrases, useWorkspace } from "@/lib/workspace";
 import { availableRequests, buildDisputeKit, defaultRequest, disputePackHtml, kitSummaryText, REQUEST_LABEL, safeMailto, TONE_LABEL, type DisputeRequest, type DisputeTone } from "@/lib/dispute-kit";
@@ -111,13 +112,16 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
   async function fetchPack(): Promise<string | null> {
     if (!finding || !kit) return null;
     setPackError("");
+    const record = state.recovery.find((r) => r.findingId === finding.id);
+    const pinned = record ? attachedProofs(state, record).map((p) => ({ label: p.label, detail: p.detail })) : [];
+    const withProof = { ...kit, citations: [...kit.citations, ...pinned.map((p) => ({ ...p, kind: "history" as const }))] };
     const content = {
       invoice: { number: inv.number, vendorName: inv.vendorName, currency: inv.currency, total: inv.total },
       finding: { amountAtRisk: finding.amountAtRisk, confidence: finding.confidence },
-      kit, message: text,
+      kit: withProof, message: text,
     };
     const marked = Boolean(inv.medical || state.medicalBills?.[inv.id]);
-    if (isMedicalPack(marked, [content, inv.lineItems.map((l) => l.description)])) return disputePackHtml(inv, finding, kit, text, new Date(), { redact: hideNames, state });
+    if (isMedicalPack(marked, [content, inv.lineItems.map((l) => l.description)])) return disputePackHtml(inv, finding, withProof, text, new Date(), { redact: hideNames, state });
     try {
       const res = await fetch("/api/pro/dispute-pack", {
         method: "POST",

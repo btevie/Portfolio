@@ -1,4 +1,5 @@
 "use client";
+import { HiddenWords } from "@/components/hidden-words";
 import { BackupExtras } from "@/components/insights/backup-extras";
 import { MutedChecks } from "@/components/insights/muted-checks";
 import Link from "next/link";
@@ -271,6 +272,7 @@ export function SettingsView() {
 
                 <Group title="Screen sharing">
                   <div className="px-4"><Toggle id="redact-mode" label="Privacy mode" description="Blurs names, account and invoice numbers, emails and addresses it recognises. Check your screen before sharing: it can miss some." checked={redact} onChange={setRedact} /></div>
+                  <HiddenWords />
                 </Group>
 
                 <SovereigntyCard onErase={() => setConfirm("clear")} />

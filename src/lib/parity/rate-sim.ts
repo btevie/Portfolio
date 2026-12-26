@@ -1,3 +1,4 @@
+import { ratesOn } from "../ledger/rates";
 import { D, Decimal, isValidDecimal, str2 } from "../audit/money";
 import { normalizeDescription } from "../audit/normalize";
 import { tariffLines } from "./tariff-lines";
@@ -17,7 +18,7 @@ export function lineRates(inv: Invoice, invoices: Invoice[], contractRates: Cont
     const key = serviceKey(l.description), text = normalizeDescription(l.description);
     const prices = past.flatMap((b) => { const x = b.lineItems.find((y) => serviceKey(y.description) === key); return x ? [D(x.unitPrice)] : []; });
     const sorted = [...prices].sort((a, b) => a.cmp(b)), mid = sorted.length >> 1;
-    const contract = contractRates.find((r) => r.vendorId === inv.vendorId && r.currency === inv.currency && text.includes(normalizeDescription(r.match)));
+    const contract = ratesOn(contractRates, inv.date).find((r) => r.vendorId === inv.vendorId && r.currency === inv.currency && text.includes(normalizeDescription(r.match)));
     const tariff = vendor?.contract?.tariffs?.find((t) => t.currency === inv.currency && text.includes(normalizeDescription(t.match)));
     const rates: LineRates[string] = { billed: l.unitPrice };
     if (prices.length) {

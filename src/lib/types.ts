@@ -161,6 +161,7 @@ export interface Tariff {
 export interface UsageRecord { month: string; match: string; quantity: string }
 
 export interface VendorContract {
+  feeRules?: FeeRule[];
   tariffs?: Tariff[];
   usage?: UsageRecord[];
   /** When the agreement renews (YYYY-MM-DD). */
@@ -200,7 +201,15 @@ export interface ContractRate {
   /** The rate applies to bills dated on or after / on or before these days. Absent = no limit. */
   validFrom?: ISODate;
   validTo?: ISODate;
+  /** A temporary price: it wins over a standard rate while in force. */
+  promo?: boolean;
 }
+
+/** What your agreement says about one kind of fee, matched on the line description. */
+export interface FeeRule { id: string; match: string; currency: Currency; allowed: boolean; /** Most the fee line may be, before tax. */ maxAmount?: string; validFrom?: ISODate; validTo?: ISODate }
+
+/** A pointer to the record behind a claim. */
+export interface ProofRef { kind: "bill" | "credit" | "rate" | "fee"; id: string }
 
 export type Classification = "CLEAR" | "REVIEW_NEEDED" | "LIKELY_ERROR";
 export type Severity = "low" | "medium" | "high";
@@ -307,6 +316,8 @@ export interface RecoveryRecord {
   followUpDate?: ISODate;
   deadline?: RecoveryDeadline;
   events?: RecoveryEvent[];
+  /** Records the person attached to back this case. */
+  proofs?: ProofRef[];
 }
 
 /**
@@ -441,6 +452,8 @@ export interface UserSettings {
   /** Ignore arithmetic/tax differences up to this amount (decimal string). */
   tolerance: string;
   disabledRules: RuleId[];
+  /** Extra words to mask in redacted exports and Privacy mode. */
+  redactTerms?: string[];
   exceptions: VendorException[];
   defaults: { dateFormat: DateFormat; timezone: string; paymentTermsDays: number };
   reminders: ReminderSettings;

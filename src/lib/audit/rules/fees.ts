@@ -1,4 +1,5 @@
 import type { AuditFinding } from "../../types";
+import { feeRuleFor, windowLabel } from "../clauses";
 import { detectBillingTraps } from "../billing-traps";
 import { priorInvoices } from "../history";
 import { D, formatMoney } from "../money";
@@ -18,6 +19,26 @@ export const unexpectedFeeRule: Rule = (inv, ctx) => {
   for (const line of inv.lineItems) {
     if (D(line.total).lte(0)) continue;
     const desc = normalizeDescription(line.description);
+
+    // What the person's agreement says about this fee comes before any pattern guess.
+    const rule = feeRuleFor(ctx.vendor?.contract?.feeRules, line.description, inv.currency, inv.date);
+    if (rule) {
+      const max = rule.allowed ? rule.maxAmount : "0";
+      const over = max === undefined ? D(0) : D(line.total).minus(D(max));
+      if (over.lte(0)) continue;
+      out.push(makeFinding(inv, {
+        ruleId: "unexpected_fee", key: `rule-${rule.id}-${line.id}`, classification: "LIKELY_ERROR", severity: "medium",
+        title: `${rule.allowed ? "Fee above what you agreed" : "Fee your agreement does not allow"}: "${line.description}"`,
+        explanation: `You recorded that “${rule.match}” is ${rule.allowed ? `allowed up to ${m(max!)}` : "not allowed"}. This line charges ${m(line.total)}.`,
+        expected: m(max!), actual: m(line.total), difference: formatMoney(over, inv.currency, { signed: true }),
+        evidence: [`Fee rule (entered by you): “${rule.match}” ${rule.allowed ? `up to ${max}` : "not allowed"}, ${windowLabel(rule)}`, `Line "${line.description}": ${line.total}, bill dated ${inv.date}`],
+        confidence: "high", confidenceReason: "A rule you supplied is compared directly with the fee on the bill.",
+        uncertainty: "This depends on the rule you entered still being current.",
+        recommendedAction: "Send the vendor the clause and ask for a credit.",
+        amountAtRisk: withTax(over, taxFactor(inv, line.taxRate)),
+      }));
+      continue;
+    }
 
     // 1. Check known Dutch/EU/SaaS billing traps (works even on the first invoice!)
     const traps = detectBillingTraps(line.description);

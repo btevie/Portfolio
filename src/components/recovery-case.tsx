@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { amountOrRaw, localISODate } from "@/lib/parse-guards";
 import { readReply } from "@/lib/reply-coach";
 import { SettlementPanel } from "@/components/domain/settlement-panel";
+import { CaseProofs } from "@/components/case-proofs";
 import { OutcomePanel } from "@/components/dispute-outcome-panel";
 import { escalationFor } from "@/lib/escalation";
 import { disputeAging, STAGE_LABEL } from "@/lib/dispute-aging";
@@ -128,6 +129,7 @@ export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another
         <LoopSteps stage={loopStage(r)} showCount />
         <CaseClockPanel r={r} />
         {r.status !== "recovered" && r.status !== "dismissed" && <ReplyCoach r={r} sender={userName} />}
+        <CaseProofs r={r} />
         <OutcomePanel key={`o-${r.id}-${r.events?.length ?? 0}`} r={r} />
         {r.status !== "recovered" && r.status !== "dismissed" && <SettlementPanel key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
         {(() => {
