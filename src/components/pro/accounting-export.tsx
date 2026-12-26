@@ -25,7 +25,7 @@ export function AccountingExport({ period, hasBills }: { period: string; hasBill
   };
   return (
     <Card data-testid="accounting-export">
-      <SectionHeader title="Export for your accounting software" description="Xero and QuickBooks Online imports and journal rows. Any mismatch appears on its own row." />
+      <SectionHeader title="Export for your accounting software" description="Xero and QuickBooks Online imports and journal rows. A gap between the lines and the stated total gets its own row." />
       <div className="space-y-3 px-4 pb-4 sm:px-6">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />All months (otherwise only {period})</label>
         <div className="grid gap-3 sm:grid-cols-3">

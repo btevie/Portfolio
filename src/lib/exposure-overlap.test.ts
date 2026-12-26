@@ -10,7 +10,7 @@ describe("overlapping money at risk", () => {
     expect(invoiceExposure([f("contract_rate", "100.00", "rate-r-l"), f("price_history", "100.00")], "950.00").toString()).toBe("100");
   });
   it("keeps the larger of the two, and still adds unrelated findings", () => {
-    expect(invoiceExposure([f("unexpected_fee", "9.00"), f("price_history", "30.00"), f("tax", "4.00")], "950.00").toString()).toBe("34");
+    expect(invoiceExposure([f("unexpected_fee", "9.00"), f("price_history", "30.00"), f("tax", "4.00")], "950.00").toString()).toBe("43"); // the price rise is measured without fees, so the fee adds to it
   });
   it("does not price an unlabelled line that happens to equal two others", () => {
     const lineItems = [["Base plan", "100.00"], ["Add-on A", "50.00"], ["Add-on B", "50.00"]].map(([description, total], n) => ({ id: `l${n}`, description, quantity: "1", unitPrice: total, total, kind: "item" }));

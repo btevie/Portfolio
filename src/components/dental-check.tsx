@@ -40,7 +40,7 @@ export function DentalCheck({ inv }: { inv: Invoice }) {
         <ul className="space-y-1">{inv.lineItems.map((l, i) => {
           const r = results[i];
           const note = r.status === "no-code" ? ""
-            : r.status === "unknown-code" ? `${r.code} is not in the ${year} prices.`
+            : r.status === "unknown-code" ? forYear ? `${r.code} is not in the ${year} prices.` : `Load ${year} prices to check ${r.code}.`
             : !checked ? ""
             : r.status === "above" ? <strong className="text-bad">Above the maximum of {euro(r.maxCents)} by {euro(r.overCents)} each.</strong>
             : `Within the maximum of ${euro(r.maxCents)}.`;

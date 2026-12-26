@@ -349,7 +349,7 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!simulated && !inv.isCredit && <InvoiceVat inv={inv} />}
       {business && !simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><ApprovedPanel key={`ap-${inv.id}`} inv={inv} /><PayloadPanel key={`pl-${inv.id}`} inv={inv} /><LineEditor key={`le-${inv.id}`} inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /><ShortPayCard key={`sp-${inv.id}`} inv={inv} /><InvoiceTimeline inv={inv} /></>}
       {business && !simulated && !inv.isCredit && <BillLab key={`lab-${inv.id}`} inv={inv} />}
-      {forensic && <div id="forensic-panel" className="scroll-mt-20"><ProOnly feature="forensics" className="mb-4"><QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} /></ProOnly></div>}
+      {(forensic || wantsProof) && <div id="forensic-panel" className="scroll-mt-20"><ProOnly feature="forensics" className="mb-4"><QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} /></ProOnly></div>}
       {!simulated && !inv.isCredit && !held && <>{business && <div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div>}<div className="mt-4"><ProOnly feature="line-decide"><LineActions inv={inv} findings={open} /></ProOnly></div>{business && <><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /></>}</>}
         </div>}
       </details>

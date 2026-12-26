@@ -67,7 +67,7 @@ import { extractInvoice, splitPdfInvoices } from "@/lib/extraction";
 import { CSV_TEMPLATE, isExampleText, isSampleCsv, MESSY_EXAMPLES, SAMPLE_OVERCHARGED_CSV, SAMPLE_TEXT } from "@/lib/extraction/parsers";
 import { analyzeCsvOffThread } from "@/lib/compute-offthread";
 import { CSV_FIELDS, datedText, readDateOrder, rememberDateOrder, mappedText, missingRequired, neededKeys, rememberMapping, splitInvoices, type CsvAnalysis, type CsvMap, type DateOrder } from "@/lib/extraction/csv-map";
-import { confirmedOf, MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey, MAX_DESC_CHARS } from "@/lib/extraction/types";
+import { confirmedOf, MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey, MAX_DESC_CHARS, MAX_LINES } from "@/lib/extraction/types";
 import { sniffFile, validateFile } from "@/lib/extraction/validate";
 import { RULES } from "@/lib/audit/engine";
 import { newId } from "@/lib/ids";
@@ -1072,7 +1072,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
   const draftValue = useMemo(() => ({ v, rows, medical }), [v, rows, medical]);
   const clearDraft = useSessionDraft(`review:${sha256Hex(JSON.stringify([e.vendorName, e.number, e.date, e.currency, e.total, e.lines, e.rawText ?? ""]))}`, draftValue, isReviewDraft, (d) => { setV(d.v); setRows(d.rows); setEdited(true); setMedical(d.medical); }, (d) => JSON.stringify(d) === baseline);
   const num = (x: string) => x.trim().replace(",", ".");
-  const rowsOk = (!edited || rows.length > 0) && rows.every((l) => l.description.trim() && [l.quantity, l.unitPrice, l.total].every((x) => isValidDecimal(num(x)))); // a credit or adjustment line may be negative; the invoice total may not
+  const rowsOk = rows.length <= MAX_LINES && (!edited || rows.length > 0) && rows.every((l) => l.description.trim() && [l.quantity, l.unitPrice, l.total].every((x) => isValidDecimal(num(x)))); // a credit or adjustment line may be negative; the invoice total may not
   const cleanRows = rows.map((l) => ({ ...l, quantity: num(l.quantity), unitPrice: num(l.unitPrice), total: num(l.total) }));
   const sumOf = (kind: "item" | "fee") => cleanRows.filter((l) => l.kind === kind).reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2);
   const figureKey = JSON.stringify([rows, v.total, v.currency, recalc]);
@@ -1179,9 +1179,9 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
             </li>
             );
           })}</ul>
-          {(e.method === "ocr" || e.method === "pdf") && <Button type="button" size="sm" className="mt-2" onClick={() => { setEdited(true); openLine(rows.length); setRows([...rows, { description: "", quantity: "1", unitPrice: "", total: "", kind: "item" }]); }}><Plus className="size-4" aria-hidden />Add line</Button>}
+          {(e.method === "ocr" || e.method === "pdf") && <Button type="button" size="sm" className="mt-2" disabled={rows.length >= MAX_LINES} onClick={() => { setEdited(true); openLine(rows.length); setRows([...rows, { description: "", quantity: "1", unitPrice: "", total: "", kind: "item" }]); }}><Plus className="size-4" aria-hidden />Add line</Button>}
           {edited && <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={recalc} onChange={(ev) => setRecalc(ev.target.checked)} />Recalculate subtotal and fees from these lines (leave off to check the bill&apos;s own figures)</label>}
-          {!rowsOk && <p role="alert" className="mt-2 text-bad">Keep at least one line, each with a description and valid numbers.</p>}
+          {!rowsOk && <p role="alert" className="mt-2 text-bad">Keep 1 to {MAX_LINES} lines, each with a description and valid numbers.</p>}
         </section>
       )}
       {e.rawText && <details className="mb-3 text-sm"><summary className="min-h-9 cursor-pointer font-medium text-primary">Show the text that was read</summary><pre className="mt-1 max-h-60 overflow-auto rounded-md border border-line bg-card p-3 text-xs whitespace-pre-wrap">{e.rawText}</pre></details>}

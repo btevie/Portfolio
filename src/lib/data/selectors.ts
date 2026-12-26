@@ -651,8 +651,11 @@ export function invoiceExposure(open: AuditFinding[], invoiceTotal: string): Dec
   const whole = open.filter((f) => !(f.lineId && sameMoney(f)));
   const rise = whole.filter(isRise).reduce((m, f) => (D(f.amountAtRisk).gt(m) ? D(f.amountAtRisk) : m), D(0));
   const behind = sum([...perLine.values(), ...whole.filter((f) => !isRise(f) && (f.ruleId === "contract_rate" || f.ruleId === "unexpected_fee")).map((f) => D(f.amountAtRisk))]);
+  // The price-history rise compares charges without fees, so a fee is money on top of it. An expected-total rise already holds the fees.
+  const fees = sum(open.filter((f) => f.ruleId === "unexpected_fee").map((f) => D(f.amountAtRisk)));
+  const history = whole.filter((f) => f.ruleId === "price_history").reduce((m, f) => (D(f.amountAtRisk).gt(m) ? D(f.amountAtRisk) : m), D(0));
   const rest = sum(open.filter((f) => !isRise(f) && !["arithmetic", "contract_rate", "unexpected_fee"].includes(f.ruleId)).map((f) => D(f.amountAtRisk)));
-  const exposure = arithmetic.plus(rest).plus(rise.gt(behind) ? rise : behind);
+  const exposure = arithmetic.plus(rest).plus(Decimal.max(rise, behind, history.gt(0) ? history.plus(fees) : D(0)));
   return total.isNegative() ? D(0) : total.gt(0) && exposure.gt(total) ? total : exposure;
 }
 

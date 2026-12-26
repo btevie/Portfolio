@@ -74,6 +74,7 @@ function NextLetter({ r, sender }: { r: RecoveryRecord; sender: string }) {
   return (
     <section aria-label="Next letter" className="mt-3">
       <CopyText text={`To: ${ag.template.to}\nSubject: ${ag.template.subject}\n\n${ag.template.body}`}>{copyLabel}</CopyText>
+      {ag.template.notes.map((n) => <p key={n} className="mt-1 text-xs text-muted-foreground">{n}</p>)}
       {body && <p className="mt-1"><a href={body.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{body.name}</a></p>}
       {ag.stage !== "initial" && (notice ? <p className="mt-2 text-xs text-muted-foreground">Formal notice recorded as sent on {fmtDate(notice)}.</p> : noticeDate === null
         ? <Button size="sm" variant="secondary" className="mt-2" onClick={() => setNoticeDate(today())}>I sent the formal notice</Button>

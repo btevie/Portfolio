@@ -3,6 +3,7 @@ import { useState } from "react";
 import { fieldClass } from "@/components/ui";
 import { readPayDetails } from "@/lib/ap/payee-drift";
 import { formatMoney } from "@/lib/audit/money";
+import { creditPosition } from "@/lib/credits";
 import { useAppState } from "@/lib/data/store";
 import { epcText } from "@/lib/epc-qr";
 import { ibanChangedVsHistory, isValidIban, normalizeIban } from "@/lib/iban-guard";
@@ -11,11 +12,14 @@ import type { Invoice } from "@/lib/types";
 
 /** A code a European banking app can scan to fill in the transfer. Shown only on a checked, unpaid euro bill. Overbill moves no money. */
 export function PayQr({ inv }: { inv: Invoice }) {
-  const invoices = useAppState().invoices;
+  const state = useAppState();
+  const invoices = state.invoices;
   const [show, setShow] = useState(false);
   const [typed, setTyped] = useState("");
   const d = readPayDetails(inv);
   if (inv.currency !== "EUR") return null;
+  // The code asks for the full total, so none is offered once a part payment or a credit has changed what is owed.
+  if (inv.paidAmount || invoices.some((c) => { if (!c.isCredit || c.voided) return false; const p = creditPosition(state, c); return p.related?.id === inv.id || p.live.some((e) => e.invoiceId === inv.id); })) return null;
   // The bill's own account where it was read; otherwise the person types it from the bill. A typed one is not saved.
   const iban = d.iban ?? (isValidIban(typed) ? normalizeIban(typed) : "");
   const earlier = invoices.filter((i) => i.id !== inv.id && i.vendorId === inv.vendorId).map((i) => readPayDetails(i).iban ?? "").filter(Boolean);
@@ -33,7 +37,7 @@ export function PayQr({ inv }: { inv: Invoice }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={qrDataUrl(text)} alt="Payment QR code" width={160} height={160} className="mx-auto rounded-lg bg-white p-2" />
             <p><strong className="num">{formatMoney(inv.total, inv.currency)}</strong> to <span className="num break-all">{iban}</span></p>
-            <p className="text-xs text-muted-foreground">Check the name, account and amount in your bank app. Credits or part payments are not taken off.{earlier.length ? "" : " This is the first bill saved with this account: confirm it with the sender."} After paying, mark the bill as paid.</p>
+            <p className="text-xs text-muted-foreground">Check the name, account and amount in your bank app.{earlier.length ? "" : " This is the first bill saved with this account: confirm it with the sender."} After paying, mark the bill as paid.</p>
           </div>}
         </div>
     </details>

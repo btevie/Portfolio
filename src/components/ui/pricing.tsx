@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { cn } from "@/lib/cn";
+import { markCheckoutStarted } from "@/lib/license-store";
 import { useStill } from "@/lib/use-still";
 
 export interface PricingPlan {
@@ -75,7 +76,7 @@ export function PricingSection({ plans }: { plans: PricingPlan[] }) {
             <div className="mt-auto pt-4">
               {plan.note && <p className="mb-2 text-xs text-muted-foreground">{plan.note}</p>}
               {plan.href
-                ? <Link href={plan.href} className={cn("inline-flex h-11 w-full items-center justify-center rounded-full px-4 text-sm font-semibold", plan.isPopular ? "bg-primary text-primary-foreground hover:bg-primary-hover" : "border border-primary/50 text-primary hover:bg-muted")}>{plan.buttonText}</Link>
+                ? <Link href={plan.href} onClick={plan.isPopular ? () => markCheckoutStarted() : undefined} className={cn("inline-flex h-11 w-full items-center justify-center rounded-full px-4 text-sm font-semibold", plan.isPopular ? "bg-primary text-primary-foreground hover:bg-primary-hover" : "border border-primary/50 text-primary hover:bg-muted")}>{plan.buttonText}</Link>
                 : <p className="flex h-11 items-center justify-center text-sm text-muted-foreground">Not on sale yet.</p>}
             </div>
           </motion.section>

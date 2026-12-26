@@ -181,7 +181,7 @@ export function Recovery() {
           <div className="mt-2 flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Filter disputes" className="flex gap-2">
             {FILTERS.map((f) => (
-              <motion.button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => show(f.value)} whileTap={{ scale: 0.94 }}
+              <motion.button key={f.value} type="button" aria-pressed={filter === f.value} aria-description={`${groups[f.value].length} disputes`} onClick={() => show(f.value)} whileTap={{ scale: 0.94 }}
                 className={cn("relative min-h-11 min-w-20 cursor-pointer rounded-full px-5 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter === f.value ? "text-btn-ink" : "bg-card hover:bg-muted")}>
                 {filter === f.value && <motion.span layoutId="case-filter" aria-hidden className="absolute inset-0 rounded-full bg-selected" transition={SPRING} />}
                 <span className="relative">{f.label}<span aria-hidden className="num ml-1.5 font-normal opacity-70">{groups[f.value].length}</span></span></motion.button>
@@ -240,7 +240,7 @@ export function Recovery() {
           <div className="mt-4 lg:hidden"><MakeButton onClick={() => setAdding(true)} /></div>
         </section>
 
-        {(state.recovery.length > 0 || business) && (
+        {(state.recovery.length > 0 || business || Object.values(liveAudits).some((a) => a.findings.length > 0)) && (
           <Disclosure title="More">
             <div className="space-y-4">
               {business && <p className="text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check quotes and statements</Link></p>}
