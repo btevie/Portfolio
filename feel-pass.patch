@@ -1,0 +1,487 @@
+diff --git a/docs/DESIGN.md b/docs/DESIGN.md
+index 30053ad..74af98d 100644
+--- a/docs/DESIGN.md
++++ b/docs/DESIGN.md
+@@ -7,17 +7,34 @@ Supersedes Ledger and the earlier teal, Swiss and pine/ember directions.
+ - **One bold surface:** the Home hero. Marigold while something may be overcharged, mint when nothing is flagged. Nothing else gets a large colour fill.
+ - **Home order:** greeting, hero figure with two actions, received and past due, shortcuts, what to do next, spending chart, reminders, tools, Spending outlook. On a laptop the page is paired rows that start and end level (hero beside spending chart and direct-debit watch; "What to do next" beside the open forecast), then full-width reminders and a row of equal dropdowns for recovery funnel, price changes and money at stake; on a phone the page is kept short (three next actions, one line each, a low chart), with direct-debit watch and the whole outlook as dropdowns at the end.
+ - **Surfaces:** off-white canvas, borderless white panels, rows divided by hairlines. Pill buttons; 20px panels; 28px hero.
+-- **Colour has one job each:** green = action and money received; marigold/amber = possible overcharge, not confirmed; red = overdue or confirmed error. Never colour alone (flagged chart bars are also hatched).
++- **Colour has one job each:** blue = action and selection; green = money received and nothing flagged; marigold/amber = possible overcharge, not confirmed; red = overdue or confirmed error. Never colour alone (flagged chart bars are also hatched).
+ - **Settings:** grouped list rows (round icon, name, one line, chevron). On a phone the list is its own screen and Back returns to it; on a laptop it sits beside the open section.
+ - **Disputes:** three-number box (disputes, resolved, pending), money received and potential savings, history with All / Pending / Resolved, rows with a status badge on the vendor mark, and a full-width "Make a dispute" button. On a laptop the figures sit side by side and the history below is paged (5, 10 or all), one compact line per case.
+ - **Invoices:** a centred possible-overcharge figure with status pills and one review button, two vendors to look at, then rows with a coloured status square.
+ - **Vendors:** initials on one neutral circle (`VendorMark`). No per-vendor colours.
+-- **Type:** Onest for text, Bricolage Grotesque for headings and money, tabular numerals.
++- **Type:** Nunito for text, Fredoka for headings and money, tabular numerals.
+ - **Motion:** no entrance fades. Motion answers an action (tab pills, chart bars) plus one count-up on money.
+ - **Language:** engine output is a *possible overcharge*; only the user can promote it to a *confirmed error*. "Nothing flagged" never means "safe".
+ - **Accessibility:** native elements, visible focus, visible form labels, reduced motion respected, 44px touch targets.
+ - **Sources:** chart tabs adapted from 21st.dev "Bar Chart Interactive" (paceui); attention rows from "Transaction List" (hari). UX rules from UI UX Pro Max.
+ 
++## Style guide (as built, light theme)
++
++| Role | Token | Value |
++| --- | --- | --- |
++| Canvas (mint) | `--background` | `#e9f4ea` |
++| Panel | `--card` | `#ffffff` |
++| Ink | `--foreground` | `#1f3a2e` |
++| Quiet ink | `--muted-foreground` | `#3b5345` |
++| Action and selection (blue) | `--primary` | `#3b63e8` |
++| Possible overcharge | `--warn` | `oklch(0.46 0.1 68)` |
++| Overdue or confirmed error | `--bad` | `oklch(0.5 0.14 32)` |
++| Money back, nothing flagged | `--ok` | `oklch(0.5 0.1 142)` |
++
++- **Icons:** lucide, or the matching `cute-icons` set in navigation; round caps; 1.5 stroke, 2 with a light fill only when selected. One action keeps one icon everywhere (Check a bill = `CuteScan`). No emoji as icons.
++- **Motion:** nothing animates just because a screen opened. Press = scale to 0.96-0.98. Panels and menus that a tap opened: 150-250 ms. List filtering may cross-fade; rows never slide or stagger. Never scroll the page on the person's behalf when it loads.
++- **Forms:** one job per screen; say what the person gets before asking for anything; the main button before the alternatives.
++
+ ## Data + Quiet + Character (sticker-book)
+ One system, three jobs. `src/app/globals.css` holds the tokens; this section holds the rules; `src/lib/design-tokens.test.ts` guards them.
+ 
+diff --git a/src/components/app-shell.tsx b/src/components/app-shell.tsx
+index ef029db..3af3da3 100644
+--- a/src/components/app-shell.tsx
++++ b/src/components/app-shell.tsx
+@@ -20,7 +20,7 @@ import type { SampleKind } from "@/lib/data/seed";
+ import { TopBar } from "@/components/top-bar";
+ import { NotificationBell } from "@/components/notification-bell";
+ import { UserMenu } from "@/components/user-menu";
+-import { ShieldCheck, Upload } from "lucide-react";
++import { ShieldCheck } from "lucide-react";
+ import { CuteBills, CuteChat, CuteHome, CutePurse, CuteScan, CuteSliders } from "@/components/ui/cute-icons";
+ import { MotionConfig, motion } from "framer-motion";
+ import { actions, hasOwnData, usePersistStatus, useAppState } from "@/lib/data/store";
+@@ -82,7 +82,7 @@ function NavItems({ path, onNavigate }: { path: string; onNavigate?: () => void
+           href="/invoices/new" onClick={onNavigate} data-detent title={collapsed ? "Check a bill" : undefined}
+           className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border border-border hover:bg-muted")}
+         >
+-          <Upload className="size-4 shrink-0" aria-hidden />
++          <CuteScan className="size-4 shrink-0" aria-hidden />
+           {!collapsed && <span>Check a bill</span>}
+           {collapsed && <span className="sr-only">Check a bill</span>}
+         </Link>
+diff --git a/src/components/auth-form.tsx b/src/components/auth-form.tsx
+index 0ce664f..3cd85af 100644
+--- a/src/components/auth-form.tsx
++++ b/src/components/auth-form.tsx
+@@ -6,8 +6,6 @@ import { actions, useAppState } from "@/lib/data/store";
+ import { GOOGLE_CLIENT_ID, googleIdToken, signInWithGoogle } from "@/lib/google-signin";
+ import { startGetStarted } from "@/lib/get-started";
+ import { CleanMinimalSignIn } from "@/components/ui/clean-minimal-sign-in";
+-import { Avatar } from "@/components/avatar";
+-import { ProfilePictureDialog } from "@/components/profile-picture-dialog";
+ import { Button, Modal } from "@/components/ui";
+ import { ThemeToggle } from "@/components/theme-toggle";
+ import { authPost, passkeySignIn, useServerSession } from "@/lib/server-auth";
+@@ -43,7 +41,6 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState("");
+   const [notice, setNotice] = useState("");
+-  const [picDialog, setPicDialog] = useState(false);
+   const server = useServerSession();
+   const [mfa, setMfa] = useState(false);
+   const [code, setCode] = useState("");
+@@ -241,13 +238,8 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
+           </form>
+         ) : <CleanMinimalSignIn
+           mode={mode}
+-          avatar={up ? (
+-            <button type="button" onClick={() => setPicDialog(true)} aria-label="Add a profile picture" className="group relative cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
+-              <Avatar name={name} email={email} picture={user.picture} size={64} />
+-              <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Change</span>
+-            </button>
+-          ) : undefined}
+           title={up ? "Sign up now. It’s free!" : "Welcome back"}
++          subtitle={!up || !server ? undefined : server.enabled ? "Save your own bills and come back to them." : "Your password locks the bills on this device. We can’t reset it."}
+           notice={notice}
+           fields={[
+             ...(up ? [{ id: "a-name", label: "Name", placeholder: "Alex Morgan", autoComplete: "name", value: name, icon: "user" as const, onChange: (v: string) => { setName(v); setError(""); } }] : []),
+@@ -282,7 +274,6 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
+           footer={<>{up ? "Already set up? " : "New here? "}<Link href={up ? "/log-in" : "/sign-up"} className="inline-flex min-h-11 items-center px-1 font-semibold text-primary hover:underline">{up ? "Log in" : "Sign up now"}</Link></>}
+         />}
+       </main>
+-      <ProfilePictureDialog open={picDialog} onClose={() => setPicDialog(false)} name={name || undefined} />
+       <Modal open={ask} onClose={() => setAsk(false)} title="Start with sample data?">
+         <p className="text-sm text-muted-foreground">Sample data is a set of fictional vendors and invoices so you can look around first. You can load it or clear it any time from your profile menu.</p>
+         <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
+diff --git a/src/components/command-palette.tsx b/src/components/command-palette.tsx
+index d716156..dbbf5bb 100644
+--- a/src/components/command-palette.tsx
++++ b/src/components/command-palette.tsx
+@@ -2,7 +2,8 @@
+ import { isTypingTarget } from "@/lib/keys";
+ import { useRouter } from "next/navigation";
+ import { useEffect, useMemo, useRef, useState } from "react";
+-import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
++import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
++import { CuteScan } from "@/components/ui/cute-icons";
+ import { openAuditProof } from "@/components/quant/quant-panel";
+ import { openFrontier3 } from "@/components/quant/frontier3-open";
+ import { openFrontier4 } from "@/components/quant/frontier4-open";
+@@ -42,7 +43,7 @@ export function CommandPalette() {
+   const items = useMemo<Item[]>(() => {
+     const go = (href: string) => () => router.push(href);
+     const pages: Item[] = [
+-      { id: "p-new", label: "Check a bill", hint: "Paste or upload", icon: Upload, run: go("/invoices/new") },
++      { id: "p-new", label: "Check a bill", hint: "Paste or upload", icon: CuteScan, run: go("/invoices/new") },
+       { id: "p-dash", label: "Home", icon: LayoutDashboard, run: go("/dashboard") },
+       { id: "p-inv", label: "Invoices", icon: FileText, run: go("/invoices") },
+       { id: "p-ven", label: "Vendors", icon: Store, run: go("/vendors") },
+diff --git a/src/components/continue-on.tsx b/src/components/continue-on.tsx
+index 21cb1e8..5b49eb2 100644
+--- a/src/components/continue-on.tsx
++++ b/src/components/continue-on.tsx
+@@ -5,7 +5,6 @@ import { cn } from "@/lib/cn";
+ import { useVendorStats } from "@/lib/data/hooks";
+ import { continuationSteps, type ContinuationContext, type Step } from "@/lib/continuation";
+ import { Owl } from "@/components/ui/owl";
+-import { Rise } from "@/components/ui/rise";
+ 
+ const ROW = "group flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-left outline-none transition-colors active:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:hover:bg-muted/60";
+ 
+@@ -30,13 +29,13 @@ export function ContinueOn({ steps, title = "Where to next", className, bare }:
+   if (!steps.length) return null;
+   const list = (
+     <ul className="space-y-0.5">
+-      {steps.map((s, i) => (
++      {steps.map((s) => (
+         <li key={s.id}>
+-          <Rise i={i}>
++          <div>
+             {s.href
+               ? <Link href={s.href} data-detent className={ROW}><Body s={s} /></Link>
+               : <button type="button" data-detent onClick={s.onClick} className={cn(ROW, "cursor-pointer")}><Body s={s} /></button>}
+-          </Rise>
++          </div>
+         </li>
+       ))}
+     </ul>
+diff --git a/src/components/pay-run.tsx b/src/components/pay-run.tsx
+index 7a0fe2c..450b505 100644
+--- a/src/components/pay-run.tsx
++++ b/src/components/pay-run.tsx
+@@ -9,7 +9,6 @@ import { downloadBlob } from "@/lib/download";
+ import Link from "next/link";
+ import { CashFlowView } from "@/components/cash-flow";
+ import { useMemo } from "react";
+-import { motion } from "framer-motion";
+ import { CheckCircle2, Download, PauseCircle, Wallet } from "lucide-react";
+ import { D, formatMoney } from "@/lib/audit/money";
+ import { balanceDue } from "@/lib/bill-ops";
+@@ -111,14 +110,14 @@ export function PayRun() {
+         </div>
+         {ready.length === 0 ? <div className="mt-1"><p className="text-sm text-muted-foreground">Nothing is clear to pay yet.</p><ContinueFromData ctx={{ skip: ["/pay-run"] }} bare className="mt-2" title="While you wait" /></div> : (
+           <ul className="space-y-2">
+-            {ready.map(({ invoice: i }, k) => {
++            {ready.map(({ invoice: i }) => {
+               const due = dueText(i.dueDate);
+               return (
+-                <motion.li key={i.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(k, 8) * 0.03, duration: 0.25 }} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border">
++                <li key={i.id} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border">
+                   <Link href={`/invoices/${i.id}`} className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{i.vendorName}</p><p className={cn("text-xs", due.late ? "font-medium text-bad" : "text-muted-foreground")}>{i.number}, {due.text}, {fmtDate(i.dueDate)}</p></Link>
+                   <p className="num shrink-0 text-sm font-semibold">{formatMoney(balanceDue(i), i.currency)}</p>
+                   <button type="button" onClick={() => actions.setPaymentStatus(i.id, "paid")} className="inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full bg-muted px-3.5 text-sm font-medium transition-transform active:scale-95">Mark paid</button>
+-                </motion.li>
++                </li>
+               );
+             })}
+           </ul>
+@@ -164,15 +163,15 @@ export function PayRun() {
+             <button type="button" onClick={exportHold} className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-medium text-primary hover:underline sm:min-h-9"><Download className="size-3.5" aria-hidden />Hold list (CSV)</button>
+           </div>
+           <ul className="space-y-2">
+-            {hold.map(({ invoice: i, open, exposure, wait, drift }, k) => {
++            {hold.map(({ invoice: i, open, exposure, wait, drift }) => {
+               const due = dueText(i.dueDate);
+               return (
+-                <motion.li key={i.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(k, 8) * 0.03, duration: 0.25 }}>
++                <li key={i.id}>
+                   <Link href={`/invoices/${i.id}`} className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border transition-transform active:scale-[0.98]">
+                     <div className="min-w-0"><p className="truncate text-sm font-semibold">{i.vendorName} <span className="num font-normal text-muted-foreground">{i.number}</span></p><p className={cn("truncate text-xs", drift ? "font-medium text-bad" : "text-muted-foreground")}>{drift ? drift.headline : wait.length ? `Medical bill, waiting on you: ${wait.join(" and ")}` : open[0]?.title ?? (i.medical ? "Medical bill: checked by you, with open findings" : i.number)}</p><p className={cn("text-xs font-medium", due.late ? "text-bad" : "text-muted-foreground")}>{due.text}</p></div>
+                     <div className="shrink-0 text-right"><p className="num text-sm font-semibold">{formatMoney(balanceDue(i), i.currency)}</p>{i.paidAmount && <p className="num text-xs text-muted-foreground">{formatMoney(i.paidAmount, i.currency)} already paid</p>}{exposure.gt(0) && <p className="num text-xs font-medium text-warn">{formatMoney(exposure, i.currency)} possible overcharge</p>}</div>
+                   </Link>
+-                </motion.li>
++                </li>
+               );
+             })}
+           </ul>
+diff --git a/src/components/recovery.tsx b/src/components/recovery.tsx
+index 7853271..75e4269 100644
+--- a/src/components/recovery.tsx
++++ b/src/components/recovery.tsx
+@@ -22,7 +22,6 @@ import { LoopSteps } from "@/components/loop-steps";
+ import { AnimatePresence, motion } from "framer-motion";
+ import { fmtDate } from "@/lib/format";
+ import { VendorMark } from "@/components/vendor-mark";
+-import { Rise } from "@/components/ui/rise";
+ import { CountUpMoney } from "@/components/count-up";
+ import { CycleAnalytics } from "@/components/quant/deep-analysis";
+ import type { RecoveryRecord, RecoveryStatus } from "@/lib/types";
+@@ -102,10 +101,10 @@ export function Recovery() {
+ 
+   return (
+     <div className="mx-auto max-w-xl lg:max-w-none">
+-      <Rise className="mb-5">
++      <div className="mb-5">
+         <h1 className="text-3xl font-semibold tracking-tight">Disputes</h1>
+         <p className="mt-1 text-sm text-muted-foreground">See what you have asked for and what you got back.</p>
+-      </Rise>
++      </div>
+ 
+       <p className="mb-2 text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check quotes and statements</Link></p>
+       <ClawbackWatch />
+@@ -114,7 +113,7 @@ export function Recovery() {
+           <div role="group" aria-label="Dispute counts" className={cn("grid grid-cols-3 gap-1 rounded-[1.5rem] bg-muted p-1.5", state.recovery.length === 0 && "lg:col-span-2")}>
+             {([FILTERS[0], FILTERS[2], FILTERS[1]] as const).map((f) => (
+               <motion.button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => show(f.value)} whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }}
+-                initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING}
++                transition={SPRING}
+                 className={cn("relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[1.15rem] py-4 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter !== f.value && "hover:bg-card/60")}>
+                 {filter === f.value && <motion.span layoutId="case-tile" aria-hidden className="absolute inset-0 rounded-[1.15rem] bg-card shadow-xs" transition={SPRING} />}
+                 <span className="num relative font-heading text-4xl leading-none font-medium">{groups[f.value].length}</span>
+@@ -124,7 +123,7 @@ export function Recovery() {
+           </div>
+ 
+           {state.recovery.length > 0 && (
+-            <motion.div role="region" aria-label="Recovery figures" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.08 }} className="flex flex-col justify-between rounded-xl bg-card p-4">
++            <div role="region" aria-label="Recovery figures" className="flex flex-col justify-between rounded-xl bg-card p-4">
+               <dl className="grid grid-cols-2 gap-4">
+                 <div><dt className="text-xs text-muted-foreground">Money back</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold text-ok"><CountUpMoney value={stats.recovered.toFixed(2)} currency={cur} /></dd></div>
+                 <div><dt className="text-xs text-muted-foreground">Still to get. Not money in hand</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold"><CountUpMoney value={stats.potential.toFixed(2)} currency={cur} /></dd></div>
+@@ -146,15 +145,15 @@ export function Recovery() {
+                 <button type="button" onClick={() => openReport(true)} title="Vendor names and case titles are hidden" className="min-h-11 cursor-pointer text-sm font-semibold text-primary">Share-safe report</button>
+               </div>
+               </details>
+-            </motion.div>
++            </div>
+           )}
+ 
+           {unfiled.length > 0 && (
+-            <motion.div role="note" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.14 }} className="flex items-center gap-3 rounded-xl bg-card p-4 lg:col-span-2" data-testid="unfiled-note">
++            <div role="note" className="flex items-center gap-3 rounded-xl bg-card p-4 lg:col-span-2" data-testid="unfiled-note">
+               <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-hero text-hero-foreground"><AlertCircle className="size-5" /></span>
+               <p className="min-w-0 flex-1 text-sm"><span className="num block font-heading text-lg font-semibold">{unfiled.map((t) => formatMoney(t.noCase.toFixed(2), t.currency)).join(", ")}</span><span className="text-muted-foreground">Not disputed yet.</span></p>
+               <LinkButton href="/invoices?status=attention" size="sm">Review<span className="sr-only"> those bills</span></LinkButton>
+-            </motion.div>
++            </div>
+           )}
+ 
+           {otherCur.length > 0 && (
+@@ -164,9 +163,9 @@ export function Recovery() {
+           )}
+         </div>
+ 
+-        <Rise i={3} className="empty:hidden"><CycleAnalytics /></Rise>
++        <div className="empty:hidden"><CycleAnalytics /></div>
+ 
+-        <motion.section aria-labelledby="history-h" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.22 }} className="mt-2 min-w-0">
++        <section aria-labelledby="history-h" className="mt-2 min-w-0">
+           <div className="flex min-h-11 items-center justify-between gap-3">
+             <h2 id="history-h" className="text-lg font-semibold">Dispute history</h2>
+             <div className="hidden items-center gap-2 lg:flex">
+@@ -199,7 +198,7 @@ export function Recovery() {
+           ) : (
+             <div className="mt-3 rounded-xl bg-card px-4">
+               <ul aria-label="Cases" className="divide-y divide-border">
+-                <AnimatePresence mode="popLayout">{list.map((r, n) => <CaseRow key={r.id} i={n} r={r} onOpen={() => setOpenId(r.id)} select={sel.on ? <RowCheck checked={sel.ids.has(r.id)} onChange={() => sel.toggle(r.id)} label={`Select case ${r.title}`} /> : null} />)}</AnimatePresence>
++                <AnimatePresence mode="popLayout" initial={false}>{list.map((r) => <CaseRow key={r.id} r={r} onOpen={() => setOpenId(r.id)} select={sel.on ? <RowCheck checked={sel.ids.has(r.id)} onChange={() => sel.toggle(r.id)} label={`Select case ${r.title}`} /> : null} />)}</AnimatePresence>
+               </ul>
+               {pages > 1 && (
+                 <nav aria-label="History pages" className="flex items-center justify-between gap-3 border-t border-border py-2">
+@@ -233,7 +232,7 @@ export function Recovery() {
+           )}
+ 
+           <div className="mt-4 lg:hidden"><MakeButton onClick={() => setAdding(true)} /></div>
+-        </motion.section>
++        </section>
+ 
+         <div className="empty:hidden [&>section]:mb-0"><SavingsCard /></div>
+         <div className="empty:hidden"><WinsReport /></div>
+@@ -251,7 +250,7 @@ function MakeButton({ onClick }: { onClick: () => void }) {
+ }
+ 
+ /** One dispute: vendor mark with a status badge, who and what, amount and when. The next step sits right under it. */
+-function CaseRow({ r, i = 0, onOpen, select }: { r: RecoveryRecord; i?: number; onOpen: () => void; select?: React.ReactNode }) {
++function CaseRow({ r, onOpen, select }: { r: RecoveryRecord; onOpen: () => void; select?: React.ReactNode }) {
+   const follow = followUpState(r, today());
+   const status = r.status as Exclude<RecoveryStatus, "dismissed">;
+   const { label, Icon, badge } = STATE[status];
+@@ -262,7 +261,7 @@ function CaseRow({ r, i = 0, onOpen, select }: { r: RecoveryRecord; i?: number;
+   const still = r.status !== "recovered" && figs.resolved.gt(0) ? figs.outstanding.toFixed(2) : null;
+   const hint = r.status !== "recovered" ? act : null;
+   return (
+-    <motion.li layout="position" initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }} transition={{ ...SPRING, delay: Math.min(i, 8) * 0.05 }} className="py-2.5 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4">
++    <motion.li layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="py-2.5 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4">
+       {select}
+       <button type="button" data-print-keep aria-label={r.title} aria-describedby={`case-${r.id}`} onClick={onOpen} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted lg:w-auto lg:min-w-0 lg:flex-1">
+         <span className="relative shrink-0">
+diff --git a/src/components/settings.tsx b/src/components/settings.tsx
+index 89330d5..a314ebf 100644
+--- a/src/components/settings.tsx
++++ b/src/components/settings.tsx
+@@ -157,7 +157,7 @@ export function SettingsView() {
+       )}
+       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-8">
+         <div className={cn("grid min-w-0 gap-5", view !== "menu" && "max-lg:hidden")}>
+-          <motion.button type="button" onClick={() => openSection("account")} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }} transition={{ type: "spring", stiffness: 380, damping: 26 }} className="flex cursor-pointer flex-col items-center rounded-xl py-3 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring">
++          <motion.button type="button" onClick={() => openSection("account")} whileTap={{ scale: 0.97 }} transition={{ type: "spring", stiffness: 380, damping: 26 }} className="flex cursor-pointer flex-col items-center rounded-xl py-3 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring">
+             <Avatar name={s.user.name} email={s.user.email} picture={s.user.picture} size={88} />
+             <span className="mt-3 max-w-full truncate font-heading text-xl font-semibold">{s.user.name || "Your profile"}</span>
+             <span className="max-w-full truncate text-sm text-muted-foreground">{s.user.email || "Add your name and email"}</span>
+diff --git a/src/components/ui/clean-minimal-sign-in.tsx b/src/components/ui/clean-minimal-sign-in.tsx
+index 4c79014..d737d66 100644
+--- a/src/components/ui/clean-minimal-sign-in.tsx
++++ b/src/components/ui/clean-minimal-sign-in.tsx
+@@ -3,26 +3,23 @@
+ import { AnimatePresence, motion } from "framer-motion";
+ import { Lock, Mail, User } from "lucide-react";
+ import Link from "next/link";
+-import type { FormEvent, ReactNode } from "react";
++import { useState, type FormEvent, type ReactNode } from "react";
+ 
+ export type AuthField = { id: string; label: string; placeholder?: string; type?: string; autoComplete?: string; inputMode?: "email" | "text"; value: string; onChange: (v: string) => void; icon: "mail" | "user" | "lock" };
+ 
+ const GoogleMark = () => (
+   <svg viewBox="0 0 24 24" className="size-5" aria-hidden><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.57-5.17 3.57-8.81z" /><path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.88-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24z" /><path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28v-3.1H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.1z" /><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.6 4.58 1.79l3.43-3.43C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.1C6.22 6.86 8.87 4.75 12 4.75z" /></svg>
+ );
+-const SPRING = { type: "spring", stiffness: 260, damping: 22 } as const;
+-const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.07, delayChildren: 0.25 } } };
+-const rise = { hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: SPRING } };
+ 
+ /**
+  * Clean, minimal sign-in card (adapted from the 21st.dev "Clean Minimal Sign In").
+  * Uses the app's theme tokens so it works in light and dark mode.
+  */
+-export function CleanMinimalSignIn({ mode, avatar, title, fields, extra, error, notice, submitLabel, onSubmit, onForgot, onGoogle, altAction, footer }: {
++export function CleanMinimalSignIn({ mode, title, subtitle, fields, extra, error, notice, submitLabel, onSubmit, onForgot, onGoogle, altAction, footer }: {
+   mode: "log-in" | "sign-up";
+-  /** Replaces the icon tile, for example with the person's picture or initials. */
+-  avatar?: ReactNode;
+   title: string;
++  /** One line under the title saying what the person gets for filling this in. */
++  subtitle?: string;
+   fields: AuthField[];
+   /** Anything that belongs between the fields and the button. */
+   extra?: ReactNode;
+@@ -36,43 +33,43 @@ export function CleanMinimalSignIn({ mode, avatar, title, fields, extra, error,
+   altAction: ReactNode;
+   footer: ReactNode;
+ }) {
++  const [show, setShow] = useState(false); // one switch for both password boxes, so a typo can be seen before it locks anything
++  const firstPassword = fields.find((f) => f.type === "password")?.id;
+   return (
+-    <motion.div initial={{ opacity: 0, y: 28, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={SPRING} className="w-full max-w-sm rounded-[1.75rem] bg-card p-5 text-card-foreground sm:p-8">
+-      <AnimatePresence mode="wait" initial={false}>
+-        {avatar && (
+-          <motion.div key="avatar" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }} transition={SPRING} className="mx-auto mb-5 flex w-fit sm:mb-6">{avatar}</motion.div>
+-        )}
+-      </AnimatePresence>
+-      <h1 className="mb-6 text-center text-2xl font-semibold tracking-tight">{title}</h1>
++    <div className="w-full max-w-sm rounded-[1.75rem] bg-card p-5 text-card-foreground sm:p-8">
++      <h1 className="text-center text-2xl font-semibold tracking-tight">{title}</h1>
++      {subtitle && <p className="mt-1 text-center text-sm text-muted-foreground">{subtitle}</p>}
+ 
+-      <motion.div variants={stagger} initial="hidden" animate="show" className="mb-1">
+-      {onGoogle && <motion.button variants={rise} type="button" whileTap={{ scale: 0.97 }} onClick={onGoogle} className="flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border bg-background text-base font-medium transition-colors hover:bg-muted"><GoogleMark />{mode === "log-in" ? "Log in" : "Sign up"} with Google</motion.button>}
+-      <motion.div variants={rise} className="mt-3 grid gap-2">{altAction}</motion.div>
+-      <motion.div variants={rise} className="my-5 flex items-center gap-2">
+-        <div className="flex-grow border-t border-dashed" />
+-        <span className="text-xs text-muted-foreground">or</span>
+-        <div className="flex-grow border-t border-dashed" />
+-      </motion.div>
+-      </motion.div>
++      {onGoogle && <>
++        <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={onGoogle} className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border bg-background text-base font-medium transition-colors hover:bg-muted"><GoogleMark />{mode === "log-in" ? "Log in" : "Sign up"} with Google</motion.button>
++        <div className="mt-4 flex items-center gap-2">
++          <div className="flex-grow border-t border-dashed" />
++          <span className="text-xs text-muted-foreground">or</span>
++          <div className="flex-grow border-t border-dashed" />
++        </div>
++      </>}
+ 
+-      <motion.form onSubmit={onSubmit} noValidate className="flex flex-col gap-3" variants={stagger} initial="hidden" animate="show">
++      <form onSubmit={onSubmit} noValidate className="mt-4 flex flex-col gap-3">
+         {fields.map((f) => {
+           const FieldIcon = f.icon === "mail" ? Mail : f.icon === "lock" ? Lock : User;
+           return (
+-            <motion.div key={f.id} variants={rise}>
+-              <label htmlFor={f.id} className="mb-1.5 block text-sm font-medium">{f.label}</label>
++            <div key={f.id}>
++              <div className="mb-1.5 flex items-center justify-between">
++                <label htmlFor={f.id} className="block text-sm font-medium">{f.label}</label>
++                {f.id === firstPassword && <button type="button" aria-pressed={show} onClick={() => setShow((v) => !v)} className="-my-3 min-h-11 cursor-pointer px-2 text-xs font-semibold text-primary">{show ? "Hide" : "Show"}</button>}
++              </div>
+               <div className="relative">
+                 <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground"><FieldIcon className="size-4" aria-hidden /></span>
+-                <input id={f.id} type={f.type ?? "text"} inputMode={f.inputMode} autoComplete={f.autoComplete} placeholder={f.placeholder} value={f.value} onChange={(e) => f.onChange(e.target.value)}
++                <input id={f.id} type={f.type === "password" && show ? "text" : f.type ?? "text"} autoCapitalize={f.type ? "none" : undefined} spellCheck={f.type ? false : undefined} inputMode={f.inputMode} autoComplete={f.autoComplete} placeholder={f.placeholder} value={f.value} onChange={(e) => f.onChange(e.target.value)}
+                   className="h-12 w-full rounded-xl border border-input bg-background pr-3 pl-10 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+               </div>
+-            </motion.div>
++            </div>
+           );
+         })}
+         {/* Trap for form-filling bots: hidden from people and screen readers. */}
+         <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
+         {extra}
+-        {mode === "log-in" && <motion.div variants={rise} className="flex justify-end"><button type="button" onClick={onForgot} className="inline-flex min-h-11 cursor-pointer items-center text-xs font-medium hover:underline">Forgot password?</button></motion.div>}
++        {mode === "log-in" && <div className="flex justify-end"><button type="button" onClick={onForgot} className="inline-flex min-h-11 cursor-pointer items-center text-xs font-medium hover:underline">Forgot password?</button></div>}
+         <AnimatePresence mode="wait" initial={false}>
+           {error ? (
+             <motion.p key={error} role="alert" initial={{ opacity: 0, x: 0 }} animate={{ opacity: 1, x: [0, -8, 8, -5, 5, 0] }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }} className="text-sm font-medium text-bad">{error}</motion.p>
+@@ -80,15 +77,14 @@ export function CleanMinimalSignIn({ mode, avatar, title, fields, extra, error,
+             <motion.p key={notice} role="status" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="text-sm text-muted-foreground">{notice}</motion.p>
+           ) : null}
+         </AnimatePresence>
+-        <motion.button variants={rise} whileTap={{ scale: 0.97 }} type="submit" className="mt-1 h-12 w-full cursor-pointer rounded-full bg-primary text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">{submitLabel}</motion.button>
+-        {mode === "log-in" && <motion.p variants={rise} className="text-center text-xs text-muted-foreground">
++        <motion.button whileTap={{ scale: 0.97 }} type="submit" className="mt-1 h-12 w-full cursor-pointer rounded-full bg-primary text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">{submitLabel}</motion.button>
++        {mode === "log-in" && <p className="text-center text-xs text-muted-foreground">
+           By clicking ‘Log in’ you agree to our <Link href="/terms" className="font-medium text-foreground underline underline-offset-2">Terms</Link> and <Link href="/privacy" className="font-medium text-foreground underline underline-offset-2">Privacy Policy</Link>
+-        </motion.p>}
+-      </motion.form>
++        </p>}
++      </form>
+ 
+-      <motion.div variants={stagger} initial="hidden" animate="show">
+-      <motion.div variants={rise} className="mt-4 text-center text-sm text-muted-foreground">{footer}</motion.div>
+-      </motion.div>
+-    </motion.div>
++      <div className="mt-3 grid gap-2">{altAction}</div>
++      <div className="mt-2 text-center text-sm text-muted-foreground">{footer}</div>
++    </div>
+   );
+ }
+diff --git a/src/components/ui/index.tsx b/src/components/ui/index.tsx
+index 7002b3b..ec8d365 100644
+--- a/src/components/ui/index.tsx
++++ b/src/components/ui/index.tsx
+@@ -124,7 +124,12 @@ export function PillTabs<T extends string>({ value, onChange, items, label, id }
+     return () => { node.removeEventListener("scroll", updateEdges); resize.disconnect(); };
+   }, [items.length]);
+   useEffect(() => {
+-    activeMobileTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
++    // Move the strip only, never the page: scrollIntoView also scrolled the whole screen down to the tabs on load.
++    const strip = mobileTabsRef.current, tab = activeMobileTabRef.current;
++    if (!strip || !tab) return;
++    const s = strip.getBoundingClientRect(), t = tab.getBoundingClientRect();
++    const by = t.left < s.left ? t.left - s.left - 4 : t.right > s.right ? t.right - s.right + 4 : 0;
++    if (by) strip.scrollBy({ left: by, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+   }, [value]);
+   return (
+     <>
+diff --git a/src/components/ui/rise.tsx b/src/components/ui/rise.tsx
+deleted file mode 100644
+index 4d53f40..0000000
+--- a/src/components/ui/rise.tsx
++++ /dev/null
+@@ -1,8 +0,0 @@
+-"use client";
+-import { motion } from "framer-motion";
+-import { SPRING } from "@/components/ui";
+-
+-/** A block that rises into place, one after another by `i`. Reduced motion (system or the setting) keeps only the fade. */
+-export function Rise({ i = 0, className, children }: { i?: number; className?: string; children: React.ReactNode }) {
+-  return <motion.div className={className} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: i * 0.06 }}>{children}</motion.div>;
+-}

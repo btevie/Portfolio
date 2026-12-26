@@ -2,7 +2,8 @@
 import { isTypingTarget } from "@/lib/keys";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Upload, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
+import { CheckCheck, Download, FileSpreadsheet, FileText, PiggyBank, Search, Settings, Store, Wallet, LayoutDashboard, type LucideIcon } from "lucide-react";
+import { CuteScan } from "@/components/ui/cute-icons";
 import { openAuditProof } from "@/components/quant/quant-panel";
 import { openFrontier3 } from "@/components/quant/frontier3-open";
 import { openFrontier4 } from "@/components/quant/frontier4-open";
@@ -42,7 +43,7 @@ export function CommandPalette() {
   const items = useMemo<Item[]>(() => {
     const go = (href: string) => () => router.push(href);
     const pages: Item[] = [
-      { id: "p-new", label: "Check a bill", hint: "Paste or upload", icon: Upload, run: go("/invoices/new") },
+      { id: "p-new", label: "Check a bill", hint: "Paste or upload", icon: CuteScan, run: go("/invoices/new") },
       { id: "p-dash", label: "Home", icon: LayoutDashboard, run: go("/dashboard") },
       { id: "p-inv", label: "Invoices", icon: FileText, run: go("/invoices") },
       { id: "p-ven", label: "Vendors", icon: Store, run: go("/vendors") },

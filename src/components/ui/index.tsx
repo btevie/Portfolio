@@ -124,7 +124,12 @@ export function PillTabs<T extends string>({ value, onChange, items, label, id }
     return () => { node.removeEventListener("scroll", updateEdges); resize.disconnect(); };
   }, [items.length]);
   useEffect(() => {
-    activeMobileTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    // Move the strip only, never the page: scrollIntoView also scrolled the whole screen down to the tabs on load.
+    const strip = mobileTabsRef.current, tab = activeMobileTabRef.current;
+    if (!strip || !tab) return;
+    const s = strip.getBoundingClientRect(), t = tab.getBoundingClientRect();
+    const by = t.left < s.left ? t.left - s.left - 4 : t.right > s.right ? t.right - s.right + 4 : 0;
+    if (by) strip.scrollBy({ left: by, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [value]);
   return (
     <>
