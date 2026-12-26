@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createSeedState } from "../data/seed";
+import { parseCsv } from "../extraction/parsers";
+import { pdfLinesToText } from "../extraction/pdf-layout";
+import { shrinkflationFindings } from "../insights/shrinkflation";
+import { parseContractText } from "./contract-parser";
 import type { ContractRate, Invoice, InvoiceLineItem, Vendor } from "../types";
 import { auditInvoice, configFromSettings } from "./engine";
 import { compareToHistory } from "./history";
@@ -316,5 +320,39 @@ describe("confirmed figures and notices", () => {
     const wrong = { ...base(), lineItems: [line], subtotal: "10.00", total: "99.00" };
     expect(auditInvoice(wrong, ctx).classification).toBe("LIKELY_ERROR");
     expect(auditInvoice({ ...wrong, total: "10.00" }, ctx).findings.filter((f) => f.ruleId === "arithmetic")).toHaveLength(0);
+  });
+});
+
+describe("review follow-ups", () => {
+  const head = "description,quantity,unit_price,line_total,discounts,invoice_total\n";
+  it("reads 1.250 as one thousand two hundred and fifty", () => {
+    const r = parseCsv(`${head}Server,1,1.250,1.250,,1.250\n`, "EUR");
+    expect(D(r.total).toFixed(2)).toBe("1250.00");
+  });
+  it("takes a negative CSV discount off", () => {
+    const r = parseCsv(`${head}Server,1,100.00,100.00,-10.00,90.00\n`, "EUR");
+    expect(D(r.discounts ?? "0").toFixed(2)).toBe("10.00");
+  });
+  it.each([
+    ["Factuurnummer: F-7", "Factuurdatum: 01-10-2026", "Totaal: 121,00"],
+    ["Rechnungsnummer: F-7", "Rechnungsdatum: 01-10-2026", "Gesamtbetrag: 121,00"],
+  ])("reads Dutch and German PDF headers (%s)", (...lines) => {
+    const text = pdfLinesToText(lines);
+    expect(text).toContain("Invoice #: F-7");
+    expect(text).toContain("Invoice date: ");
+    expect(text).toContain("Total: ");
+  });
+  it("does not call tax printed inside the total an overcharge", () => {
+    const inv = invoice({ lines: [line("Plan", "1", "121.00")], subtotal: "121.00", taxAmount: "21.00", total: "121.00" });
+    const r = auditInvoice(inv, { today: "2026-10-02", invoices: [inv], contractRates: [], vendor, config: DEFAULT_CONFIG });
+    expect(r.findings.filter((f) => f.ruleId === "tax")).toEqual([]);
+  });
+  it("does not call one pack split into two a smaller pack", () => {
+    const before = invoice({ date: "2026-09-01", lines: [line("Data 20 GB", "1", "50.00")] });
+    const inv = invoice({ lines: [line("Data 10 GB", "2", "25.00")] });
+    expect(shrinkflationFindings(inv, { today: "2026-10-02", invoices: [before, inv], contractRates: [], vendor, config: DEFAULT_CONFIG })).toEqual([]);
+  });
+  it.each([["Verlenging per 1 maart 2027", "2027-03-01"], ["Renews on January 15, 2027", "2027-01-15"]])("reads a written contract date (%s)", (text, iso) => {
+    expect(parseContractText(text).renewalDate).toBe(iso);
   });
 });

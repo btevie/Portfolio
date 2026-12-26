@@ -1,4 +1,5 @@
 "use client";
+import { cleanText } from "../extraction/sanitize";
 import { cleanPayloads } from "../niche/validate";
 import { MAX_PAYLOADS, MAX_PAYLOAD_CHARS, type NicheTerms, type PayloadKind } from "../niche/types";
 import { closeSnapshot } from "../ledger/snapshot";
@@ -175,6 +176,8 @@ const moveProofs = (i: Invoice, lines: Invoice["lineItems"]) => (i.lineProofs ??
   const at = lines.findIndex((l) => l.id === i.lineItems[p.line]?.id);
   return at < 0 ? [] : [{ ...p, line: at }];
 });
+/** `cleanText` for a note that may have several lines: each is cleaned on its own, so the line breaks stay. */
+const cleanLines = (text: string, max: number) => text.split(/\r?\n/).map((l) => cleanText(l, max)).join("\n").trim().slice(0, max);
 const creditCtx = () => ({ id: () => `ce-${newId().slice(0, 12)}`, now: () => new Date().toISOString() });
 /** Run a credit-note rule; commit only when it passes. The error text is shown to the user as-is. */
 function creditAction(fn: (s: AppState) => CreditResult): { ok: true } | { ok: false; error: string } {
@@ -733,7 +736,7 @@ export const actions = {
       const existing = current().recovery.find((x) => x.findingId === r.findingId);
       if (existing) return existing;
     }
-    const rec: RecoveryRecord = { ...r, title: r.title.slice(0, 300), notes: r.notes.slice(0, 5000), status: r.status ?? "flagged", id: uid("rec"), createdAt: today(), updatedAt: today() };
+    const rec: RecoveryRecord = { ...r, vendorName: cleanText(r.vendorName, 200), title: cleanText(r.title, 300), notes: cleanLines(r.notes, 5000), status: r.status ?? "flagged", id: uid("rec"), createdAt: today(), updatedAt: today() };
     const inv = current().invoices.find((i) => i.id === rec.invoiceId);
     void loadTariffProofs(current()); // data opened without a save or a reload since the tariff was declared
     const proof = inv && proofFor?.(inv, current().vendors.find((v) => v.id === inv.vendorId));
@@ -916,7 +919,7 @@ export const actions = {
     withUndo("Attached document removed", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => { if (i.id !== invoiceId) return i; const left = (i.approved ?? []).filter((d) => d.id !== docId); const { approved: _a, ...rest } = i; void _a; return left.length ? { ...rest, approved: left } : rest; }) })));
   },
   reverseCreditSettlement(creditId: string, eventId: string, reason: string) { return tracked("Credit settlement reversed", () => creditAction((s) => reverseSettlement(s, creditId, eventId, reason, creditCtx()))); },
-  addCreditNote(creditId: string, text: string) { return tracked("Credit note comment added", () => creditAction((s) => addCreditNote(s, creditId, text, creditCtx()))); },
+  addCreditNote(creditId: string, text: string) { return tracked("Credit note comment added", () => creditAction((s) => addCreditNote(s, creditId, cleanLines(text, 2000), creditCtx()))); },
   /** Writes the figures tried out in the what-if sandbox onto the bill. Each changed figure keeps its original, and the change can be undone. */
   applySandbox(id: string, edits: SandboxEdits): string | null {
     const inv = current().invoices.find((i) => i.id === id);
@@ -1093,7 +1096,7 @@ export const actions = {
   },
   addContractRate(rate: Omit<ContractRate, "id">) {
     return tracked("Agreed rate added", () => {
-    update((s) => ({ ...s, contractRates: [...s.contractRates, { ...rate, match: rate.match.slice(0, 200), unit: rate.unit.slice(0, 50), id: uid("cr") }] }));
+    update((s) => ({ ...s, contractRates: [...s.contractRates, { ...rate, match: cleanText(rate.match, 200), unit: cleanText(rate.unit, 50), id: uid("cr") }] }));
     });
   },
   removeContractRate(id: string) {
@@ -1117,7 +1120,7 @@ export const actions = {
   updateUser(patch: Partial<AppState["user"]>) {
     update((s) => {
       const u = { ...s.user, ...patch };
-      return { ...s, user: { ...u, name: u.name.slice(0, 200), company: u.company.slice(0, 200), email: u.email.slice(0, 320) } };
+      return { ...s, user: { ...u, name: cleanText(u.name, 200), company: cleanText(u.company, 200), email: cleanText(u.email, 320) } };
     });
   },
   /** Restore the labelled demo dataset (settings are kept). */

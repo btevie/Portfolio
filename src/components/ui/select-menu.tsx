@@ -74,7 +74,8 @@ export function SelectMenu({ id, label, value, options, onChange, searchable = f
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return needle ? options.filter((o) => `${o.value} ${o.label}`.toLowerCase().includes(needle)) : options;
+    const unique = [...new Map(options.map((o) => [o.value, o])).values()]; // a repeated value would be two options that choose the same thing
+    return needle ? unique.filter((o) => `${o.value} ${o.label}`.toLowerCase().includes(needle)) : unique;
   }, [options, query]);
 
   const choose = (v: string) => { onChange(v); close(); };

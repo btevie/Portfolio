@@ -54,7 +54,7 @@ function splitTrailingNumbers(line: string): [string, string[]] {
 
 const LABELS: [RegExp, string][] = [
   // Dutch and German bills (Overbill is used in the Netherlands): the same fields under their own names.
-  [/^(?:factuur|rechnung)\s*(?:nummer|nr\.?|no\.?|#)\s*[:#]?\s*(.+)$/i, "Invoice #"],
+  [/^(?:factuur|rechnungs?)\s*-?\s*(?:nummer|nr\.?|no\.?|#)\s*[:#]?\s*(.+)$/i, "Invoice #"],
   [/^(?:factuur|rechnungs)\s*datum\s*[:]?\s*(.+)$/i, "Invoice date NL"],
   [/^(?:vervaldatum|betaal\s*voor|uiterlijk|fällig(?:keit)?(?:sdatum)?|zahlbar\s+bis)\s*[:]?\s*(.+)$/i, "Due date NL"],
   [/^(?:datum)\s*[:]?\s*(.+)$/i, "Invoice date NL"],
@@ -158,7 +158,7 @@ export function pdfLinesToText(inputLines: string[]): string {
   if (lines.some((l) => /^(credit\s*(note|memo))\b/i.test(l) && !/\d/.test(l))) out.unshift("Type: credit note");
   // No labelled vendor: the first real line of an invoice is nearly always the issuing company.
   if (!seen.has("Vendor")) {
-    const first = lines.find((l) => /[A-Za-z]{3}/.test(l) && !/^(invoice|tax invoice|receipt|bill|page)\b/i.test(l) && !isMoney(l.split(" ")[0]));
+    const first = lines.find((l) => /[A-Za-z]{3}/.test(l) && !/^(invoice|tax invoice|receipt|bill|page)\b/i.test(l) && !LABELS.some(([re]) => re.test(l)) && !isMoney(l.split(" ")[0]));
     if (first) out.unshift(`Vendor: ${first.slice(0, 100)}`);
   }
   return out.join("\n");

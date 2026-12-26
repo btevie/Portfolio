@@ -94,6 +94,13 @@ function EditForm({ inv, onDone }: { inv: Invoice; onDone: () => void }) {
   const [lines, setLines] = useState(inv.lineItems);
   const num = (s: string) => isValidDecimal(s) && !s.trim().startsWith("-");
   const valid = !!v.number.trim() && parseISO(v.date) !== null && parseISO(v.dueDate) !== null && lines.every((l) => l.description.trim()) && [v.subtotal, v.taxAmount, v.total, v.discounts, v.fees, ...lines.flatMap((l) => [l.quantity, l.unitPrice, l.total])].every(num);
+  // From the lines: subtotal and fees are their sums, and the total follows. A bill whose total already holds the tax stays that way.
+  function recalculate() {
+    const of = (kind: "item" | "fee") => sum(lines.filter((l) => l.kind === kind && num(l.total)).map((l) => D(l.total)));
+    const taxInside = num(inv.taxAmount) && D(inv.taxAmount).gt(0) && D(inv.subtotal).minus(D(inv.discounts)).plus(D(inv.fees)).eq(D(inv.total));
+    const before = of("item").minus(num(v.discounts) ? D(v.discounts) : D(0)).plus(of("fee"));
+    setV({ ...v, subtotal: str2(of("item")), fees: str2(of("fee")), total: str2(taxInside || !num(v.taxAmount) ? before : before.plus(D(v.taxAmount))) });
+  }
   const LABEL = { number: "Invoice number", date: "Invoice date", dueDate: "Due date", subtotal: "Subtotal", discounts: "Discounts", fees: "Fees", taxAmount: "Tax", total: "Total" } as const;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!valid) return; actions.updateInvoice(inv.id, { ...v, lineItems: lines }); onDone(); }} className="space-y-3">
@@ -113,6 +120,7 @@ function EditForm({ inv, onDone }: { inv: Invoice; onDone: () => void }) {
         );
       })}
       <Button type="button" size="sm" onClick={() => setLines([...lines, { id: newId(), description: "", quantity: "1", unitPrice: "", total: "", kind: "item" }])}><Plus className="size-4" aria-hidden />Add line</Button>
+      <Button type="button" size="sm" className="ml-2" onClick={recalculate}>Recalculate totals</Button>
       <p className="num text-xs text-muted-foreground">Item lines add up to {str2(sum(lines.filter((l) => l.kind === "item" && num(l.total)).map((l) => D(l.total))))}, fee lines to {str2(sum(lines.filter((l) => l.kind === "fee" && num(l.total)).map((l) => D(l.total))))}.</p>
       <div className="flex justify-end gap-2"><Button type="button" onClick={onDone}>Cancel</Button><Button type="submit" variant="primary" disabled={!valid}>Save and re-check</Button></div>
     </form>
