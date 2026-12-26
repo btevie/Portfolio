@@ -5,7 +5,7 @@ import { RULE_META } from "@/lib/audit/engine";
 import { formatMoney } from "@/lib/audit/money";
 import { today } from "@/lib/data/selectors";
 import { useAppState } from "@/lib/data/store";
-import { BENFORD_MIN_SAMPLE, centProfile, digitTest, lineAmountsByCurrency } from "@/lib/quant/digits";
+import { BENFORD_MIN_SAMPLE, centProfile, digitTest, lineAmountsByCurrency, thresholdBunching } from "@/lib/quant/digits";
 import { cycleAnalytics, type CycleRow } from "@/lib/quant/cycle";
 import { spendBreakdown } from "@/lib/quant/spend";
 import type { Currency } from "@/lib/types";
@@ -24,7 +24,7 @@ const Table = ({ caption, head, rows }: { caption: string; head: string[]; rows:
 /** Digit and cent-ending screens over all stored line amounts. Hidden until there are enough of them. */
 export function DigitForensics() {
   const { invoices } = useAppState();
-  const groups = useMemo(() => lineAmountsByCurrency(invoices).map((g) => ({ ...g, cents: centProfile(g.amounts), tests: (["first", "second"] as const).map((p) => digitTest(g.amounts, p)) })).filter((g) => g.cents), [invoices]);
+  const groups = useMemo(() => lineAmountsByCurrency(invoices).map((g) => ({ ...g, cents: centProfile(g.amounts), bunching: thresholdBunching(g.amounts), tests: (["first", "second"] as const).map((p) => digitTest(g.amounts, p)) })).filter((g) => g.cents), [invoices]);
   if (!groups.length) return null;
   return (
     <Disclosure className="mb-5" title="Number patterns" subtitle="Cent endings and Benford digit checks across your bills">
@@ -34,6 +34,7 @@ export function DigitForensics() {
             <h3 className="text-sm font-semibold">{g.currency}, {g.cents!.n} line amounts</h3>
             <Table caption="Cent endings" head={["Ending", "Lines", "Share"]} rows={g.cents!.buckets.map((b) => [b.label, b.count, pct(b.share)])} />
             {g.cents!.justBelow.length > 0 && <p className="text-xs">Just under a round limit (within 2%): {g.cents!.justBelow.map((x) => `${x.count} under ${x.threshold.toLocaleString("en")}`).join(", ")}.</p>}
+            {g.bunching.map((b) => <p key={b.threshold} className="text-xs">{b.below} amounts sit just under {b.threshold.toLocaleString("en")} and {b.above} just over it. That lean is unlikely by chance, so check whether an approval limit sits there.</p>)}
             {g.tests.map((t) => t && (
               <details key={t.position}><summary className="min-h-9 cursor-pointer text-sm">{t.position === "first" ? "First" : "Second"} digit: <strong>{t.conformity}</strong> (MAD {t.mad.toFixed(4)}, χ² {t.chi2.toFixed(1)}{t.chi2Exceeded ? ", above the 95% limit" : ""})</summary>
                 <Table caption={`${t.position === "first" ? "First" : "Second"}-digit shares`} head={["Digit", "Yours", "Benford"]} rows={t.rows.map((r) => [r.digit, pct(r.observed), pct(r.expected)])} />
@@ -78,7 +79,7 @@ export function CycleAnalytics() {
   const cells = (r: CycleRow, name: string) => [name, r.cases, days(r.responseDays), days(r.settleDays), pct(r.realization), pct(r.netYield), formatMoney(r.back, cur)];
   const head = ["", "Cases", "Reply", "Settled", "Promise kept", "Net yield", "Back"];
   return (
-    <Disclosure className="mt-3" title="Recovery analytics" subtitle={`Reply times, settlement and yield (${cur})`}>
+    <Disclosure title="Recovery analytics" subtitle={`Reply times, settlement and yield (${cur})`}>
       <div className="space-y-5">
         <Table caption="By vendor" head={["Vendor", ...head.slice(1)]} rows={[cells(a.overall, a.overall.key), ...a.byVendor.map((r) => cells(r, r.key))]} />
         <Table caption="By finding type" head={["Finding type", ...head.slice(1)]} rows={a.byType.map((r) => cells(r, typeName(r.key)))} />

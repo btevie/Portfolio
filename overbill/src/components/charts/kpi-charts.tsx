@@ -20,7 +20,7 @@ export interface ChartCardProps extends Omit<React.HTMLAttributes<HTMLElement>, 
 }
 export function ChartCard({ title, subtitle, actions, className, children, ...rest }: ChartCardProps) {
   return (
-    <figure className={cn("m-0 grid content-start gap-3 rounded-xl border border-border bg-card lg:border-transparent p-4 text-ink sm:p-6", className)} {...rest}>
+    <figure className={cn("m-0 grid content-start gap-3 rounded-xl border border-border bg-card lg:border-transparent px-4 pb-4 text-ink sm:px-6 sm:pb-6 pt-3 sm:pt-4", className)} {...rest}>
       <figcaption className="flex items-start justify-between gap-3">
         <div className="grid gap-0.5">
           <h2 className="font-heading text-sm font-semibold tracking-tight text-ink">{title}</h2>
@@ -93,7 +93,7 @@ export function AreaTrend<T extends Record<string, unknown>>({ data, xKey, serie
           <AreaChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 6, bottom: 0, left: 0 }}>
             <defs>{series.map((s, i) => (
               <linearGradient key={s.key} id={`${id}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color(s, i)} stopOpacity={0.3} /><stop offset="100%" stopColor={color(s, i)} stopOpacity={0} />
+                <stop offset="0%" stopColor={color(s, i)} stopOpacity={0.16} /><stop offset="100%" stopColor={color(s, i)} stopOpacity={0.16} />
               </linearGradient>))}</defs>
             <CartesianGrid vertical={false} stroke="var(--color-line)" />
             <XAxis dataKey={xKey as string} tickLine={false} axisLine={false} tick={AXIS} tickMargin={8} tickFormatter={xFormat} minTickGap={16} padding={{ left: 16, right: 16 }} interval="preserveStartEnd" />

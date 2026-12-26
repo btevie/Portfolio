@@ -51,7 +51,7 @@ const formatters = new Map<string, Intl.NumberFormat>();
 /** Rounds to the currency's own number of decimals (0 for JPY, 3 for BHD and KWD), not always 2, so no digit is lost or invented. */
 export function formatMoney(amount: Decimal.Value, currency: Currency, opts?: { signed?: boolean }): string {
   let fmt = formatters.get(currency);
-  if (!fmt) { fmt = new Intl.NumberFormat("en-IE", { style: "currency", currency }); formatters.set(currency, fmt); }
+  if (!fmt) { fmt = new Intl.NumberFormat("en-IE", { style: "currency", currency, currencyDisplay: "narrowSymbol" }); formatters.set(currency, fmt); }
   const n = D(amount).toDecimalPlaces(fmt.resolvedOptions().maximumFractionDigits).toNumber();
   const s = fmt.format(Math.abs(n));
   if (n < 0) return `-${s}`;

@@ -15,7 +15,24 @@ export function sniffImageType(b: Uint8Array): "image/png" | "image/jpeg" | "ima
   return null;
 }
 
-export interface ChannelLike { readyState: string; bufferedAmount: number; bufferedAmountLowThreshold: number; send(d: string | ArrayBuffer): void; addEventListener(t: string, cb: () => void): void }
+export interface ChannelLike { readyState: string; bufferedAmount: number; bufferedAmountLowThreshold: number; send(d: string | ArrayBuffer): void; addEventListener(t: string, cb: (e?: { data?: unknown }) => void): void; removeEventListener(t: string, cb: (e?: { data?: unknown }) => void): void }
+
+/** How long the computer may take to confirm a photo before it counts as not sent. */
+export const ACK_MS = 30_000;
+
+/** Resolves only once the computer says it has the photo: bytes handed to the channel can still be lost when the phone sleeps. */
+function confirmation(ch: ChannelLike): Promise<void> {
+  return new Promise((done, fail) => {
+    const finish = (error?: string) => { clearTimeout(timer); ch.removeEventListener("message", onMessage); ch.removeEventListener("close", onClose); if (error) fail(new Error(error)); else done(); };
+    const onMessage = (e?: { data?: unknown }) => { if (e?.data === ACK) finish(); else if (e?.data === NACK) finish("The computer did not accept the photo."); };
+    const onClose = () => finish("The connection closed before the computer confirmed the photo.");
+    const timer = setTimeout(() => finish("The computer did not confirm the photo."), ACK_MS);
+    ch.addEventListener("message", onMessage);
+    ch.addEventListener("close", onClose);
+  });
+}
+export const ACK = '{"k":"ok"}';
+export const NACK = '{"k":"no"}';
 
 export async function sendFile(ch: ChannelLike, file: Blob, name: string): Promise<void> {
   if (ch.readyState !== "open") throw new Error("The connection is not open.");
@@ -26,11 +43,13 @@ export async function sendFile(ch: ChannelLike, file: Blob, name: string): Promi
     if (ch.bufferedAmount > CHUNK * 32) await new Promise<void>((r) => { ch.addEventListener("bufferedamountlow", () => r()); ch.addEventListener("close", () => r()); });
     ch.send(await file.slice(o, o + CHUNK).arrayBuffer());
   }
+  const confirmed = confirmation(ch); // listening before the end marker goes, so a fast reply is not missed
   ch.send(JSON.stringify({ k: "end" }));
+  await confirmed;
 }
 
 /** Returns a message handler; calls `onFile` once a whole, size-checked image has arrived. Anything unexpected is dropped. */
-export function receiver(onFile: (f: File) => void, onError: (m: string) => void) {
+export function receiver(onFile: (f: File) => void, onError: (m: string) => void, reply: (answer: string) => void = () => {}) {
   let head: { name: string; type: string; size: number } | null = null;
   let parts: ArrayBuffer[] = [];
   let got = 0;
@@ -43,7 +62,9 @@ export function receiver(onFile: (f: File) => void, onError: (m: string) => void
         if (accepted >= MAX_FILES_PER_SESSION) { head = null; return onError(`Too many photos in one session (limit ${MAX_FILES_PER_SESSION}). Reconnect to send more.`); }
         if (!ALLOWED.test(m.type) || m.size <= 0 || m.size > MAX_RECEIVE_BYTES) { head = null; return onError("The phone sent a file Overbill does not accept (images up to 12 MB only)."); }
         head = { name: m.name.replace(/[^\w.\- ]+/g, "_").slice(0, 80) || "phone-photo.jpg", type: m.type, size: m.size }; parts = []; got = 0;
-      } else if (m.k === "end" && head) {
+      } else if (m.k === "end") {
+        if (!head) return reply(NACK);
+        const before = accepted;
         if (got !== head.size) onError("The photo arrived incomplete. Please send it again.");
         else {
           const first = parts[0] ? new Uint8Array(parts[0].slice(0, 16)) : new Uint8Array(0);
@@ -53,6 +74,7 @@ export function receiver(onFile: (f: File) => void, onError: (m: string) => void
           else { accepted++; onFile(new File(parts, head.name, { type: real })); }
         }
         head = null; parts = []; got = 0;
+        reply(accepted > before ? ACK : NACK);
       }
       return;
     }

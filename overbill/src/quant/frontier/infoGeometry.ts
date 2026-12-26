@@ -1,4 +1,5 @@
 /** Fisher information, Fisher-Rao distance and natural-gradient steps for the Gaussian and Beta / Dirichlet families. */
+import { neumaierSum, welford } from "@/quant/level19/stable";
 export interface Gaussian { mu: number; sigma: number }
 export interface Beta { a: number; b: number }
 
@@ -16,7 +17,7 @@ export function trigamma(x: number): number {
 }
 
 export const fisherGaussian = ({ sigma }: Gaussian) => [[1 / sigma ** 2, 0], [0, 2 / sigma ** 2]];
-export const fisherDirichlet = (alpha: number[]) => { const t = trigamma(alpha.reduce((s, v) => s + v, 0)); return alpha.map((a, i) => alpha.map((_, j) => (i === j ? trigamma(a) : 0) - t)); };
+export const fisherDirichlet = (alpha: number[]) => { const t = trigamma(neumaierSum(alpha)); return alpha.map((a, i) => alpha.map((_, j) => (i === j ? trigamma(a) : 0) - t)); };
 export const fisherBeta = ({ a, b }: Beta) => fisherDirichlet([a, b]);
 
 /** Closed form: the Gaussian family with this metric is a scaled hyperbolic half-plane. */
@@ -48,7 +49,7 @@ export function fisherRaoBeta(p: Beta, q: Beta, segments = 12, rounds = 150): nu
   return path.slice(1).reduce((s, v, i) => s + Math.sqrt(sq(path[i], v)), 0);
 }
 
-const mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;
+const mean = (v: number[]) => neumaierSum(v) / v.length;
 
 /** theta + eta * g^-1 * grad(mean log-likelihood). Sigma may at most halve or triple in one step. */
 export function naturalStepGaussian(t: Gaussian, data: number[], eta = 0.2): Gaussian {
@@ -70,7 +71,7 @@ export function naturalStepBeta(t: Beta, data: number[], eta = 0.2): Beta {
 export function fitBeta(shares: number[]): Beta | null {
   const v = shares.filter((x) => x > 0 && x < 1);
   if (v.length < 3) return null;
-  const m = mean(v), s2 = mean(v.map((x) => (x - m) ** 2));
+  const { mean: m, m2 } = welford(v), s2 = m2 / v.length;
   if (s2 < 1e-6) return null;
   const k = (m * (1 - m)) / s2 - 1;
   return k > 0 ? { a: m * k, b: (1 - m) * k } : null;

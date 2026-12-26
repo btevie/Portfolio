@@ -1,0 +1,30 @@
+{
+  "id": "carry-unpaid-balance",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "GBP",
+  "locale": "en-GB",
+  "input": {
+    "kind": "text",
+    "text": "Vendor: Harbourline Logistics Demo\nInvoice number: HL-101\nInvoice date: 2026-10-05\nDue date: 2026-10-19\nCurrency: GBP\nPrevious balance | 1 | 202.85 | 202.85\nFreight handling | 1 | 48.04 | 48.04\nCustoms paperwork | 1 | 306.18 | 306.18\nPage subtotal | 1 | 354.22 | 354.22\nCarried forward | 1 | 354.22 | 354.22\nPage 2 of 2\nBrought forward | 1 | 354.22 | 354.22\nPallet storage | 1 | 282.02 | 282.02\nFuel surcharge | 1 | 118.14 | 118.14\nTax: 158.42\nTotal: 1,115.65"
+  },
+  "expectedSignedLineCents": [
+    4804,
+    30618,
+    28202,
+    11814
+  ],
+  "expectedTaxCents": 15842,
+  "expectedTotalDueCents": 111565,
+  "expectedVendor": "Harbourline Logistics Demo",
+  "expectedDate": "2026-10-05",
+  "expectedCurrency": "GBP",
+  "expectedNumber": "HL-101",
+  "tags": [
+    "multi-page",
+    "carry-forward",
+    "previous-balance"
+  ],
+  "clean": false,
+  "status": "verified"
+}

@@ -1,6 +1,7 @@
 import { D, Decimal, isValidDecimal } from "./audit/money";
 import { daysBetween, parseISO } from "./audit/normalize";
 import { newId } from "./ids";
+import { dayOf } from "./calendar-date";
 import type { ISODate, RecoveryEvent, RecoveryRecord, RecoveryStatus } from "./types";
 
 export const MAX_EVENTS = 200;
@@ -38,9 +39,15 @@ export function caseFigures(r: RecoveryRecord): CaseFigures {
   return { claimed, promised, applied, received, resolved, outstanding, legacy };
 }
 
+/** What a letter may still ask for: the claim less whatever has already been credited or refunded. */
+export function stillClaimed(r: RecoveryRecord): { left: Decimal; returned: Decimal } {
+  const f = caseFigures(r);
+  return { left: Decimal.max(f.claimed.minus(f.resolved), 0), returned: f.resolved };
+}
+
 export type EventInput =
-  | { kind: "contacted"; date: ISODate; text: string; followUpDate?: ISODate }
-  | { kind: "reply"; date: ISODate; text: string; followUpDate?: ISODate }
+  | { kind: "contacted"; date: ISODate; text: string; followUpDate?: ISODate; formal?: boolean }
+  | { kind: "reply"; date: ISODate; text: string; followUpDate?: ISODate; rejected?: boolean }
   | { kind: "counter"; date: ISODate; amount: string; text: string; followUpDate?: ISODate }
   | { kind: "promise"; date?: ISODate; amount: string; text?: string; reference?: string }
   | { kind: "applied" | "received"; date: ISODate; amount: string; text?: string; reference?: string }
@@ -122,12 +129,12 @@ export function applyEvent(r: RecoveryRecord, e: EventInput, asOf: ISODate): Rec
     }
     else if (r.status === "recovered") { move(after.promised ? "credit_issued" : "vendor_responded"); next.nextStep = after.promised ? "Waiting for the rest" : "Confirm what remains outstanding with the vendor"; }
   } else if (e.kind === "contacted") {
-    events.push(ev("disputed", e.text.trim() || "Contacted the vendor", { date: e.date }));
+    events.push(ev("disputed", e.text.trim() || "Contacted the vendor", { date: e.date, ...(e.formal ? { formal: true as const } : {}) }));
     if (r.status === "flagged") move("disputed");
     next.followUpDate = e.followUpDate || addDays(e.date, 7);
     next.nextStep = "Follow up if the vendor hasn't replied";
   } else if (e.kind === "reply") {
-    events.push(ev("vendor_response", e.text.trim(), { date: e.date }));
+    events.push(ev("vendor_response", e.text.trim(), { date: e.date, ...(e.rejected ? { outcome: "rejected" as const } : {}) }));
     if (early) move("vendor_responded");
     next.followUpDate = e.followUpDate || undefined;
     next.nextStep = undefined;
@@ -199,6 +206,17 @@ export function nextAction(r: RecoveryRecord, asOf: ISODate): NextAction | null 
   }
 }
 
+/** The update most people record next for a case in this state, pre-selected so they only change it for an exception. */
+export function suggestedUpdate(status: RecoveryRecord["status"], promised: boolean): "contacted" | "reply" | "promise" | "received" | null {
+  switch (status) {
+    case "flagged": return "contacted";
+    case "disputed": return "reply";
+    case "vendor_responded": return promised ? "received" : "promise";
+    case "credit_issued": return "received";
+    default: return null;
+  }
+}
+
 export type Milestone = "drafted" | "sent" | "awaiting" | "counter" | "money_back" | "closed";
 export const MILESTONES: { id: Milestone; label: string }[] = [
   { id: "drafted", label: "Drafted" }, { id: "sent", label: "Sent" }, { id: "awaiting", label: "Awaiting reply" },
@@ -207,11 +225,7 @@ export const MILESTONES: { id: Milestone; label: string }[] = [
 
 const TALK = ["disputed", "vendor_response", "counter_offer", "credit_issued", "applied", "received"];
 /** The local calendar day of a moment, the same calendar `today()` uses. */
-export const localDay = (at: string | number): ISODate => {
-  const d = new Date(at);
-  if (Number.isNaN(d.getTime())) return "";
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+export const localDay = (at: string | number): ISODate => dayOf(at);
 /** The day something happened. A promise's `date` is when the money is expected, so the promise itself dates from when it was recorded. */
 export const eventDay = (e: RecoveryEvent): ISODate => (e.kind === "credit_issued" ? localDay(e.at) : e.date ?? localDay(e.at));
 
@@ -245,3 +259,10 @@ export function caseAging(r: RecoveryRecord, asOf: ISODate): { milestone: Milest
     : r.status === "flagged" ? "drafted" : r.status === "disputed" && daysQuiet === 0 ? "sent" : "awaiting";
   return { milestone, since, daysOpen, daysQuiet, contacted: latest !== undefined };
 }
+
+/** The day the person says they sent a formal notice, or undefined when none is recorded. Letters never claim one that is not. */
+export const formalNoticeOn = (r: Pick<RecoveryRecord, "events">): ISODate | undefined =>
+  (r.events ?? []).filter((e) => e.kind === "disputed" && e.formal).map(eventDay).sort()[0];
+
+/** Placeholder for a formal notice the person has not recorded. */
+export const FORMAL_NOTICE_DATE = "[date of formal notice]";

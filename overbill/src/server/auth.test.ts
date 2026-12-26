@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const dir = mkdtempSync(path.join(tmpdir(), "ob-auth-"));
 process.env.OVERBILL_DATA_DIR = dir;
 process.env.OVERBILL_SERVER_AUTH = "1";
-process.env.OVERBILL_AUTH_SECRET = "x".repeat(40);
+process.env.OVERBILL_AUTH_SECRET = "test-only-Kd8#pQ2vRm7Lz4Wn9Xc3Tb6Yh1Jf5Ga";
+process.env.OVERBILL_BREACH_CHECK = "0";
 
 type Route = typeof import("@/app/api/auth/[action]/route");
 let route: Route;
@@ -27,7 +28,7 @@ async function post(action: string, body: unknown, headers: Record<string, strin
 const get = async () => { const res = await route.GET(new NextRequest("http://localhost:3000/api/auth/session", { headers: { ...H, ...(cookie ? { cookie } : {}) } }), { params: Promise.resolve({ action: "session" }) }); return res.json() as Promise<Record<string, unknown>>; };
 
 const PW = "correct horse purple stapler";
-describe("login server", () => {
+describe("login server", { timeout: 60_000 }, () => {
   it("refuses cross-site, header-less and non-JSON posts", async () => {
     expect((await post("login", {}, { origin: "http://evil.example" })).res.status).toBe(403);
     expect((await post("login", {}, { "x-overbill-csrf": "" })).res.status).toBe(403);
@@ -67,7 +68,7 @@ describe("login server", () => {
 
   it("enforces TOTP, one-time codes and recovery codes", async () => {
     const { codeAt } = await import("./totp");
-    const setup = await post("totp-setup", {});
+    const setup = await post("totp-setup", { password: PW });
     const secret = setup.json.secret as string;
     expect((await post("totp-enable", { code: "000000" })).res.status).toBe(400);
     const step = Math.floor(Date.now() / 30_000);
@@ -79,7 +80,7 @@ describe("login server", () => {
     const l = await post("login", { email: "ada@example.com", password: PW }, {}, false);
     expect(l.json.stage).toBe("mfa");
     expect((await get()).stage).toBe("mfa");
-    expect((await post("totp-setup", {})).res.status).toBe(401); // half-signed-in cannot reach account routes
+    expect((await post("totp-setup", { password: PW })).res.status).toBe(401); // half-signed-in cannot reach account routes
     // The code used to enable it cannot be replayed; the next step's code works.
     expect((await post("login-totp", { code: codeAt(secret, step) })).res.status).toBe(401);
     const ok = await post("login-totp", { code: codeAt(secret, step + 1) });

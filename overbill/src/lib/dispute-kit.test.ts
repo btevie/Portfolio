@@ -65,7 +65,7 @@ describe("dispute kit", () => {
     const f = all[0];
     const k = buildDisputeKit(inv(f), f, "open", "Sam Tester");
     expect(k.message.trimEnd().endsWith("Sam Tester")).toBe(true);
-    expect(k.message.split("\n").length).toBeLessThan(16);
+    expect(k.message.split("\n").length).toBeLessThan(26); // includes the 3-4 line reference block
   });
 });
 
@@ -79,5 +79,29 @@ describe("disputePackHtml", () => {
     expect(html).toContain("Hello &lt;b&gt;team&lt;/b&gt; &amp; co");
     expect(html).toContain("not a confirmed error");
     expect(html).toContain("Calculation");
+  });
+});
+
+describe("vendor-friendly note", () => {
+  it("opens with a short reference block a billing team can act on without reading further", () => {
+    const f = find("duplicate_invoice"), i = inv(f);
+    const m = buildDisputeKit(i, f, "open", "Sam").message;
+    const [subject, , hello] = m.split("\n");
+    expect(subject).toMatch(/^Subject:/); expect(hello).toMatch(/^Hello /);
+    expect(m).toContain(`Invoice: ${i.number}, dated`);
+    expect(m).toMatch(/\nWhat I ask: (Explain this charge|Correct the invoice|Refund this amount)\n/);
+  });
+  it("names a reply window only when the tone is firm or final", () => {
+    const f = all[0], i = inv(f);
+    expect(buildDisputeKit(i, f, "open", "Sam").message).not.toContain("Reply within");
+    expect(buildDisputeKit(i, f, "open", "Sam", defaultRequest(f), { tone: "firm" }).message).toContain("Reply within: 14 days");
+    expect(buildDisputeKit(i, f, "open", "Sam", defaultRequest(f), { tone: "final" }).message).toContain("Reply within: 7 days");
+  });
+  it("needs no portal, link or account: plain text only", () => {
+    const f = all[0], m = buildDisputeKit(inv(f), f, "open", "Sam").message;
+    expect(m).not.toMatch(/https?:\/\/|sign (in|up)|log ?in|portal/i);
+  });
+  it("keeps the note compact", () => {
+    for (const f of all) expect(buildDisputeKit(inv(f), f, "open", "Sam").message.length).toBeLessThan(2200);
   });
 });

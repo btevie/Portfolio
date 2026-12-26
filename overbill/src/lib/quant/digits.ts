@@ -51,10 +51,32 @@ export function centProfile(amounts: string[]): CentProfile | null {
   return { n, buckets, justBelow };
 }
 
+export interface Bunching { threshold: number; below: number; above: number; /** One-sided chance of this many or more below if either side were equally likely. */ p: number }
+export const BUNCHING_MIN_WINDOW = 10;
+
+/**
+ * Amounts crowding just under a round limit, compared with the equally wide window just above it (2% each side). Only for a corpus of
+ * {@link BENFORD_MIN_SAMPLE} amounts or more. Price lists ending in .99 do this innocently, so it is a prompt to look.
+ */
+export function thresholdBunching(amounts: string[]): Bunching[] {
+  const all = amounts.map(cents).filter((c) => c > 0);
+  if (all.length < BENFORD_MIN_SAMPLE) return [];
+  return THRESHOLDS.flatMap((threshold) => {
+    const t = threshold * 100;
+    const below = all.filter((c) => c < t && c >= threshold * 98).length, above = all.filter((c) => c >= t && c < threshold * 102).length;
+    const n = below + above;
+    if (n < BUNCHING_MIN_WINDOW) return [];
+    let term = 0.5 ** n, p = 0;
+    for (let k = n; k >= below; k--) { p += term; term *= k / (n - k + 1); }
+    // Eight limits are tried, so the bar for any one of them is correspondingly higher.
+    return p <= 0.05 / THRESHOLDS.length ? [{ threshold, below, above, p }] : [];
+  });
+}
+
 /** Line amounts per currency from real bills, re-sent copies counted once. Currencies are never pooled. */
 export function lineAmountsByCurrency(invoices: Invoice[]): { currency: Currency; amounts: string[] }[] {
   const by = new Map<Currency, string[]>();
-  for (const { invoice } of dedupeCopies(invoices.filter((i) => !i.isCredit && !isSimulated(i)))) {
+  for (const { invoice } of dedupeCopies(invoices.filter((i) => !i.isCredit && !i.voided && !isSimulated(i)))) {
     by.set(invoice.currency, [...(by.get(invoice.currency) ?? []), ...invoice.lineItems.map((l) => l.total)]);
   }
   return [...by].map(([currency, amounts]) => ({ currency, amounts })).sort((a, b) => b.amounts.length - a.amounts.length);

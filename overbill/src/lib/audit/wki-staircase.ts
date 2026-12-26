@@ -4,7 +4,7 @@ import { priorInvoices } from "./history";
 import { D, Decimal, formatMoney, str2 } from "./money";
 import { daysBetween, parseISO } from "./normalize";
 import type { AuditContext } from "./types";
-import { makeFinding } from "./rules/util";
+import { isTaxInclusive, makeFinding } from "./rules/util";
 
 const BIK_WORDS = /\b(incassokosten|buitengerechtelijke\s+kosten|aanmaningskosten|herinneringskosten|administratiekosten\s+incasso|collection\s+fee|dunning\s+fee)\b/i;
 
@@ -70,6 +70,35 @@ export function wkiStaircaseFindings(inv: Invoice, ctx: AuditContext): AuditFind
         uncertainty: "Verify whether the fee covers multiple combined overdue invoices not listed on this single document. The cap is worked out on the invoice total including VAT; if the principal on the original notice is lower, the real cap is lower too.",
         recommendedAction: "Dispute any amount above the statutory BIK cap. Note that collection fees also require a prior 14-day formal notice (14-dagenbrief) and cannot include 21% VAT if the creditor is VAT-registered.",
         amountAtRisk: str2(excess),
+      })
+    );
+  }
+
+  // A statutory collection fee carries no VAT when the creditor can reclaim VAT itself.
+  const taxed = feeLines.filter((l) => D(l.taxRate ?? "0").gt(0));
+  if (taxed.length && D(inv.taxAmount).gt(0)) {
+    const inside = isTaxInclusive(inv, D("0.01"));
+    // An invoice-wide discount lowers every line's tax base in proportion, as in the tax check.
+    const gross = inv.lineItems.reduce((a, l) => a.plus(D(l.total)), D(0));
+    const kept = gross.isZero() ? D(1) : gross.minus(D(inv.discounts)).div(gross);
+    const vat = taxed.reduce((acc, l) => { const r = D(l.taxRate!); return acc.plus(D(l.total).times(kept).times(r).div(inside ? r.plus(100) : D(100))); }, D(0));
+    out.push(
+      makeFinding(inv, {
+        ruleId: "unexpected_fee",
+        key: "nl-bik-vat",
+        classification: "REVIEW_NEEDED",
+        severity: "medium",
+        title: `VAT charged on a collection fee (${m(str2(vat))})`,
+        explanation: "A creditor that is registered for VAT cannot add VAT to the statutory Dutch collection fee (BIK).",
+        expected: "No VAT on the collection fee",
+        actual: `${m(str2(vat))} VAT`,
+        difference: formatMoney(str2(vat), "EUR", { signed: true }),
+        evidence: taxed.map((l) => `"${l.description}" (${m(l.total)}) at ${l.taxRate}%`),
+        confidence: "medium",
+        confidenceReason: "The rate is printed on the collection-fee line.",
+        uncertainty: "A creditor that cannot reclaim VAT may add it to the fee.",
+        recommendedAction: "Ask for the VAT on the collection fee to be removed, unless the creditor shows it cannot reclaim VAT.",
+        amountAtRisk: str2(vat),
       })
     );
   }

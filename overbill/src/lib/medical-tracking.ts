@@ -1,4 +1,5 @@
 import { D, Decimal, formatMoney, isValidDecimal } from "./audit/money";
+import { sumMinor } from "./grounding/minor-math";
 import { daysBetween, parseISO } from "./audit/normalize";
 import { fmtDate } from "./format";
 import type { Invoice, ISODate, MedicalBill, MedicalDeadline, MedicalPlan, MedicalVisitStatement } from "./types";
@@ -13,8 +14,28 @@ export const emptyMedical = (): MedicalBill => ({ deadlines: [] });
 
 export const CHECKS = [
   { key: "itemised", field: "itemisedReceivedOn", short: "itemised bill not received yet", label: "I received an itemised bill", why: "It lists each service and its code, so you can see what you are being charged for." },
-  { key: "statement", field: "statementCheckedOn", short: "insurer statement not matched yet", label: "I matched my insurer's statement to this bill", why: "The insurer's statement (EOB) says what you are responsible for. It is not a bill." },
+  { key: "statement", field: "statementCheckedOn", short: "insurer statement not matched yet", label: "I matched my insurer statement (Vergoedingsoverzicht / EOB) to this bill", why: "The insurer statement (Vergoedingsoverzicht / EOB) says what you are responsible for. It is not a bill." },
 ] as const;
+
+// ───────── What the bill itself already shows ─────────
+
+/** Dutch tariff (prestatie) codes on dental bills, such as C002 or X10. */
+const TARIFF_CODE = /\b(?:[ACEFGHMPRTUVX]\d{2}|C00\d)\b/;
+const SUMMARY_LINE = /^\s*(?:sub)?tota(?:al|l)\b|amount due|te betalen|^\s*balance\b/i;
+type Detail = Pick<Invoice, "lineItems" | "vendorName" | "currency" | "date" | "extraction">;
+export const isDutchDental = (inv: Pick<Invoice, "vendorName" | "currency">) => inv.currency === "EUR" && /tandarts|mondzorg|mondhygi|orthodont/i.test(inv.vendorName);
+
+/** The bill counts as itemised when it names two or more separate services, or, on a Dutch dental bill, one with a tariff code. A total on its own does not. */
+export function billDetail(inv: Detail): { itemised: boolean; codes: boolean; lines: number } {
+  const named = inv.extraction === "mock" ? [] : inv.lineItems.filter((l) => l.kind === "item" && /\p{L}{3}/u.test(l.description) && !SUMMARY_LINE.test(l.description));
+  const codes = named.some((l) => TARIFF_CODE.test(l.description));
+  return { itemised: named.length >= 2 || (codes && isDutchDental(inv)), codes, lines: named.length }; // outside Dutch dental bills, "T12" or "E50" is not a tariff code
+}
+
+/** The saved checks, with "itemised bill" already ticked when the bill shows its own lines and the person has not said otherwise. Never saved. */
+export function withDetected(inv: Detail, m: MedicalBill): MedicalBill {
+  return !m.itemisedReceivedOn && !m.itemisedNotReceived && billDetail(inv).itemised ? { ...m, itemisedReceivedOn: inv.date, itemisedDetected: true } : m;
+}
 
 export const missingChecks = (m: MedicalBill): string[] => CHECKS.filter((c) => !m[c.field]).map((c) => c.label);
 export const missingShort = (m: MedicalBill): string[] => CHECKS.filter((c) => !m[c.field]).map((c) => c.short);
@@ -51,9 +72,9 @@ export interface NextStep { key: NextStepKey; title: string; detail: string }
 /** One next step, worked out from what the user has recorded. */
 export function nextStep(inv: Pick<Invoice, "total" | "currency">, m: MedicalBill, asOf: ISODate): NextStep {
   if (!m.itemisedReceivedOn) return { key: "itemised", title: "Ask for an itemised bill", detail: "It lists every service and its code. Without it, the total cannot be checked." };
-  if (!m.statementCheckedOn) return { key: "statement", title: "Match your insurer's statement to this bill", detail: "Find the statement (EOB) for this visit. It says what you are responsible for. It is not a bill." };
+  if (!m.statementCheckedOn) return { key: "statement", title: "Match your insurer statement to this bill", detail: "Find the statement (Vergoedingsoverzicht / EOB) for this visit. It says what you are responsible for. It is not a bill." };
   const gap = insurerGap(inv, m, asOf);
-  if (!gap) return { key: "enter_figure", title: "Enter what your insurer's statement says you owe", detail: "Look for \"patient responsibility\". Overbill compares it with the bill." };
+  if (!gap) return { key: "enter_figure", title: "Enter what your insurer statement says you owe", detail: "Look for \"patient responsibility\". Overbill compares it with the bill." };
   if (gap.kind === "bill_higher") return { key: "ask_difference", title: "Ask the provider to explain the difference", detail: "The bill is higher than the patient responsibility on your statement. The comparison is below." };
   return { key: "pay_or_note", title: "Pay what you have confirmed, and note any deadlines", detail: "Add any dates from letters below, with where each came from." };
 }
@@ -97,9 +118,10 @@ export function buildMedicalRequest(kind: RequestKind, inv: Pick<Invoice, "vendo
   const figure = opts.includeStatementFigure && m.patientResponsibility ? [`My insurer's statement shows patient responsibility of ${money(m.patientResponsibility)}${m.statementDate ? ` (statement dated ${fmtDate(m.statementDate)})` : ""}, so I would like to understand the difference.`] : [];
   const close = ["Thank you,", sender.trim() || "[Your name]"];
   if (kind === "itemised") {
+    const codes = isDutchDental(inv) ? " (the UPT tariff codes, such as C002 or X10)" : "";
     return {
       subject: `Request for an itemised bill: ${inv.number}`,
-      message: ["Hello,", "", `I received ${ref}. My account reference is [account number].`, "", "Could you please send an itemised bill that shows each service, its billing code, the date of service and the amount charged, together with any insurance payments or adjustments that have been applied?", ...(figure.length ? ["", ...figure] : []), "", "I would like to review it before paying.", "", ...close].join("\n"),
+      message: ["Hello,", "", `I received ${ref}. My account reference is [account number].`, "", `Could you please send an itemised bill that shows each service, its billing code${codes}, the date of service and the amount charged, together with any insurance payments or adjustments that have been applied?`, ...(figure.length ? ["", ...figure] : []), "", "I would like to review it before paying.", "", ...close].join("\n"),
       notes: ["Fill in your account reference yourself. The draft has no patient name, diagnosis or account number.", "Overbill never sends this. Send it through the provider's usual channel."],
     };
   }
@@ -112,16 +134,16 @@ export function buildMedicalRequest(kind: RequestKind, inv: Pick<Invoice, "vendo
 
 /** Plain-language meanings. Not legal or medical advice, and not specific to any country or plan. */
 export const GLOSSARY: { term: string; meaning: string }[] = [
-  { term: "EOB (explanation of benefits)", meaning: "A statement from your insurer about a claim. It says what was charged, what the insurer paid, and what you are responsible for. It is not a bill." },
+  { term: "Insurer statement (Vergoedingsoverzicht / EOB)", meaning: "A statement from your insurer about a claim. It says what was charged, what the insurer paid, and what you are responsible for. It is not a bill." },
   { term: "Patient responsibility", meaning: "The part of the charge your insurer's statement says you pay yourself." },
   { term: "Itemised bill", meaning: "A bill that lists each service with its code, date and price, not just a total." },
   { term: "Allowed amount", meaning: "The price your insurer agreed with an in-network provider. Providers often write off the rest." },
-  { term: "Deductible", meaning: "What you pay yourself each year before your insurance starts paying its share." },
+  { term: "Yearly deductible (Eigen risico)", meaning: "What you pay yourself each year before your insurance starts paying its share." },
   { term: "Coinsurance", meaning: "Your percentage share of a covered cost after the deductible, for example 20%." },
   { term: "Copay", meaning: "A fixed amount you pay for a visit or service." },
   { term: "Out-of-network", meaning: "A provider without an agreed price with your insurer. Bills can be higher, so check what your plan says." },
   { term: "Balance billing", meaning: "When a provider bills you for the difference between its charge and what your insurer allowed. Whether that is permitted depends on your plan and where you live." },
-  { term: "Billing code (CPT, HCPCS)", meaning: "A short code for a service. The same code twice on one bill is worth asking about, since it may be correct." },
+  { term: "Billing code (CPT, HCPCS, UPT)", meaning: "A short code for a service (UPT codes are the Dutch dental ones, such as C002 or X10). The same code twice on one bill is worth asking about, since it may be correct." },
   { term: "Collections", meaning: "When a provider passes an unpaid bill to a collection agency. Ask the provider what stage your bill is at." },
 ];
 
@@ -134,6 +156,9 @@ export interface LineRow {
   kind: "paired" | "bill_only" | "statement_only";
   billAmount?: string;
   statementAmount?: string;
+  allowedAmount?: string;
+  /** Positive when the billed charge is above the insurer-entered allowed amount. */
+  aboveAllowed?: string;
   /** Positive when the bill asks for more than the statement says the patient owes. */
   difference?: string;
   note: string;
@@ -162,14 +187,19 @@ export function compareStatementLines(inv: Pick<Invoice, "lineItems" | "currency
     if (!hit) { rows.push({ label: l.description, kind: "bill_only", billAmount: l.total, note: "Not found on the statement lines you typed. It may be on another page, or not covered." }); continue; }
     used.add(hit.id);
     const diff = D(l.total).minus(D(hit.patientOwes));
-    rows.push({ label: l.description, kind: "paired", billAmount: l.total, statementAmount: hit.patientOwes, difference: diff.toFixed(2),
-      note: diff.abs().lte("0.005") ? "Matches." : diff.gt(0) ? `The bill asks ${money(diff)} more than the statement says you owe for this line. Worth asking about.` : `The bill is ${money(diff.abs())} lower than the statement for this line. That may reflect a payment or adjustment.` });
+    const aboveAllowed = hit.allowed?.trim() ? D(l.total).minus(D(hit.allowed)).toFixed(2) : undefined;
+    const allowedNote = aboveAllowed !== undefined && D(aboveAllowed).gt(0)
+      ? ` The billed charge is ${money(aboveAllowed)} above the allowed amount; ask whether this balance may be billed to you. This comparison does not account for payments or coverage.`
+      : aboveAllowed !== undefined && D(aboveAllowed).lt(0)
+        ? ` The billed charge is ${money(D(aboveAllowed).abs())} below the allowed amount entered.` : "";
+    rows.push({ label: l.description, kind: "paired", billAmount: l.total, statementAmount: hit.patientOwes, allowedAmount: hit.allowed?.trim() || undefined, aboveAllowed, difference: diff.toFixed(2),
+      note: (diff.abs().lte("0.005") ? "Matches." : diff.gt(0) ? `The bill asks ${money(diff)} more than the statement says you owe for this line. Worth asking about.` : `The bill is ${money(diff.abs())} lower than the statement for this line. That may reflect a payment or adjustment.`) + allowedNote });
   }
   for (const e of eob) if (!used.has(e.id)) rows.push({ label: e.label, kind: "statement_only", statementAmount: e.patientOwes, note: "On the statement but not matched to a line on the bill." });
   return {
     rows,
-    billLinesTotal: inv.lineItems.reduce((a, l) => a.plus(D(l.total)), D(0)).toFixed(2),
-    statementTotal: eob.reduce((a, e) => a.plus(D(e.patientOwes)), D(0)).toFixed(2),
+    billLinesTotal: sumMinor(inv.lineItems.map((l) => l.total), inv.currency),
+    statementTotal: sumMinor(eob.map((e) => e.patientOwes), inv.currency),
     unpaired: rows.filter((r) => r.kind !== "paired").length,
   };
 }
@@ -208,6 +238,16 @@ export interface CodeNote { id: string; text: string }
 export function codeChecks(inv: Pick<Invoice, "lineItems">): CodeNote[] {
   const coded = inv.lineItems.map((l) => ({ l, code: lineCode(l.description) })).filter((x): x is { l: typeof x.l; code: string } => x.code !== null);
   const notes: CodeNote[] = [];
+  const facilityFees = inv.lineItems.filter((l) => l.kind === "fee" && /facility|operating room|recovery room|emergency room|surgical center|procedure room/i.test(l.description));
+  const feeGroups = new Map<string, number>();
+  for (const l of facilityFees) {
+    const key = `${norm(l.description)}|${D(l.total).toFixed(2)}`;
+    feeGroups.set(key, (feeGroups.get(key) ?? 0) + 1);
+  }
+  for (const [key, count] of feeGroups) if (count > 1) {
+    const label = key.split("|")[0];
+    notes.push({ id: `facility-fee-${label}`, text: `The same facility-related fee appears ${count} times at the same amount. This can be correct if it covers separate services; ask what each charge covers.` });
+  }
   const codes = coded.map((x) => x.code);
   for (const [panel, info] of Object.entries(PANELS)) {
     if (!codes.includes(panel)) continue;

@@ -125,8 +125,8 @@ describe("L2 input is bounded", () => {
     const rows = (n: number) => "description,quantity,unit_price\n" + Array.from({ length: n }, () => "Item,1,1.00").join("\n");
     expect(() => parseCsv(rows(MAX_LINES + 1), "EUR")).toThrow(/more than 500/);
     expect(parseCsv(rows(MAX_LINES), "EUR").lines).toHaveLength(MAX_LINES);
-    expect(() => parseCsv(`description,quantity,unit_price\nX,1,${"9".repeat(40)}`, "EUR")).toThrow(/non-negative/);
-    expect(() => parseCsv("description,quantity,unit_price\nX,-1,5", "EUR")).toThrow(/non-negative/);
+    expect(() => parseCsv(`description,quantity,unit_price\nX,1,${"9".repeat(40)}`, "EUR")).toThrow(/is not a number \(up to 12 digits/);
+    expect(() => parseCsv("description,quantity,unit_price\nX,-1,5", "EUR")).toThrow(/less than zero/);
   });
   it("text lines beyond the cap are refused", () => {
     const body = Array.from({ length: MAX_LINES + 1 }, () => "Item | 1 | 1.00 | 1.00").join("\n");
@@ -923,7 +923,7 @@ describe("Z4 honeytoken canary", () => {
     expect(trips).toEqual([]);
     root.localStorage!.getItem(HONEY_KEY);
     expect(trips).toEqual(["getItem"]);
-    (root.localStorage as unknown as Record<string, unknown>)[HONEY_KEY];
+    void (root.localStorage as unknown as Record<string, unknown>)[HONEY_KEY];
     expect(trips).toEqual(["getItem"]); // one alarm per burst
   });
   it("installing twice (React strict mode) does not trip itself and still guards", () => {
@@ -998,6 +998,8 @@ describe("Z6 sandboxed parser and header lockdown", () => {
   });
   it("the firewall is installed before the app makes requests", () => {
     expect(readFileSync("src/components/security-bootstrap.tsx", "utf8")).toMatch(/installEgressFirewall\(\)/);
-    expect(readFileSync("src/app/layout.tsx", "utf8")).toMatch(/<SecurityBootstrap \/>/);
+    expect(readFileSync("src/app/layout.tsx", "utf8")).toMatch(/<FrameSwitch /);
+    expect(readFileSync("src/components/frame-switch.tsx", "utf8")).toMatch(/installEgressFirewall\(\)/); // every page
+    expect(readFileSync("src/components/app-frame.tsx", "utf8")).toMatch(/<SecurityBootstrap \/>/);
   });
 });

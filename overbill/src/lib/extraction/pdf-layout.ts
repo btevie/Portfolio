@@ -4,11 +4,15 @@
  * Pure and deterministic: no PDF library in here, which keeps it unit-testable.
  */
 
+import { normalizeSignMarkers } from "../engine/signed";
+import { RATE_MARK } from "./loose";
 import { MAX_LINE_CHARS } from "./limits";
 import { isCurrency } from "../currencies";
 import { D, sum } from "../audit/money";
 import { splitLabelled } from "./split-labelled";
 import { ROLLUP_LABEL, solveLineSubsetSum } from "../audit/reconcile-math";
+import { solveBudget } from "../audit/escalation";
+import { findIbans, isKnownIbanCountry, trimIban } from "../iban-guard";
 
 const MONEY =/^[-(]?[€$£¥]?\d[\d.,]*\)?$/;
 const KEYWORD = /^(sub\s*-?\s*total|total(?:\s+due)?|amount\s+due|balance\s+due|grand\s+total|tax|vat|gst|discount|shipping|payment|invoice|date|due|currency|bill\s+to|ship\s+to|page|subtotaal|totaal|te\s+betalen|btw|korting|factuur\w*|vervaldatum|datum|zwischensumme|gesamt\w*|mwst|rechnung\w*|rabatt)\b/i;
@@ -25,7 +29,8 @@ export function textDate(v: string): string {
   const month = MONTHS[mon];
   return month && +day >= 1 && +day <= 31 ? `${year}-${String(month).padStart(2, "0")}-${day.padStart(2, "0")}` : v;
 }
-const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Outer bars of a drawn table ("| Total 82,73 |") are the frame, not a column: left on, the row is read as Overbill's own format and lost. */
+const clean = (s: string) => s.replace(/\s+/g, " ").trim().replace(/^[|¦│] ?/, "").replace(/ ?[|¦│]$/, "");
 const stripMoney = (s: string) => s.replace(/\b[A-Z]{3}\b/g, "").replace(/[€$£¥]/g, "").replace(/\s+/g, "");
 /** "9,00", "1.234,56" and "1,234.56" as numbers. Only used to add up several tax lines; single values pass through as written. */
 function toDecimal(a: string) {
@@ -77,20 +82,25 @@ const LABELS: [RegExp, string][] = [
 /** Lines that carry a number with decimals but are not charges: contact details, account numbers, dates, page counters. */
 const NOT_A_CHARGE = /\b(iban|bic|swift|btw|vat\s*(no|nr|number)|kvk|tel|phone|fax|account|rekening|page|pagina|date|datum|due|vervaldatum|invoice|factuur|reference|kenmerk|customer|klant)\b/i;
 
+const CUSTOMER_ACCOUNT = /incass|afschrijv|uw rekening|your account|lastschrift/i;
+/** Drops the lines naming the customer's own account; a label on its own takes the number printed under it along. */
+const withoutCustomerAccount = (lines: string[]) => lines.filter((l, i) => !CUSTOMER_ACCOUNT.test(l) && !(i > 0 && CUSTOMER_ACCOUNT.test(lines[i - 1]) && !findIbans(lines[i - 1]).some(isKnownIbanCountry)));
+
 export function pdfLinesToText(inputLines: string[]): string {
   const rawLines = inputLines.slice(0, 5_000).map((l) => (l.length > MAX_LINE_CHARS ? l.slice(0, MAX_LINE_CHARS) : l));
-  const lines = rawLines.flatMap((r) => splitLabelled(r)).map(clean).filter(Boolean);
+  const lines = rawLines.flatMap((r) => splitLabelled(r)).map((l) => normalizeSignMarkers(clean(l))).filter(Boolean);
   const out: string[] = [];
   const seen = new Set<string>();
-  const taxRates: string[] = [], taxAmounts: string[] = [];
+  const taxRates: string[] = [], taxAmounts: string[] = [], ratedAmounts: string[] = [];
   const put = (k: string, v: string) => { if (!seen.has(k) && v) { seen.add(k); out.push(`${k}: ${v}`); } };
 
   for (const l of lines) {
     // Tax line first: "Tax (21%) 11.34" / "VAT 21% 11.34" / "VAT: 11.34"
-    const tax = /^(?:tax|vat|gst|btw|mwst|ust)\b(?:\s+rate)?[^\dA-Za-z%-]*?(?:\(?(\d{1,2}(?:[.,]\d+)?)\s*%\)?)?[\s:]*([€$£¥]?\s*[\d.,]*\d)?\s*$/i.exec(l);
+    const tax = /^(?:tax|vat|gst|btw|mwst|ust)\b(?:\s+rate)?[^\dA-Za-z%-]*?(?:\(?(\d{1,2}(?:[.,]\d+)?)\s*%\)?)?(?:\s*(?:over|on|van)\s+(?:[€$£¥]|EUR)?\s*[\d.,]*\d)?[\s:]*([€$£¥]?\s*[\d.,]*\d)?\s*$/i.exec(l);
     if (tax && (tax[1] || tax[2])) {
       if (tax[1]) taxRates.push(tax[1].replace(",", "."));
       if (tax[2]) taxAmounts.push(stripMoney(tax[2]));
+      if (tax[1] && tax[2]) ratedAmounts.push(stripMoney(tax[2]));
       continue;
     }
     const receipt = /^(?:bon|kassabon|receipt)\s*(?:no\.?|nr\.?|#)?\s*[:#]?\s*(\d[\w-]*)(?:\s+(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}))?\s*$/i.exec(l);
@@ -117,7 +127,7 @@ export function pdfLinesToText(inputLines: string[]): string {
       break;
     }
     if (matched) continue;
-    const times = /^(.*?[A-Za-z].*?)\s+(\d+(?:[.,]\d+)?)\s*[x×]\s*([€$£]?\d[\d.,]*)\s+([€$£]?\d[\d.,]*)$/i.exec(l);
+    const times = /^(.*?[A-Za-z].*?)\s+(\d+(?:[.,]\d+)?)\s*[x×]\s*([€$£]?\s?\d[\d.,]*)\s+(?:=\s*)?([€$£]?\s?\d[\d.,]*)$/i.exec(l);
     if (times) { out.push(`${times[1]} | ${times[2]} | ${stripMoney(times[3])} | ${stripMoney(times[4])}`); continue; }
     // Item row: description then 3 numbers (qty, unit, total), or 2 equal numbers (qty 1).
     const [desc, nums] = splitTrailingNumbers(l);
@@ -130,11 +140,19 @@ export function pdfLinesToText(inputLines: string[]): string {
       // A description followed by one price ("Electricity usage 312 kWh  € 84,20"): utility bills, receipts and phone screenshots list
       // charges this way, with no quantity or unit price. The price must have two decimals, so dates, ids and page numbers are not taken for charges.
       const label = desc.replace(/\s*[€$£¥]\s*$/, "").trim();
-      if (nums.length === 1 && /^(?:\d{1,3}(?:[.,]\d{3})+|\d{1,9})[.,]\d{2}$/.test(nums[0]) && label.replace(/[^A-Za-z]/g, "").length >= 3 && !NOT_A_CHARGE.test(label)) { out.push(`${label} | 1 | ${nums[0]} | ${nums[0]}`); continue; }
+      if (nums.length === 1 && /^(?:\d{1,3}(?:[.,]\d{3})+|\d{1,9})[.,]\d{2}$/.test(nums[0]) && label.replace(/[^A-Za-z]/g, "").length >= 3 && !NOT_A_CHARGE.test(label.replace(RATE_MARK, ""))) { out.push(`${label} | 1 | ${nums[0]} | ${nums[0]}`); continue; }
     }
   }
   dropRollupRows(out);
+  // The account to pay is usually in the header or footer, which is not a charge row. A line about collecting from the customer names their own account.
+  const iban = findIbans(withoutCustomerAccount(rawLines).join("\n")).find(isKnownIbanCountry);
+  if (iban) put("IBAN", trimIban(iban));
   // Several tax lines (VAT 9% and VAT 21%): add the amounts and do not apply any single rate to every item.
+  // A tax row with no rate that equals the rated rows together is their total, not a further tax.
+  if (ratedAmounts.length && taxAmounts.length > ratedAmounts.length) {
+    const rated = sum(ratedAmounts.map(toDecimal)), at = taxAmounts.findIndex((v) => !ratedAmounts.includes(v) && toDecimal(v).eq(rated));
+    if (at >= 0) taxAmounts.splice(at, 1);
+  }
   if (taxAmounts.length) put("Tax", taxAmounts.length > 1 ? sum(taxAmounts.map(toDecimal)).toFixed(2) : taxAmounts[0]);
   if (taxRates.length && new Set(taxRates).size === 1) put("Tax rate", taxRates[0]);
   if (lines.some((l) => /^(credit\s*(note|memo))\b/i.test(l) && !/\d/.test(l))) out.unshift("Type: credit note");
@@ -151,7 +169,14 @@ export function groupIntoLines(items: { str: string; x: number; y: number; w: nu
   const rows: { y: number; parts: { x: number; w: number; str: string }[] }[] = [];
   for (const it of items) {
     if (!it.str.trim()) continue;
-    const row = rows.find((r) => Math.abs(r.y - it.y) < 2.5);
+    // The nearest baseline, not the first one within reach: with tight rows the first match can pull a price onto the row above.
+    let row: (typeof rows)[number] | undefined;
+    for (const r of rows) {
+      const dy = Math.abs(r.y - it.y);
+      // Two pieces printed over the same stretch of the page on different baselines are two rows, however close.
+      if (dy >= 4 || (dy > 0.5 && r.parts.some((p) => it.x < p.x + p.w - 1 && p.x < it.x + it.w - 1))) continue;
+      if (!row || dy < Math.abs(row.y - it.y)) row = r;
+    }
     if (row) row.parts.push({ x: it.x, w: it.w, str: it.str });
     else rows.push({ y: it.y, parts: [{ x: it.x, w: it.w, str: it.str }] });
   }
@@ -172,9 +197,10 @@ const ROW = /^(.*?) \| ([^|]+) \| ([^|]+) \| ([^|]+)$/;
  */
 function dropRollupRows(out: string[]) {
   const rows = out.map((l, i) => { const m = ROW.exec(l); return m ? { i, desc: m[1], total: toDecimal(m[4]).toFixed(2) } : null; }).filter((r): r is { i: number; desc: string; total: string } => r !== null);
-  const drop = new Set<number>();
+  const drop = new Set<number>(), spend = solveBudget();
   for (const r of rows) {
-    if (!ROLLUP_LABEL.test(r.desc)) continue;
+    // Past the budget a rollup row stays in, the total then does not add up, and the bill is held for the person.
+    if (!ROLLUP_LABEL.test(r.desc) || !spend()) continue;
     const others = rows.filter((o) => o.i !== r.i && !drop.has(o.i) && !ROLLUP_LABEL.test(o.desc));
     const target = Math.round(Number(r.total) * 100);
     const match = solveLineSubsetSum(others.map((o) => ({ id: String(o.i), description: o.desc, quantity: "1", unitPrice: o.total, total: o.total, kind: "item" as const })), target, 0);

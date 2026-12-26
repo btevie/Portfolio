@@ -1,7 +1,7 @@
 /** Patterns across many bills. One currency at a time; nothing here is evidence of wrongdoing, only a place to look. */
 import { D, Decimal } from "./audit/money";
 import { creditedByInvoice, creditedForCopies } from "./credits";
-import { dedupeCopies } from "./data/selectors";
+import { headlineState, dedupeCopies } from "./data/selectors";
 import { isSimulated } from "./evidence";
 import { billSeries } from "./series";
 import type { AppState, Currency, Invoice } from "./types";
@@ -69,7 +69,7 @@ export interface Portfolio { currency: Currency; bills: number; lines: number; f
 
 /** Real bills only, re-sent copies once, less confirmed credits: the same spend the charts show. */
 export function portfolio(state: Pick<AppState, "invoices" | "credits" | "settings">): Portfolio[] {
-  const real = state.invoices.filter((i) => !i.isCredit && !isSimulated(i));
+  const real = headlineState({ ...state, recovery: [] } as unknown as AppState).invoices.filter((i) => !i.isCredit && !i.voided && !isSimulated(i));
   const credited = creditedByInvoice(state);
   const unique = dedupeCopies(real).map(({ invoice, ids }) => ({ invoice, kept: D(invoice.total).minus(creditedForCopies(credited, ids, invoice.total)) }));
   const kept = new Map(unique.map((u) => [u.invoice.id, u.kept]));

@@ -1,0 +1,28 @@
+{
+  "id": "vat-mixed-nl",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "EUR",
+  "locale": "nl-NL",
+  "input": {
+    "kind": "text",
+    "text": "Buurtwinkel Demo\nBon 77 13-05-2026\nBrood 7,40\nMelk 10,75\nAfwasmiddel 3,88\nTotaal 22,03\nBTW 9% 1,50\nBTW 21% 0,67"
+  },
+  "expectedSignedLineCents": [
+    740,
+    1075,
+    388
+  ],
+  "expectedTaxCents": 217,
+  "expectedTotalDueCents": 2203,
+  "expectedVendor": "Buurtwinkel Demo",
+  "expectedDate": "2026-05-13",
+  "expectedCurrency": null,
+  "expectedNumber": "77",
+  "tags": [
+    "vat-inclusive",
+    "mixed-vat"
+  ],
+  "clean": true,
+  "status": "verified"
+}

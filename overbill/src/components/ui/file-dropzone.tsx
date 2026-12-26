@@ -88,9 +88,9 @@ export function FileDropzone({ onFiles, accept, multiple = true, disabled, label
         )}
       >
         {/* Hairline dashed border: crisp at any size, marches while dragging. */}
-        <svg aria-hidden className="pointer-events-none absolute inset-[0.5px] size-[calc(100%-1px)] overflow-visible">
-          <rect width="100%" height="100%" rx="11.5" fill="none" strokeWidth="1" strokeDasharray="6 5"
-            className={cn("transition-[stroke] duration-150", reject ? "stroke-bad" : over ? "stroke-primary" : "stroke-input group-hover/drop:stroke-muted-foreground", over && !reject && "animate-[dash-march_0.6s_linear_infinite]")} />
+        <svg aria-hidden className="pointer-events-none absolute inset-0 size-full">
+          <rect style={{ x: 4, y: 4, width: "calc(100% - 8px)", height: "calc(100% - 8px)", rx: "calc(var(--radius-xl) - 4px)" }} fill="none" strokeWidth="1.5" strokeDasharray="6 5"
+            className={cn("transition-[stroke] duration-150", reject ? "stroke-bad" : over ? "stroke-primary" : "stroke-primary/60 group-hover/drop:stroke-primary", over && !reject && "animate-[dash-march_0.6s_linear_infinite]")} />
         </svg>
         <span className={cn("grid size-12 place-items-center rounded-xl border shadow-xs transition-[transform,background-color,border-color,color] duration-200",
           reject ? "border-bad-line bg-card text-bad" : over ? "border-primary bg-primary text-primary-foreground" : status ? "border-ok-line bg-ok-bg text-ok" : "bg-card text-muted-foreground group-hover/drop:text-foreground")}>
@@ -99,7 +99,7 @@ export function FileDropzone({ onFiles, accept, multiple = true, disabled, label
         <div className="space-y-1">
           <p className="font-heading text-lg font-semibold tracking-tight" data-testid={status && !over && !reject ? "dropzone-status" : undefined}>{reject ? "That file type won't work" : over ? "Release to add" : status ? status.title : label}</p>
           <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-            {reject ? "Try PDF, image or CSV files." : status && !over ? <>{status.detail ? `${status.detail}, ` : ""}<span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Add more</span><span className="pointer-coarse:hidden"> or drag here</span></> : <><span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Browse</span><span className="pointer-coarse:hidden"> or drag here</span>{hint ? `, ${hint}` : ""}</>}
+            {reject ? "Try PDF, image or CSV files." : status && !over ? <>{status.detail ? `${status.detail}, ` : ""}<span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Add more</span><span className="pointer-coarse:hidden"> or drag here</span></> : <><span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Browse</span><span className="pointer-coarse:hidden"> or drag here</span>{hint ? ` · ${hint}` : ""}</>}
           </p>
         </div>
       </label>

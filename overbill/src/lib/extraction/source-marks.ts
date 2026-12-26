@@ -52,3 +52,38 @@ export function markSource(text: string, e: ExtractedInvoice): { segments: Segme
   if (at < text.length) segments.push({ text: text.slice(at) });
   return { segments, missing };
 }
+
+/** The line of the source a field was read from, split so the matched value can be marked. */
+export interface FieldSnippet { before: string; match: string; after: string; unsure: boolean }
+const FIELD_LABEL: Partial<Record<FieldKey, string>> = { vendorName: "Vendor", number: "Invoice number", date: "Invoice date", dueDate: "Due date", total: "Total" };
+const SNIPPET_CHARS = 160;
+
+/**
+ * Shows where one extracted value sits in the text it was read from: the single line that holds it, with the value split out.
+ * `field` is a form field ("total") or a line ("line:2" = the second line item). Null when the value is not found word for word,
+ * so nothing is ever shown as a source that was not one.
+ */
+export function sourceSnippet(text: string, e: ExtractedInvoice, field: FieldKey | `line:${number}`): FieldSnippet | null {
+  const label = field.startsWith("line:") ? `Line ${Number(field.slice(5)) + 1}` : FIELD_LABEL[field as FieldKey];
+  if (!label || !text) return null;
+  const { segments } = markSource(text, e);
+  let at = 0;
+  for (const s of segments) {
+    const start = at; at += s.text.length;
+    if (s.field !== label) continue;
+    const from = text.lastIndexOf("\n", start - 1) + 1, nl = text.indexOf("\n", at), to = nl === -1 ? text.length : nl;
+    const clip = (t: string, keep: "start" | "end") => (t.length > SNIPPET_CHARS ? (keep === "end" ? `…${t.slice(-SNIPPET_CHARS)}` : `${t.slice(0, SNIPPET_CHARS)}…`) : t);
+    return { before: clip(text.slice(from, start), "end"), match: s.text, after: clip(text.slice(at, to), "start"), unsure: s.unsure ?? false };
+  }
+  return null;
+}
+
+/** The line of `text` that states the ISO date in any common written form, or null. */
+export function datesInText(text: string, iso: string): string | null {
+  const p = datePattern(iso);
+  if (!p) return null;
+  const m = new RegExp(p, "i").exec(text);
+  if (!m) return null;
+  const from = text.lastIndexOf("\n", m.index - 1) + 1, nl = text.indexOf("\n", m.index);
+  return text.slice(from, nl === -1 ? text.length : nl).trim();
+}

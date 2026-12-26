@@ -16,7 +16,7 @@ export function splitEvenly(total: string, names: string[]): SplitShare[] {
 export function splitMessage(inv: Invoice, shares: SplitShare[], opts: { checked: boolean; mine?: string } = { checked: false }): string {
   const lines = inv.lineItems.filter((l) => l.kind === "item").map((l) => `• ${l.description}: ${formatMoney(l.total, inv.currency)}`);
   return [
-    `${inv.vendorName} · invoice ${inv.number} · total ${formatMoney(inv.total, inv.currency)}`,
+    `${inv.vendorName}${inv.number ? ` · invoice ${inv.number}` : ""} · total ${formatMoney(inv.total, inv.currency)}`,
     ...lines,
     "",
     ...shares.map((s) => `${s.name}: ${formatMoney(s.amount, inv.currency)}${s.name === opts.mine ? " (your share)" : ""}`),

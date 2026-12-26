@@ -1,5 +1,6 @@
 "use client";
 
+import { keepAwake } from "@/lib/wake-lock";
 import { useEffect, useRef, useState } from "react";
 import { Smartphone } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
@@ -49,7 +50,7 @@ function Pairing({ onFile }: { onFile: (f: File) => void }) {
     ch.binaryType = "arraybuffer";
     ch.onopen = () => { setMsg(""); setStep("connected"); };
     ch.onmessage = (e) => handle(e.data);
-    const handle = receiver((f) => { setReceived((n) => n + 1); onFileRef.current(f); }, (m) => setMsg(m));
+    const handle = receiver((f) => { setReceived((n) => n + 1); onFileRef.current(f); }, (m) => setMsg(m), (answer) => { if (ch.readyState === "open") ch.send(answer); });
     (async () => {
       try {
         await peer.setLocalDescription(await peer.createOffer());
@@ -77,18 +78,27 @@ function Pairing({ onFile }: { onFile: (f: File) => void }) {
     const Ctor = (globalThis as unknown as { BarcodeDetector?: DetectorCtor }).BarcodeDetector;
     if (!Ctor) return setMsg("This browser cannot read QR codes with the webcam. Paste the code from your phone instead.");
     let stream: MediaStream | null = null;
+    const awake = keepAwake(); // the screen may not lock or dim while the camera is looking for the code
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      setScanning(true);
+      setScanning(true); setMsg("");
       await new Promise((r) => setTimeout(r, 50));
       const v = video.current!; v.srcObject = stream; await v.play();
+      const track = stream.getVideoTracks()[0];
       const det = new Ctor({ formats: ["qr_code"] });
-      for (let i = 0; i < 300 && alive.current; i++) {
-        const hit = (await det.detect(v))[0];
-        if (hit) { await accept(hit.rawValue); break; }
+      // A call, an alarm or another app can take the camera, and the system pauses the picture when the page is put away. Time spent away does not
+      // count against the minute of looking, a paused picture is started again, and a camera that is really gone ends the scan with a clear message.
+      let looked = 0, away = 0;
+      while (looked < 300 && away < 1500 && alive.current) {
+        if (!track || track.readyState === "ended") { setMsg("The camera was taken by something else (a call, an alarm or another app). Tap Scan again, or paste the code."); break; }
+        if (document.hidden || track.muted) { away++; await new Promise((r) => setTimeout(r, 200)); continue; }
+        if (v.paused) await v.play().catch(() => {});
+        looked++;
+        try { const hit = (await det.detect(v))[0]; if (hit) { await accept(hit.rawValue); break; } } catch { /* a frame that cannot be read yet: try the next one */ }
         await new Promise((r) => setTimeout(r, 200));
       }
     } catch { setMsg("The camera could not be used. Paste the code from your phone instead."); }
+    awake();
     stream?.getTracks().forEach((t) => t.stop());
     if (alive.current) setScanning(false);
   }

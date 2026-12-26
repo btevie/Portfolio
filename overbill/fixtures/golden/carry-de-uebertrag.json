@@ -1,0 +1,28 @@
+{
+  "id": "carry-de-uebertrag",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "EUR",
+  "locale": "de-DE",
+  "input": {
+    "kind": "text",
+    "text": "Musterbau Demo GmbH\nRechnungsnummer: MB-7\nDatum 05.10.2026\nMontage 144,24\nMaterial 143,28\nÜbertrag 287,52\nSeite 2 von 2\nÜbertrag 287,52\nAnfahrt 247,12\nNettobetrag 534,64\nzzgl. 19% MwSt. 101,58\nGesamtbetrag 636,22 €"
+  },
+  "expectedSignedLineCents": [
+    14424,
+    14328,
+    24712
+  ],
+  "expectedTaxCents": 10158,
+  "expectedTotalDueCents": 63622,
+  "expectedVendor": "Musterbau Demo GmbH",
+  "expectedDate": "2026-10-05",
+  "expectedCurrency": "EUR",
+  "expectedNumber": "MB-7",
+  "tags": [
+    "multi-page",
+    "carry-forward"
+  ],
+  "clean": false,
+  "status": "verified"
+}

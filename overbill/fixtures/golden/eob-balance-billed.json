@@ -1,0 +1,32 @@
+{
+  "id": "eob-balance-billed",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "USD",
+  "locale": "en-US",
+  "input": {
+    "kind": "text",
+    "text": "Vendor: Lakeside Clinic Demo\nInvoice number: LC-1\nInvoice date: 2026-09-20\nCurrency: USD\nAmount requested | 1 | 76.00 | 76.00\nTotal: 76.00"
+  },
+  "expectedSignedLineCents": [
+    7600
+  ],
+  "expectedTaxCents": 0,
+  "expectedTotalDueCents": 7600,
+  "expectedVendor": "Lakeside Clinic Demo",
+  "expectedDate": "2026-09-20",
+  "expectedCurrency": "USD",
+  "expectedNumber": "LC-1",
+  "tags": [
+    "eob",
+    "eob-mismatch"
+  ],
+  "clean": false,
+  "eob": {
+    "billLines": "99213, , 2026-09-02, 1, 200.00, Office visit\n85025, , 2026-09-02, 1, 100.00, Blood count",
+    "eobLines": "99213, 2026-09-02, 200.00, 120.00, 96.00, 24.00, Line 1\n85025, 2026-09-02, 100.00, 60.00, 48.00, 12.00, Line 2",
+    "patientBalanceCents": 7600,
+    "expectedExcessCents": 4000
+  },
+  "status": "verified"
+}

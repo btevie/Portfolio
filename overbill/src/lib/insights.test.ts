@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createSeedState } from "./data/seed";
 import { auditAll } from "./data/selectors";
 import { cashFlow, duplicateVendorPairs, vendorScorecard } from "./insights";
-import type { Invoice, Vendor } from "./types";
+import type { AuditFinding, Invoice, Vendor } from "./types";
 
 const inv = (o: Partial<Invoice>): Invoice => ({
-  id: "i", vendorId: "v", vendorName: "Acme", number: "1", date: "2026-11-01", dueDate: "2026-11-30", currency: "EUR", lineItems: [],
+  id: "i", vendorId: "v", vendorName: "Acme", number: o.id ?? "1", date: "2026-11-01", dueDate: "2026-11-30", currency: "EUR", lineItems: [],
   subtotal: "100.00", discounts: "0.00", fees: "0.00", taxAmount: "0.00", total: "100.00", paymentStatus: "unpaid", source: "upload", createdAt: 1, ...o,
 });
 const vendor = (id: string, name: string): Vendor => ({ id, name, category: "Other", billing: "fixed", monitoring: { enabled: true, notify: true } });
@@ -37,10 +37,22 @@ describe("vendorScorecard", () => {
     const v = s.vendors.find((x) => x.name.startsWith("Northwind"))!;
     const card = vendorScorecard(v, s, byInvoice);
     expect(card.invoices).toBeGreaterThan(2);
-    expect(card.findings).toBe(card.open + card.confirmed + card.dismissed);
+    expect(card.findings).toBe(card.open + card.confirmed + card.resolved + card.dismissed);
     expect(card.summary).toMatch(/not confirmed errors/);
     const few = vendorScorecard(v, { ...s, invoices: s.invoices.filter((i) => i.vendorId === v.id).slice(0, 1) }, byInvoice);
     expect(few.summary).toMatch(/too few/);
+  });
+  it("excludes informational notices and does not count resolved findings as open", () => {
+    const s = createSeedState();
+    const v = s.vendors.find((x) => x.name.startsWith("Northwind"))!;
+    const i = s.invoices.find((x) => x.vendorId === v.id)!;
+    const info = { id: "info", invoiceId: i.id, informational: true } as AuditFinding;
+    const resolved = { id: "resolved", invoiceId: i.id } as AuditFinding;
+    const card = vendorScorecard(v, { ...s, decisions: { ...s.decisions, resolved: "resolved" } }, { [i.id]: [info, resolved] });
+    expect(card.findings).toBe(1);
+    expect(card.flaggedInvoicesPct).toBeGreaterThan(0);
+    expect(card.open).toBe(0);
+    expect(card.resolved).toBe(1);
   });
 });
 

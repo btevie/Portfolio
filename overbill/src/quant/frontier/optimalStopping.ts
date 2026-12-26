@@ -2,6 +2,7 @@
  * A dispute as a finite-horizon Markov decision process, one decision a week, solved backwards (Snell envelope).
  * Every probability and cost is an ASSUMPTION the person can change, not a measured rate. The policy is optimal for the model only.
  */
+import { neumaierSum } from "@/quant/level19/stable";
 export type Action = "Wait" | "Counter" | "Escalate" | "Settle";
 export const LEVELS = [0, 0.25, 0.5, 0.75, 1];
 
@@ -23,7 +24,7 @@ export const ASSUMED: Omit<Model, "claim" | "offer" | "weeks" | "daysSent"> = { 
 
 export type Outcome = [probability: number, value: number];
 export function certaintyEquivalent(outcomes: Outcome[], rho: number): number {
-  if (rho <= 0) return outcomes.reduce((s, [p, v]) => s + p * v, 0);
+  if (rho <= 0) return neumaierSum(outcomes.map(([p, v]) => p * v));
   const lo = Math.min(...outcomes.map(([, v]) => v));
   return lo - Math.log(outcomes.reduce((s, [p, v]) => s + p * Math.exp(-rho * (v - lo)), 0)) / rho;
 }
@@ -70,4 +71,17 @@ export function horizonFrom(today: string, dates: { date: string; source: string
   if (!first) return { weeks: 8, source: "assumed 8-week planning horizon (no deadline entered)", expired: false };
   const days = daysUntil(today, first.date);
   return { weeks: Math.max(1, Math.ceil(days / 7)), source: `${first.source}, ${first.date}`, expired: days < 0 };
+}
+
+export interface Plan { verdict: "act" | "wait" | "write off"; action: Action | null; on: string | null; lastDay: string | null }
+/**
+ * The solved policy turned into a date: the first week it stops waiting if the offer does not move. A claim worth no more than
+ * your own time is written off. `lastDay` is the earliest real deadline, if one was given.
+ */
+export function disputePlan(s: Solution, m: Model, today: string, lastDay: string | null, timeCost = 0): Plan {
+  if (s.worth <= timeCost) return { verdict: "write off", action: null, on: null, lastDay };
+  const week = s.policy.findIndex((row) => row[m.offer] !== "Wait");
+  if (week < 0) return { verdict: "wait", action: null, on: null, lastDay };
+  const on = new Date(Date.parse(today) + week * 7 * DAY).toISOString().slice(0, 10);
+  return { verdict: "act", action: s.policy[week][m.offer], on: lastDay && on > lastDay ? lastDay : on, lastDay };
 }

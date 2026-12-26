@@ -9,11 +9,11 @@ import type { AppState, AuditFinding, Invoice } from "@/lib/types";
 import { eProcess, everCrossed } from "./eValueMartingale";
 import { buildComplex, decompose, type Flow } from "./hodgeLedger";
 import { fisherRaoBeta, fisherRaoGaussian, fitBeta, naturalStepBeta, naturalStepGaussian } from "./infoGeometry";
-import { ASSUMED, horizonFrom, LEVELS, sepaRefundBy, solve } from "./optimalStopping";
+import { ASSUMED, disputePlan, horizonFrom, LEVELS, sepaRefundBy, solve } from "./optimalStopping";
 import { billingDrift } from "./optimalTransport";
 import { bottleneck, cloud, persistence, splitBelowLimit, type Bill } from "./persistentHomology";
 
-const real = (i: Invoice) => !i.isCredit && !isSimulated(i);
+const real = (i: Invoice) => !i.isCredit && !i.voided && !isSimulated(i);
 const inOrder = (a: Invoice, b: Invoice) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt;
 const lineAmounts = (i: Invoice) => i.lineItems.map((l) => Number(l.total));
 const taxShare = (i: Invoice) => (Number(i.total) > 0 ? Number(i.taxAmount) / Number(i.total) : 0);
@@ -46,7 +46,9 @@ export function stopping(inv: Invoice, state: AppState, open: AuditFinding[], to
   const horizon = horizonFrom(today, dates);
   const daysSent = (rec && escalationFor(rec, today)?.daysSinceSent) || 0;
   const model = { ...ASSUMED, claim, offer, weeks: horizon.weeks, daysSent };
-  return { model, horizon, hasCase: !!rec, solution: horizon.expired ? null : solve(model) };
+  const solution = horizon.expired ? null : solve(model);
+  const lastDay = dates.map((d) => d.date).filter((d) => d >= today).sort()[0] ?? null;
+  return { model, horizon, hasCase: !!rec, solution, plan: solution ? disputePlan(solution, model, today, lastDay) : null };
 }
 
 /** Fee money: from you to the billing vendor, and on to any other vendor a fee line names (a pass-through). */

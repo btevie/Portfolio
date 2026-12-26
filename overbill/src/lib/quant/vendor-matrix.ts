@@ -6,7 +6,7 @@ export interface VendorPoint { vendorId: string; vendorName: string; currency: C
 /** Share of bills with a finding (x) against robust relative spread of totals (y). Pass only open or confirmed findings. */
 export function vendorMatrix(invoices: Invoice[], findingsByInvoice: Record<string, AuditFinding[]>): VendorPoint[] {
   const by = new Map<string, Invoice[]>();
-  for (const i of invoices) if (!i.isCredit && i.extraction !== "mock") { const k = `${i.vendorId}|${i.currency}`; by.set(k, [...(by.get(k) ?? []), i]); }
+  for (const i of invoices) if (!i.isCredit && !i.voided && i.extraction !== "mock") { const k = `${i.vendorId}|${i.currency}`; by.set(k, [...(by.get(k) ?? []), i]); }
   return [...by.values()].map((list) => {
     const b = robustBaseline(list.map((i) => Number(i.total)));
     const flagged = list.filter((i) => (findingsByInvoice[i.id] ?? []).some((f) => !f.informational)).length;

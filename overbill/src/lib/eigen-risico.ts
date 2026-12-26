@@ -17,12 +17,21 @@ const EXEMPT = /\b(huisarts\w*|consult\s+huisarts|inschrijftarief|poh[- ]?ggz|ve
 
 /** Eigen risico the bill itself says it charged: lines named "eigen risico". */
 export function eigenRisicoCharged(inv: Invoice): number {
-  return inv.lineItems.filter((l) => ER_LINE.test(l.description)).reduce((t, l) => t + Number(l.total || 0), 0);
+  return inv.lineItems.filter((l) => ER_LINE.test(l.description)).reduce((t, l) => t.plus(D(l.total || 0)), D(0)).toNumber();
 }
 
-const isMedicalEur = (i: Invoice) => i.medical === true && i.currency === "EUR" && !i.isCredit;
+const isMedicalEur = (i: Invoice) => i.medical === true && i.currency === "EUR" && !i.isCredit && !i.voided;
 /** The same bill uploaded twice must not count twice. */
 const dedupe = (list: Invoice[]) => [...new Map(list.map((i) => [`${i.vendorName.toLowerCase()}|${i.number.toLowerCase()}`, i])).values()];
+
+/** Eigen risico charged in each past month, from the first medical bill to last month, quiet months as 0 (at most 24). */
+export function eigenRisicoMonths(all: Invoice[], today: string): number[] {
+  const index = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1;
+  const past = dedupe(all.filter((i) => isMedicalEur(i) && index(i.date) < index(today)));
+  if (!past.length) return [];
+  const last = index(today) - 1, first = Math.max(Math.min(...past.map((i) => index(i.date))), last - 23);
+  return Array.from({ length: last - first + 1 }, (_, k) => past.filter((i) => index(i.date) === first + k).reduce((t, i) => t + eigenRisicoCharged(i), 0));
+}
 
 /**
  * Questions to ask about the eigen risico on one zorgnota or declaratieoverzicht. Nothing is decided: every line is a prompt
@@ -47,7 +56,7 @@ export function eigenRisicoQuestions(inv: Invoice, all: Invoice[], plan: Medical
   // Several bills in the same year together asking for more than the yearly maximum = counted twice somewhere.
   const year = inv.date.slice(0, 4);
   const sameYear = dedupe(all.filter((i) => isMedicalEur(i) && i.date.startsWith(year)));
-  const sum = sameYear.reduce((t, i) => t + eigenRisicoCharged(i), 0);
+  const sum = sameYear.reduce((t, i) => t.plus(eigenRisicoCharged(i)), D(0)).toNumber();
   if (sum - limit > 0.005 && charged > 0) {
     const who = sameYear.filter((i) => eigenRisicoCharged(i) > 0).map((i) => `${i.vendorName} ${m(eigenRisicoCharged(i).toFixed(2))}`).join(", ");
     out.push(`Your ${year} bills take ${m(sum.toFixed(2))} of eigen risico in total (${who}), more than the ${m(limit)} yearly maximum. One insurer may have counted it twice: ask for ${m((sum - limit).toFixed(2))} back.`);

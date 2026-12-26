@@ -1,7 +1,14 @@
+import { filled } from "./evidence";
 import { D, formatMoney } from "./audit/money";
+import { vendorExplanation, withoutAdvice } from "./vendor-voice";
 import { RULE_META } from "./audit/engine";
 import { fmtDate } from "./format";
-import type { AuditFinding, FindingDecision, Invoice, InvoiceLineItem } from "./types";
+import { citationLines, citationsFor, type Citation, type CiteContext } from "./citations";
+import { exhibitHtml, writer } from "./exhibit";
+import { compareRow, comparisonTable } from "./dispute-table";
+import { gateDispute, ledgerFacts, type DisputeGate } from "./grounding/ledger-gate";
+import { draftWarning, prepareVerifier, verifyCitations, verifyDraft, type DraftCheck, type VerifiedRecord } from "./grounding/draft-verifier";
+import type { AppState, AuditFinding, FindingDecision, Invoice, InvoiceLineItem } from "./types";
 
 /**
  * A dispute kit for ONE finding: the message, the invoice and line it is about, the calculation, and the evidence.
@@ -55,9 +62,34 @@ export interface DisputeKit {
   why: string;
   uncertainty: string;
   evidence: string[];
+  /** Where each figure can be checked: the line, date, agreed term and the sum to the cent. */
+  citations: Citation[];
   /** Amount at stake including tax, formatted, or null when no money is implicated. */
   amountAtStake: string | null;
   confirmed: boolean;
+  /** Every amount, date and code in `message` checked against the verified record. A failure is shown to the person, never hidden. */
+  verification: DraftCheck;
+  /** Sources that did not point at anything real in the records, so they are left out of the message. */
+  droppedCitations: number;
+}
+
+/**
+ * Everything a draft may state, taken only from the checked record: the invoice, the finding, the kit's own lines and calculation,
+ * the sources and the rule text. Used on the generated message and again on whatever the person has edited it into.
+ */
+export function verifiedRecordFor(invoice: Invoice, f: AuditFinding, kit: Pick<DisputeKit, "lines" | "calculation" | "citations" | "evidence" | "why" | "uncertainty" | "invoiceFacts">, cite?: CiteContext): VerifiedRecord {
+  const r = cite ?? {};
+  return {
+    corpus: [
+      invoice.number, invoice.vendorName, invoice.date, invoice.dueDate, invoice.total, invoice.subtotal, invoice.taxAmount, invoice.discounts,
+      ...invoice.lineItems.flatMap((l) => [l.description, l.quantity, l.unitPrice, l.total]),
+      f.id, f.title, f.explanation, vendorExplanation(f), f.expected, f.actual, f.difference, f.amountAtRisk, ...f.evidence, f.uncertainty,
+      ...kit.lines.flatMap((l) => [l.description, l.quantity, l.unitPrice, l.total]), ...kit.calculation.flat(), ...kit.invoiceFacts.flat(),
+      ...kit.evidence, kit.why, ...citationLines(kit.citations), trapSpecificGuidance(f) ?? "",
+      ...(r.contractRates ?? []).filter((x) => x.vendorId === invoice.vendorId).flatMap((x) => [x.match, x.unitPrice, x.unit, x.note ?? ""]),
+      JSON.stringify(r.vendor?.contract ?? {}),
+    ].filter((x): x is string => typeof x === "string"),
+  };
 }
 
 function trapSpecificGuidance(f: AuditFinding): string | null {
@@ -106,38 +138,59 @@ function requestSentence(request: DisputeRequest, invoice: Invoice, amount: stri
   }
 }
 
-export type DisputeTone = "polite" | "firm" | "formal";
-export const TONE_LABEL: Record<DisputeTone, string> = { polite: "Polite and quick", firm: "Firm and contractual", formal: "Formal notice" };
-export interface ToneOptions { tone: DisputeTone; /** The person says this bill was collected by SEPA direct debit. */ sepa?: boolean }
+export type DisputeTone = "friendly" | "firm" | "final";
+export const TONE_LABEL: Record<DisputeTone, string> = { friendly: "Friendly", firm: "Firm", final: "Final Notice" };
+/** Days the vendor is given to answer, by tone. */
+export const TONE_DAYS: Record<DisputeTone, number> = { friendly: 14, firm: 14, final: 7 };
+export interface ToneOptions { tone: DisputeTone; /** The person says this bill was collected by SEPA direct debit. */ sepa?: boolean; /** Agreed rates, vendor terms and earlier bills, so the sources can name them. */ cite?: CiteContext }
 
-export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: FindingDecision | undefined, senderName: string, request: DisputeRequest = defaultRequest(f), opts: ToneOptions = { tone: "polite" }): DisputeKit {
+/** Four to five short labelled lines: which invoice, how much is in question, what is asked, and by when. Plain text, nothing to sign in to. */
+function referenceBlock(invoice: Invoice, request: DisputeRequest, amountAtStake: string | null, tone: DisputeTone, money: (v: string) => string): string[] {
+  const rows: [string, string][] = [
+    ["Invoice", `${invoice.number}, dated ${fmtDate(invoice.date)}, total ${money(invoice.total)}`],
+    ...(amountAtStake ? [["Amount in question", `up to ${amountAtStake}`] as [string, string]] : []),
+    ["What I ask", REQUEST_LABEL[request]],
+    ...(tone !== "friendly" ? [["Reply within", `${TONE_DAYS[tone]} days`] as [string, string]] : []),
+  ];
+  return rows.map(([k, v]) => `${k}: ${v}`);
+}
+
+export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: FindingDecision | undefined, senderName: string, request: DisputeRequest = defaultRequest(f), opts: ToneOptions = { tone: "friendly" }): DisputeKit {
   const confirmed = decision === "confirmed";
   const money = (v: string) => formatMoney(v, invoice.currency);
   const amountAtStake = D(f.amountAtRisk).gt(0) ? money(f.amountAtRisk) : null;
   const lines = relatedLines(invoice, f).map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: money(l.unitPrice), total: money(l.total), kind: l.kind }));
-  const subject = `${confirmed ? "Query on" : "Clarification requested for"} invoice ${invoice.number} (${fmtDate(invoice.date)})`;
-  const lineRef = lines.length === 1 ? `, line "${lines[0].description}"` : "";
+  const subject = `${opts.tone === "final" ? "Final notice: disputed" : confirmed ? "Query on" : "Clarification requested for"} invoice ${invoice.number} (${fmtDate(invoice.date)})`;
   const hasCompare = f.expected && f.actual && f.difference && f.difference !== "—";
   const legalNote = trapSpecificGuidance(f);
+  const cited = verifyCitations(citationsFor(f, invoice, opts.cite), { lineIds: invoice.lineItems.map((l) => l.id), invoiceIds: (opts.cite?.invoices ?? []).map((i) => i.id), vendorId: invoice.vendorId, dates: [invoice.date, invoice.dueDate] });
+  const citations = cited.valid;
 
-  const table = opts.tone === "polite" ? [] : ["", "Item | Expected | Invoiced | Difference", `${lines.map((l) => l.description).join(", ") || f.title} | ${f.expected} | ${f.actual} | ${f.difference}`];
+  // Billed, Expected and Difference, in every tone: the figures are what make the note easy to act on.
+  const rows = hasCompare ? [compareRow(f, invoice.currency, lines.length === 1 ? lines[0].description : undefined)] : [];
+  const table = rows.length ? ["", ...comparisonTable(rows)] : [];
+  const greeting = `Hello ${invoice.vendorName} team,`;
   const closing = opts.tone === "firm" ? ["", "Please confirm which agreed term or price supports this charge, and reply in writing within 14 days."]
-    : opts.tone === "formal" ? ["", "Please treat this as a formal written notice that I dispute the amount above. I ask for an itemised statement and a written response within 14 days.",
+    : opts.tone === "final" ? ["", `This is my final notice on this point. Unless I receive a written answer or a corrected invoice or credit note within ${TONE_DAYS.final} days, I will treat the amount above as disputed in full, keep withholding it, and take it further with my bank or the relevant consumer or complaints body.`,
       ...(opts.sepa && invoice.paymentStatus === "paid" ? ["", "This was collected by SEPA direct debit. I note that for an authorised SEPA Core direct debit I may ask my bank for a refund within 8 weeks of the debit date."] : [])]
     : [];
 
   const message = [
     `Subject: ${subject}`,
     "",
-    `Hello ${invoice.vendorName} team,`,
+    greeting,
     "",
-    `I'm reviewing invoice ${invoice.number} dated ${fmtDate(invoice.date)} for ${money(invoice.total)}${lineRef}. ${confirmed ? "Our records show" : "It appears that"}: ${f.explanation}`,
+    ...(opts.tone === "friendly" ? ["I hope you are well.", ""] : []),
+    // Reference block first: a billing team can find the invoice and the ask without reading the paragraph.
+    ...referenceBlock(invoice, request, amountAtStake, opts.tone, money),
+    "",
+    `${lines.length === 1 ? `On the line "${lines[0].description}": ` : ""}${confirmed ? "Our records show" : "It appears that"}: ${vendorExplanation(f)}`,
     ...(legalNote ? ["", `For reference, my understanding of the rules (please correct me if I have this wrong): ${legalNote}`] : []),
-    ...(hasCompare ? ["", `Expected: ${f.expected} · Invoiced: ${f.actual} · Difference: ${f.difference}`] : []),
-    ...(amountAtStake ? [`The amount in question is up to ${amountAtStake} including tax.`] : []),
+    ...table,
+    ...(amountAtStake ? ["", `The amount in question is up to ${amountAtStake} including tax.`] : []),
+    ...(citations.length ? [`For reference: ${citationLines(citations).slice(0, 2).join("; ")}.`] : []),
     "",
     requestSentence(request, invoice, amountAtStake, confirmed),
-    ...table,
     ...closing,
     "",
     "I'm happy to share my records.",
@@ -145,22 +198,31 @@ export function buildDisputeKit(invoice: Invoice, f: AuditFinding, decision: Fin
     senderName.trim() || "[Your name]",
   ].join("\n");
 
-  return {
-    request, subject, message, lines, amountAtStake, confirmed,
+  const parts = {
+    lines, citations, evidence: filled(f.evidence), why: f.explanation, uncertainty: f.uncertainty,
     invoiceFacts: [
       ["Vendor", invoice.vendorName], ["Invoice number", invoice.number], ["Invoice date", fmtDate(invoice.date)], ["Due date", fmtDate(invoice.dueDate)],
       ["Invoice total", money(invoice.total)], ["Currency", invoice.currency],
-    ],
+    ].filter(([, v]) => v.trim() !== "") as [string, string][],
     calculation: [
       ["Should be", f.expected], ["Invoice says", f.actual], ["Difference", f.difference],
       ...(amountAtStake ? [["At stake (incl. tax)", amountAtStake] as [string, string]] : []),
-    ],
+    ] as [string, string][],
+  };
+  return {
+    request, subject, message, amountAtStake, confirmed, ...parts,
     rule: RULE_META.find((r) => r.id === f.ruleId)?.name ?? f.ruleId,
-    why: f.explanation,
-    uncertainty: f.uncertainty,
-    evidence: f.evidence,
+    verification: verifyDraft(message, verifiedRecordFor(invoice, f, parts, opts.cite)),
+    droppedCitations: cited.rejected.length,
   };
 }
+
+/** A checker for one draft's verified record. Build it once per kit, then call it on every edit. */
+export const draftChecker = (invoice: Invoice, f: AuditFinding, kit: DisputeKit, cite?: CiteContext) => prepareVerifier(verifiedRecordFor(invoice, f, kit, cite));
+
+/** One sentence for the person when the text holds a figure that is not in the record, or null when every figure checks out. */
+export const draftCheckNote = (invoice: Invoice, f: AuditFinding, kit: DisputeKit, text: string, cite?: CiteContext): string | null =>
+  draftWarning(draftChecker(invoice, f, kit, cite)(text));
 
 /** Everything behind the message as plain text, to paste into an email thread or keep with your records. */
 export function kitSummaryText(invoice: Invoice, f: AuditFinding, kit: DisputeKit): string {
@@ -173,46 +235,59 @@ export function kitSummaryText(invoice: Invoice, f: AuditFinding, kit: DisputeKi
     ...(kit.lines.length ? ["", "LINE", ...kit.lines.map((l) => `${l.description}: ${l.quantity} × ${l.unitPrice} = ${l.total}${l.kind === "fee" ? " (fee)" : ""}`)] : []),
     "", "CALCULATION", ...kit.calculation.map(row), `Why: ${kit.why}`,
     "", `EVIDENCE (amounts in ${invoice.currency})`, ...kit.evidence.map((e) => `- ${e}`),
+    ...(kit.citations.length ? ["", "SOURCES", ...citationLines(kit.citations).map((c) => `- ${c}`)] : []),
     "", `NOT CERTAIN: ${kit.uncertainty}`,
   ].join("\n");
 }
 
 /** A mailto: link from untrusted text. Control characters (CR/LF would add mail headers) are removed from the subject; the body keeps its line breaks, encoded. */
-export function safeMailto(subject: string, body: string, maxBody = 1800): string {
+export function safeMailto(subject: string, body: string, maxBody = 1800, to = ""): string {
+  const addr = /^[^\s@,;:?&<>"%]+@[^\s@,;:?&<>"%]+\.[^\s@,;:?&<>"%]+$/.test(to.trim()) ? encodeURIComponent(to.trim()).replace(/%40/g, "@") : ""; // anything that is not one plain address is left out
   const s = subject.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
   const b = body.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "");
-  return `mailto:?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b.length > maxBody ? `${b.slice(0, maxBody)}\n…` : b)}`;
+  return `mailto:${addr}?subject=${encodeURIComponent(s)}&body=${encodeURIComponent(b.length > maxBody ? `${b.slice(0, maxBody)}\n…` : b)}`;
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+/** Where the bill's figures came from: the SHA-256 of what was read (the invoice's own integrity seal) and when it was read in. */
+export interface PackSource { sha256: string; ingestedAt: string }
+export interface PackOptions { /** Mask names, numbers and addresses. Needs `state`. */ redact?: boolean; /** Printed on the cover so the pack can be traced back to the bill as it was read. */ source?: PackSource; state?: AppState; /** Words to mask, when there is no `state` (on the server). */ terms?: string[] }
+
+const HEX64 = /^[0-9a-f]{64}$/i;
+/** The cover's plain-English summary and, when the bill carries them, its SHA-256 and ingestion time. Exact cents, no conversion between currencies. */
+function packLead(invoice: Pick<Invoice, "currency" | "total" | "vendorName">, finding: Pick<AuditFinding, "amountAtRisk" | "confidence">, e: (s: string) => string, src?: PackSource): string {
+  const at = D(finding.amountAtRisk).toFixed(2), total = D(invoice.total).toFixed(2);
+  const sum = D(finding.amountAtRisk).isZero() ? `<p class="sum">This check found something to ask about on a ${invoice.currency} ${total} bill, but no amount is at stake.</p>` : `<p class="sum">${e(`Overbill's check suggests ${invoice.currency} ${at} of this ${invoice.currency} ${total} bill may have been charged in error (${finding.confidence} confidence). It is a question for the sender, not a confirmed error.`)}</p>`;
+  const when = src && !Number.isNaN(Date.parse(src.ingestedAt)) ? new Date(src.ingestedAt).toISOString().replace("T", " ").slice(0, 19) + " UTC" : null;
+  const prov = src && HEX64.test(src.sha256) && when ? `<p class="prov">Bill data read in on ${when}. SHA-256 of the bill as read: <code>${src.sha256.toLowerCase()}</code></p>` : "";
+  return sum + prov;
+}
 
 /**
- * A printable one-finding dispute pack: the message (as edited), then the invoice, line, calculation and evidence on one page.
+ * A printable one-finding dispute pack: the message (as edited), then the invoice, line, calculation, sources and evidence as lettered exhibits.
  * Standalone HTML to open and print or save as PDF. It states plainly that the finding is automated and unconfirmed.
  */
-export function disputePackHtml(invoice: Invoice, finding: AuditFinding, kit: DisputeKit, message: string, now = new Date()): string {
-  const date = now.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-  const rows = (pairs: [string, string][]) => pairs.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
-  const lines = kit.lines.length
-    ? `<table><thead><tr><th>Line</th><th class="n">Qty</th><th class="n">Unit price</th><th class="n">Total</th></tr></thead><tbody>${kit.lines.map((l) => `<tr><td>${esc(l.description)}${l.kind === "fee" ? " (fee)" : ""}</td><td class="n">${esc(l.quantity)}</td><td class="n">${esc(l.unitPrice)}</td><td class="n">${esc(l.total)}</td></tr>`).join("")}</tbody></table>`
-    : `<p>This finding concerns the whole invoice rather than a single line.</p>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-hashes' 'sha256-MguIPR6qNR8D3B+eAlK+bIRTZe8t3wkOY4B/56Me9FU='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dispute pack: invoice ${esc(invoice.number)}</title>
-<style>
-*{box-sizing:border-box}body{font:14px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;color:#0b1220;margin:0;padding:32px;max-width:780px;margin-inline:auto}
-h1{font-size:22px;margin:0}h2{font-size:15px;margin:26px 0 8px;border-bottom:1px solid #e2e8f0;padding-bottom:4px}.sub{color:#475569;margin:2px 0 18px}
-pre{white-space:pre-wrap;font:inherit;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin:0}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top}th{color:#475569;font-weight:600;width:34%}thead th{width:auto}.n{text-align:right;font-variant-numeric:tabular-nums}
-ul{margin:0;padding-left:20px}.note{color:#64748b;font-size:12px;margin-top:22px}button{font:inherit;padding:10px 18px;border-radius:999px;border:0;background:#15803d;color:#fff;cursor:pointer;margin-bottom:18px}
-@media print{button{display:none}body{padding:0}}
-</style></head><body>
-<button onclick="window.print()">Print or save as PDF</button>
-<h1>Dispute pack: invoice ${esc(invoice.number)}</h1>
-<p class="sub">${esc(invoice.vendorName)} · prepared ${esc(date)} · request: ${esc(REQUEST_LABEL[kit.request])}</p>
-<h2>Message</h2><pre>${esc(message)}</pre>
-<h2>Invoice</h2><table><tbody>${rows(kit.invoiceFacts)}</tbody></table>
-<h2>${kit.lines.length ? "Line in question" : "Scope"}</h2>${lines}
-<h2>Calculation (${esc(kit.rule)} check)</h2><table><tbody>${rows(kit.calculation)}</tbody></table><p>${esc(kit.why)}</p>
-<h2>Evidence (amounts in ${esc(invoice.currency)})</h2><ul>${kit.evidence.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>
-<p class="note">This pack comes from an automated check (${esc(finding.confidence)} confidence) and is ${kit.confirmed ? "confirmed by the sender" : "<strong>not a confirmed error</strong>"}. ${esc(kit.uncertainty)} Overbill prepared this document but did not send it.</p>
-</body></html>`;
+export function disputePackHtml(invoice: Pick<Invoice, "number" | "vendorName" | "currency" | "total">, finding: Pick<AuditFinding, "amountAtRisk" | "confidence">, kit: DisputeKit, message: string, now = new Date(), opts: PackOptions = {}): string {
+  const w = writer(opts.state, opts.redact, opts.terms);
+  const { e, table } = w;
+  const facts = (pairs: [string, string][]) => `<table><tbody>${pairs.map(([k, v]) => `<tr><th>${e(k)}</th><td>${e(v)}</td></tr>`).join("")}</tbody></table>`;
+  const lines = kit.lines.length ? table(["Line", "Qty", "Unit price", "Total"], kit.lines.map((l) => [`${l.description}${l.kind === "fee" ? " (fee)" : ""}`, l.quantity, l.unitPrice, l.total]), { numeric: [1, 2, 3] }) : "<p>This finding concerns the whole invoice rather than a single line.</p>";
+  return exhibitHtml({
+    lead: packLead(invoice, finding, e, opts.source),
+    title: `Dispute pack: invoice ${invoice.number}`, subtitle: `${invoice.vendorName} · request: ${REQUEST_LABEL[kit.request]}`, now, w, redacted: w.redacted,
+    totals: [{ label: "Invoice total", currency: invoice.currency, amount: invoice.total }, { label: "Amount in dispute", currency: invoice.currency, amount: finding.amountAtRisk }],
+    csp: "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'",
+    sections: [
+      { title: "Message", body: `<pre>${e(message)}</pre>` },
+      { title: "Invoice", body: facts(kit.invoiceFacts) },
+      { title: kit.lines.length ? "Line in question" : "Scope", body: lines },
+      { title: `Calculation (${kit.rule} check)`, body: `${facts(kit.calculation)}<p>${e(withoutAdvice(kit.why))}</p>` },
+      ...(kit.citations.length ? [{ title: "Where to check it", body: table(["Source", "What it shows"], kit.citations.map((c) => [c.label, c.detail])) }] : []),
+      { title: `Evidence (amounts in ${invoice.currency})`, body: `<ul>${kit.evidence.map((x) => `<li>${e(x)}</li>`).join("")}</ul>` },
+    ],
+    note: `This pack comes from an automated check (${finding.confidence} confidence) and is ${kit.confirmed ? "confirmed by the sender" : "not a confirmed error"}. ${withoutAdvice(kit.uncertainty)} Overbill prepared this document but did not send it.`,
+  });
 }
+
+/** The draft held to the bill, the checks AND the ledger (what was paid, credited and is still open). Not allowed means a claim in it can be disproved from the person's own records. */
+export const disputeGate = (invoice: Invoice, f: AuditFinding, kit: DisputeKit, text: string, state: Pick<AppState, "invoices" | "credits" | "recovery"> & { ap?: Pick<NonNullable<AppState["ap"]>, "shortPays"> }, cite?: CiteContext): DisputeGate =>
+  gateDispute(text, verifiedRecordFor(invoice, f, kit, cite), ledgerFacts(state, invoice, Object.values(state.ap?.shortPays ?? {})));

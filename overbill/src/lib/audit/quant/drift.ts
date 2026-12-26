@@ -1,3 +1,4 @@
+import { quantOf } from "../quant-config";
 import type { AuditFinding, Invoice } from "../../types";
 import { netOf, priorInvoices } from "../history";
 import { D, formatMoney, str2 } from "../money";
@@ -31,12 +32,13 @@ export function driftFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
   const series = [...priorInvoices(inv, ctx).filter((p) => p.currency === inv.currency && parseISO(p.date) !== null).sort((a, b) => a.date.localeCompare(b.date)), inv];
   if (series.length < 5 || parseISO(inv.date) === null) return [];
   const ys = series.map((i) => netOf(i).toNumber()), xs = series.map((i) => parseISO(i.date)! / 86_400_000 / 30);
-  const step = detectStep(ys), fit = theilSen(xs.map((x, n) => ({ x, y: ys[n] })));
+  const creepLevel = quantOf(ctx.config).creep; // 1 (calm) to 5 (jumpy); 3 keeps the classic 5% step and 8% creep limits
+  const step = detectStep(ys, 8 - creepLevel), fit = theilSen(xs.map((x, n) => ({ x, y: ys[n] })));
   if (!fit || ys[0] <= 0) return [];
   const rises = ys.slice(1).filter((y, n) => y > ys[n]).length, falls = ys.slice(1).filter((y, n) => y < ys[n]).length;
   const baseline = step ? step.before : median(ys.slice(0, 2));
   const current = ys[ys.length - 1], excess = current - baseline;
-  const creep = !step && fit.slope > 0 && falls === 0 && rises >= 3 && (excess / baseline) * 100 >= 8;
+  const creep = !step && fit.slope > 0 && falls === 0 && rises >= 3 && (excess / baseline) * 100 >= 14 - 2 * creepLevel;
   if ((!step && !creep) || excess <= 0) return [];
   const money = (v: number) => formatMoney(v.toFixed(2), inv.currency);
   return [makeFinding(inv, {

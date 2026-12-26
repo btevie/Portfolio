@@ -19,11 +19,11 @@ export function draftOpzegbrief(inv: Invoice, finding: AuditFinding | undefined,
   const grounds = reason === "price_change"
     ? [
       `Op factuur ${inv.number} van ${date} zie ik dat het tarief voor mijn abonnement is verhoogd${finding ? ` (${price})` : ""}.`,
-      "Ik heb deze verhoging niet aangevraagd en niet geaccepteerd. Bij een eenzijdige wijziging van de overeenkomst ten nadele van de consument heb ik het recht om het contract zonder boete of opzegvergoeding op te zeggen.",
+      "Ik heb deze verhoging niet aangevraagd en niet geaccepteerd. Voor zover ik als consument contracteer, heb ik bij een eenzijdige wijziging van de overeenkomst in mijn nadeel mogelijk het recht om het contract zonder boete of opzegvergoeding op te zeggen.",
     ]
     : [
       `Mijn overeenkomst met een vaste looptijd is na afloop stilzwijgend verlengd (factuur ${inv.number} van ${date}).`,
-      "Na een stilzwijgende verlenging is een consumentenabonnement op elk moment opzegbaar met een opzegtermijn van maximaal één maand.",
+      "Voor zover dit een consumentenabonnement is, is het na een stilzwijgende verlenging in beginsel op elk moment opzegbaar met een opzegtermijn van maximaal één maand.",
     ];
   const body = [
     `Geachte heer/mevrouw,`,

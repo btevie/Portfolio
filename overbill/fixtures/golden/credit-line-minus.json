@@ -1,0 +1,27 @@
+{
+  "id": "credit-line-minus",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "USD",
+  "locale": "en-US",
+  "input": {
+    "kind": "text",
+    "text": "Vendor: Cobalt Hosting Demo\nInvoice number: CH-3\nInvoice date: 2026-10-07\nCurrency: USD\nServer plan | 1 | 168.25 | 168.25\nBackups | 1 | 182.85 | 182.85\nGoodwill credit | 1 | -10.00 | -10.00\nTotal: 341.10"
+  },
+  "expectedSignedLineCents": [
+    16825,
+    18285,
+    -1000
+  ],
+  "expectedTaxCents": 0,
+  "expectedTotalDueCents": 34110,
+  "expectedVendor": "Cobalt Hosting Demo",
+  "expectedDate": "2026-10-07",
+  "expectedCurrency": "USD",
+  "expectedNumber": "CH-3",
+  "tags": [
+    "credit-line"
+  ],
+  "clean": false,
+  "status": "verified"
+}

@@ -10,8 +10,10 @@
         var url = new URL(u, location.href);
         // The one external script the app may load: Google's sign-in library (only fetched when the person clicks "Sign in with Google").
         if (url.href === "https://accounts.google.com/gsi/client") return url.href;
+        // Cloudflare's bot check, used by the login server when the owner switches it on.
+        if (url.href === "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit") return url.href;
         if (url.origin !== location.origin) throw new TypeError("Cross-origin script blocked: " + url.origin);
-        return url.href;
+        return String(u); // hand back what the framework wrote (a relative path): its chunk loader finds scripts it already added by that exact text
       },
     });
   } catch { /* already defined */ }

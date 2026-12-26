@@ -1,0 +1,26 @@
+{
+  "id": "locale-ch",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "CHF",
+  "locale": "de-CH",
+  "input": {
+    "kind": "text",
+    "text": "Alpen Demo AG\nRechnung Nr. 4411\nDatum 05.10.2026\nBeratung 1'250.50\nSpesen 49.90\nZwischensumme 1'300.40\nMwSt 8.1% 105.33\nTotal CHF 1'405.73"
+  },
+  "expectedSignedLineCents": [
+    125050,
+    4990
+  ],
+  "expectedTaxCents": 10533,
+  "expectedTotalDueCents": 140573,
+  "expectedVendor": "Alpen Demo AG",
+  "expectedDate": "2026-10-05",
+  "expectedCurrency": "CHF",
+  "expectedNumber": "4411",
+  "tags": [
+    "control"
+  ],
+  "clean": true,
+  "status": "verified"
+}

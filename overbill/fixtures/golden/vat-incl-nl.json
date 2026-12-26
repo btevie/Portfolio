@@ -1,0 +1,27 @@
+{
+  "id": "vat-incl-nl",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "EUR",
+  "locale": "nl-NL",
+  "input": {
+    "kind": "text",
+    "text": "Markthal Demo\nBon 2201 12-05-2026\nSchroevenset 7,40\nVerfroller 10,75\nEmmer 3,88\nTotaal 22,03\nWaarvan BTW 21% 3,82"
+  },
+  "expectedSignedLineCents": [
+    740,
+    1075,
+    388
+  ],
+  "expectedTaxCents": 382,
+  "expectedTotalDueCents": 2203,
+  "expectedVendor": "Markthal Demo",
+  "expectedDate": "2026-05-12",
+  "expectedCurrency": null,
+  "expectedNumber": "2201",
+  "tags": [
+    "vat-inclusive"
+  ],
+  "clean": true,
+  "status": "verified"
+}

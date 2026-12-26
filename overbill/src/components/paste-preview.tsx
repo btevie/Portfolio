@@ -18,7 +18,7 @@ export function PastePreview({ text }: { text: string }) {
     try { return { e: parseText(deferred, currency) }; } catch (err) { return { error: err instanceof Error ? err.message : "Not understood yet." }; }
   }, [deferred, currency]);
   if (!result) return null;
-  if ("error" in result) return <p role="status" className="mt-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">Not understood yet: {result.error}</p>;
+  if ("error" in result) return <p role="status" className="mt-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">Not understood yet: {result.error} Add the vendor, a line or two with prices, and the total, or insert the sample invoice to see the format.</p>;
   const e = result.e;
   const low = new Set(e.lowConfidence);
   const mark = (v: string, k: string): Mark => (!v ? "missing" : low.has(k as never) || e.notes ? "guess" : "found");
@@ -31,7 +31,7 @@ export function PastePreview({ text }: { text: string }) {
       <p className="mb-1 text-xs font-medium text-muted-foreground">What Overbill understood so far</p>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {rows.map(([label, value, m]) => <li key={label} className="inline-flex items-center gap-1.5"><span aria-hidden className={cn("size-2 rounded-full", DOT[m])} /><span className="text-muted-foreground">{label}:</span><span className="font-medium">{value || "—"}</span><span className="sr-only"> ({WORD[m]})</span></li>)}
-        {e.medical && <li className="inline-flex items-center gap-1 font-medium text-sky-800 dark:text-sky-200"><HeartPulse className="size-3" aria-hidden />Looks medical</li>}
+        {e.medical && <li className="inline-flex items-center gap-1 font-medium text-foreground"><HeartPulse className="size-3" aria-hidden />Looks medical</li>}
       </ul>
     </div>
   );

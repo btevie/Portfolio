@@ -128,3 +128,16 @@ describe("next action once everything promised has arrived", () => {
     expect(nextAction(r, "2026-11-20")!.label).toMatch(/Ask the vendor about 238\.80 still claimed/);
   });
 });
+
+import { suggestedUpdate } from "./recovery";
+describe("suggestedUpdate (pre-selected next update)", () => {
+  it("follows the case status", () => {
+    expect(suggestedUpdate("flagged", false)).toBe("contacted");
+    expect(suggestedUpdate("disputed", false)).toBe("reply");
+    expect(suggestedUpdate("vendor_responded", false)).toBe("promise");
+    expect(suggestedUpdate("vendor_responded", true)).toBe("received");
+    expect(suggestedUpdate("credit_issued", true)).toBe("received");
+    expect(suggestedUpdate("recovered", true)).toBeNull();
+    expect(suggestedUpdate("dismissed", false)).toBeNull();
+  });
+});

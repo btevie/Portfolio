@@ -1,7 +1,7 @@
 import { daysBetween, normalizeVendor, parseISO } from "../audit/normalize";
 import { effectiveClassification, isOpen, type Audits } from "../data/selectors";
 import { isSimulated } from "../evidence";
-import { emptyMedical, needsChecks } from "../medical-tracking";
+import { emptyMedical, needsChecks, withDetected } from "../medical-tracking";
 import type { AppState, Invoice } from "../types";
 
 export type Lane = "hold" | "pay" | "chase";
@@ -30,7 +30,7 @@ export function prioritise(state: AppState, audits: Audits, asOf: string, now = 
     if (penaltyVendors.has(normalizeVendor(i.vendorName))) { score += 15; reasons.push("This vendor has charged late or collection fees"); }
     const open = a ? a.findings.filter((f) => isOpen(state, f, audits)) : [];
     const disputed = state.recovery.some((r) => r.invoiceId === i.id && !SETTLED.has(r.status));
-    const medical = !!i.medical && needsChecks(state.medicalBills?.[i.id] ?? emptyMedical());
+    const medical = !!i.medical && needsChecks(withDetected(i, state.medicalBills?.[i.id] ?? emptyMedical()));
     if (disputed) reasons.push("Open dispute: do not pay the disputed part without checking");
     if (medical) reasons.push("Medical bill: insurer statement or itemised bill not yet checked");
     if (open.length) reasons.push(`${open.length} open finding${open.length === 1 ? "" : "s"}`);

@@ -1,5 +1,5 @@
 import { D, formatMoney } from "./audit/money";
-import { daysBetween, normalizeInvoiceNumber, normalizeVendor, parseISO } from "./audit/normalize";
+import { daysBetween, normalizeDescription, normalizeInvoiceNumber, normalizeVendor, parseISO } from "./audit/normalize";
 import type { Invoice, ISODate } from "./types";
 
 export type RecurringKind = "missing" | "double" | "creep" | "ghost_seats" | "overlap";
@@ -88,17 +88,23 @@ export function recurringSignals(invoices: Invoice[], asOf: ISODate): RecurringS
 
     if (bills.length >= 4) {
       const recent4 = bills.slice(-4);
-      const seatCounts = recent4.map((b) => {
-        const seatLine = b.lineItems.find((l) => SEAT_WORDS.test(l.description) && D(l.quantity).gte(3));
-        return seatLine ? D(seatLine.quantity).toString() : null;
-      });
-      if (seatCounts[0] !== null && seatCounts.every((q) => q === seatCounts[0])) {
-        const seatLine = last.lineItems.find((l) => SEAT_WORDS.test(l.description) && D(l.quantity).gte(3))!;
+      const seatLines = (b: Invoice) => b.lineItems.filter((l) => SEAT_WORDS.test(l.description) && D(l.quantity).gte(3));
+      const perBill = recent4.map(seatLines);
+      // Each seat line is followed by its own name, so one tier changing does not hide another that never does. A single seat line
+      // per bill is followed even when its wording changes (a month in the description, say).
+      const single = perBill.every((ls) => ls.length === 1);
+      const unchanged = perBill[perBill.length - 1].filter((line) => perBill.every((ls) =>
+        ls.some((l) => (single || normalizeDescription(l.description) === normalizeDescription(line.description)) && D(l.quantity).equals(D(line.quantity)))))
+        .sort((a, b) => D(b.quantity).cmp(D(a.quantity)));
+      const seatLine = unchanged[0];
+      if (seatLine) {
+        const count = D(seatLine.quantity).toString();
+        const also = unchanged.slice(1).map((l) => ` "${l.description}" (${D(l.quantity).toString()}) has not changed either.`).join("");
         out.push({
           ...v, kind: "ghost_seats", weight: 1.5,
-          headline: `${seatCounts[0]} seats unchanged across ${recent4.length} bills`,
-          detail: `${last.vendorName} has billed for ${seatCounts[0]} seats ("${seatLine.description}") with zero change across the last ${recent4.length} bills. Static seat counts often include departed staff or inactive accounts.`,
-          figures: [{ label: "Billed seats", value: `${seatCounts[0]} × ${m(seatLine.unitPrice)}` }, { label: "Line total", value: m(seatLine.total) }],
+          headline: `${count} seats unchanged across ${recent4.length} bills`,
+          detail: `${last.vendorName} has billed for ${count} seats ("${seatLine.description}") with zero change across the last ${recent4.length} bills.${also} Static seat counts often include departed staff or inactive accounts.`,
+          figures: [{ label: "Billed seats", value: `${count} × ${m(seatLine.unitPrice)}` }, { label: "Line total", value: m(seatLine.total) }],
         });
       }
     }

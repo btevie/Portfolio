@@ -1,5 +1,6 @@
 import { D, str2 } from "../audit/money";
 import { normalizeInvoiceNumber, normalizeVendor, parseISO } from "../audit/normalize";
+import { stripDescriptor, vendorAliasKeys } from "../audit/descriptor";
 import type { BankTx } from "../payments/match";
 import type { Invoice } from "../types";
 
@@ -15,9 +16,9 @@ const quotes = (memo: string, number: string) => {
 /** Words that many companies share, so one of them alone does not identify a vendor. */
 const GENERIC = new Set("bank business clinic cloud company consulting digital energy global group holding holdings insurance international logistics media labs hosting medical mobile office online power service services software solutions supplies supply systems telecom water".split(" "));
 const names = (memo: string, vendor: string) => {
-  const m = normalizeVendor(memo), words = normalizeVendor(vendor).split(/\s+/).filter((w) => w.length >= 4);
+  const m = normalizeVendor(stripDescriptor(memo)), keys = vendorAliasKeys(vendor), words = keys.flatMap((k) => k.split(/\s+/)).filter((w) => w.length >= 4);
   const own = words.filter((w) => !GENERIC.has(w));
-  const tokens = m.split(/\s+/), all = normalizeVendor(vendor);
+  const tokens = m.split(/\s+/), all = keys.join(" ");
   // "ACME LOGISTICS" is not "Acme Labs": the matched word must not run straight into a business word the vendor's name lacks.
   const hit = (w: string) => tokens.some((t, n) => t.includes(w) && !(GENERIC.has(tokens[n + 1] ?? "") && !all.includes(tokens[n + 1])));
   return own.length ? own.some(hit) : words.length > 0 && words.every((w) => m.includes(w));
@@ -25,7 +26,7 @@ const names = (memo: string, vendor: string) => {
 
 /** Bank debits against bills. Only matches a payment that names both the vendor and exactly one invoice number; never guesses. */
 export function reconcile(txs: BankTx[], invoices: Invoice[], credits: OpenCredit[] = []): ReconcileIssue[] {
-  const bills = invoices.filter((i) => !i.isCredit && i.extraction !== "mock");
+  const bills = invoices.filter((i) => !i.isCredit && !i.voided && i.extraction !== "mock");
   const out: ReconcileIssue[] = [];
   const used = new Set<string>();
   const paidTo = new Map<string, { bill: Invoice; debits: BankTx[] }>();

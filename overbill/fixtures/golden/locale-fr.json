@@ -1,0 +1,26 @@
+{
+  "id": "locale-fr",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "EUR",
+  "locale": "fr-FR",
+  "input": {
+    "kind": "text",
+    "text": "Atelier Démo\nFacture n° FA-31\nPrestation 1.250,50\nFournitures 49,90\nTotal HT 1.300,40\nTVA 20% 260,08\nNet à payer 1.560,48 €"
+  },
+  "expectedSignedLineCents": [
+    125050,
+    4990
+  ],
+  "expectedTaxCents": 26008,
+  "expectedTotalDueCents": 156048,
+  "expectedVendor": "Atelier Démo",
+  "expectedDate": null,
+  "expectedCurrency": "EUR",
+  "expectedNumber": "FA-31",
+  "tags": [
+    "control"
+  ],
+  "clean": true,
+  "status": "verified"
+}

@@ -1,9 +1,11 @@
+import { quantOf } from "../quant-config";
 import type { AuditFinding } from "../../types";
 import { scaled } from "../currency-scale";
 import { priorInvoices } from "../history";
 import { D, formatMoney, str2, sum } from "../money";
 import type { Rule } from "../types";
 import { isTaxInclusive, makeFinding, roundingAllowance } from "./util";
+import { taxRounding } from "./tax-rounding";
 
 const REDUCED_VAT_9_PATTERNS = [
   /\b(lunch|broodjes|catering|bakkerij|voedingsmiddelen|boodschappen|supermarkt|groceries|food|non-alcoholic|frisdrank|koffie|thee)\b/i,
@@ -31,27 +33,48 @@ export const taxRule: Rule = (inv, ctx) => {
   }
 
   // Tax-inclusive prices ("inclusief BTW"): the tax is rate / (100 + rate) of the price, not rate / 100 on top of it.
-  const inclusive = isTaxInclusive(inv, roundingAllowance(ctx.config.roundingTolerance, inv.currency));
+  const linesInclusive = isTaxInclusive(inv, roundingAllowance(ctx.config.roundingTolerance, inv.currency, 1, quantOf(ctx.config).slackMinor));
+  // A VAT-inclusive bill that prints the same figure as subtotal and total: with one stated rate, the tax sits inside the total.
+  const totalInclusive = !linesInclusive && D(inv.subtotal).eq(D(inv.total)) && D(inv.taxAmount).gt(0) && groups.size === 1 && rated.length === lines.length;
+  const inclusive = linesInclusive || totalInclusive;
   let expected = D(0);
   const parts: string[] = [];
   for (const [rate, base] of groups) {
     // Allocate invoice-wide discounts proportionally across every line, including
     // lines without a stated rate; their share reduces their own tax base (zero).
     const share = gross.isZero() ? D(0) : discount.times(base).div(gross);
-    const taxable = base.minus(share);
+    const taxable = totalInclusive ? D(inv.total) : base.minus(share);
     const tax = inclusive ? taxable.times(D(rate)).div(D(100).plus(D(rate))) : taxable.times(D(rate)).div(100);
     expected = expected.plus(tax);
     parts.push(`${rate}% ${inclusive ? "included in" : "on"} ${str2(taxable)} = ${str2(tax)}`);
   }
-  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency, groups.size + 1);
+  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency, groups.size + 1, quantOf(ctx.config).slackMinor);
   const diff = D(inv.taxAmount).minus(expected);
   const m = (v: Parameters<typeof D>[0]) => formatMoney(D(v), inv.currency);
 
-  if (diff.abs().gt(tol)) {
+  // Vendors round tax once for the invoice or once per line. Either is correct; a cent of difference between them is not a billing error.
+  const rounding = totalInclusive ? { kind: "none" as const } : taxRounding(inv, rated.map((l) => ({ total: l.total, rate: l.rate! })), gross, inclusive);
+  if (rounding.kind === "per_line" || rounding.kind === "variance") {
+    const perLine = rounding.kind === "per_line";
+    out.push({ ...makeFinding(inv, {
+      ruleId: "tax", key: "rounding-variance",
+      classification: "REVIEW_NEEDED", severity: "low",
+      title: perLine ? "Tax rounded line by line" : "Tax differs by one cent of rounding",
+      explanation: perLine
+        ? `The tax stated, ${m(inv.taxAmount)}, is what you get by rounding tax on each line. Rounding once on the whole invoice gives ${m(rounding.invoiceLevel)}. Both are accepted ways to round.`
+        : `The tax stated is ${m(inv.taxAmount)}; rounding once on the invoice gives ${m(rounding.invoiceLevel)} and line by line gives ${m(rounding.perLine)}. A difference of the smallest coin is rounding, not an overcharge.`,
+      expected: m(rounding.invoiceLevel), actual: m(inv.taxAmount), difference: formatMoney(D(inv.taxAmount).minus(rounding.invoiceLevel), inv.currency),
+      evidence: [`Rounded per invoice: ${rounding.invoiceLevel}`, `Rounded per line: ${rounding.perLine}`, `Stated tax: ${inv.taxAmount}`, `Currency on the bill: ${inv.currency}`],
+      confidence: "high", confidenceReason: "Both roundings are exact arithmetic on the printed figures.",
+      uncertainty: "The vendor's system may round at another step, which moves the result by at most a cent.",
+      recommendedAction: "Nothing to do.",
+      amountAtRisk: "0.00",
+    }), informational: true });
+  } else if (rounding.kind === "none" && diff.abs().gt(tol)) {
     out.push(makeFinding(inv, {
       ruleId: "tax", key: "amount",
       classification: "LIKELY_ERROR", severity: diff.abs().gte(scaled(20, inv.currency)) ? "high" : "medium",
-      title: "Tax amount doesn't match the stated rate",
+      title: "Tax charged differs from the stated rate",
       explanation: `Applying the stated tax rate${groups.size > 1 ? "s" : ""} to the taxable amount gives ${m(expected)}, but the invoice charges ${m(inv.taxAmount)}.`,
       expected: m(expected), actual: m(inv.taxAmount), difference: formatMoney(diff, inv.currency),
       evidence: parts,

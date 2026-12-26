@@ -1,18 +1,16 @@
 "use client";
-import { useSyncExternalStore } from "react";
 import { useAppState } from "@/lib/data/store";
+import { isPersonalised, useWorkspace } from "@/lib/workspace";
 
-const noop = () => () => {};
-const partOfDay = () => { const h = new Date().getHours(); return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 
-/** Time-of-day greeting and the person's first name. The server has no clock for the reader, so it renders a neutral line first. */
-export function Greeting({ className }: { className?: string }) {
-  const hello = useSyncExternalStore(noop, partOfDay, () => "Welcome back");
+/** "Welcome back" over the person's first name. */
+export function Greeting({ className, short = false }: { className?: string; /** Just "Hi" over the name, so the small phone header never cuts off. */ short?: boolean }) {
+  const ws = useWorkspace();
   const first = useAppState().user.name?.trim().split(/\s+/)[0];
   return (
     <p className={className}>
-      <span className="block text-[0.8125em] leading-tight font-normal text-muted-foreground">{hello}</span>
-      <span data-private className="block truncate font-heading leading-tight font-semibold tracking-tight">{first || "Your bills"}</span>
+      <span className="block truncate text-[0.8125em] leading-tight font-normal text-muted-foreground">{short ? "Hi" : isPersonalised(ws) && first ? "Welcome back to your workspace" : "Welcome back"}{!short && <span aria-hidden> 👋</span>}</span>
+      <span data-private className="block truncate text-[1.125em] leading-tight font-medium">{first || "Your bills"}</span>
     </p>
   );
 }

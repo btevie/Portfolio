@@ -47,8 +47,8 @@ describe("insights", () => {
     expect(forecastSpend([{ date: "2026-01-01", total: 1 }])).toBeNull();
     const bills = [100, 200, 300].map((total, i) => ({ date: `2026-0${i + 1}-01`, total }));
     const f = forecastSpend(bills)!;
-    expect(f.p10).toBeLessThanOrEqual(f.p50);
-    expect(f.p50).toBeLessThanOrEqual(f.p90);
+    expect(f.p5).toBeLessThanOrEqual(f.p50);
+    expect(f.p50).toBeLessThanOrEqual(f.p95);
     expect(forecastSpend(bills)).toEqual(f);
   });
   it("runs what-if maths", () => {
@@ -68,11 +68,13 @@ describe("insights", () => {
   });
   it("changes dispute wording by tone", () => {
     const b = inv("b", "2026-01-01", "Work", "100", { paymentStatus: "paid" });
-    const kit = (tone: "polite" | "firm" | "formal", sepa = false) => buildDisputeKit(b, finding, undefined, "A", "refund", { tone, sepa }).message;
-    expect(kit("polite")).not.toContain("Item |");
-    expect(kit("firm")).toContain("Item |");
-    expect(kit("formal")).not.toContain("SEPA");
-    expect(kit("formal", true)).toContain("8 weeks");
+    const kit = (tone: "friendly" | "firm" | "final", sepa = false) => buildDisputeKit(b, finding, undefined, "A", "refund", { tone, sepa }).message;
+    expect(kit("friendly")).toContain("I hope you are well");
+    expect(kit("firm")).toContain("within 14 days");
+    expect(kit("final")).toContain("final notice");
+    expect(kit("final")).not.toContain("SEPA");
+    expect(kit("final", true)).toContain("8 weeks");
+    for (const t of ["friendly", "firm", "final"] as const) expect(kit(t)).toContain("Billed");
   });
   it("keeps triage and plan through save and load, and mutes a rule for one vendor", () => {
     const s = createSeedState();

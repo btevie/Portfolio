@@ -10,6 +10,7 @@
 
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useStill } from "@/lib/use-still";
 import { useRender } from "@base-ui/react/use-render";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -49,7 +50,7 @@ export function Sidebar({
   className, children, "aria-label": ariaLabel = "Sidebar", style, ...props
 }: SidebarProps) {
   const reactId = React.useId();
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   const [internal, setInternal] = React.useState(defaultCollapsed);
   const isControlled = controlled !== undefined;
   const collapsed = fixed ? false : isControlled ? controlled : internal;
@@ -70,7 +71,7 @@ export function Sidebar({
         data-slot="sidebar"
         data-collapsed={collapsed ? "true" : "false"}
         style={{ ...style, width: collapsed ? collapsedWidth : width, flexShrink: 0, transition: reduce ? "none" : "width 240ms cubic-bezier(0.23,1,0.32,1)" }}
-        className={cn("relative isolate flex h-full flex-col overflow-hidden border-r bg-sidebar text-sidebar-foreground", className)}
+        className={cn("relative isolate flex h-full flex-col overflow-hidden bg-sidebar text-sidebar-foreground", className)}
         {...props}
       >
         {children}
@@ -80,7 +81,7 @@ export function Sidebar({
 }
 
 function FadingLabel({ show, className, children }: { show: boolean; className?: string; children: React.ReactNode }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   return (
     <AnimatePresence initial={false}>
       {show && (
@@ -107,14 +108,9 @@ export function SidebarNav({ className, children, ...props }: React.HTMLAttribut
 }
 
 export function SidebarSection({ label, className, children, ...props }: React.HTMLAttributes<HTMLDivElement> & { label?: string }) {
-  const { collapsed } = useSidebarContext();
   return (
     <div data-slot="sidebar-section" role="group" aria-label={label} className={cn("py-1", className)} {...props}>
-      {label && (
-        <div className="flex h-6 items-end px-4 pb-1.5">
-          <FadingLabel show={!collapsed} className="eyebrow whitespace-nowrap leading-none">{label}</FadingLabel>
-        </div>
-      )}
+      {/* The group is named for screen readers by aria-label; a visible "Menu" above a menu only repeats what the list already is. */}
       <div className="flex flex-col gap-px px-2">{children}</div>
     </div>
   );
@@ -129,8 +125,8 @@ const pill = "pointer-events-none absolute inset-0 rounded-lg bg-sidebar-accent"
 
 function ActivePill({ navId }: { navId: string }) {
   const reduce = useReducedMotion();
-  if (reduce) return <span aria-hidden className={pill} />;
-  return <motion.span aria-hidden layoutId={`${navId}-active-pill`} transition={{ type: "spring", stiffness: 520, damping: 42 }} className={pill} />;
+  if (reduce) return <motion.span aria-hidden layoutId={`${navId}-active-pill`} transition={{ type: "spring", stiffness: 520, damping: 42 }} className={pill} />;
+  return <span aria-hidden className={pill} />;
 }
 
 export interface SidebarItemProps extends React.HTMLAttributes<HTMLElement> {
@@ -171,7 +167,7 @@ export function SidebarItem({ className, icon, active = false, badge, asChild = 
 export function SidebarFooter({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   const { collapsed } = useSidebarContext();
   return (
-    <div data-slot="sidebar-footer" className={cn("flex shrink-0 items-center border-t py-3", collapsed ? "justify-center px-0" : "gap-2.5 px-4", className)} {...props}>
+    <div data-slot="sidebar-footer" className={cn("flex shrink-0 items-center py-3", collapsed ? "justify-center px-0" : "gap-2.5 px-4", className)} {...props}>
       {children}
     </div>
   );

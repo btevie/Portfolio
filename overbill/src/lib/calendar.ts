@@ -1,4 +1,10 @@
+import type { AppState } from "./types";
+import { isDuplicateCopy } from "./audit/history";
+import { owedBills } from "./data/selectors";
 import { balanceDue } from "./bill-ops";
+import { carriedOwed, plusCarried } from "./carried";
+import { addDaysISO } from "./calendar-date";
+import { parseISO } from "./audit/normalize";
 import type { Invoice } from "./types";
 
 /** RFC 5545 TEXT escaping. Every line break (CRLF, CR, LF, NEL, LS, PS) becomes \n and other control characters are dropped, so text from a document can never start a new property line. */
@@ -13,21 +19,23 @@ const fold = (line: string) => (line.length <= 73 ? line : line.match(/.{1,73}/g
  * An .ics calendar of invoice due dates, so reminders work in the phone's own calendar even when Overbill is closed.
  * Only unpaid invoices with a valid due date are included. `stamp` is injectable for tests.
  */
-export function dueDatesCalendar(invoices: Invoice[], flagged: Set<string>, stamp = new Date()): string {
+export function dueDatesCalendar(invoices: Invoice[], flagged: Set<string>, stamp = new Date(), decisions: AppState["decisions"] = {}): string {
+  const carried = carriedOwed(invoices);
   const dtstamp = stamp.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  const events = invoices
-    .filter((i) => i.paymentStatus !== "paid" && !i.isCredit && /^\d{4}-\d{2}-\d{2}$/.test(i.dueDate))
+  // One reminder per bill actually owed: a re-sent copy must not remind you to pay twice.
+  const events = owedBills(invoices, decisions).map((o) => o.bill)
+    .filter((i) => parseISO(i.dueDate) !== null)
     .flatMap((i) => {
       const start = day(i.dueDate);
-      const end = day(new Date(Date.parse(i.dueDate) + 86_400_000).toISOString().slice(0, 10));
-      const hold = flagged.has(i.id);
+      const end = day(addDaysISO(i.dueDate, 1)!);
+      const hold = flagged.has(i.id) || invoices.some((o) => flagged.has(o.id) && isDuplicateCopy(o, i));
       return [
         "BEGIN:VEVENT",
         `UID:${uid(i.id)}@overbill.local`,
         `DTSTAMP:${dtstamp}`,
         `DTSTART;VALUE=DATE:${start}`,
         `DTEND;VALUE=DATE:${end}`,
-        fold(`SUMMARY:${esc(`${hold ? "Review before paying: " : "Pay "}${i.vendorName} ${i.number} (${balanceDue(i)} ${i.currency})`)}`),
+        fold(`SUMMARY:${esc(`${hold ? "Review before paying: " : "Pay "}${i.vendorName} ${i.number} (${plusCarried(balanceDue(i), carried, i.id)} ${i.currency})`)}`),
         fold(`DESCRIPTION:${esc(hold ? "Overbill flagged findings on this invoice. Review them before you pay." : "No issues detected by Overbill's checks. Not a guarantee.")}`),
         "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P2D", "DESCRIPTION:Invoice due in 2 days", "END:VALARM",
         "END:VEVENT",
@@ -41,9 +49,9 @@ export interface CalendarDeadline { id: string; date: string; label: string; sou
 /** An .ics file of dates the person entered (appeal windows, payment plans, notices), each with where it came from. */
 export function deadlinesCalendar(items: CalendarDeadline[], stamp = new Date()): string {
   const dtstamp = stamp.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  const events = items.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.date)).flatMap((d) => [
+  const events = items.filter((d) => parseISO(d.date) !== null).flatMap((d) => [
     "BEGIN:VEVENT", `UID:${uid(d.id)}@overbill.local`, `DTSTAMP:${dtstamp}`, `DTSTART;VALUE=DATE:${day(d.date)}`,
-    `DTEND;VALUE=DATE:${day(new Date(Date.parse(d.date) + 86_400_000).toISOString().slice(0, 10))}`,
+    `DTEND;VALUE=DATE:${day(addDaysISO(d.date, 1)!)}`,
     fold(`SUMMARY:${esc(`${d.label}: ${d.title}`)}`),
     fold(`DESCRIPTION:${esc(`Source you gave: ${d.source}. Entered by you in Overbill; check it against the original letter.`)}`),
     "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P3D", "DESCRIPTION:Date coming up", "END:VALARM", "END:VEVENT",

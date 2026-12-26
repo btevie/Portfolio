@@ -1,3 +1,4 @@
+import { limiter } from "../security/backoff";
 import { getSubtle, randomBytes } from "./crypto-guard";
 import { timingSafeEqualStrings as timingSafeEqual } from "./crypto/constant-time";
 /**
@@ -5,6 +6,18 @@ import { timingSafeEqualStrings as timingSafeEqual } from "./crypto/constant-tim
  * not encryption and not an account: the saved data is readable in localStorage regardless. Only the Lock feature in Settings
  * (src/lib/vault.ts) encrypts it. Copy that mentions this password must say so. Failed attempts are rate-limited.
  */
+/** Words attackers try first, with or without digits and symbols around them. */
+const COMMON = ["password", "passw0rd", "qwerty", "letmein", "iloveyou", "welcome", "admin", "changeme", "overbill", "123456", "abcdef"];
+/** Returns why a long enough password is still easy to guess, or null. Checked on this device: nothing is sent to a breach service. */
+export function guessablePassword(pw: string, email: string, name: string): string | null {
+  const flat = pw.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (COMMON.some((c) => flat.startsWith(c))) return "That password starts with a very common word. Try a few unrelated words.";
+  const mail = email.split("@")[0]?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
+  if (mail.length >= 4 && flat.includes(mail)) return "Don’t use your email name in your password.";
+  const first = name.trim().split(/\s+/)[0]?.toLowerCase().replace(/[^a-z0-9]/g, "") ?? "";
+  if (first.length >= 4 && flat.includes(first)) return "Don’t use your name in your password.";
+  return null;
+}
 const KEY = "overbill:pw";
 const FAIL = "overbill:pw-fail";
 const ITER = 600_000; // new passwords; a stored hash keeps the count it was made with (field `i`), older ones used 310,000
@@ -25,16 +38,12 @@ export async function setPassword(pw: string): Promise<void> {
   localStorage.removeItem(FAIL);
 }
 /** Seconds the person must still wait after repeated failures (0 = may try). */
-export function waitSeconds(): number {
-  try { const f = JSON.parse(localStorage.getItem(FAIL) ?? "{}") as { n?: number; t?: number }; const n = f.n ?? 0; if (n < 3) return 0; return Math.max(0, Math.ceil(((f.t ?? 0) + Math.min(2 ** (n - 3), 300) * 1000 - Date.now()) / 1000)); } catch { return 0; }
-}
+const failures = limiter(FAIL);
+export const waitSeconds = (): number => failures.wait();
 export async function verifyPassword(pw: string): Promise<boolean> {
   if (waitSeconds() > 0) return false;
   let ok = false;
   try { const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as { salt: string; h: string; i?: number } | null; ok = !!s && timingSafeEqual(await hash(pw, unb64(s.salt), s.i === ITER ? ITER : LEGACY_ITER), s.h); } catch { ok = false; }
-  try {
-    if (ok) localStorage.removeItem(FAIL);
-    else { const f = JSON.parse(localStorage.getItem(FAIL) ?? "{}") as { n?: number }; localStorage.setItem(FAIL, JSON.stringify({ n: (f.n ?? 0) + 1, t: Date.now() })); }
-  } catch { /* ignore */ }
+  if (ok) failures.reset(); else failures.fail();
   return ok;
 }

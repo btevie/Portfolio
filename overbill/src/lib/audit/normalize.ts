@@ -17,9 +17,12 @@ export function normalizeVendor(name: string): string {
   vendorCache.set(name, out);
   return out;
 }
+/** A processor prefix such as "SQ *" or "PAYPAL *" is not part of the merchant's name ("Square Inc" has no "*"). */
+const PROCESSOR_PREFIX = /^\s*(?:(?:sq|square|pp|paypal|stripe|sp|tst|gg|zettle|izettle|sumup|mollie|paddle|pos|ach)\s*\*\s*)+/i;
 function computeVendor(name: string): string {
   const key = name
     .normalize("NFKC")
+    .replace(PROCESSOR_PREFIX, "")
     .toLowerCase()
     .replace(/\./g, "")
     .replace(/,/g, " ")
@@ -50,12 +53,39 @@ function computeNumber(n: string): string {
   return keyOr(s.replace(/^0+(?=\d)/, ""), n);
 }
 
+/**
+ * The invoice number with revision decorations removed, for spotting a bill re-issued under a changed number:
+ * "INV-500-A", "INV-500 rev1", "500 (2)", "500_v2", "500 copy" and "500/R2" all give "500".
+ * Only a trailing marker is dropped, never digits that belong to the number, and a number with nothing left returns "".
+ */
+const REVISION_TAIL = /(?:[\s._/-]*\((?:\d{1,2}|[a-z])\)|[\s._/-]+(?:rev(?:ision|ised)?|re-?issue[d]?|copy|dup(?:licate)?|corrected|amended|v|r)[\s._-]*\d{0,2}|[\s._/-]+[a-z](?![a-z0-9])|[\s._/-]+(?:rev(?:ision|ised)?|copy|dup(?:licate)?|corrected|amended|reissued?)|(?<=\d)(?:rev|r|v)\d{1,2})\s*$/i;
+const baseCache = new Map<string, string>();
+export function invoiceNumberBase(n: string): string {
+  const hit = baseCache.get(n);
+  if (hit !== undefined) return hit;
+  let s = n.normalize("NFKC").trim();
+  for (let k = 0; k < 2; k++) { const next = s.replace(REVISION_TAIL, ""); if (next === s) break; s = next; }
+  const out = /\d/.test(s) ? normalizeInvoiceNumber(s) : "";
+  if (baseCache.size > 5000) baseCache.clear();
+  baseCache.set(n, out);
+  return out;
+}
+
 // The same descriptions are normalised over and over (every earlier invoice, for every later one), so results are remembered.
 const DESC_CACHE = new Map<string, string>();
+/** A table's own row numbers, "1. Hosting", "2) Support". "1.5 TB" has no space after the dot and is left alone. */
+export const ROW_NUMBER = /^(\d{1,3})[.)]\s+(?=\S)/;
+/** "1. Quartal", "2. Etage": there the number is part of the name. */
+export const ORDINAL_NOUN = /^\d{1,3}\.\s+(?:quart[ae]l|quarter|halbjahr|kwartaal|half|rate|termijn|etage|stock|verdieping|mahnung)\b/i;
+/** A column heading that came along with the name: "Compute Cluster — Qty". The dash is required, so "Minimum qty" stays. */
+export const COLUMN_LABEL = /\s+[—–-]\s*(?:qty|quantity|aantal)\s*:?\s*$/i;
+
+/** The key two lines are compared by. Neither a row number nor a stray column heading makes it a different service. */
 export function normalizeDescription(d: string): string {
   const hit = DESC_CACHE.get(d);
   if (hit !== undefined) return hit;
-  const key = d.normalize("NFKC").toLowerCase().replace(NON_ALNUM, " ").replace(/\s+/g, " ").trim();
+  const t = d.normalize("NFKC").trim().replace(COLUMN_LABEL, "");
+  const key = (ORDINAL_NOUN.test(t) ? t : t.replace(ROW_NUMBER, "")).toLowerCase().replace(NON_ALNUM, " ").replace(/\s+/g, " ").trim();
   const out = keyOr(key, d);
   if (DESC_CACHE.size >= 20_000) DESC_CACHE.clear();
   DESC_CACHE.set(d, out);
@@ -63,7 +93,17 @@ export function normalizeDescription(d: string): string {
 }
 
 // ---- dates (UTC, ISO only) ----
+/** Every check reads the same few thousand dates over and over, so each string is worked out once. */
+const DATE_CACHE = new Map<string, number | null>();
 export function parseISO(s: string): number | null {
+  let out = DATE_CACHE.get(s);
+  if (out === undefined) {
+    out = readISO(s);
+    if (s.length <= 10) { if (DATE_CACHE.size >= 20_000) DATE_CACHE.clear(); DATE_CACHE.set(s, out); }
+  }
+  return out;
+}
+function readISO(s: string): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (!m) return null;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];

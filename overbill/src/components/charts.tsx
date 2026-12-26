@@ -18,7 +18,7 @@ export function Sparkline({ values: given, tone = "neutral", className }: { valu
   const stroke = tone === "bad" ? "var(--color-bad)" : tone === "warn" ? "var(--color-warn)" : tone === "ok" ? "var(--color-ok)" : "var(--muted-foreground)";
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className={cn("h-6 w-[72px]", className)} role="img" aria-label={`Trend over ${values.length} invoices`}>
-      <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={stroke} stopOpacity="0.32" /><stop offset="100%" stopColor={stroke} stopOpacity="0" /></linearGradient></defs>
+      <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={stroke} stopOpacity="0.16" /><stop offset="100%" stopColor={stroke} stopOpacity="0.16" /></linearGradient></defs>
       {band && <rect x="0" width={w} y={h - 2 - ((band[1] - min) / span) * (h - 4)} height={((band[1] - band[0]) / span) * (h - 4)} fill="var(--muted-foreground)" fillOpacity="0.14" />}
       <polyline points={`0,${h} ${pts} ${w},${h}`} fill={`url(#${gid})`} stroke="none" />
       <polyline points={pts} fill="none" stroke={stroke} strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
@@ -83,7 +83,7 @@ export function LineChart({ points: given, average, currency, ariaLabel }: { poi
   return (
     <div ref={box} className="relative w-full" onPointerMove={(e) => nearest(e.clientX)} onPointerLeave={() => setHover(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full touch-pan-y" role="img" aria-label={ariaLabel}>
-        <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--chart-1)" stopOpacity="0.34" /><stop offset="100%" stopColor="var(--chart-1)" stopOpacity="0" /></linearGradient></defs>
+        <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--chart-1)" stopOpacity="0.16" /><stop offset="100%" stopColor="var(--chart-1)" stopOpacity="0.16" /></linearGradient></defs>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeOpacity="0.7" strokeDasharray="1 4" />
@@ -122,15 +122,15 @@ export function sampleHistory(): Point[] {
 }
 
 /** Empty chart canvas: dotted grid, a ghost trend line and a one-click sample preview, so no screen on first launch feels dead. */
-export function ChartEmpty({ title, children, onPreview }: { title: string; children: React.ReactNode; onPreview?: () => void }) {
+export function ChartEmpty({ title, children, onPreview, compact = false }: { title: string; children: React.ReactNode; onPreview?: () => void; compact?: boolean }) {
   return (
-    <div className="dot-grid relative grid min-h-52 place-items-center overflow-hidden rounded-xl border border-border/50 bg-card/40 px-4 py-8 text-center">
+    <div className={cn("dot-grid relative grid place-items-center overflow-hidden rounded-xl border border-[var(--card-edge)] bg-card/40 px-4 text-center", compact ? "min-h-0 py-4" : "min-h-52 py-8")}>
       <svg aria-hidden viewBox="0 0 200 60" preserveAspectRatio="none" className="pointer-events-none absolute inset-x-6 bottom-6 h-16 w-[calc(100%-3rem)] opacity-40"><path d="M0 44 C 25 40, 40 48, 62 34 S 110 30, 130 22 S 175 14, 200 8" fill="none" stroke="var(--chart-1)" strokeWidth="1.5" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" /></svg>
       <div className="relative max-w-sm">
-        <span className="mx-auto mb-3 grid size-10 place-items-center rounded-xl border border-border/50 bg-card text-muted-foreground"><LineChartIcon className="size-5" aria-hidden /></span>
-        <p className="font-heading text-sm font-semibold tracking-tight">{title}</p>
-        <p className="mt-1 text-sm text-muted-foreground">{children}</p>
-        {onPreview && <button type="button" onClick={onPreview} className="mt-4 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border/50 bg-muted/60 px-3 text-sm font-medium transition-colors hover:border-emerald-500/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]">Preview with sample history</button>}
+        <span className={cn("mx-auto mb-3 place-items-center rounded-xl border border-border/50 bg-card text-muted-foreground", compact ? "hidden" : "grid size-10")}><LineChartIcon className="size-5" aria-hidden /></span>
+        <p className={cn("font-heading font-semibold tracking-tight", compact ? "text-xs" : "text-sm")}>{title}</p>
+        <p className={cn("mt-1 text-muted-foreground", compact ? "text-[11px] leading-snug" : "text-sm")}>{children}</p>
+        {onPreview && <button type="button" onClick={onPreview} className={cn(compact ? "mt-2" : "mt-4", compact ? "h-8 text-xs" : "h-9 text-sm", "inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-muted/60 px-3 font-medium transition-colors hover:border-primary/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]")}>Preview with sample history</button>}
       </div>
     </div>
   );

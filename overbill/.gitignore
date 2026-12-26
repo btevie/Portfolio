@@ -71,3 +71,7 @@ training/
 
 # login server database and secret (accounts, hashed sessions, 2FA seeds)
 /.data/
+/src/node_modules/
+
+# messy-bill corpus: downloaded or user-supplied documents stay on this machine
+/fixtures/external-raw/

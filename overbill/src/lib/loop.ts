@@ -13,7 +13,7 @@ export function pendingWithVendor(records: RecoveryRecord[], invoices: Invoice[]
     .reduce((t, r) => t.plus(caseFigures(r).outstanding), D(0));
 }
 
-export const LOOP_STAGES = ["Flagged", "Dispute Sent", "Recovered"] as const;
+export const LOOP_STAGES = ["Found", "Sent", "Money back"] as const;
 
 /** Where a finding or case stands: 0 flagged, 1 sent, 2 recovered. null = closed without money to chase. A promise is not recovery. */
 export function loopStage(record: RecoveryRecord | undefined, decision: FindingDecision = "open"): 0 | 1 | 2 | null {

@@ -101,7 +101,7 @@ describe("IBAN detection", () => {
 describe("inflation benchmark", () => {
   it("has no benchmark before the table starts, and is EUR-only", () => {
     expect(benchmarkRateForYear(2019, "EUR")).toBeNull();
-    expect(benchmarkRateForYear(2031, "EUR")!.rate).toBe(2.6);
+    expect(benchmarkRateForYear(2031, "EUR")!.rate).toBe(3.3);
     const jump = (cur: string, d: string): Invoice => ({ ...seed.invoices[0], currency: cur as Invoice["currency"], date: d, lineItems: [{ ...seed.invoices[0].lineItems[0], unitPrice: "200.00", quantity: "1", total: "200.00" }] });
     const prev = { ...jump("USD", "2025-11-01"), id: "p", lineItems: [{ ...seed.invoices[0].lineItems[0], unitPrice: "100.00", quantity: "1", total: "100.00" }] };
     const now = { ...jump("USD", "2026-11-01"), id: "n", createdAt: 9e12 };

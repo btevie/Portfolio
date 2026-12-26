@@ -1,3 +1,4 @@
+import { currencyDigits } from "../../engine/minor";
 import type { AuditFinding, Invoice, InvoiceLineItem } from "../../types";
 import { D, str2, sum } from "../money";
 
@@ -5,8 +6,10 @@ type Base = Omit<AuditFinding, "id" | "invoiceId" | "amountAtRisk"> & { amountAt
 
 export function makeFinding(inv: Invoice, b: Base): AuditFinding {
   const { key, amountAtRisk, ...rest } = b;
+  const lineId = key ? inv.lineItems.find((l) => key === l.id || key.endsWith(`-${l.id}`))?.id : undefined;
   return {
     ...rest,
+    ...(lineId ? { lineId } : {}),
     id: `${inv.id}:${b.ruleId}${key ? `:${key}` : ""}`,
     invoiceId: inv.id,
     amountAtRisk: amountAtRisk ?? "0.00",
@@ -38,12 +41,12 @@ export const withTax = (amount: ReturnType<typeof D>, factor: number): string =>
  * Rounding allowance for comparing a stated amount with an exact one. Never smaller than the configured tolerance, and never smaller
  * than half of the currency's own smallest unit per rounded figure: a yen bill cannot show 0.22, so ¥50 against an exact 50.22 is rounding.
  */
-export function roundingAllowance(configured: string, currency: string, roundedFigures = 1): ReturnType<typeof D> {
-  let dp = 2;
-  try { dp = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2; } catch { /* unknown code: assume cents */ }
+export function roundingAllowance(configured: string, currency: string, roundedFigures = 1, slackMinor = 0): ReturnType<typeof D> {
+  const dp = currencyDigits(currency); // cached; building a formatter for every comparison was a visible share of an audit
   const half = D(10).pow(-dp).div(2).times(roundedFigures);
   const base = D(configured).times(roundedFigures);
-  return half.gt(base) ? half : base;
+  const floor = half.gt(base) ? half : base;
+  return slackMinor > 0 ? floor.plus(D(10).pow(-dp).times(slackMinor).times(roundedFigures)) : floor; // rounding slack from Quant & Audit Controls, in the currency's own minor units
 }
 
 /**

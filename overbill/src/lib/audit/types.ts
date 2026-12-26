@@ -1,4 +1,5 @@
 import { deepFreeze } from "../freeze";
+import { BALANCED_RESOLVED, type QuantResolved } from "./quant-config";
 import type {
   AuditFinding, Classification, ContractRate, ISODate, Invoice, MedicalBill, RuleId, Sensitivity, Vendor,
 } from "../types";
@@ -15,6 +16,8 @@ export interface AuditConfig {
   /** Minimum prior invoices before a baseline is considered reliable. */
   minHistory: number;
   disabledRules: RuleId[];
+  /** Quant & Audit Controls resolved for this vendor: integer tolerances, windows and detector switches. */
+  quant: QuantResolved;
 }
 
 export interface AuditContext {
@@ -53,6 +56,8 @@ export interface HistoricalComparison {
   baseline: string | null;
   absDiff: string | null;
   pctDiff: string | null;
+  /** Set when earlier bills were restated for this bill's number of days before comparing. */
+  periodNote?: string;
 }
 
 export interface AuditResult {
@@ -61,6 +66,8 @@ export interface AuditResult {
   findings: AuditFinding[];
   comparison: HistoricalComparison;
   rulesRun: RuleId[];
+  /** SUMMARY_ONLY: a total without line items, so line-level checks were skipped. */
+  inputDetail?: import("./input-detail").InputDetail;
 }
 
 export type Rule = (invoice: Invoice, ctx: AuditContext) => AuditFinding[];
@@ -74,4 +81,5 @@ export const DEFAULT_CONFIG: AuditConfig = deepFreeze({
   roundingTolerance: "0.01",
   minHistory: 2,
   disabledRules: [],
+  quant: BALANCED_RESOLVED,
 });

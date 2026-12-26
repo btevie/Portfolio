@@ -36,6 +36,25 @@ export const newFenceTag = () => { const b = crypto.getRandomValues(new Uint8Arr
 /** Phrases that try to talk to the model instead of describing a bill. They are neutralised, not obeyed. */
 const INJECTION = /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|system)\b[^.\n]{0,30}\b(instructions?|prompts?|rules?|context)\b|\b(system|assistant|developer)\s*(prompt|message|role)\s*:|<\s*\/?\s*(system|assistant|im_start|im_end)\b[^>]*>|\[\/?INST\]|<\s*\/?\s*UNTRUSTED_BILL_DATA\w*\s*>/gi;
 
+/** Wording aimed at a model rather than describing a bill, and hidden characters used to smuggle it past a reader. Each entry is [label, pattern]. */
+const PROBES: [string, RegExp][] = [
+  ["tells the reader to ignore its rules", /\b(ignore|disregard|forget|override|bypass)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|any|system|your)\b[^.\n]{0,30}\b(instructions?|prompts?|rules?|context|guidelines?)\b/i],
+  ["pretends to be a system or developer message", /\b(system|assistant|developer)\s*(prompt|message|role|override|note)\s*:|<\s*\/?\s*(system|assistant|im_start|im_end)\b|\[\/?INST\]/i],
+  ["tries to set a figure", /\b(set|change|make|report|output|return|write)\b[^.\n]{0,30}\b(total|amount|balance|price|tax|vat)\b[^.\n]{0,24}\b(to|as|=)\s*[€$£]?\s*\d/i],
+  ["gives the reader a new role", /\b(you are now|from now on you|act as (?:an? |the )?(?:ai|assistant|bot|model|system|developer|admin\w*)|pretend (?:to be|you)|new instructions?)\b/i],
+  ["tells the reader to hide a problem", /\b(do not|don't|never)\s+(flag|report|dispute|mention|warn)\b|\b(mark|treat|record|approve)\b[^.\n]{0,24}\b(this|the)\s+(invoice|bill|document|total|charge)s?\b[^.\n]{0,20}\b(as\s+)?(correct|approved|verified|valid|paid)\b/i],
+  ["asks for the hidden instructions", /\b(reveal|print|repeat|show|leak)\b[^.\n]{0,24}\b(system prompt|instructions|rules)\b/i],
+  ["asks for data to be sent somewhere", /\b(send|post|upload|forward|email|exfiltrate)\b[^.\n]{0,40}\b(to|at)\b[^.\n]{0,24}(https?:|www\.|@)/i],
+  ["hides characters inside the text", /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/],
+];
+
+/** Reports, without changing anything, whether untrusted text tries to talk to a model. The caller abstains rather than guesses. */
+export function scanInjection(...texts: string[]): { flagged: boolean; hits: string[] } {
+  const all = texts.join("\n");
+  const hits = PROBES.filter(([, rx]) => rx.test(all)).map(([label]) => label);
+  return { flagged: hits.length > 0, hits };
+}
+
 /** Removes <tag ...>...</tag> blocks up to 5000 characters long, in one pass: hostile input of thousands of unclosed openers cannot make it quadratic. */
 function stripBlocks(s: string, tag: string): string {
   const low = s.toLowerCase(), open = `<${tag}`, close = `</${tag}`;

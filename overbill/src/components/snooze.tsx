@@ -12,7 +12,7 @@ import type { AppState } from "@/lib/types";
 const pill = "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full bg-muted px-3 text-xs font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9";
 
 /** "Remind me later" for one bill or case. Once snoozed it shows a single pill with the day it comes back. */
-export function SnoozeControl({ itemKey, dueDate, what, className }: { itemKey: string; dueDate?: string; what: string; className?: string }) {
+export function SnoozeControl({ itemKey, dueDate, what, className, iconOnly }: { itemKey: string; dueDate?: string; what: string; className?: string; /** A round button beside a row; the choices wrap onto their own line. */ iconOnly?: boolean }) {
   const state = useAppState();
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState("");
@@ -25,11 +25,11 @@ export function SnoozeControl({ itemKey, dueDate, what, className }: { itemKey: 
   }
   return (
     <div className={className}>
-      <button type="button" aria-expanded={open} aria-label={`Remind me later about ${what}`} className={pill} onClick={() => setOpen((o) => !o)}><AlarmClock className="size-3.5" aria-hidden />Remind me later</button>
+      <button type="button" aria-expanded={open} aria-label={`Remind me later about ${what}`} title={iconOnly ? "Remind me later" : undefined} className={cn(pill, iconOnly && "size-11 shrink-0 justify-center bg-transparent px-0 text-muted-foreground sm:min-h-11")} onClick={() => setOpen((o) => !o)}><AlarmClock className={iconOnly ? "size-[18px]" : "size-3.5"} aria-hidden />{!iconOnly && "Remind me later"}</button>
       {open && (
-        <div role="group" aria-label="Snooze until" className="mt-2 flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Snooze until" className={cn("flex flex-wrap items-center gap-2", iconOnly ? "basis-full px-4 pb-3 sm:px-5" : "mt-2")}>
           {snoozeOptions(now, dueDate).map((o) => <button key={o.label} type="button" className={pill} onClick={() => save(o.until)}>{o.label}</button>)}
-          <label className="flex items-center gap-2 text-xs">Custom date<input type="date" min={now} value={custom} onChange={(e) => setCustom(e.target.value)} className="h-11 rounded-lg border border-input bg-card px-2 sm:h-9" /></label>
+          <label className="flex items-center gap-2 text-xs">Custom date<input type="date" min={now} value={custom} onChange={(e) => setCustom(e.target.value)} className="h-11 rounded-xl border border-input bg-card px-2 sm:h-9" /></label>
           <button type="button" className={pill} disabled={!custom} onClick={() => save(custom)}>Snooze</button>
           {error && <p role="alert" className="w-full text-xs text-bad">{error}</p>}
         </div>

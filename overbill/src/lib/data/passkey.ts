@@ -14,11 +14,23 @@ export const passkeySupported = (): boolean =>
 
 type PrfResults = { prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } } };
 
+/**
+ * A passkey belongs to one domain (its RP ID) for good. Set NEXT_PUBLIC_OVERBILL_RP_ID to the site's main domain, before people
+ * turn the lock on, and subdomains can change without losing access. A move to a different domain always needs the backup.
+ */
+const within = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
+function newRpId(): string {
+  const host = window.location.hostname, pinned = process.env.NEXT_PUBLIC_OVERBILL_RP_ID;
+  return pinned && within(host, pinned) ? pinned : host;
+}
+
 /** Asks the authenticator for the PRF output for `prfSalt`. Needs a user gesture and user verification. Returns a fresh 32-byte array the caller must zero. */
-export async function passkeyPrf(credentialId: string, prfSalt: string): Promise<Uint8Array> {
+export async function passkeyPrf(credentialId: string, prfSalt: string, rpId?: string): Promise<Uint8Array> {
+  if (rpId && !within(window.location.hostname, rpId)) throw new Error(`This passkey (PRF lock) was made for ${rpId} and only works there. Open Overbill at that address, or restore your backup here.`);
   const cred = (await navigator.credentials.get({
     publicKey: {
       challenge: randomBytes(32),
+      ...(rpId ? { rpId } : {}), // locks made before this have none, and use the current host as before
       allowCredentials: [{ type: "public-key", id: unb64(credentialId) as BufferSource }],
       userVerification: "required",
       timeout: 60_000,
@@ -31,11 +43,11 @@ export async function passkeyPrf(credentialId: string, prfSalt: string): Promise
 }
 
 /** Creates a passkey for the vault and checks that it can produce a PRF secret. */
-export async function createPasskey(): Promise<{ credentialId: string; prfSalt: string }> {
-  const prfSalt = b64(randomBytes(32));
+export async function createPasskey(): Promise<{ credentialId: string; prfSalt: string; rpId: string }> {
+  const prfSalt = b64(randomBytes(32)), rpId = newRpId();
   const cred = (await navigator.credentials.create({
     publicKey: {
-      rp: { name: "Overbill" },
+      rp: { name: "Overbill", id: rpId },
       user: { id: randomBytes(16), name: "overbill-vault", displayName: "Overbill vault" },
       challenge: randomBytes(32),
       pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
@@ -48,6 +60,6 @@ export async function createPasskey(): Promise<{ credentialId: string; prfSalt: 
   if ((cred.getClientExtensionResults() as PrfResults).prf?.enabled === false) throw new Error("This authenticator does not support hardware-backed keys (PRF). Use a passphrase instead.");
   const credentialId = b64(new Uint8Array(cred.rawId));
   // Some authenticators only return the secret on a later "get": prove it works now, so the vault is never sealed with an unusable key.
-  (await passkeyPrf(credentialId, prfSalt)).fill(0);
-  return { credentialId, prfSalt };
+  (await passkeyPrf(credentialId, prfSalt, rpId)).fill(0);
+  return { credentialId, prfSalt, rpId };
 }

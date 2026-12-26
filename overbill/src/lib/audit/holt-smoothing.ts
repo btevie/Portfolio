@@ -2,27 +2,9 @@ import type { AuditFinding, Invoice } from "../types";
 import { netOf, priorInvoices } from "./history";
 import { D, formatMoney, str2 } from "./money";
 import { parseISO } from "./normalize";
+import { seasonalIndices } from "../quant/season";
 import type { AuditContext } from "./types";
 import { makeFinding, taxFactor, withTax } from "./rules/util";
-
-// Seasonal multipliers by calendar month (1..12) for variable/utility/cloud spend
-const MONTH_SEASONAL_INDEX: Record<number, number> = {
-  1: 1.18, 2: 1.15, 3: 1.05, 4: 0.96, 5: 0.90, 6: 0.86,
-  7: 0.85, 8: 0.87, 9: 0.94, 10: 1.02, 11: 1.10, 12: 1.12,
-};
-
-function monthOf(isoDate: string): number {
-  const m = Number(isoDate.slice(5, 7));
-  return m >= 1 && m <= 12 ? m : 6;
-}
-
-/**
- * The table above is a generic northern-hemisphere winter-peak shape. It only makes sense for weather-driven bills, and
- * no vendor category here is that, so applying it to e.g. cloud usage would invent a seasonal pattern. Off unless a
- * caller opts in; the smoothing itself (level + trend) still runs.
- */
-const USE_FIXED_SEASONALITY = false;
-const seasonIndex = (isoDate: string): number => (USE_FIXED_SEASONALITY ? MONTH_SEASONAL_INDEX[monthOf(isoDate)] ?? 1 : 1);
 
 export function holtSeasonalFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
   // Specifically adds seasonal intelligence for variable/usage-based vendors where naive thresholds are noisy
@@ -33,6 +15,10 @@ export function holtSeasonalFindings(inv: Invoice, ctx: AuditContext): AuditFind
     .sort((a, b) => (parseISO(a.date)! - parseISO(b.date)!) || a.createdAt - b.createdAt);
 
   if (prior.length < 4) return [];
+
+  // Month factors come from this vendor's own bills (two years or more); with less, every month counts as average.
+  const indices = seasonalIndices(prior.map((p) => ({ date: p.date, total: Number(netOf(p).toFixed(2)) })));
+  const seasonIndex = (date: string): number => indices?.get(date.slice(5, 7)) ?? 1;
 
   // Deseasonalize historical net totals
   const deseasonalized = prior.map((p) => {
@@ -81,9 +67,9 @@ export function holtSeasonalFindings(inv: Invoice, ctx: AuditContext): AuditFind
       key: "holt-seasonal-spike",
       classification: "REVIEW_NEEDED",
       severity: excessNum >= 100 ? "medium" : "low",
-      title: `Seasonally adjusted spike (+${m(excessStr)} above Holt forecast)`,
-      explanation: `Even after adjusting for seasonal month patterns (index ${currentSeasonIdx.toFixed(2)}×) and trend via Holt's double exponential smoothing across ${prior.length} bills, this charge (${m(str2(netOf(inv)))}) exceeds the seasonally expected ${m(expectedStr)}.`,
-      expected: `${m(expectedStr)} (season-adjusted)`,
+      title: `${indices ? "Seasonally adjusted spike" : "Spike"} (+${m(excessStr)} above Holt forecast)`,
+      explanation: `${indices ? `Even after adjusting for your usual pattern for this month (index ${currentSeasonIdx.toFixed(2)}×) and trend` : "Even after allowing for the trend"} via Holt's double exponential smoothing across ${prior.length} bills, this charge (${m(str2(netOf(inv)))}) exceeds the seasonally expected ${m(expectedStr)}.`,
+      expected: `${m(expectedStr)} ${indices ? "(season-adjusted)" : "(from the trend)"}`,
       actual: m(str2(netOf(inv))),
       difference: formatMoney(excessStr, inv.currency, { signed: true }),
       evidence: [

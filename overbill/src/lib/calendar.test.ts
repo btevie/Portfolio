@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSeedState } from "./data/seed";
 import { dueDatesCalendar } from "./calendar";
+import { owedBills } from "./data/selectors";
 
 describe("dueDatesCalendar", () => {
   const invoices = createSeedState().invoices;
@@ -8,7 +9,7 @@ describe("dueDatesCalendar", () => {
   it("is a valid calendar with one all-day event per unpaid invoice", () => {
     expect(ics.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true);
     expect(ics.trimEnd().endsWith("END:VCALENDAR")).toBe(true);
-    expect((ics.match(/BEGIN:VEVENT/g) ?? []).length).toBe(invoices.filter((i) => !i.isCredit).length);
+    expect((ics.match(/BEGIN:VEVENT/g) ?? []).length).toBe(owedBills(invoices.map((i) => ({ ...i, paymentStatus: "unpaid" as const }))).length); // a re-sent copy gets no second reminder
     expect(ics).toMatch(/DTSTART;VALUE=DATE:\d{8}/);
   });
   it("tells flagged invoices apart and skips paid ones", () => {

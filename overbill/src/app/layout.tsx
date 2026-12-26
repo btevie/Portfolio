@@ -1,22 +1,20 @@
 import { DevSupport } from "@/components/dev-support";
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Fira_Code, Onest } from "next/font/google";
+import { Archivo, Fira_Code } from "next/font/google";
 import "./globals.css";
-import { AppShell } from "@/components/app-shell";
+import { FrameSwitch } from "@/components/frame-switch";
 import { PwaRegister } from "@/components/pwa-register";
-import { MirrorRestore } from "@/components/mirror-restore";
-import { LockGate } from "@/components/lock-gate";
-import { SecurityBootstrap } from "@/components/security-bootstrap";
-import { PrivacyGuard } from "@/components/privacy-mode";
-import { StorageGate } from "@/components/storage-gate";
 import { cn } from "@/lib/utils";
 import { headers } from "next/headers";
+import { siteUrl } from "@/lib/seo";
 
-const body = Onest({ subsets: ["latin"], variable: "--font-body" });
-const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display" });
+const body = Archivo({ subsets: ["latin"], variable: "--font-body" });
 const firaCode = Fira_Code({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-fira-code" });
 
+const site = siteUrl();
+
 export const metadata: Metadata = {
+  ...(site ? { metadataBase: new URL(site) } : {}),
   title: { default: "Overbill", template: "%s · Overbill" },
   description: "Know what changed, what looks wrong, and what you could be overpaying, before you pay.",
   robots: { index: false, follow: false },
@@ -26,26 +24,19 @@ export const metadata: Metadata = {
   twitter: { card: "summary", title: "Overbill", description: "Check invoices for overcharges before you pay.", images: ["/logo.jpg"] },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f1f4f2" }, { media: "(prefers-color-scheme: dark)", color: "#f1f4f2" }], colorScheme: "dark light" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f5f6f6", colorScheme: "dark light" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined; // per-request CSP nonce set in proxy.ts (also makes pages render per request)
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning className={cn("h-full", "antialiased", "font-sans", body.variable, firaCode.variable, display.variable)}>
+    <html data-scroll-behavior="smooth" lang="en" data-theme="light" suppressHydrationWarning className={cn("h-full", "antialiased", "font-sans", body.variable, firaCode.variable)}>
       <head suppressHydrationWarning>{/* Blocking on purpose: sets the theme before first paint. Same-origin file, nonce-checked by the CSP. */}{/* eslint-disable @next/next/no-sync-scripts */}
         <script nonce={nonce} src="/tt-init.js" suppressHydrationWarning />
         <script nonce={nonce} src="/theme-init.js" suppressHydrationWarning />{/* eslint-enable @next/next/no-sync-scripts */}</head>
       <body className="min-h-full">
-        <LockGate>
-          <StorageGate>
-            <DevSupport />
-            <SecurityBootstrap />
-            <PrivacyGuard />
-            <AppShell>{children}</AppShell>
-            <PwaRegister />
-            <MirrorRestore />
-          </StorageGate>
-        </LockGate>
+        <DevSupport />
+        <FrameSwitch serverAuth={process.env.OVERBILL_SERVER_AUTH === "1"}>{children}</FrameSwitch>
+        <PwaRegister />
       </body>
     </html>
   );

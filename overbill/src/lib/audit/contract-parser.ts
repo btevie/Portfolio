@@ -1,4 +1,3 @@
-import { parseISO } from "./normalize";
 
 export interface ParsedContractTerms {
   renewalDate?: string;
@@ -32,6 +31,12 @@ export function subtractCalendarMonths(iso: string, months: number): string {
 
 const daysBetweenIso = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
+const MONTH_NAMES = [["january", "januari"], ["february", "februari"], ["march", "maart"], ["april"], ["may", "mei"], ["june", "juni"], ["july", "juli"], ["august", "augustus"], ["september"], ["october", "oktober"], ["november"], ["december"]];
+const MONTH_NUMBER = new Map(MONTH_NAMES.flatMap((names, i) => names.map((n) => [n, i + 1] as const)));
+const MONTH = [...MONTH_NUMBER.keys()].join("|");
+/** "1 april 2027", "15th March 2027" or "April 1, 2027". A month without a day is not a date. */
+const WRITTEN_DATE = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th|e)?\\s+(?:of\\s+)?(${MONTH})\\s+(20\\d{2})\\b|\\b(${MONTH})\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})\\b`, "gi");
+
 /** The sentence (or line) of `text` that contains index `at`, trimmed and capped. */
 function sentenceAround(text: string, at: number): string {
   let start = at;
@@ -61,8 +66,8 @@ export function parseContractText(raw: string): ParsedContractTerms {
 
   // Renewal date first: month-based notice is converted to days against it. A start date is not a renewal, a labelled end date wins,
   // and with several unlabelled dates there is nothing to go on, so it is left for the person to type.
-  const RENEWAL_CUE = /(renew\w*|verleng\w*|expir\w*|einddatum|end\s+date|ends?|until|t\/m|looptijd\s+tot|tot)\s*(?:on|op|date|datum)?\s*[:-]?\s*$/i;
-  const START_CUE = /(start\w*|ingang\w*|effective|commenc\w*|begin\w*|signed|getekend)\s*(?:on|op|date|datum)?\s*[:-]?\s*$/i;
+  const RENEWAL_CUE = /(renew\w*|verleng\w*|expir\w*|einddatum|end\s+date|ends?|until|t\/m|looptijd\s+tot|tot)\s*(?:on|op|per|date|datum)?\s*[:-]?\s*$/i;
+  const START_CUE = /(start\w*|ingang\w*|effective|commenc\w*|begin\w*|signed|getekend)\s*(?:on|op|per|date|datum)?\s*[:-]?\s*$/i;
   const found: { iso: string; index: number; ambiguous: boolean }[] = [];
   for (const m of text.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b|\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/g)) {
     if (m[1]) { const iso = realDate(+m[1], +m[2], +m[3]); if (iso) found.push({ iso, index: m.index ?? 0, ambiguous: false }); continue; }
@@ -71,6 +76,11 @@ export function parseContractText(raw: string): ParsedContractTerms {
     const iso = dayFirst ?? monthFirst;
     if (iso) found.push({ iso, index: m.index ?? 0, ambiguous: Boolean(monthFirst && dayFirst !== monthFirst) });
   }
+  for (const m of text.matchAll(WRITTEN_DATE)) {
+    const iso = realDate(+(m[3] ?? m[6]), MONTH_NUMBER.get((m[2] ?? m[4]).toLowerCase())!, +(m[1] ?? m[5]));
+    if (iso) found.push({ iso, index: m.index ?? 0, ambiguous: false });
+  }
+  found.sort((a, b) => a.index - b.index);
   const before = (d: { index: number }) => text.slice(Math.max(0, d.index - 40), d.index);
   const candidates = found.filter((d) => !START_CUE.test(before(d)));
   const chosen = found.find((d) => RENEWAL_CUE.test(before(d))) ?? (candidates.length === 1 ? candidates[0] : undefined);

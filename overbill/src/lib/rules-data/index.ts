@@ -5,20 +5,35 @@
  */
 export interface Dated { year: number; sourceUrl: string; lastVerified: string }
 
-export interface InflationEntry extends Dated { nlCbs: number; euHicp: number }
+/** `nlCbs` is the Dutch calendar-year CPI; `euHicp` is the euro-area annual average HICP, not a Netherlands figure. */
+export interface InflationEntry extends Dated { nlCbs: number; euHicp: number; euSourceUrl: string }
 export const INFLATION_DATA: readonly InflationEntry[] = [
-  { year: 2021, nlCbs: 2.7, euHicp: 2.6, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
-  { year: 2022, nlCbs: 10.0, euHicp: 8.4, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
-  { year: 2023, nlCbs: 3.8, euHicp: 5.4, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
-  { year: 2024, nlCbs: 3.3, euHicp: 2.4, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
-  { year: 2025, nlCbs: 3.1, euHicp: 2.2, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
-  { year: 2026, nlCbs: 2.6, euHicp: 2.0, sourceUrl: "https://www.cbs.nl/nl-nl/cijfers/detail/83131NED", lastVerified: "2026-11-29" },
+  { year: 2021, nlCbs: 2.7, euHicp: 2.6, sourceUrl: "https://www.cbs.nl/en-gb/figures/detail/83131ENG", euSourceUrl: "https://ec.europa.eu/eurostat/statistics-explained/SEPDF/cache/4176.pdf#page=3", lastVerified: "2026-12-14" },
+  { year: 2022, nlCbs: 10.0, euHicp: 8.4, sourceUrl: "https://www.cbs.nl/en-gb/figures/detail/83131ENG", euSourceUrl: "https://ec.europa.eu/eurostat/statistics-explained/SEPDF/cache/4176.pdf#page=3", lastVerified: "2026-12-14" },
+  { year: 2023, nlCbs: 3.8, euHicp: 5.4, sourceUrl: "https://www.cbs.nl/en-gb/figures/detail/83131ENG", euSourceUrl: "https://ec.europa.eu/eurostat/statistics-explained/SEPDF/cache/4176.pdf#page=3", lastVerified: "2026-12-14" },
+  { year: 2024, nlCbs: 3.3, euHicp: 2.4, sourceUrl: "https://www.cbs.nl/en-gb/figures/detail/83131ENG", euSourceUrl: "https://ec.europa.eu/eurostat/statistics-explained/SEPDF/cache/4176.pdf#page=3", lastVerified: "2026-12-14" },
+  { year: 2025, nlCbs: 3.3, euHicp: 2.1, sourceUrl: "https://www.cbs.nl/en-gb/news/2026/03/inflation-rate-3-3-percent-in-2025", euSourceUrl: "https://ec.europa.eu/eurostat/statistics-explained/SEPDF/cache/4176.pdf#page=3", lastVerified: "2026-12-14" },
+];
+
+/** EU gas prices per MWh (European Commission, Quarterly Report on European Gas Markets Q4 2025). EU averages, not a Dutch or TTF-only series. */
+export interface GasPriceEntry extends Dated { wholesaleEur: number; householdEur: number }
+const GAS_SOURCE = "https://webgate.ec.europa.eu/circabc-ewpp/d/d/workspace/SpacesStore/21315070-127f-47e4-a3c9-fdefd09bf820/download";
+export const GAS_PRICE_DATA: readonly GasPriceEntry[] = [
+  { year: 2023, wholesaleEur: 41, householdEur: 113, sourceUrl: GAS_SOURCE, lastVerified: "2026-12-22" },
+  { year: 2024, wholesaleEur: 34, householdEur: 104, sourceUrl: GAS_SOURCE, lastVerified: "2026-12-22" },
+  { year: 2025, wholesaleEur: 36, householdEur: 109, sourceUrl: GAS_SOURCE, lastVerified: "2026-12-22" },
 ];
 
 export interface EigenRisicoEntry extends Dated { amountEur: string }
 export const EIGEN_RISICO_DATA: readonly EigenRisicoEntry[] = [
   { year: 2025, amountEur: "385", sourceUrl: "https://www.rijksoverheid.nl/onderwerpen/zorgverzekering/eigen-risico-zorgverzekering", lastVerified: "2026-11-29" },
   { year: 2026, amountEur: "385", sourceUrl: "https://www.rijksoverheid.nl/onderwerpen/zorgverzekering/eigen-risico-zorgverzekering", lastVerified: "2026-11-29" },
+];
+
+/** Statutory interest (wettelijke rente) on consumer debts, percent per year. Changes by decree; re-check each January and July. */
+export interface InterestEntry extends Dated { consumerPct: number }
+export const INTEREST_DATA: readonly InterestEntry[] = [
+  { year: 2026, consumerPct: 4, sourceUrl: "https://www.wieringa-advocaten.nl/nl/weblog/2026/01/05/wettelijke-rente-en-wettelijke-handelsrente-per-1-januari-2026/", lastVerified: "2026-12-22" },
 ];
 
 export interface BikStaffelEntry extends Dated {
@@ -50,7 +65,7 @@ export function lookupYear<T extends Dated>(data: readonly T[], year: number): Y
   return { entry: older ?? null, stale: older !== undefined };
 }
 
-export const ALL_RULES_DATA: readonly Dated[] = [...INFLATION_DATA, ...EIGEN_RISICO_DATA, ...BIK_STAFFEL_DATA];
+export const ALL_RULES_DATA: readonly Dated[] = [...INFLATION_DATA, ...EIGEN_RISICO_DATA, ...BIK_STAFFEL_DATA, ...INTEREST_DATA];
 
 /** Entries whose lastVerified is more than `maxMonths` before `reference` (ISO date). Deterministic: the clock is passed in. */
 export function staleEntries(reference: string, maxMonths = 12, data: readonly Dated[] = ALL_RULES_DATA): Dated[] {

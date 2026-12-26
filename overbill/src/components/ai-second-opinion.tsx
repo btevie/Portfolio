@@ -2,8 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { ChevronDown, FileSearch } from "lucide-react";
+import { fieldClass } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import type { Invoice } from "@/lib/types";
+import { useAudited } from "@/lib/data/hooks";
+import { actions } from "@/lib/data/store";
+import { D, isValidDecimal } from "@/lib/audit/money";
+import { sha256Hex } from "@/lib/state-ledger";
+import { currencyDigits } from "@/lib/engine/minor";
 import { AiBlocked, assertAiAllowed, cleanAiText, loopbackOllamaUrl } from "@/lib/extraction/ai-guard";
 import { safeJsonParse } from "@/lib/safe-json";
 import { CLOUD_REFUSAL, NOT_INSTALLED, isInstalled, readTags, runsRemotely } from "@/lib/extraction/model-name";
@@ -26,9 +32,21 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
   useEffect(() => { setMedicalEgressLock(invoice.medical === true); return () => setMedicalEgressLock(false); }, [invoice.medical]); // the egress firewall refuses all model traffic while a medical bill is open
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [findings, setFindings] = useState<AiFinding[] | null>(null);
+  const [answer, setAnswer] = useState<{ findings: AiFinding[]; about: string } | null>(null);
 
   const [preview, setPreview] = useState(false);
+  const { state, audits } = useAudited();
+  const comparison = audits[invoice.id]?.comparison;
+  const caseId = (f: AiFinding) => `${invoice.id}:ai:${sha256Hex(f.reason).slice(0, 12)}`;
+  const track = (f: AiFinding) => {
+    const claimed = D(f.overcharge !== undefined && isValidDecimal(String(f.overcharge)) ? String(f.overcharge) : "0").toDecimalPlaces(currencyDigits(invoice.currency));
+    actions.addRecovery({
+      vendorId: invoice.vendorId, vendorName: invoice.vendorName, invoiceId: invoice.id, findingId: caseId(f), currency: invoice.currency,
+      title: `${f.code || "AI observation"} on invoice ${invoice.number}`,
+      amount: claimed.gt(0) && claimed.lte(D(invoice.total)) ? claimed.toFixed(currencyDigits(invoice.currency)) : "0.00", // a model's figure is never allowed past the bill
+      notes: `Suggested by a local AI model and not verified. ${f.reason}${f.action ? ` Suggested check: ${f.action}` : ""}`,
+    });
+  };
   const payload = {
     invoice_id: invoice.number,
     vendor: invoice.vendorName,
@@ -36,6 +54,10 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
     subtotal: invoice.subtotal,
     tax: invoice.taxAmount,
     total: invoice.total,
+    discounts: invoice.discounts,
+    isCredit: invoice.isCredit === true,
+    comparison: comparison?.baseline ? { label: comparison.baselineLabel, baseline: comparison.baseline, current: comparison.current, pctDiff: comparison.pctDiff } : null,
+    contractRates: state.contractRates.filter((r) => r.vendorId === invoice.vendorId && r.currency === invoice.currency).map((r) => ({ match: r.match, unitPrice: r.unitPrice, unit: r.unit, validFrom: r.validFrom, validTo: r.validTo })),
     lines: invoice.lineItems.map((l) => ({
       desc: l.description,
       qty: l.quantity,
@@ -44,6 +66,9 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
       taxRate: l.taxRate ?? invoice.taxRate,
     })),
   };
+  // An answer belongs to the figures that were sent: once the bill changes, it is no longer shown or tracked.
+  const about = JSON.stringify(payload);
+  const findings = answer?.about === about ? answer.findings : null;
   // Only Ollama on this computer is accepted: any other host, port or scheme is refused, so a bill can never be sent elsewhere.
   const target = loopbackOllamaUrl(endpoint);
   const host = target?.host ?? "";
@@ -55,7 +80,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
     setPreview(false);
     setLoading(true);
     setError(null);
-    setFindings(null);
+    setAnswer(null);
     try {
       const chosen = model.trim() || "qwen2.5:7b";
       // Checked before any bill text is sent. If the list cannot be read, nothing is sent.
@@ -97,7 +122,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
       const clean: AiFinding[] = list.filter((f): f is Record<string, unknown> => f !== null && typeof f === "object" && typeof (f as { reason?: unknown }).reason === "string")
         .map((f) => ({ code: typeof f.code === "string" ? cleanAiText(f.code, 60) : undefined, overcharge: typeof f.overcharge === "number" || typeof f.overcharge === "string" ? cleanAiText(String(f.overcharge), 30) : undefined, reason: cleanAiText(f.reason as string, 500), action: typeof f.action === "string" ? cleanAiText(f.action, 300) : undefined }));
       if (clean.length < list.length) throw new Error("Some of the model's findings were not in the expected format");
-      setFindings(clean);
+      setAnswer({ findings: clean, about });
     } catch (e) {
       setError(
         e instanceof Error
@@ -114,13 +139,12 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4">
         <div>
           <p className="text-sm font-semibold">Optional: ask an AI for a second opinion</p>
-          <p className="text-xs text-muted-foreground">Advanced, and most people can skip it. Your bill is already checked without AI.</p>
         </div>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       <div className="space-y-4 border-t border-line px-5 py-4">
         <p className="text-xs text-muted-foreground">
-          Overbill’s checks above already ran on your device without AI, so you can ignore this box. It is only for people who run their own AI service (for example Ollama on this computer, or an AI account of their own) and want it to look at unusual wording. The line items of this bill are sent to the address you enter below.
+          Overbill’s checks above already ran on your device without AI, so you can ignore this box. It is only for people who run Ollama on this computer and want it to look at unusual wording. The line items of this bill go to that local address and nowhere else.
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-xs font-medium">
@@ -129,7 +153,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               type="url"
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
+              className={`mt-1 ${fieldClass}`}
             />
           </label>
           <label className="text-xs font-medium">
@@ -139,7 +163,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               value={model}
               onChange={(e) => setModel(e.target.value)}
               placeholder="qwen2.5:7b"
-              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
+              className={`mt-1 ${fieldClass}`}
             />
           </label>
           <label className="text-xs font-medium">
@@ -149,7 +173,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               placeholder="sk-... (never saved)"
-              className="mt-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-xs"
+              className={`mt-1 ${fieldClass}`}
             />
           </label>
         </div>
@@ -188,6 +212,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
                     </div>
                     <p className="mt-1 text-muted-foreground">{f.reason}</p>
                     {f.action && <p className="mt-1.5 text-xs font-medium">Suggested check: {f.action}</p>}
+                    <Button type="button" variant="secondary" size="sm" className="mt-2" disabled={state.recovery.some((r) => r.findingId === caseId(f))} onClick={() => track(f)}>{state.recovery.some((r) => r.findingId === caseId(f)) ? "Tracked" : "Track in Recovery"}</Button>
                   </li>
                 ))}
               </ul>

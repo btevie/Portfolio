@@ -1,8 +1,11 @@
+import { quantOf } from "./quant-config";
 import type Decimal from "decimal.js";
 import type { AuditFinding, Invoice } from "../types";
 import { priorInvoices } from "./history";
+import { normalizeDescription } from "./normalize";
+import { modifiedZ, robustBaseline } from "../quant/robust";
 import { D, formatMoney, str2 } from "./money";
-import { makeFinding, taxFactor, withTax } from "./rules/util";
+import { lineTaxFactor, makeFinding, withTax } from "./rules/util";
 import type { AuditContext } from "./types";
 
 function parseISO(s: string): number | null {
@@ -17,6 +20,19 @@ function median(sorted: Decimal[]): Decimal {
   if (n === 0) return D(0);
   const mid = Math.floor(n / 2);
   return n % 2 === 1 ? sorted[mid] : sorted[mid - 1].plus(sorted[mid]).div(2);
+}
+
+/** Relative Size Factor: the largest bill over the second largest. Ten times usually means an extra zero. */
+const RSF_LIMIT = 5;
+/** Earlier charges of the same line needed before its unit price has a usual range. */
+const UNIT_HISTORY = 5;
+
+/** A bill's charged unit prices by line wording, worked out once per bill: every later bill from the vendor asks again. */
+const rateCache = new WeakMap<Invoice, { key: string; price: number; one: boolean }[]>();
+function ratesOf(i: Invoice) {
+  let hit = rateCache.get(i);
+  if (!hit) rateCache.set(i, (hit = i.lineItems.filter((l) => l.kind === "item" && D(l.unitPrice).gt(0) && D(l.quantity).gt(0)).map((l) => ({ key: normalizeDescription(l.description), price: Number(l.unitPrice), one: D(l.quantity).eq(1) }))));
+  return hit;
 }
 
 export function quantOutlierFindings(inv: Invoice, ctx: AuditContext): AuditFinding[] {
@@ -36,7 +52,7 @@ export function quantOutlierFindings(inv: Invoice, ctx: AuditContext): AuditFind
 
     if (mad.gt("0.50") && curTotal.gt(med)) {
       const modZ = curTotal.minus(med).mul("0.6745").div(mad);
-      const zThreshold = D("3.5").mul(ctx.config.sensitivityScale);
+      const zThreshold = D(quantOf(ctx.config).madK); // the multiplier chosen in Quant & Audit Controls (2.0 to 4.0, default 3.5)
 
       if (modZ.gte(zThreshold)) {
         const excess = curTotal.minus(med);
@@ -65,6 +81,54 @@ export function quantOutlierFindings(inv: Invoice, ctx: AuditContext): AuditFind
         );
       }
     }
+  }
+
+  // Relative Size Factor. A hint beside the outlier check, so it never adds money of its own.
+  if (prior.length >= 3 && !inv.isCredit) {
+    const second = prior.filter((p) => !p.isCredit).reduce((max, p) => (D(p.total).gt(max) ? D(p.total) : max), D(0));
+    const rsf = curTotal.div(second);
+    if (second.gt(0) && rsf.gte(RSF_LIMIT)) out.push(makeFinding(inv, {
+      ruleId: "price_history", key: "quant-rsf", classification: "REVIEW_NEEDED", severity: "medium",
+      title: `${rsf.toFixed(1)}× the largest earlier bill from ${inv.vendorName}`,
+      explanation: `This bill is ${m(curTotal)}. The largest of the ${prior.length} earlier bills was ${m(second)}. A jump this size is often an extra zero or two charges run together.`,
+      expected: `Closer to ${m(second)}`, actual: m(curTotal), difference: formatMoney(str2(curTotal.minus(second)), inv.currency, { signed: true }),
+      evidence: [`Relative size factor (largest ÷ second largest): ${rsf.toFixed(2)}, flagged from ${RSF_LIMIT}`],
+      confidence: "medium", confidenceReason: "A ratio of the two largest bills from this vendor.",
+      uncertainty: "An annual renewal or a one-off order can be many times a normal bill.",
+      recommendedAction: "Check the decimal point and the quantities before paying.",
+      amountAtRisk: "0.00",
+    }));
+  }
+
+  // Unit price of each line against its own median and MAD. Total usage can swing; the price per unit should not.
+  const earlier = new Map<string, { prices: number[]; allOne: boolean }>();
+  for (const p of prior) if (!p.isCredit) for (const r of ratesOf(p)) {
+    const e = earlier.get(r.key) ?? { prices: [], allOne: true };
+    if (ratesOf(p).some((o) => o.key === r.key && o.price !== r.price)) continue;
+    e.prices.push(r.price); e.allOne &&= r.one; earlier.set(r.key, e);
+  }
+  const tiered = new Set(ratesOf(inv).filter((r, _, all) => all.some((o) => o.key === r.key && o.price !== r.price)).map((r) => r.key));
+  for (const line of inv.isCredit ? [] : inv.lineItems) {
+    if (tiered.has(normalizeDescription(line.description))) continue;
+    const seen = line.kind === "item" ? earlier.get(normalizeDescription(line.description)) : undefined;
+    // Always one unit means the "unit price" is just the amount (a lump sum), which the total checks already judge.
+    if (!seen || seen.prices.length < UNIT_HISTORY || !D(line.quantity).gt(0) || (seen.allOne && D(line.quantity).eq(1))) continue;
+    const history = seen.prices;
+    const base = robustBaseline(history)!, rate = Number(line.unitPrice), z = modifiedZ(rate, base);
+    // A statistically odd but tiny move (under 2%) is not worth anyone's time.
+    if (z < quantOf(ctx.config).madK || rate < base.median * 1.02) continue;
+    const usual = D(base.median.toFixed(6)), extra = D(line.unitPrice).minus(usual).times(line.quantity).toDecimalPlaces(2);
+    out.push(makeFinding(inv, {
+      ruleId: "price_history", key: `quant-unit-mad-${line.id}`, classification: "REVIEW_NEEDED", severity: "medium",
+      title: `Unit price of "${line.description}" is above its usual range`,
+      explanation: `The price per unit is ${line.unitPrice}. Across ${history.length} earlier charges the middle price was ${usual.toString()}, and this one is far outside their normal spread. This holds however much you used.`,
+      expected: `About ${usual.toString()} per unit`, actual: `${line.unitPrice} per unit`, difference: formatMoney(str2(extra), inv.currency, { signed: true }),
+      evidence: [`Line "${line.description}": ${history.length} earlier unit prices, median ${usual.toString()}`, `Modified z-score ${z.toFixed(1)}`],
+      confidence: "medium", confidenceReason: "Median and MAD of this line's own unit prices.",
+      uncertainty: "An agreed price change or a different tier explains some rises.",
+      recommendedAction: "Ask which tariff change was announced, and from what date.",
+      amountAtRisk: withTax(extra, lineTaxFactor(inv, line.taxRate)),
+    }));
   }
 
   // 2. Rolling 7-Day Split-Invoice / Structuring Circumvention
@@ -131,11 +195,20 @@ export function quantOutlierFindings(inv: Invoice, ctx: AuditContext): AuditFind
           confidenceReason: "Nigrini digit-clustering heuristic on non-retail service/fee lines.",
           uncertainty: "Fixed-tier packages can legitimately end in .95 or .99.",
           recommendedAction: "Ask for an itemized breakdown of hours, units, or rate schedule behind this lump-sum charge.",
-          amountAtRisk: withTax(lt, taxFactor(inv, line.taxRate)),
+          amountAtRisk: withTax(lt, lineTaxFactor(inv, line.taxRate)),
         })
       );
       break;
     }
+  }
+
+  // A higher total and higher unit prices on the same bill are one increase seen twice, so only the larger view keeps its money.
+  const whole = out.findIndex((f) => f.id.endsWith("quant-mad-outlier"));
+  if (whole >= 0) {
+    const units = out.filter((f) => f.id.includes("quant-unit-mad-"));
+    const unitSum = units.reduce((a, f) => a.plus(D(f.amountAtRisk)), D(0));
+    if (unitSum.gt(out[whole].amountAtRisk)) out[whole] = { ...out[whole], amountAtRisk: "0.00" };
+    else for (const u of units) out[out.indexOf(u)] = { ...u, amountAtRisk: "0.00" };
   }
 
   return out;

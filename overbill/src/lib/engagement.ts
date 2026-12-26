@@ -70,5 +70,6 @@ export function equivalent(state: AppState, amount: number, currency: Currency):
 
 /** Findings still waiting for a first decision: open, not confirmed, no case yet, not snoozed. */
 export function triageable(state: AppState, f: AuditFinding, snoozed: Record<string, string>, asOf = today()): boolean {
-  return (state.decisions[f.id] ?? "open") === "open" && !state.recovery.some((r) => r.findingId === f.id) && !((snoozed[f.id] ?? "") > asOf);
+  return (state.decisions[f.id] ?? "open") === "open" && !state.recovery.some((r) => r.findingId === f.id) && !((snoozed[f.id] ?? "") > asOf)
+    && !Object.entries(state.triage ?? {}).some(([id, t]) => t.status === "snoozed" && (t.until ?? "") > asOf && f.id.startsWith(`${id}:`));
 }

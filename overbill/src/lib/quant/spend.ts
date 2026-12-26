@@ -19,7 +19,7 @@ const median = (v: number[]) => { const s = [...v].sort((a, b) => a - b), m = s.
  * up to its median month is baseline, anything above is variable usage. Other lines are one-off. Tax, discounts and rounding are "other".
  */
 export function spendBreakdown(invoices: Invoice[], currency: Currency): SpendBreakdown | null {
-  const bills = dedupeCopies(invoices.filter((i) => !i.isCredit && !isSimulated(i) && i.currency === currency && /^\d{4}-\d{2}/.test(i.date))).map((g) => g.invoice);
+  const bills = dedupeCopies(invoices.filter((i) => !i.isCredit && !i.voided && !isSimulated(i) && i.currency === currency && /^\d{4}-\d{2}/.test(i.date))).map((g) => g.invoice);
   const months = [...new Set(bills.map((i) => i.date.slice(0, 7)))].sort();
   if (months.length < SPEND_MIN_MONTHS) return null;
   const lines = new Map<string, Map<string, { amount: number; description: string; invoiceId: string }>>();

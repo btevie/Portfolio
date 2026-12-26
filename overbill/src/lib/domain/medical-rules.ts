@@ -1,4 +1,7 @@
+import { fromInvoice } from "../medical-audit/adapter";
+import { codingChecks } from "../medical-audit/coding";
 import { D, Decimal, formatMoney, str2 } from "../audit/money";
+import { toMinor } from "../engine/minor";
 import { daysBetween, normalizeDescription, normalizeInvoiceNumber, parseISO } from "../audit/normalize";
 import { makeFinding, lineTaxFactor, withTax } from "../audit/rules/util";
 import type { AuditContext, Rule } from "../audit/types";
@@ -31,7 +34,7 @@ export function balanceBilling(inv: Pick<Invoice, "lineItems">, m: MedicalBill |
     if (!e) continue;
     used.add(e.id);
     if (e.allowed === undefined) continue;
-    const billed = D(l.total).times(100).round().toNumber(), allowed = D(e.allowed).times(100).round().toNumber();
+    const billed = Number(toMinor(l.total, "EUR")), allowed = Number(toMinor(e.allowed, "EUR"));
     if (billed > allowed) out.push({ lineId: l.id, label: l.description, billedCents: billed, allowedCents: allowed, excessCents: billed - allowed });
   }
   return out;
@@ -53,6 +56,15 @@ export const medicalRules: Rule = (inv: Invoice, ctx: AuditContext) => {
       uncertainty: "Modifiers, separate visits or your plan's terms can make this correct.", recommendedAction: f.action, amountAtRisk: risk,
     }));
   };
+
+  // Modifier and insurer-statement consistency: a question to ask, never money. Held to the unexpected-fee switch.
+  const { bill, eob } = fromInvoice(inv, ctx.medical);
+  if (!ctx.config.disabledRules.includes("unexpected_fee")) for (const c of codingChecks(bill, eob)) out.push(makeFinding(inv, {
+    ruleId: "unexpected_fee", key: `dom-coding-${c.id}`, classification: "REVIEW_NEEDED", severity: "low", title: c.title, explanation: c.proof.join(" "),
+    expected: "Codes that agree with each other and with the insurer's statement", actual: c.title, difference: "Coding check", evidence: c.proof, confidence: "low",
+    confidenceReason: "Read from the codes printed on the bill and the statement lines you typed.", uncertainty: "Payer rules differ and the statement may be on more than one page.",
+    recommendedAction: "Ask the provider's billing office and your insurer to confirm the coding.",
+  }));
 
   // Balance billing first: the typed allowed amount is the strongest evidence.
   for (const r of balanceBilling(inv, ctx.medical)) {

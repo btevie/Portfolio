@@ -9,11 +9,11 @@ import { sniffFile, validateFile } from "@/lib/extraction/validate";
 import { groupIntoLines } from "@/lib/extraction/pdf-layout";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { relatedLines } from "@/lib/dispute-kit";
-import { Disclosure } from "@/components/ui";
+import { Button, Disclosure } from "@/components/ui";
 
-interface Doc { pages: string[]; rows: Row[] }
+export interface Doc { pages: string[]; rows: Row[] }
 
-async function readPdf(file: File): Promise<Doc> {
+export async function readPdf(file: File): Promise<Doc> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), useSystemFonts: false });
@@ -40,7 +40,7 @@ async function readPdf(file: File): Promise<Doc> {
   } finally { void task.destroy(); }
 }
 
-async function readImage(file: File): Promise<Doc> {
+export async function readImage(file: File): Promise<Doc> {
   const url = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
   const img = new Image(); img.src = url; await img.decode();
   const { createWorker } = await import("tesseract.js");
@@ -57,7 +57,7 @@ async function readImage(file: File): Promise<Doc> {
 /** The original bill beside the parsed lines; hovering or focusing a line outlines it on the document. */
 export function XrayViewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
   return (
-    <Disclosure className="mb-4" title="X-ray view" subtitle="Your bill beside what we read">
+    <Disclosure className="mb-4" title="X-ray view">
       <Viewer inv={inv} findings={findings} />
     </Disclosure>
   );
@@ -68,6 +68,7 @@ function Viewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
   const [doc, setDoc] = useState<{ file: File; doc?: Doc; error?: string } | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!file) return;
     let alive = true;
@@ -84,23 +85,24 @@ function Viewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
 
   async function attach(f: File | undefined) {
     if (!f) return;
-    const error = f.size > MAX_FILE_BYTES || !/\.(pdf|png|jpe?g|webp)$/i.test(f.name) ? "Choose a PDF or image." : validateFile(f) ?? (await sniffFile(f));
+    const error = !/\.(pdf|png|jpe?g|webp)$/i.test(f.name) ? "Choose a PDF, PNG, JPG or WebP file." : f.size > MAX_FILE_BYTES ? `This file is ${Math.ceil(f.size / 1048576)} MB. The limit is ${Math.floor(MAX_FILE_BYTES / 1048576)} MB.` : validateFile(f) ?? (await sniffFile(f));
     if (error) { alert(error); return; }
     keepForSession(inv.id, f); setFile(f);
   }
 
   return (
     <div>
-      <label className="block text-sm"><span className="mb-1 block text-muted-foreground">{file ? file.name : "Attach the original PDF or photo."} It stays in memory for this tab only.</span>
-        <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" className="min-h-11 text-sm" onChange={(e) => attach(e.target.files?.[0])} /></label>
+      <p className="mb-2 text-sm text-muted-foreground">{file ? file.name : "Attach the original PDF or photo."} It stays in memory for this tab only.</p>
+      <Button type="button" size="sm" onClick={() => picker.current?.click()}>{file ? "Choose another file" : "Choose file"}</Button>
+      <input ref={picker} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" className="sr-only" tabIndex={-1} aria-label="Attach the original PDF or photo" onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
       {file && <div className="mt-3 grid gap-4 lg:grid-cols-2">
-        <div className="max-h-[70vh] space-y-2 overflow-auto rounded-lg border bg-muted p-2">
+        <div className="max-h-[70vh] space-y-2 overflow-auto rounded-lg border bg-muted p-3">
           {!current && <p role="status" className="p-4 text-sm">Reading the document…</p>}
           {current?.error && <p role="alert" className="p-4 text-sm text-bad">{current.error}</p>}
           {current?.doc?.pages.map((src, n) => (
             <div key={n} className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt={`Page ${n + 1} of the original bill`} className="w-full bg-white" />
+              <img loading="lazy" decoding="async" src={src} alt={`Page ${n + 1} of the original bill`} className="w-full bg-white" />
               {Object.entries(boxes).filter(([id, b]) => b.page === n + 1 && (flagFor(id) || active === id)).map(([id, b]) => (
                 <div key={id} ref={active === id ? boxRef : undefined} aria-hidden className={cn("pointer-events-none absolute rounded-sm border-2 border-warn", active === id && "bg-warn/20 ring-2 ring-warn")}
                   style={{ left: `${b.x * 100 - 0.5}%`, top: `${b.y * 100 - 0.2}%`, width: `${b.w * 100 + 1}%`, height: `${b.h * 100 + 0.4}%` }} />

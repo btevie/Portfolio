@@ -3,7 +3,7 @@
 import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useCan } from "@/lib/license";
+import { useCan } from "@/lib/license-store";
 import { UpgradeCard } from "@/components/upgrade";
 import { ChevronLeft, CircleCheck, Landmark, TriangleAlert } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
@@ -12,12 +12,19 @@ import {
   applyCorrections, CONVENTION_LABEL, findDuplicatePayments, parseStatement, STRENGTH_LABEL,
   type DuplicatePayment, type ParsedStatement, type SignConvention,
 } from "@/lib/payments/match";
-import { headerNames, presetFor, rememberConvention, rememberedConvention, savePreset, type StatementColumns, type StatementPreset } from "@/lib/payments/presets";
+import { guessColumns, headerNames, presetFor, rememberConvention, rememberedConvention, savePreset, type StatementColumns, type StatementPreset } from "@/lib/payments/presets";
+import { findSplitSettlements } from "@/lib/payments/settle";
 import { findSubscriptions } from "@/lib/payments/subscriptions";
 import { fmtDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Button, fieldClass, Pill } from "@/components/ui";
+import { ContinueFromData } from "@/components/continue-on";
 import { Textarea } from "@/components/ui/textarea";
+import { loadTemplates, normalizeWithTemplate } from "@/lib/pro/csv-templates";
+import { takeStatement } from "@/lib/ingest/statement-handoff";
+import { expandBundle } from "@/lib/ingest/expand";
+import { looksLikeMt940 } from "@/lib/ingest/bank-formats";
+import { looksLikeOfx, looksLikeQif } from "@/lib/ingest/statements";
 import { FileDropzone } from "@/components/ui/file-dropzone";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -29,10 +36,10 @@ const COLUMN_FIELDS = [["date", "Date", true], ["description", "Description", tr
 function ColumnPreset({ text, preset, onSaved }: { text: string; preset?: StatementPreset; onSaved: () => void }) {
   const heads = headerNames(text);
   const [name, setName] = useState(preset?.name ?? "");
-  const [cols, setCols] = useState<Partial<StatementColumns>>(preset?.columns ?? {});
+  const [cols, setCols] = useState<Partial<StatementColumns>>(() => preset?.columns ?? guessColumns(heads));
   if (heads.length < 3) return null;
   return (
-    <details className="mt-3 rounded-xl bg-card p-4 ring-1 ring-border">
+    <details className="mt-4 rounded-xl bg-card p-4 ring-1 ring-border">
       <summary className="min-h-11 cursor-pointer text-sm font-medium">{preset ? `Columns: using your "${preset.name}" preset` : "Columns wrong? Save a preset for this bank"}</summary>
       <form className="grid gap-2 text-sm sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (cols.date && cols.description && cols.amount) { savePreset(text, { name: name.trim().slice(0, 40) || "My bank", columns: cols as StatementColumns }); onSaved(); } }}>
         <label className="grid gap-1">Preset name<input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="My bank" /></label>
@@ -55,6 +62,8 @@ export function PaymentsCheck() {
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [convention, setConvention] = useState<SignConvention | undefined>();
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [reading, setReading] = useState(false);
   const [tracked, setTracked] = useState<Set<string>>(new Set());
   const [dismissed, setDismissed] = useState<Set<string>>(loadDismissed);
   useEffect(() => saveDismissed(dismissed), [dismissed]);
@@ -82,24 +91,46 @@ export function PaymentsCheck() {
     return () => window.removeEventListener("paste", onPaste);
   }, []);
 
+  // A statement dropped in the upload flow (bank file, or a sheet that is really a statement) arrives here, ready to check.
+  useEffect(() => { const h = takeStatement(); if (h) queueMicrotask(() => loadText(h.csv, h.name)); }, []);
+
   const [presetRev, setPresetRev] = useState(0);
   const preset = useMemo(() => { void presetRev; return file ? presetFor(file.text) : undefined; }, [file, presetRev]);
   const parsed: ParsedStatement | null = useMemo(() => (file ? parseStatement(file.text, { convention, columns: preset?.columns }) : null), [file, convention, preset]);
   const dups = useMemo(() => (parsed && !parsed.error && !parsed.ambiguous ? findDuplicatePayments(parsed.txs, state.invoices) : []), [parsed, state.invoices]);
   const { shown, dismissed: hidden } = useMemo(() => applyCorrections(dups, { dismissed, removed, relinked }), [dups, dismissed, removed, relinked]);
 
+  const splits = useMemo(() => (parsed && !parsed.error && !parsed.ambiguous ? findSplitSettlements(parsed.txs, state.invoices) : []), [parsed, state.invoices]);
   const subs = useMemo(() => (parsed && !parsed.error && !parsed.ambiguous ? findSubscriptions(parsed.txs) : []), [parsed]);
 
   const upload = useRef(0); // the newest selection wins: a slow read of an earlier file must not replace it
   async function onFiles(files: File[]) {
     const f = files[0];
     const mine = ++upload.current;
-    setError(""); setFile(null); setConvention(undefined); setTracked(new Set()); setRemoved(new Set()); setRelinked(new Map());
+    setReading(false); setError(""); setNote(""); setFile(null); setConvention(undefined); setTracked(new Set()); setRemoved(new Set()); setRelinked(new Map());
     if (!f) return;
-    if (!/\.(csv|txt)$/i.test(f.name)) return setError("Please choose a .csv file exported from your bank or card provider.");
+    // Bank files (ofx, qbo, qif, camt xml, mt940) and spreadsheets are read on this device into the same rows.
+    if (!/\.(csv|txt|tsv|ofx|qbo|qif|xml|sta|mt940|940|xlsx|xlsm|xls|ods)$/i.test(f.name)) return setError("Please choose a bank or card export: CSV, Excel, OFX, QBO, QIF, camt XML or MT940.");
     if (f.size > MAX_BYTES) return setError("That file is larger than 5 MB. Export a shorter date range.");
-    const text = await f.text();
-    if (mine === upload.current) { setFile({ name: f.name, text }); setConvention(rememberedConvention(text)); }
+    setReading(true);
+    try {
+      let text = await f.text(), sheetNote = "";
+      const bankText = /\.txt$/i.test(f.name) && (looksLikeMt940(text) || looksLikeOfx(text) || looksLikeQif(text)); // a bank file saved as .txt
+      if (bankText || !/\.(csv|txt)$/i.test(f.name)) { // other formats are opened on this device first
+        const x = await expandBundle([f], { parse: async () => { throw new Error("n/a"); } });
+        const isXml = /\.xml$/i.test(f.name); // an XML that is not a bank statement (an e-invoice) is not rows of payments
+        const st = x.statements[0] ?? (!isXml && x.files[0] ? { csv: await x.files[0].text() } : null);
+        if (!st) { if (mine === upload.current) setError(x.rejected[0]?.reason ?? "No rows of transactions were found in that file."); return; }
+        text = st.csv;
+        const sheets = x.statements.length || x.files.length;
+        sheetNote = x.notes.map((n) => ` ${n}`).join("");
+        if (sheets > 1) sheetNote += ` This file has ${sheets} sheets of transactions; only the first was read. Export the others separately and check them one by one.`;
+      }
+      const saved = normalizeWithTemplate(text, loadTemplates()); // a layout saved on the Books page reads this file exactly
+      if (saved) text = saved.csv;
+      if (mine === upload.current) { setFile({ name: f.name, text }); setConvention(saved ? "negative-out" : rememberedConvention(text)); setNote((saved ? `Read with your saved layout “${saved.template.name}”${saved.skipped ? `. ${saved.skipped} row${saved.skipped === 1 ? "" : "s"} could not be read and were left out` : ""}.` : "") + sheetNote); }
+    } catch { if (mine === upload.current) setError("That file could not be read. Try exporting it again."); }
+    finally { if (mine === upload.current) setReading(false); }
   }
 
   const set = <T,>(setter: (fn: (p: T) => T) => void, fn: (p: T) => T) => setter(fn);
@@ -129,17 +160,18 @@ export function PaymentsCheck() {
         <p className="mt-1 text-sm text-muted-foreground">Drop a bank or card statement (CSV). Overbill compares it with your invoices to suggest payments that may have been made more than once. The file is read on this device and never uploaded or saved.</p>
       </header>
 
-      <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional, or press Ctrl/Cmd+V to paste rows, up to 5 MB" />
-      <details className="mt-3 rounded-xl bg-card p-4 ring-1 ring-border">
+      <FileDropzone onFiles={(f) => { setFromClipboard(false); void onFiles(f); }} accept=".csv,.txt,.tsv,.ofx,.qbo,.qif,.xml,.sta,.mt940,.940,.xlsx,.xlsm,.xls,.ods" inputLabel="Choose bank statement" label="Drop your statement here, or paste it" hint="Any CSV from your bank or card, headers optional, or press Ctrl/Cmd+V to paste rows, up to 5 MB" />
+      <details className="mt-4 rounded-xl bg-card p-4 ring-1 ring-border">
         <summary className="min-h-11 cursor-pointer text-sm font-medium">Or paste rows from your bank’s website or a spreadsheet</summary>
         <label htmlFor="stmt-paste" className="sr-only">Statement rows</label>
         <Textarea id="stmt-paste" rows={6} value={pasteText} onChange={(e) => setPasteText(e.target.value)} placeholder={"03/11/2026   NORTHWIND HOSTING NW-47   -166.98\n10/11/2026   NORTHWIND HOSTING NW-47   -166.98"} className="mt-2 text-sm" />
         <div className="mt-2 flex justify-end"><Button variant="primary" disabled={!pasteText.trim()} onClick={() => { setFromClipboard(false); loadText(pasteText); }}>Check pasted rows</Button></div>
-        <p className="mt-2 text-xs text-muted-foreground">Dates, amounts and descriptions are found automatically, with or without a header row. Nothing leaves this device.</p>
       </details>
       {fromClipboard && file && <p role="status" className="mt-2 inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-xs">Pasted from clipboard</p>}
-      {error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}
-      {parsed?.error && <p role="alert" className="mt-3 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{parsed.error}</p>}
+      {reading && <p role="status" className="mt-3 animate-pulse rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">Reading the statement…</p>}
+      {note && <p role="status" className="mt-4 rounded-xl bg-muted px-4 py-3 text-sm">{note}</p>}
+      {error && <p role="alert" className="mt-4 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{error}</p>}
+      {parsed?.error && <p role="alert" className="mt-4 rounded-xl bg-bad-bg px-4 py-3 text-sm text-bad">{parsed.error}</p>}
 
       {file && <ColumnPreset key={`${file.name}-${presetRev}`} text={file.text} preset={preset} onSaved={() => { setConvention(rememberedConvention(file.text)); setRemoved(new Set()); setRelinked(new Map()); setPresetRev((n) => n + 1); }} />}
 
@@ -166,6 +198,22 @@ export function PaymentsCheck() {
             <p className="mt-1 text-xs">Statement currency isn’t read: amounts are compared with invoice totals as written, so check the currency matches.</p>
           </div>
 
+          {splits.length > 0 && (
+            <div className="rounded-xl bg-card p-4 ring-1 ring-border" data-testid="split-settlements">
+              <h2 className="text-base font-semibold">Bills paid in parts or together ({splits.length})</h2>
+              <p className="mt-1 text-xs text-muted-foreground">These amounts add up exactly. It is a suggestion: nothing is marked paid.</p>
+              <ul className="mt-2 divide-y divide-line text-sm">
+                {splits.map((s) => (
+                  <li key={s.txs.map((t) => t.line).join("-")} className="py-2">
+                    <p className="font-medium">{s.vendorName}: {s.kind === "parts" ? `${s.txs.length} payments make up one bill` : `one payment covers ${s.bills.length} bills`}</p>
+                    <p className="text-muted-foreground">{s.txs.map((t) => `${formatMoney(t.amount, s.currency as never)} on ${fmtDate(t.date)}`).join(" + ")}</p>
+                    <p>{s.bills.map((b, i) => <span key={b.id}>{i > 0 && ", "}<Link href={`/invoices/${b.id}`} className="font-semibold text-primary hover:underline">{b.number}</Link> ({formatMoney(b.total, b.currency)})</span>)}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {subs.length > 0 && (
             <div className="rounded-xl bg-card p-4 ring-1 ring-border" data-testid="subscription-leaks">
               <h2 className="text-base font-semibold">Recurring charges ({subs.length})</h2>
@@ -182,7 +230,7 @@ export function PaymentsCheck() {
           )}
 
           {shown.length === 0 ? (
-            <div className="flex items-start gap-2 rounded-xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line"><CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /><p className="text-sm font-medium">No possible double payments found. That only covers payments that name a vendor or invoice number we have on file, so it isn’t proof nothing was paid twice.</p></div>
+            <div className="space-y-3"><div className="flex items-start gap-2 rounded-xl bg-ok-bg px-4 py-3 text-ok ring-1 ring-ok-line"><CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden /><p className="text-sm font-medium">No possible double payments found. That only covers payments that name a vendor or invoice number we have on file, so it isn’t proof nothing was paid twice.</p></div><ContinueFromData ctx={{ skip: ["/payments"] }} className="max-w-none" /></div>
           ) : shown.map((d) => (
             <article key={d.id} className="rounded-xl bg-card p-4 ring-1 ring-border">
               <div className="flex flex-wrap items-center gap-2"><Pill tone={TONE[d.strength]}>{STRENGTH_LABEL[d.strength]}</Pill><span className="text-xs text-muted-foreground">Suggestion, not confirmed</span></div>

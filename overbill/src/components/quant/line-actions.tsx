@@ -19,19 +19,20 @@ export function LineActions({ inv, findings }: { inv: Invoice; findings: AuditFi
   }
   return (
     <Card className="mb-4">
-      <SectionHeader title="Decide per line" description="Dispute opens a case. Removing the mark keeps the case." />
+      <div className="[&>div]:justify-center">
+        <SectionHeader title="Decide per line" description="Dispute opens a case. Removing the mark keeps the case." />
+      </div>
       <ul className="divide-y divide-line">
         {inv.lineItems.slice(0, 60).map((l) => (
-          <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-sm">
-            <span className="min-w-0 flex-1 truncate">{l.description}</span>
-            <span className="tabular-nums">{formatMoney(l.total, inv.currency)}</span>
+          <li key={l.id} className="flex flex-col items-center gap-2 px-5 py-3 text-center text-sm">
+            <span className="max-w-full break-words">{l.description} · <span className="tabular-nums font-medium">{formatMoney(l.total, inv.currency)}</span></span>
             <span role="group" aria-label={`Decision for ${l.description}`} className="flex gap-1">
               {CHOICES.map(([id, label]) => <Button key={id} size="sm" variant={l.action === id ? "primary" : "secondary"} aria-pressed={l.action === id} onClick={() => choose(l, id)}>{label}</Button>)}
             </span>
           </li>
         ))}
       </ul>
-      {inv.lineItems.length > 60 && <p className="px-5 py-3 text-xs text-muted-foreground">First 60 lines shown.</p>}
+      {inv.lineItems.length > 60 && <p className="px-5 py-3 text-center text-xs text-muted-foreground">First 60 lines shown.</p>}
     </Card>
   );
 }

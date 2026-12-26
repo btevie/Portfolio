@@ -23,6 +23,7 @@ test("bill patterns and dispute outcomes break down, and ⌘K leaves a text box 
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByRole("dialog", { name: "Command palette" })).toHaveCount(0);
   await open(page, "/disputes");
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: /How disputes turn out/ }).click();
   await page.getByTestId("dispute-outcomes").getByRole("button", { name: "By finding type" }).click();
   await expect(page.getByTestId("dispute-outcomes").getByRole("rowheader", { name: /Added by hand/ })).toBeVisible();

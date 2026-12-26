@@ -1,27 +1,30 @@
 "use client";
+import { useBusinessTools } from "@/lib/prefs";
+import { stillClaimed } from "@/lib/recovery";
+import { useAudited } from "@/lib/data/hooks";
 import { DisputeOutcomes } from "@/components/insights-panels";
 import { downloadBlob, openBlobInTab } from "@/lib/download";
 import { SavingsCard } from "@/components/savings-card";
 import { WinsReport } from "@/components/wins-report";
+import { YearCatches } from "@/components/year-catches";
 import { SelectMenu } from "@/components/ui/select-menu";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, Check, ChevronLeft, ChevronRight, Clock3, MessageCircle, PiggyBank, RotateCcw, type LucideIcon } from "lucide-react";
 import { D, formatMoney, isValidDecimal } from "@/lib/audit/money";
-import { daysBetween, parseISO } from "@/lib/audit/normalize";
 import { pendingCreditNote, recoveryStats, today } from "@/lib/data/selectors";
 import { Textarea } from "@/components/ui/textarea";
 import { CaseDetail } from "@/components/recovery-case";
 import { nextAction, caseAging, caseFigures } from "@/lib/recovery";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { actions, useAppState } from "@/lib/data/store";
+import { ClawbackWatch } from "@/components/dispute-outcome-panel";
+import { CaseChainPanel } from "@/components/odds/case-chain-panel";
 import { cn } from "@/lib/cn";
-import { loopStage, pendingWithVendor } from "@/lib/loop";
-import { LoopSteps } from "@/components/loop-steps";
 import { AnimatePresence, motion } from "framer-motion";
 import { fmtDate } from "@/lib/format";
 import { VendorMark } from "@/components/vendor-mark";
-import { Rise } from "@/components/ui/rise";
 import { CountUpMoney } from "@/components/count-up";
 import { CycleAnalytics } from "@/components/quant/deep-analysis";
 import type { RecoveryRecord, RecoveryStatus } from "@/lib/types";
@@ -34,6 +37,31 @@ import { followUpState } from "@/lib/follow-up";
 import { amountOrRaw } from "@/lib/parse-guards";
 import { usePrinting } from "@/lib/print";
 import { Button, Card, Disclosure, EmptyState, Field, fieldClass, LinkButton, Modal, SPRING } from "@/components/ui";
+import { ContinueOn } from "@/components/continue-on";
+import { CREDIT_WAIT_NUDGE, creditWaits } from "@/lib/dispute-credit-wait";
+
+/** Credits and refunds the vendor promised and has not delivered, oldest first. Shows nothing until there is one. */
+function CreditWaitList({ records }: { records: RecoveryRecord[] }) {
+  const day = today();
+  const waits = useMemo(() => creditWaits(records, day), [records, day]);
+  if (!waits.length) return null;
+  const aged = waits.filter((w) => w.band !== "waiting").length;
+  return (
+    <Disclosure className="mb-4 ring-1 ring-line" title={`Waiting on a credit or refund (${waits.length})`} subtitle={aged ? `${aged} promised more than ${CREDIT_WAIT_NUDGE} days ago` : "Promised, not received yet"} defaultOpen={aged > 0}>
+      <ul data-testid="credit-waits" className="divide-y divide-border/60 text-sm">
+        {waits.map((w) => (
+          <li key={w.id}>
+            <Link href={`/disputes?case=${w.id}`} className="group block py-3 first:pt-0">
+              <span className="flex items-baseline justify-between gap-3"><span className="min-w-0 break-words font-medium group-hover:underline">{w.vendorName}</span><span className="num shrink-0 font-semibold">{formatMoney(w.owed, w.currency)}</span></span>
+              <span className="mt-0.5 block text-muted-foreground">{w.title}</span>
+              <span className={cn("mt-0.5 block text-xs", w.band === "overdue" ? "font-medium text-bad" : w.band === "aging" ? "font-medium text-warn" : "text-muted-foreground")}>{w.days} day{w.days === 1 ? "" : "s"} since the promise</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Disclosure>
+  );
+}
 
 /** One click to the next stage. */
 const NEXT: Partial<Record<RecoveryStatus, { to: RecoveryStatus; label: string }>> = {
@@ -52,27 +80,22 @@ const STATE: Record<Exclude<RecoveryStatus, "dismissed">, { label: string; Icon:
   recovered: { label: "Dispute resolved", Icon: Check, badge: "bg-primary text-primary-foreground" },
 };
 
-const FILTERS = [{ value: "all", label: "All", tile: "Disputes" }, { value: "pending", label: "Pending", tile: "Pending" }, { value: "resolved", label: "Resolved", tile: "Resolved" }] as const;
+const FILTERS = [{ value: "all", label: "All", tile: "Disputes" }, { value: "pending", label: "Open", tile: "Open" }, { value: "resolved", label: "Resolved", tile: "Resolved" }] as const;
 type Filter = (typeof FILTERS)[number]["value"];
 
-const ago = (iso: string) => {
-  const d = daysBetween(parseISO(iso) ?? 0, parseISO(today()) ?? 0);
-  return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
-};
-
-const WIDE = "(min-width: 1024px)";
-const watchWide = (cb: () => void) => { const q = window.matchMedia(WIDE); q.addEventListener("change", cb); return () => q.removeEventListener("change", cb); };
-const PER_PAGE = [{ value: "5", label: "5 per page" }, { value: "10", label: "10 per page" }, { value: "all", label: "Show all" }];
+const PAGE_SIZE = 6;
 
 export function Recovery() {
+  const business = useBusinessTools();
   const state = useAppState();
   const cur = state.settings.currency;
-  const stats = useMemo(() => recoveryStats(state.recovery, cur), [state.recovery, cur]);
+  const stats = useMemo(() => recoveryStats(state.recovery, cur, state), [state, cur]);
   function openReport(redact: boolean) {
     openBlobInTab(savingsReportHtml(state, auditAll(state), { redact }));
   }
   // Flagged money that has no case behind it: without this, the figures read zero next to a bill showing a possible overcharge.
-  const unfiled = useMemo(() => stakeSplit(state, auditAll(state)).filter((t) => t.noCase.gt(0)), [state]);
+  const { audits: liveAudits } = useAudited();
+  const unfiled = useMemo(() => stakeSplit(state, liveAudits).filter((t) => t.noCase.gt(0)), [state, liveAudits]);
   const [adding, setAdding] = useState(false);
   const sp = useSearchParams();
   const [openId, setOpenId] = useState<string | null>(sp.get("case")); // /recovery?case=<id> opens that case (linked from the invoice finding)
@@ -94,49 +117,34 @@ export function Recovery() {
     { id: "dismiss", label: "Dismiss cases", count: toDismiss.length, confirm: `${cases(toDismiss.length)} will be dismissed. Cases with promised or received money are left alone.`, run: () => { actions.bulkMoveCases(toDismiss, "dismissed"); sel.clear(); } },
     { id: "export", label: "Export CSV", count: picked.length, run: () => downloadBlob(casesCsv(picked), "overbill-disputes.csv", "text/csv") },
   ];
-  // On a laptop the history is paged, so it stays level with the figures beside it. A phone just scrolls.
-  const wide = useSyncExternalStore(watchWide, () => window.matchMedia(WIDE).matches, () => false);
-  const [perPage, setPerPage] = useState("5");
+  // Keep the dispute list to eight cases per page on every screen size.
   const [page, setPage] = useState(1);
-  const size = printing || !wide || perPage === "all" ? Math.max(matched.length, 1) : Number(perPage);
+  const size = printing ? Math.max(matched.length, 1) : PAGE_SIZE;
   const pages = Math.max(1, Math.ceil(matched.length / size));
   const at = Math.min(page, pages);
   const list = matched.slice((at - 1) * size, at * size);
   const show = (f: Filter) => { setFilter(f); setLateOnly(false); setPage(1); };
-  const otherCur = open.filter((r) => r.currency !== cur);
+  const otherCur = open.filter((r) => r.currency !== cur && r.status !== "recovered");
   const money = (v: { toFixed: (n: number) => string }) => formatMoney(v.toFixed(2), cur);
-  const held = pendingWithVendor(state.recovery, state.invoices, cur);
 
   return (
     <div className="mx-auto max-w-xl lg:max-w-none">
-      <Rise className="mb-5">
+      <div className="mb-4 flex min-h-11 items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Disputes</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Manage your disputed charges.</p>
-      </Rise>
+        <div className="hidden lg:block"><Button variant="primary" className={state.recovery.length === 0 ? undefined : "bg-selected text-background hover:bg-selected/90"} onClick={() => setAdding(true)}>Make a dispute</Button></div>
+      </div>
 
-      <div className="grid grid-cols-1 gap-3">
-        <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
-          <div role="group" aria-label="Dispute counts" className={cn("grid grid-cols-3 gap-1 rounded-[1.5rem] bg-muted p-1.5", state.recovery.length === 0 && "lg:col-span-2")}>
-            {([FILTERS[0], FILTERS[2], FILTERS[1]] as const).map((f) => (
-              <motion.button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => show(f.value)} whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }}
-                initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING}
-                className={cn("relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[1.15rem] py-4 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter !== f.value && "hover:bg-card/60")}>
-                {filter === f.value && <motion.span layoutId="case-tile" aria-hidden className="absolute inset-0 rounded-[1.15rem] bg-card shadow-xs" transition={SPRING} />}
-                <span className="num relative font-heading text-4xl leading-none font-medium">{groups[f.value].length}</span>
-                <span className="relative text-sm text-muted-foreground">{f.tile}</span>
-              </motion.button>
-            ))}
-          </div>
-
+      <ClawbackWatch />
+      <div className="grid grid-cols-1 gap-4">
+        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
           {state.recovery.length > 0 && (
-            <motion.div role="region" aria-label="Recovery figures" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.08 }} className="flex flex-col justify-between rounded-xl bg-card p-4">
+            <div role="region" aria-label="Recovery figures" className="flex flex-col justify-between rounded-xl bg-card p-4 lg:col-span-2">
               <dl className="grid grid-cols-2 gap-4">
-                <div><dt className="text-xs text-muted-foreground">Money received</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold text-ok"><CountUpMoney value={stats.recovered.toFixed(2)} currency={cur} /></dd></div>
-                <div><dt className="text-xs text-muted-foreground">Potential savings. Not money in hand</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold"><CountUpMoney value={stats.potential.toFixed(2)} currency={cur} /></dd></div>
+                <div><dt className="text-xs text-muted-foreground">Money back</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold text-ok"><CountUpMoney value={stats.recovered.toFixed(2)} currency={cur} /></dd></div>
+                <div><dt className="text-xs text-muted-foreground">Still to get. Not money in hand</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold"><CountUpMoney value={stats.potential.toFixed(2)} currency={cur} /></dd></div>
               </dl>
-              {held.gt(0) && <p className="num mt-3 text-sm font-semibold">{money(held)} of your money pending recovery</p>}
               <details className="mt-2 border-t border-border">
-                <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">Breakdown and reports</summary>
+                <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">More details</summary>
               <dl aria-label="Potential savings by stage" className="mt-3 space-y-1 text-xs">
                 {([["Not raised with the vendor yet", stats.notRaised], ["Disputed with the vendor", stats.disputed], ["Credit promised, not received", stats.promisedOutstanding]] as const).map(([label, v]) => <div key={label} className="flex justify-between gap-3"><dt className="text-muted-foreground">{label}</dt><dd className="num font-medium">{money(v)}</dd></div>)}
               </dl>
@@ -151,41 +159,32 @@ export function Recovery() {
                 <button type="button" onClick={() => openReport(true)} title="Vendor names and case titles are hidden" className="min-h-11 cursor-pointer text-sm font-semibold text-primary">Share-safe report</button>
               </div>
               </details>
-            </motion.div>
+            </div>
           )}
 
           {unfiled.length > 0 && (
-            <motion.div role="note" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.14 }} className="flex items-center gap-3 rounded-xl bg-card p-4 lg:col-span-2" data-testid="unfiled-note">
+            <div role="note" className="flex items-center gap-3 rounded-xl bg-card p-4 lg:col-span-2" data-testid="unfiled-note">
               <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-hero text-hero-foreground"><AlertCircle className="size-5" /></span>
-              <p className="min-w-0 flex-1 text-sm"><span className="num block font-heading text-lg font-semibold">{unfiled.map((t) => formatMoney(t.noCase.toFixed(2), t.currency)).join(", ")}</span><span className="text-muted-foreground">Possible overcharges with no case yet.</span></p>
+              <p className="min-w-0 flex-1 text-sm"><span className="num block font-heading text-lg font-semibold">{unfiled.map((t) => formatMoney(t.noCase.toFixed(2), t.currency)).join(", ")}</span><span className="text-muted-foreground">Not disputed yet.</span></p>
               <LinkButton href="/invoices?status=attention" size="sm">Review<span className="sr-only"> those bills</span></LinkButton>
-            </motion.div>
+            </div>
           )}
 
           {otherCur.length > 0 && (
             <p role="note" className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground lg:col-span-2">
-              {otherCur.length} open case{otherCur.length === 1 ? " is" : "s are"} in other currencies, so {otherCur.length === 1 ? "it isn't" : "they aren't"} in the {cur} totals: {[...new Set(otherCur.map((r) => r.currency))].map((c) => `${formatMoney(otherCur.filter((r) => r.currency === c).reduce((t, r) => t.plus(D(r.amount)), D(0)), c)}`).join(", ")}. Overbill never converts currencies.
+              {otherCur.length} open case{otherCur.length === 1 ? " is" : "s are"} in other currencies, so {otherCur.length === 1 ? "it isn't" : "they aren't"} in the {cur} totals: {[...new Set(otherCur.map((r) => r.currency))].map((c) => `${formatMoney(otherCur.filter((r) => r.currency === c).reduce((t, r) => t.plus(stillClaimed(r).left), D(0)), c)}`).join(", ")}. Overbill never converts currencies.
             </p>
           )}
         </div>
 
-        <Rise i={3} className="empty:hidden"><CycleAnalytics /></Rise>
-
-        <motion.section aria-labelledby="history-h" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING, delay: 0.22 }} className="mt-2 min-w-0">
-          <div className="flex min-h-11 items-center justify-between gap-3">
-            <h2 id="history-h" className="text-lg font-semibold">Dispute history</h2>
-            <div className="hidden items-center gap-2 lg:flex">
-              {matched.length > 5 && <SelectMenu label="Disputes per page" className="w-40" value={perPage} onChange={(v) => { setPerPage(v); setPage(1); }} options={PER_PAGE} />}
-              <Button variant="primary" className="bg-selected text-background hover:bg-selected/90" onClick={() => setAdding(true)}>Make a dispute</Button>
-            </div>
-          </div>
+        <section aria-label="Dispute history" className="min-w-0">
           <div className="mt-2 flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Filter disputes" className="flex gap-2">
             {FILTERS.map((f) => (
-              <motion.button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => show(f.value)} whileTap={{ scale: 0.94 }}
-                className={cn("relative min-h-11 min-w-20 cursor-pointer rounded-full px-5 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter === f.value ? "text-background" : "bg-card hover:bg-muted")}>
+              <motion.button key={f.value} type="button" aria-pressed={filter === f.value} aria-description={`${groups[f.value].length} disputes`} onClick={() => show(f.value)} whileTap={{ scale: 0.94 }}
+                className={cn("relative min-h-11 min-w-20 cursor-pointer rounded-full px-5 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter === f.value ? "text-btn-ink" : "bg-card hover:bg-muted")}>
                 {filter === f.value && <motion.span layoutId="case-filter" aria-hidden className="absolute inset-0 rounded-full bg-selected" transition={SPRING} />}
-                <span className="relative">{f.label}</span></motion.button>
+                <span className="relative">{f.label}<span aria-hidden className="num ml-1.5 font-normal opacity-70">{groups[f.value].length}</span></span></motion.button>
             ))}
           </div>
           {state.recovery.length > 0 && (
@@ -199,13 +198,13 @@ export function Recovery() {
           {sel.on && <BulkBar selected={picked.length} total={matched.length} onAll={sel.all} onClear={sel.clear} actions={bulkActions} />}
 
           {state.recovery.length === 0 ? (
-            <Card className="mt-3"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<LinkButton href="/invoices/new" variant="primary">Check an invoice</LinkButton>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
+            <Card className="mt-4"><EmptyState compact icon={PiggyBank} title="Nothing to recover yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>When a bill looks wrong, make a dispute and follow it here until the money is back.</EmptyState></Card>
           ) : list.length === 0 ? (
-            <p className="mt-3 rounded-xl bg-card px-4 py-8 text-center text-sm text-muted-foreground">{lateOnly ? "No overdue follow-ups here." : `No ${filter === "resolved" ? "resolved" : "pending"} disputes.`}</p>
+            <div className="mt-3 space-y-3 rounded-xl bg-card px-4 py-6"><p className="text-center text-sm text-muted-foreground">{lateOnly ? "No overdue follow-ups here." : `No ${filter === "resolved" ? "resolved" : "open"} disputes.`}</p><ContinueOn bare title="Try this instead" steps={[...(lateOnly ? [{ id: "all-open", label: "Show every case in this list", count: groups[filter].length, onClick: () => setLateOnly(false) }] : []), ...(filter !== "all" && groups.all.length ? [{ id: "all", label: "Show all disputes", count: groups.all.length, onClick: () => show("all") }] : []), ...(filter === "resolved" && groups.pending.length ? [{ id: "pending", label: "See your open disputes", count: groups.pending.length, onClick: () => show("pending") }] : []), ...(filter === "pending" && groups.resolved.length ? [{ id: "resolved", label: "Look back at closed cases", count: groups.resolved.length, onClick: () => show("resolved") }] : []), { id: "upload", label: "Check another bill", href: "/invoices/new" }].slice(0, 3)} /></div>
           ) : (
-            <div className="mt-3 rounded-xl bg-card px-4">
+            <div className="mt-4 rounded-xl bg-card px-4">
               <ul aria-label="Cases" className="divide-y divide-border">
-                <AnimatePresence mode="popLayout">{list.map((r, n) => <CaseRow key={r.id} i={n} r={r} onOpen={() => setOpenId(r.id)} select={sel.on ? <RowCheck checked={sel.ids.has(r.id)} onChange={() => sel.toggle(r.id)} label={`Select case ${r.title}`} /> : null} />)}</AnimatePresence>
+                <AnimatePresence mode="popLayout" initial={false}>{list.map((r) => <CaseRow key={r.id} r={r} onOpen={() => setOpenId(r.id)} select={sel.on ? <RowCheck checked={sel.ids.has(r.id)} onChange={() => sel.toggle(r.id)} label={`Select case ${r.title}`} /> : null} />)}</AnimatePresence>
               </ul>
               {pages > 1 && (
                 <nav aria-label="History pages" className="flex items-center justify-between gap-3 border-t border-border py-2">
@@ -223,13 +222,13 @@ export function Recovery() {
           )}
 
           {dismissed.length > 0 && (
-            <Disclosure className="mt-3" title="Dismissed" subtitle="Cases that turned out to be fine" aside={<span className="num text-sm text-muted-foreground">{dismissed.length}</span>}>
+            <Disclosure className="mt-4" title="Dismissed" aside={<span className="num text-sm text-muted-foreground">{dismissed.length}</span>}>
               <ul className="divide-y divide-line">
                 {dismissed.map((r) => (
                   <li key={r.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                     <button type="button" onClick={() => setOpenId(r.id)} className="min-w-0 cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      <span className="block truncate text-sm font-medium">{r.title}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{r.vendorName}, {formatMoney(r.amount, r.currency)}</span>
+                      <span className="block break-words text-sm font-medium">{r.title}</span>
+                      <span className="num block truncate text-xs text-muted-foreground">{r.vendorName}, {formatMoney(r.amount, r.currency)}</span>
                     </button>
                     <Button size="sm" onClick={() => actions.updateRecovery(r.id, { status: "flagged" })}><RotateCcw className="size-3.5" aria-hidden />Reopen</Button>
                   </li>
@@ -239,14 +238,25 @@ export function Recovery() {
           )}
 
           <div className="mt-4 lg:hidden"><MakeButton onClick={() => setAdding(true)} /></div>
-        </motion.section>
+        </section>
 
-        <div className="empty:hidden [&>section]:mb-0"><SavingsCard /></div>
-        <div className="empty:hidden"><WinsReport /></div>
-        <div className="empty:hidden"><DisputeOutcomes /></div>
+        {(state.recovery.length > 0 || business || Object.values(liveAudits).some((a) => a.findings.length > 0)) && (
+          <Disclosure title="More">
+            <div className="space-y-4">
+              {business && <p className="text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check quotes and statements</Link></p>}
+              <CreditWaitList records={state.recovery} />
+              <CaseChainPanel />
+              <CycleAnalytics />
+              <SavingsCard />
+              <YearCatches />
+              <WinsReport />
+              <DisputeOutcomes />
+            </div>
+          </Disclosure>
+        )}
       </div>
 
-      <CaseSheet id={openId} onClose={() => setOpenId(null)} />
+      <CaseSheet id={openId} onOpen={setOpenId} onClose={() => setOpenId(null)} />
       <Modal open={adding} onClose={() => setAdding(false)} title="Make a dispute"><AddForm onDone={() => setAdding(false)} /></Modal>
     </div>
   );
@@ -257,7 +267,7 @@ function MakeButton({ onClick }: { onClick: () => void }) {
 }
 
 /** One dispute: vendor mark with a status badge, who and what, amount and when. The next step sits right under it. */
-function CaseRow({ r, i = 0, onOpen, select }: { r: RecoveryRecord; i?: number; onOpen: () => void; select?: React.ReactNode }) {
+function CaseRow({ r, onOpen, select }: { r: RecoveryRecord; onOpen: () => void; select?: React.ReactNode }) {
   const follow = followUpState(r, today());
   const status = r.status as Exclude<RecoveryStatus, "dismissed">;
   const { label, Icon, badge } = STATE[status];
@@ -268,7 +278,7 @@ function CaseRow({ r, i = 0, onOpen, select }: { r: RecoveryRecord; i?: number; 
   const still = r.status !== "recovered" && figs.resolved.gt(0) ? figs.outstanding.toFixed(2) : null;
   const hint = r.status !== "recovered" ? act : null;
   return (
-    <motion.li layout="position" initial={{ opacity: 0, x: -14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }} transition={{ ...SPRING, delay: Math.min(i, 8) * 0.05 }} className="py-2.5 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4">
+    <motion.li layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="py-2.5 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4">
       {select}
       <button type="button" data-print-keep aria-label={r.title} aria-describedby={`case-${r.id}`} onClick={onOpen} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted lg:w-auto lg:min-w-0 lg:flex-1">
         <span className="relative shrink-0">
@@ -277,34 +287,33 @@ function CaseRow({ r, i = 0, onOpen, select }: { r: RecoveryRecord; i?: number; 
         </span>
         <span id={`case-${r.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-3">
           <span className="min-w-0">
-            <span className="block truncate text-[0.9375rem] leading-snug font-semibold">{r.vendorName}</span>
-            <span className="block truncate text-xs text-muted-foreground">{r.title}</span>
-            <span className="block truncate text-xs font-medium">{label}{r.status !== "recovered" && <span className={cn("font-normal", hint?.tone === "bad" ? "text-bad" : "text-muted-foreground")}>, open {age.daysOpen} day{age.daysOpen === 1 ? "" : "s"}{age.milestone === "counter" ? ", counter-offer waiting" : ""}</span>}</span>
+            <span title={r.vendorName} className="block truncate text-[0.9375rem] leading-snug font-semibold">{r.vendorName}</span>
+            <span className="block break-words text-xs text-muted-foreground">{r.title}</span>
+            <span className="block break-words text-xs font-medium">{label}{r.status !== "recovered" && <span className={cn("font-normal", hint?.tone === "bad" ? "text-bad" : "text-muted-foreground")}>, {age.daysOpen} day{age.daysOpen === 1 ? "" : "s"}{age.milestone === "counter" ? ", counter-offer waiting" : ""}</span>}</span>
             {follow && <span data-testid="follow-up-badge" className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-xs font-semibold", follow.tone === "overdue" ? "bg-bad-bg text-bad" : follow.tone === "today" ? "bg-warn-bg text-warn" : "bg-muted text-muted-foreground")}>{follow.tone === "overdue" ? `Reply overdue ${follow.days} day${follow.days === 1 ? "" : "s"}` : follow.tone === "today" ? "Follow up today" : `Follow up ${fmtDate(follow.date)}`}</span>}
           </span>
           <span className="shrink-0 text-right">
             <span className="num block font-heading text-base leading-snug font-semibold">{formatMoney(r.amount, r.currency)}</span>
-            <span className="block text-xs text-muted-foreground">{still ? `${formatMoney(still, r.currency)} still to come` : "claimed"}</span>
-            <span className="block text-xs text-muted-foreground">updated {ago(r.updatedAt.slice(0, 10))}</span>
+            {still && <span className="num block text-xs text-muted-foreground">{formatMoney(still, r.currency)} still to come</span>}
           </span>
         </span>
       </button>
-      <div className="flex justify-end empty:hidden lg:w-56 lg:shrink-0 lg:empty:flex">
+      <div className="flex justify-end empty:hidden lg:w-80 lg:shrink-0 lg:empty:flex">
+        {r.status === "flagged" && r.invoiceId && <LinkButton size="sm" href={`/invoices/${r.invoiceId}?dispute=1`} className="mt-1.5 mr-2 min-h-11 lg:mt-0">Write the note</LinkButton>}
         {next && <Button size="sm" variant="secondary" className="mt-1.5 min-h-11 lg:mt-0" title={hint?.label} onClick={() => actions.updateRecovery(r.id, { status: next.to })}>{next.label}<ArrowRight className="size-3.5" aria-hidden /></Button>}
         {!next && OPEN_CASE[r.status] && <Button size="sm" variant="secondary" className="mt-1.5 min-h-11 lg:mt-0" title={hint?.label} onClick={onOpen}>{OPEN_CASE[r.status]}<ArrowRight className="size-3.5" aria-hidden /></Button>}
       </div>
-    <div className="mt-2 ml-14 lg:mt-1.5 lg:basis-full"><LoopSteps stage={loopStage(r)} /></div>
     </motion.li>
   );
 }
 
-function CaseSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
+function CaseSheet({ id, onOpen, onClose }: { id: string | null; onOpen: (id: string) => void; onClose: () => void }) {
   const state = useAppState();
   const r = id ? state.recovery.find((x) => x.id === id) : undefined;
   return (
     <Sheet open={!!r} onOpenChange={(o) => { if (!o) onClose(); }}>
       <SheetContent side="right" className="w-full gap-0 overflow-hidden p-0 sm:max-w-md">
-        {r && <CaseDetail key={r.id} r={r} />}
+        {r && <CaseDetail key={r.id} r={r} onNext={onOpen} />}
       </SheetContent>
     </Sheet>
   );
@@ -312,7 +321,7 @@ function CaseSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
 
 function AddForm({ onDone }: { onDone: () => void }) {
   const state = useAppState();
-  const [v, setV] = useState({ vendorId: state.vendors[0]?.id ?? "", title: "", amount: "", notes: "" });
+  const [v, setV] = useState({ vendorId: state.vendors[0]?.id ?? "", title: "Charged more than agreed", amount: "", notes: "" }); // the commonest reason; type over it
   const [err, setErr] = useState("");
   function submit(e: React.FormEvent) {
     e.preventDefault();

@@ -29,7 +29,14 @@ export interface VendorForensicProfile {
   anomalyLabel: "Consistent" | "Moderate variance" | "High forensic variance";
 }
 
+/** Amounts are parsed once and shared, so the digit of each is worked out once too. */
+const digits = new WeakMap<Decimal, number | null>();
 export function leadingDigit(val: Decimal): number | null {
+  let hit = digits.get(val);
+  if (hit === undefined) digits.set(val, (hit = firstDigit(val)));
+  return hit;
+}
+function firstDigit(val: Decimal): number | null {
   const s = val.abs().toFixed(2).replace(".", "").replace(/^0+/, "");
   const d = Number(s[0]);
   return d >= 1 && d <= 9 ? d : null;

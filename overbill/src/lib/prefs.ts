@@ -13,7 +13,11 @@ export function pref(key: string, apply?: (v: string) => void) {
     window.addEventListener("storage", other);
     return () => { listeners.delete(cb); window.removeEventListener("storage", other); };
   };
-  const set = (v: string) => { fallback = v; try { if (v) window.localStorage.setItem(key, v); else window.localStorage.removeItem(key); } catch { /* kept in memory */ } emit(); };
+  const set = (v: string) => { fallback = v; try { if (v) window.localStorage.setItem(key, v); else window.localStorage.removeItem(key); } catch { /* kept in memory */ } emit();
+    if (["overbill:evidence-timeline", "overbill:rate-cards", "overbill:leverage", "overbill:evidence-seals"].includes(key)) {
+      void Promise.all([import("./file-backup"), import("./data/store")]).then(([backup, store]) => backup.writeBackupFile(JSON.stringify(store.getSnapshotState()))).catch(() => { /* file backups are optional */ });
+    }
+  };
   const use = () => useSyncExternalStore(subscribe, get, () => "");
   return { get, set, use };
 }
@@ -33,6 +37,19 @@ const calm = pref("overbill:calm", (v) => { if (v === "1") document.documentElem
 export const setCalm = (on: boolean) => calm.set(on ? "1" : "");
 export const useCalm = () => calm.use() === "1";
 
+/** Accounting and analysis tools, hidden from menus and bill pages until switched on. Their addresses still work. */
+const business = pref("overbill:business-tools");
+export const setBusinessTools = (on: boolean) => business.set(on ? "1" : "");
+export const useBusinessTools = () => business.use() === "1";
+
+/** Forensic analysis on each bill. Until someone touches the switch it follows Business tools. */
+const forensic = pref("overbill:forensic");
+export const setForensic = (on: boolean) => forensic.set(on ? "1" : "0");
+export function useForensic(): boolean {
+  const own = forensic.use(), tools = useBusinessTools();
+  return own ? own === "1" : tools;
+}
+
 const equiv = pref("overbill:equivalents");
 export const setEquivalents = (on: boolean) => equiv.set(on ? "1" : "");
 export const useEquivalents = () => equiv.use() === "1";
@@ -40,11 +57,6 @@ export const useEquivalents = () => equiv.use() === "1";
 const snooze = pref("overbill:snooze");
 export function parseSnoozed(raw: string): Record<string, string> {
   try { const p: unknown = JSON.parse(raw || "{}"); return p && typeof p === "object" ? (p as Record<string, string>) : {}; } catch { return {}; }
-}
-export function setSnoozed(id: string, until: string | null) {
-  const next = parseSnoozed(snooze.get());
-  if (until) next[id] = until; else delete next[id];
-  snooze.set(Object.keys(next).length ? JSON.stringify(next) : "");
 }
 export function useSnoozed() { const raw = snooze.use(); return useMemo(() => parseSnoozed(raw), [raw]); }
 
@@ -69,6 +81,11 @@ export function togglePin(ref: Ref) {
   const has = p.pinned.some((x) => same(x, ref));
   pins.set(JSON.stringify({ ...p, pinned: has ? p.pinned.filter((x) => !same(x, ref)) : [ref, ...p.pinned].slice(0, 20) }));
 }
+/** Saves a new order for the pins shown; pins not in `order` keep their place after them. */
+export function reorderPins(order: Ref[]) {
+  const p = parsePins(pins.get());
+  pins.set(JSON.stringify({ ...p, pinned: [...order, ...p.pinned.filter((x) => !order.some((o) => same(o, x)))].slice(0, 20) }));
+}
 export function addRecent(ref: Ref) {
   const p = parsePins(pins.get());
   if (p.recent[0] && same(p.recent[0], ref)) return;
@@ -83,3 +100,21 @@ export function quickRefs(p: Pins, exists: (r: Ref) => boolean, max = 3): (Ref &
     for (const r of list) if (out.length < max && exists(r) && !out.some((x) => same(x, r))) out.push({ ...r, pinned });
   return out;
 }
+
+const statistics = pref("overbill:statistics");
+export const setStatistics = (on: boolean) => statistics.set(on ? "1" : "");
+export const useStatistics = () => statistics.use() === "1";
+
+const domainForensics = pref("overbill:domain-forensics");
+export const setDomainForensics = (json: string) => domainForensics.set(json);
+export const useDomainForensicsRaw = () => domainForensics.use();
+
+const timeline = pref("overbill:evidence-timeline");
+export const timelineStore = { get: timeline.get, set: timeline.set, use: timeline.use };
+const rateCards = pref("overbill:rate-cards");
+export const rateCardStore = { get: rateCards.get, set: rateCards.set, use: rateCards.use };
+const leverage = pref("overbill:leverage");
+export const leverageStore = { get: leverage.get, set: leverage.set, use: leverage.use };
+
+const seals = pref("overbill:evidence-seals");
+export const sealStore = { get: seals.get, set: seals.set, use: seals.use };

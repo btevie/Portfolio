@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { expect, test as base, type Page } from "@playwright/test";
+
 
 /** Pages are server-rendered first; wait for hydration so clicks and file inputs are never lost to a race. */
 const test = base.extend({
@@ -13,6 +15,8 @@ const test = base.extend({
     await use(page);
   },
 });
+
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("overbill:business-tools", "1")); }); // the advanced tools are off by default
 const openDetails = (page: Page) => page.getByRole("tab", { name: "Line items" }).click();
 
 const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 demo") });
@@ -34,36 +38,25 @@ test("1. dashboard loads with actionable figures", async ({ page }) => {
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   const kpis = page.getByRole("region", { name: "Key figures" });
-  await expect(kpis).toContainText("You may be overpaying");
+  await expect(kpis).toContainText("Possible overcharges to review");
   await expect(kpis).toContainText("€478.56");
-  await expect(kpis).toContainText("Received or credited");
-  await expect(kpis).toContainText("€192.40");
-  await expect(page.getByText("Demo data.")).toBeVisible();
-  await expect(page.getByTestId("plain-summary")).toContainText("5 invoices need a look");
-  await expect(page.getByTestId("plain-summary")).toContainText("Not confirmed yet");
-  // on a laptop the outlook is open beside the to-do list
+  await expect(page.getByTestId("demo-banner")).toBeVisible();
+  await expect(page.getByTestId("plain-summary")).toContainText("5 of 34 bills to check");
+  // the outlook and detail panels now live on the Outlook page, so Home stays light
+  await expect(page.getByRole("heading", { name: "Spending outlook" })).toBeHidden();
+  await page.goto("/outlook");
   await expect(page.getByRole("heading", { name: "Spending outlook" })).toBeVisible();
   await expect(page.getByText("Next 6 months (estimate)").first()).toBeVisible();
-  // the detail panels under it are dropdowns
-  const changes = page.getByRole("button", { name: /Vendor price changes/ });
-  await expect(changes).toHaveAttribute("aria-expanded", "false");
-  await changes.click();
-  await expect(page.getByRole("columnheader", { name: "Usual" })).toBeVisible();
-  // on a phone it stays tucked away until asked for
-  await page.setViewportSize({ width: 375, height: 800 });
-  await expect(page.getByText("Vendor price changes")).toBeHidden();
-  await page.getByRole("button", { name: /^More/ }).click();
-  await page.getByRole("button", { name: /Spending outlook/ }).click();
   await expect(page.getByText("Vendor price changes")).toBeVisible();
 });
 
 test("2. navigation works", async ({ page }) => {
   await page.goto("/dashboard");
-  for (const [link, heading] of [["Bills", "Invoices"], ["Disputes", "Disputes"], ["Settings", "Settings"], ["Home", "Home"]] as const) {
+  for (const [link, heading] of [["Bills", "Bills"], ["Disputes", "Disputes"], ["Settings", "Settings"], ["Home", "Home"]] as const) {
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: link }).click();
     await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
   }
-  await page.getByRole("link", { name: "Check an invoice" }).first().click();
+  await page.getByRole("link", { name: "Check a bill" }).first().click();
   await expect(page).toHaveURL(/\/invoices\/new/);
 });
 
@@ -71,11 +64,11 @@ test("3. upload validates files, lets you remove them, and runs the flow", async
   await page.goto("/invoices/new");
   const input = page.getByLabel("Choose invoice files");
   const picker = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: /Drag invoices here/ }).click();
-  await (await picker).setFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
-  await expect(page.locator("main [role=alert]")).toContainText("isn't supported");
-  await page.getByRole("button", { name: "Remove notes.txt" }).click();
-  await expect(page.getByText("notes.txt")).toHaveCount(0);
+  await page.getByRole("button", { name: /Add your bills/ }).click();
+  await (await picker).setFiles({ name: "song.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("hello") });
+  await expect(page.locator("main [role=alert]")).toContainText("isn't a type Overbill can read");
+  await page.getByRole("button", { name: "Remove song.mp3" }).click();
+  await expect(page.getByRole("button", { name: "Remove song.mp3" })).toHaveCount(0); // the row is gone (a "Removed" toast with Undo still names the file)
 
   await input.setInputFiles({ name: "huge.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(10 * 1024 * 1024 + 1) });
   await expect(page.locator("main [role=alert]")).toContainText("larger than 10 MB");
@@ -83,9 +76,8 @@ test("3. upload validates files, lets you remove them, and runs the flow", async
 
   const csv = (n: string) => ({ name: n, mimeType: "text/csv", buffer: Buffer.from("vendor,invoice_number,date,description,quantity,unit_price\nAcme Supplies,AC-1,2026-11-25,Paper,2,10.00\n") });
   await input.setInputFiles([csv("one.csv"), csv("two.csv")]);
-  await page.getByRole("button", { name: "Remove two.csv" }).click();
-  await expect(page.getByRole("button", { name: /Read and check 1 invoice$/ })).toBeVisible();
-  await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
+  // picked files are read at once: no second button
+  await expect(page.getByRole("button", { name: /Read and check \d+ invoice/ })).toHaveCount(0);
   await expect(page.getByRole("progressbar").or(page.getByText(/couldn't be extracted confidently|See what we found/)).first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -97,31 +89,53 @@ test("4–8. pasted bills are analysed: clear, arithmetic, duplicate, price incr
 
   const resent = bill({ vendor: "Harbor Telecom", number: "HT-9001", date: "2026-11-03", lines: ["Business fibre 500/500 | 1 | 49.00 | 49.00"], subtotal: "49.00", tax: "10.29", total: "59.29" });
   await pasteAndCheck(page, resent);
-  await pasteAndCheck(page, resent); // the same bill sent again
-  await expect(page.getByText("Exact duplicate of an invoice you already have")).toBeVisible();
+  // The same bill sent again is caught at import: Overbill asks, and only "keep both" saves a second record.
+  await page.goto("/invoices/new");
+  await page.getByRole("tab", { name: "Paste text" }).click();
+  await page.locator("#paste").fill(resent);
+  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  const prompt = page.getByTestId("dupe-prompt");
+  await expect(prompt).toBeVisible({ timeout: 15_000 });
+  await prompt.getByRole("button", { name: "Keep separate" }).click();
+  const again = page.getByRole("link", { name: /See what we found|Open invoice/ });
+  await expect(again).toBeVisible({ timeout: 15_000 });
+  await again.click();
+  await expect(page.getByText("The same file is saved twice").first()).toBeVisible();
 
-  await pasteAndCheck(page, bill({ vendor: "Stackly Software", number: "STK-1", lines: ["Team plan – seats | 12 | 9.50 | 114.00"], subtotal: "114.00", tax: "23.94", total: "150.04" }));
-  await expect(page.getByText("Total doesn't equal subtotal − discounts + tax + fees")).toBeVisible();
-  await expect(page.getByText("Likely error").first()).toBeVisible();
+  await page.goto("/invoices/new");
+  await page.getByRole("tab", { name: "Paste text" }).click();
+  await page.locator("#paste").fill(bill({ vendor: "Stackly Software", number: "STK-1", lines: ["Team plan – seats | 12 | 9.50 | 114.00"], subtotal: "114.00", tax: "23.94", total: "150.04" }));
+  await page.getByRole("button", { name: "Check pasted invoice" }).click();
+  // A total that does not add up is confirmed by the person before anything is saved.
+  await page.getByRole("checkbox", { name: /I checked the highlighted fields/ }).check();
+  await page.getByRole("button", { name: "Check this bill" }).click();
+  const saved = page.getByRole("link", { name: /See what we found|Open invoice/ });
+  await expect(saved).toBeVisible({ timeout: 15_000 });
+  await saved.click();
+  // The total does not add up, so no verdict is given: the banner names the unverified field and the exact gap.
+  const banner = page.getByTestId("reconciliation-banner");
+  await expect(banner).toContainText("Needs quick review: off by");
+  await expect(banner.getByTestId("unverified-fields").locator('[data-field="total"]')).toBeVisible();
+  await expect(page.getByText("Likely error")).toHaveCount(0);
 
   await pasteAndCheck(page, bill({ vendor: "Brightline Telecom", number: "BT-88200", lines: ["Business fibre 500/500 | 1 | 58.80 | 58.80", "Static IP address | 1 | 5.00 | 5.00 | fee", "Network administration fee | 1 | 7.50 | 7.50 | fee"], subtotal: "58.80", tax: "13.89", total: "85.19" }));
-  await expect(page.getByText(/\(\+20\.0%\) with Brightline Telecom/)).toBeVisible();
+  await expect(page.getByText(/\(\+20\.0%\) with Brightline Telecom/).first()).toBeVisible();
 
   await pasteAndCheck(page, bill({ vendor: "Orbit Workspace", number: "OW-1", lines: ["Dedicated desk – monthly | 1 | 280.00 | 280.00", "Cleaning surcharge | 1 | 12.00 | 12.00 | fee"], subtotal: "280.00", tax: "58.80", total: "350.80" }));
-  await expect(page.getByText(/New fee that wasn't on earlier invoices: "Cleaning surcharge"/)).toBeVisible();
+  await expect(page.getByText(/New fee that wasn't on earlier invoices: "Cleaning surcharge"/).first()).toBeVisible();
 });
 
 test("5. seeded arithmetic discrepancy is detected", async ({ page }) => {
   await page.goto("/invoices/inv-stackly-4");
-  await expect(page.getByText(/Line total doesn't match quantity × price/)).toBeVisible();
+  await expect(page.getByText(/Line total differs from quantity × price/).first()).toBeVisible();
   await openDetails(page);
-  await expect(page.getByRole("tabpanel").getByText("€114.00").first()).toBeVisible();
-  await expect(page.getByRole("tabpanel").getByText("€124.00").first()).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByText("€114.00").locator("visible=true").first()).toBeVisible();
+  await expect(page.getByRole("tabpanel").getByText("€124.00").locator("visible=true").first()).toBeVisible();
 });
 
 test("6. seeded duplicate invoice is detected", async ({ page }) => {
   await page.goto("/invoices/inv-orbit-resend");
-  await expect(page.getByText("Exact duplicate of an invoice you already have")).toBeVisible();
+  await expect(page.getByText("Exact duplicate of an invoice you already have").first()).toBeVisible();
   await expect(page.getByText("Likely error").first()).toBeVisible();
 });
 
@@ -150,9 +164,8 @@ test("9. finding detail opens and shows evidence, confidence and uncertainty", a
   await page.getByRole("button", { name: "Show the evidence" }).first().click();
   await expect(page.getByRole("button", { name: "Hide the evidence" })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("Why we flagged this", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Agreed rate \(entered by you\)/)).toBeVisible();
+  await expect(page.getByText(/Agreed rate \(entered by you\)/).first()).toBeVisible();
   await expect(page.getByText(/What we can.t be sure about/)).toBeVisible();
-  await expect(page.getByText("What to do next", { exact: true })).toBeVisible();
   // user, not the engine, promotes an anomaly to a confirmed error
   await page.getByRole("button", { name: "Yes, this is wrong" }).first().click();
   await expect(page.getByText("Confirmed error", { exact: true })).toBeVisible();
@@ -173,7 +186,8 @@ test("10. dispute note can be edited and copied; nothing is sent", async ({ page
   await expect(dialog.getByText("(edited)")).toBeVisible();
   await dialog.getByRole("button", { name: "Copy message" }).click();
   await expect(dialog.getByText("Copied to clipboard.")).toBeVisible();
-  expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(edited);
+  // Copying turns typographic dashes into plain ones, so the text pastes into any form.
+  expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(edited.replace("—", "-"));
 });
 
 test("11. recovery status can be updated and stats follow", async ({ page }) => {
@@ -183,16 +197,19 @@ test("11. recovery status can be updated and stats follow", async ({ page }) => 
   const sheet = page.getByRole("dialog");
   // Money milestones are recorded as dated updates now, not picked from a status list.
   for (const [kind, label] of [["They promised money", "Amount (EUR): total the vendor agreed to"], ["Money received", "Amount (EUR)"]] as const) {
-    await sheet.getByRole("button", { name: kind }).click();
+    const pick = sheet.getByRole("button", { name: kind });
+    if (!(await pick.isVisible())) await sheet.getByRole("button", { name: "More choices" }).click();
+    if ((await pick.getAttribute("aria-pressed")) !== "true") await pick.click(); // the usual next update is already chosen
     await sheet.getByLabel(label).fill("338.80");
     await sheet.getByRole("button", { name: "Save to timeline" }).click();
   }
+  await sheet.getByText("History and more").click();
   await sheet.getByLabel("Notes").fill("Vendor refunded on 26 Nov.");
   await sheet.getByLabel("Notes").blur();
   await expect(sheet.getByText("Notes saved")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€531.20");
-  await expect(page.getByRole("button", { name: /^3\s*Resolved/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resolved", exact: true })).toContainText("3");
   await page.reload();
   await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€531.20");
   await expect(page.getByRole("button", { name: "Duplicate November invoice OW-2211" })).toHaveCount(1);
@@ -214,26 +231,27 @@ test("11b. one click moves a case to its next stage", async ({ page }) => {
 
 test("12. vendor search, filter, sort and detail", async ({ page }) => {
   await page.goto("/vendors?view=table");
-  await expect(page.locator("tbody tr")).toHaveCount(6);
+  await expect(page.locator("table").first().locator("tbody tr")).toHaveCount(6);
   await page.getByLabel("Search vendors").fill("orb");
-  await expect(page.locator("tbody tr")).toHaveCount(1);
-  await expect(page.locator("tbody")).toContainText("Orbit Workspace");
+  await expect(page.locator("table").first().locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("table").first().locator("tbody")).toContainText("Orbit Workspace");
   await page.getByLabel("Search vendors").fill("");
   await page.getByRole("button", { name: "Filter by category" }).click(); await page.getByRole("option", { name: "Telecom" }).click();
-  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("table").first().locator("tbody tr")).toHaveCount(1);
   await page.getByRole("button", { name: "Filter by category" }).click(); await page.getByRole("option", { name: "All categories" }).click();
   await page.getByRole("button", { name: /^Needs review/ }).click();
-  await expect(page.locator("tbody")).toContainText("Northwind");
-  await expect(page.locator("tbody")).not.toContainText("Lumen");
+  await expect(page.locator("table").first().locator("tbody")).toContainText("Northwind");
+  await expect(page.locator("table").first().locator("tbody")).not.toContainText("Lumen");
   await page.getByRole("button", { name: /^All vendors/ }).click();
   await page.getByRole("button", { name: "Sort vendors" }).click(); await page.getByRole("option", { name: "Sort: Price change" }).click();
-  await expect(page.locator("tbody tr").first()).toContainText("Northwind Hosting");
+  await expect(page.locator("table").first().locator("tbody tr").first()).toContainText("Northwind Hosting");
   await page.getByLabel("Search vendors").fill("zzz");
   await expect(page.getByText("No vendor by that name")).toBeVisible();
   await page.getByLabel("Search vendors").fill("northwind");
-  await page.getByRole("link", { name: "Northwind Hosting" }).click();
+  await page.locator('a[href="/vendors/v-northwind"]').first().click();
   await expect(page.getByRole("heading", { name: "Northwind Hosting", level: 1 })).toBeVisible();
   await expect(page.getByRole("img", { name: /invoice totals/ })).toBeVisible();
+  await page.getByRole("tab", { name: "Analysis" }).click();
   await expect(page.getByText(/Looks like a monthly charge/)).toBeVisible();
   // user-defined expected amount drives a new finding
   await page.getByRole("tab", { name: "Rules & settings" }).click();
@@ -242,7 +260,7 @@ test("12. vendor search, filter, sort and detail", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Expected amount saved.")).toBeVisible();
   await page.goto("/invoices/inv-northwind-7");
-  await expect(page.getByText("Total differs from the amount you expect from this vendor")).toBeVisible();
+  await expect(page.getByText("Total differs from the amount you expect from this vendor").first()).toBeVisible();
 });
 
 test("13. settings can be changed and persist", async ({ page }) => {
@@ -254,6 +272,7 @@ test("13. settings can be changed and persist", async ({ page }) => {
   await expect(page.getByText("Profile saved.")).toBeVisible();
   await page.getByRole("button", { name: "Checks" }).click();
   await page.getByText("Strict", { exact: true }).click();
+  await page.getByRole("button", { name: "Apply changes" }).click();
   await page.getByRole("button", { name: "Reminders" }).click();
   await page.getByRole("switch", { name: "Overdue reviews" }).click();
   await page.reload(); // the open section is kept in the address bar, so this comes back on Reminders
@@ -266,16 +285,19 @@ test("13. settings can be changed and persist", async ({ page }) => {
   await expect(page.getByRole("switch", { name: "Overdue reviews" })).toHaveAttribute("aria-checked", "false");
   // currency preference only totals matching invoices; nothing is converted
   await page.goto("/dashboard");
-  await expect(page.getByRole("region", { name: "Key figures" })).toContainText("$0.00");
+  await expect(page.getByRole("region", { name: "Key figures" })).toContainText("€478.56"); // the flagged bills are in euros and are not converted
 });
 
 test("13b. sensitivity changes how seriously a price increase is rated", async ({ page }) => {
   await page.goto("/invoices/inv-northwind-7");
+  await page.getByRole("button", { name: "Show the evidence" }).first().click(); // the rating sits in the evidence
   await expect(page.getByText("Medium severity")).toBeVisible();
   await page.goto("/settings");
   await page.getByRole("button", { name: "Checks" }).click();
   await page.getByText("Strict", { exact: true }).click();
+  await page.getByRole("button", { name: "Apply changes" }).click();
   await page.goto("/invoices/inv-northwind-7");
+  await page.getByRole("button", { name: "Show the evidence" }).first().click();
   await expect(page.getByText("High severity")).toBeVisible();
 });
 
@@ -291,49 +313,49 @@ test("14. demo data can be cleared and reset", async ({ page }) => {
   await page.getByRole("button", { name: "Privacy & data" }).click();
   await page.getByRole("button", { name: "Danger zone" }).click();
   await page.getByRole("button", { name: "Delete all data" }).click();
+  // Erasing asks for a backup first; these tests choose to go without one.
+  const noBackup = page.getByRole("dialog").getByLabel(/without a backup/); if (await noBackup.count()) await noBackup.check();
   await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByText("All data deleted.")).toBeVisible();
   await page.goto("/dashboard");
-  await expect(page.getByText("Your invoice history starts here")).toBeVisible();
+  await expect(page.getByTestId("first-run")).toBeVisible();
 
   await page.goto("/settings");
   await page.getByRole("button", { name: "Privacy & data" }).click();
-  if (!(await page.getByRole("button", { name: "Reset demo data" }).isVisible())) await page.getByRole("button", { name: "Danger zone" }).click();
-  await page.getByRole("button", { name: "Reset demo data" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Reset demo data" }).click();
-  await expect(page.getByText("Demo data restored.")).toBeVisible();
+  await page.getByRole("button", { name: "Load sample data" }).click();
+  await expect(page.getByText("Sample data loaded.")).toBeVisible();
   await page.goto("/dashboard");
   await expect(page.getByRole("region", { name: "Key figures" })).toContainText("€478.56");
   await page.goto("/invoices/inv-stackly-4");
-  await expect(page.getByText(/Line total doesn't match/)).toBeVisible();
+  await expect(page.getByText(/Line total differs/).first()).toBeVisible();
 });
 
 test("pasted text and CSV are parsed for real; missing fields trigger a review step", async ({ page }) => {
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
-  await page.getByRole("button", { name: "Insert a sample invoice" }).click();
+  await page.getByRole("button", { name: "Try a sample bill" }).click();
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("link", { name: /See what we found|Open invoice/ }).click();
-  await expect(page.getByRole("heading", { name: /Brightline Telecom\s*, BT-88105/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Brightline Telecom.*BT-88105/ })).toBeVisible();
   await expect(page.getByText("No findings")).toBeVisible();
 
   await page.goto("/invoices/new");
   const csv = "description,quantity,unit_price\nConsulting,10,90.00\n";
   await page.getByLabel("Choose invoice files").setInputFiles({ name: "acme.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
-  await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
-  await expect(page.getByText(/Some invoice details couldn.t be extracted confidently/)).toBeVisible({ timeout: 10_000 });
+  // a single file is checked as soon as it is picked
+  await expect(page.getByText(/A few details are unclear/)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText("Please confirm").first()).toBeVisible();
   await page.getByLabel("Vendor", { exact: true }).fill("Meridian Accounting");
   await page.getByLabel("Invoice number", { exact: true }).fill("MA-400");
   await page.getByLabel("Invoice date", { exact: true }).fill("2026-11-24");
   await page.getByLabel("Due date", { exact: true }).fill("2026-12-15");
   await page.getByLabel(/I checked the highlighted fields/).check();
-  await page.getByRole("button", { name: "Confirm and run audit" }).click();
+  await page.getByRole("button", { name: "Check this bill" }).click();
   await page.getByRole("link", { name: /See what we found|Open invoice/ }).click({ timeout: 15_000 });
   // typed "Consulting" doesn't match the "bookkeeping" contract rate, so only the history/arith rules apply
-  await expect(page.getByRole("heading", { name: /Meridian Accounting\s*, MA-400/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Meridian Accounting.*MA-400/ })).toBeVisible();
 });
 
 test("mobile layout: bottom bar navigates", async ({ page }) => {
@@ -353,7 +375,7 @@ test("mobile layout: bottom bar navigates", async ({ page }) => {
 test("an unreadable PDF is refused instead of showing made-up figures", async ({ page }) => {
   await page.goto("/invoices/new");
   await page.getByLabel("Choose invoice files").setInputFiles(pdf("my-real-invoice.pdf"));
-  await page.getByRole("button", { name: /Read and check \d+ invoice/ }).click();
+  // a single file is checked as soon as it is picked
   await expect(page.getByText(/could not be opened|can't be read|couldn.t read/i).first()).toBeVisible({ timeout: 15_000 });
   await page.goto("/invoices");
   await expect(page.getByText("Simulated", { exact: true })).toHaveCount(0);
@@ -388,7 +410,7 @@ test("invalid saved records are skipped and the user is told", async ({ page }) 
   });
   await page.goto("/dashboard");
   await expect(page.getByText(/1 saved record was invalid and skipped/)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Key figures" })).toContainText("You may be overpaying");
+  await expect(page.getByRole("region", { name: "Key figures" })).toContainText("Possible overcharges to review");
 });
 
 test("distinct non-Latin vendors stay separate vendors", async ({ page }) => {
@@ -402,9 +424,9 @@ test("distinct non-Latin vendors stay separate vendors", async ({ page }) => {
   await paste("株式会社アルファ", "A-1");
   await paste("株式会社ベータ", "A-1");
   await page.goto("/vendors?view=table");
-  await expect(page.locator("tbody tr")).toHaveCount(8);
-  await expect(page.locator("tbody")).toContainText("株式会社アルファ");
-  await expect(page.locator("tbody")).toContainText("株式会社ベータ");
+  await expect(page.locator("table").first().locator("tbody tr")).toHaveCount(8);
+  await expect(page.locator("table").first().locator("tbody")).toContainText("株式会社アルファ");
+  await expect(page.locator("table").first().locator("tbody")).toContainText("株式会社ベータ");
 });
 
 test("bidi/invisible characters pasted into an invoice are stripped", async ({ page }) => {
@@ -412,15 +434,18 @@ test("bidi/invisible characters pasted into an invoice are stripped", async ({ p
   await page.getByRole("tab", { name: "Paste text" }).click();
   await page.getByLabel("Paste invoice text").fill("Vendor: Acme‮gnirts Ltd\nInvoice #: S-1\nInvoice date: 2026-11-20\nDue date: 2026-12-20\nCurrency: EUR\nItem | 1 | 10.00 | 10.00\nTotal: 10.00");
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
-  await page.getByRole("link", { name: /See what we found|Open invoice/ }).click({ timeout: 15_000 });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Ltd, S-1$/);
+  await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 15_000 }); // a single clean bill opens by itself
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toContainText("Acmegnirts Ltd"); // the reversing control is gone, so the name reads in order
+  await expect(title).toContainText("S-1");
+  expect(await title.textContent()).not.toMatch(/[\u202a-\u202e\u2066-\u2069]/);
 });
 
 test("an oversized CSV is rejected with a clear message", async ({ page }) => {
   await page.goto("/invoices/new");
   const rows = "description,quantity,unit_price\n" + Array.from({ length: 501 }, () => "Item,1,1.00").join("\n");
   await page.getByLabel("Choose invoice files").setInputFiles({ name: "big.csv", mimeType: "text/csv", buffer: Buffer.from(rows) });
-  await page.getByRole("button", { name: /Read and check 1 invoice/ }).click();
+  // a single file is checked as soon as it is picked
   await expect(page.locator("main [role=alert]")).toContainText("more than 500 line items");
 });
 
@@ -430,6 +455,8 @@ test("'Delete all data' also blanks the profile", async ({ page }) => {
   await page.getByRole("button", { name: "Privacy & data" }).click();
   await page.getByRole("button", { name: "Danger zone" }).click();
   await page.getByRole("button", { name: "Delete all data" }).click();
+  // Erasing asks for a backup first; these tests choose to go without one.
+  const noBackup = page.getByRole("dialog").getByLabel(/without a backup/); if (await noBackup.count()) await noBackup.check();
   await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await page.getByRole("button", { name: "Profile", exact: true }).click();
@@ -442,7 +469,7 @@ test("'Delete all data' also blanks the profile", async ({ page }) => {
 test("privacy copy states that extracted fields are stored unencrypted", async ({ page }) => {
   await page.goto("/settings");
   await page.getByRole("button", { name: "Privacy & data" }).click();
-  await expect(page.getByText(/unencrypted/).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText(/unencrypted|not encrypted/).filter({ visible: true }).first()).toBeVisible();
   await page.goto("/invoices/new");
   await expect(page.getByText(/unencrypted/).first()).toBeVisible();
 });
@@ -475,11 +502,15 @@ test("pending credit is not counted as received money or as a paid-out case", as
   await expect(figures).toContainText("€25.00 in credit issued, not yet applied");
   await expect(figures).toContainText("2 of 3 closed cases paid out");
   await expect(figures).toContainText("1 credit pending, not counted");
-  await page.goto("/dashboard");
-  const kpis = page.getByRole("region", { name: "Key figures" });
-  await expect(kpis).toContainText("€192.40");
-  await expect(kpis).toContainText("€25.00 in credit issued, not yet applied");
+  // Home no longer carries the recovery figures; the Recovery page above is where received and pending money is told apart.
 });
+
+const PASSWORD = "correct horse battery";
+/** Sign up needs a long password, typed twice, and the no-recovery box. */
+async function securePassword(page: Page) {
+  await page.route("**/api/breach*", (r) => r.fulfill({ body: "" })); // tests never depend on the outside list
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+}
 
 // ---------- landing + log in / sign up ----------
 
@@ -489,34 +520,35 @@ test("home page offers log in and sign up, and sign up saves a local profile", a
   await expect(page.getByRole("link", { name: "Log in" }).first()).toBeVisible();
   await page.getByRole("link", { name: "Sign up" }).first().click();
   await expect(page).toHaveURL(/\/sign-up/);
-  await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
-  await page.getByLabel("Password").fill("demo-pass");
+  await securePassword(page);
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Use sample data" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
+  // Nothing sensitive is saved, so no lock: opening the app again does not ask for the password.
   await page.goto("/settings");
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Sam Tester");
+  await expect(page.getByTestId("unlock-screen")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("overbill:vault"))).toBeNull();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("sam");
 });
 
-test("log in checks the email saved on this device", async ({ page }) => {
+test("log in checks the email and never adopts a typed password", async ({ page }) => {
   await page.goto("/log-in");
   await page.getByLabel("Email").fill("nobody@example.com");
   await page.getByLabel("Password").fill("demo-pass");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page.getByText("Email or password is incorrect")).toBeVisible();
   await page.getByLabel("Email").fill("demo@overbill.example");
-  await page.getByLabel("Password").fill("demo-pass");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Use sample data" }).click();
-  await expect(page).toHaveURL(/\/dashboard/);
+  await expect(page.getByText("Email or password is incorrect")).toBeVisible();
+  await expect(page).toHaveURL(/\/log-in/);
 });
 
 // ---------- public pages, backup and restore ----------
 
 test("public pages load and are linked from the home page footer", async ({ page }) => {
   await page.goto("/");
-  for (const [name, heading] of [["How it works", "How it works"], ["Help", "Help"], ["Your data", "Settings"], ["Privacy", "Privacy"], ["Terms", "Terms"]] as const) {
+  for (const [name, heading] of [["Help", "Help"], ["Your data", "Settings"], ["Privacy", "Privacy"], ["Terms", "Terms"]] as const) {
     await page.goto("/");
     await page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name }).click();
     await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible({ timeout: 20_000 }); // first visit compiles the page in dev
@@ -532,10 +564,12 @@ async function openData(page: Page) {
 
 test("a backup can be downloaded, the data erased, then restored", async ({ page }) => {
   await openData(page);
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download backup" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download backup" }).click().then(() => page.getByRole("button", { name: "Download anyway" }).click())]);
   const path = await download.path();
   await page.getByRole("button", { name: "Danger zone" }).click();
   await page.getByRole("button", { name: "Delete all data" }).click();
+  // Erasing asks for a backup first; these tests choose to go without one.
+  const noBackup = page.getByRole("dialog").getByLabel(/without a backup/); if (await noBackup.count()) await noBackup.check();
   await page.getByRole("dialog").getByLabel("Type DELETE to confirm").fill("DELETE");
   await page.getByRole("dialog").getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByText("All data deleted.")).toBeVisible();
@@ -554,27 +588,45 @@ test("a file that is not a backup is refused and nothing changes", async ({ page
   await expect(page.getByText(/Right now: 34 invoices/)).toBeVisible();
 });
 
+test("one tap on the sample opens a real audit: exact amount first, next steps below the findings", async ({ page }) => {
+  await page.goto("/demo?to=top");
+  await expect(page).toHaveURL(/\/invoices\/inv-/);
+  await expect(page.getByRole("heading", { name: "Findings" })).toBeVisible();
+  const steps = page.getByTestId("next-steps");
+  await expect(page.getByTestId("headline-catch").getByRole("button", { name: /^Ask for .* back$/ })).toBeVisible();
+  await expect(steps.getByRole("link", { name: "Protect it with the lock" })).toBeVisible();
+  const findings = await page.locator("#findings-h").boundingBox();
+  const next = await steps.boundingBox();
+  expect(next!.y).toBeGreaterThan(findings!.y);
+});
+
 test("sample data link loads the dashboard", async ({ page }) => {
   await page.goto("/demo");
   await expect(page).toHaveURL(/\/dashboard/);
 });
 
-test("the sample-data banner invites the visitor to sign up, until they have a profile", async ({ page }) => {
+test("the sample-data banner asks for sign-up only once the visitor has a result of their own, and sign-up still works", async ({ page }) => {
   await page.goto("/dashboard");
-  await page.getByRole("link", { name: "Sign up to save your own" }).click();
+  await expect(page.getByRole("link", { name: "Sign up to save your own" })).toHaveCount(0); // not before they have seen a result
+  await page.goto("/sign-up");
   await expect(page).toHaveURL(/\/sign-up/, { timeout: 20_000 });
-  await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
-  await page.getByLabel("Password").fill("demo-pass");
+  await securePassword(page);
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Use sample data" }).click();
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
   await expect(page.getByRole("link", { name: "Sign up to save your own" })).toHaveCount(0);
 });
 
+/** Google sign-in only shows when a client ID is set, in the environment or in .env.local. */
+function googleConfigured() {
+  if (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) return true;
+  try { return /^NEXT_PUBLIC_GOOGLE_CLIENT_ID=\S+/m.test(readFileSync(".env.local", "utf8")); } catch { return false; }
+}
+
 test("only Google is offered for social sign-in, and only when it is configured", async ({ page }) => {
   await page.goto("/log-in");
-  await expect(page.getByRole("button", { name: /Google/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Google/ })).toHaveCount(googleConfigured() ? 1 : 0);
   await expect(page.getByRole("button", { name: /Facebook|Apple/ })).toHaveCount(0);
 });
 
@@ -584,7 +636,8 @@ const PNG_1X1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
 
 test("the profile picture dialog: initials first, then upload, save and remove", async ({ page }) => {
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Change picture" }).click();
+  await page.getByRole("button", { name: "Your profile menu" }).click();
+  await page.getByRole("menuitem", { name: /Change profile picture/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Change your profile picture" })).toBeVisible();
   await expect(dialog.getByText("DU", { exact: true })).toBeVisible(); // Demo User, no picture yet
@@ -596,23 +649,25 @@ test("the profile picture dialog: initials first, then upload, save and remove",
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("img", { name: /profile picture/ }).locator("img").first()).toBeVisible();
-  await page.getByRole("button", { name: "Change picture" }).click();
+  await page.getByRole("button", { name: "Your profile menu" }).click();
+  await page.getByRole("menuitem", { name: /Change profile picture/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove picture" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await page.reload();
   await expect(page.getByRole("img", { name: /profile picture/ }).getByText("DU", { exact: true }).first()).toBeVisible();
 });
 
-test("log in recognises the saved email and greets the person with their picture or initials", async ({ page }) => {
+test("log in never shows whether an email is saved here", async ({ page }) => {
   await page.goto("/log-in");
   await page.getByLabel("Email").fill("demo@overbill.example");
-  await expect(page.getByRole("heading", { name: "Welcome back, Demo" })).toBeVisible();
-  await expect(page.getByRole("img", { name: /profile picture/ }).getByText("DU", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Log in");
+  await expect(page.getByRole("img", { name: /profile picture/ })).toHaveCount(0);
 });
 
 test("a file that is not an image is refused in the picture dialog", async ({ page }) => {
   await page.goto("/settings");
-  await page.getByRole("button", { name: "Change picture" }).click();
+  await page.getByRole("button", { name: "Your profile menu" }).click();
+  await page.getByRole("menuitem", { name: /Change profile picture/ }).click();
   await page.getByRole("dialog").getByLabel("Upload picture file").setInputFiles({ name: "x.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
   await expect(page.getByText("Choose a PNG, JPG or WebP image.")).toBeVisible();
 });
@@ -635,33 +690,35 @@ test("quick search in the top bar opens the matching invoices", async ({ page })
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/dashboard");
   await page.getByLabel("Quick search").fill("Stackly");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter"); // opens search with the word already in it
+  await page.getByRole("button", { name: "Search bills for “Stackly”" }).click();
   await expect(page).toHaveURL(/\/invoices$/, { timeout: 20_000 }); // search text is kept out of the address bar
   await expect(page.getByLabel("Search invoices")).toHaveValue("Stackly");
 });
 
-test("a signed-in person can load sample data from the profile menu, with a warning if they have their own invoices", async ({ page }) => {
+test("a signed-in person can load sample data from Settings, with a warning if they have their own invoices", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   // sign up and start empty
   await page.goto("/sign-up");
-  await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
-  await page.getByLabel("Password").fill("demo-pass");
+  await securePassword(page);
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Start empty" }).click();
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
   await expect(page.getByRole("link", { name: "Try sample data" })).toBeVisible();
   await page.getByRole("button", { name: "Your profile menu" }).click();
-  await page.getByRole("menuitem", { name: "Load sample data" }).click();
-  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-  await expect(page.getByTestId("plain-summary")).toContainText("5 invoices need a look");
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Privacy & data" }).click();
+  await page.getByRole("button", { name: "Load sample data" }).click();
+  await expect(page.getByText("Sample data loaded.")).toBeVisible();
+  await page.getByRole("link", { name: "Home" }).first().click();
+  await expect(page.getByTestId("plain-summary")).toContainText("5 of 34 bills to check");
 });
 
 test("signing up asks about sample data instead of showing it; starting empty keeps the profile", async ({ page }) => {
   await page.goto("/sign-up");
-  await page.getByLabel("Name").fill("Sam Tester");
   await page.getByLabel("Email").fill("sam@example.com");
-  await page.getByLabel("Password").fill("demo-pass");
+  await securePassword(page);
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Start with sample data?" })).toBeVisible();
   await expect(page).toHaveURL(/\/sign-up/); // nothing happens until they choose
@@ -669,63 +726,30 @@ test("signing up asks about sample data instead of showing it; starting empty ke
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 });
   await expect(page.getByRole("link", { name: "Try sample data" })).toBeVisible();
   await page.goto("/settings");
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Sam Tester");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("sam");
 });
 
-test("sample data can be removed from the banner, and loaded again from the profile menu", async ({ page }) => {
+test("sample data can be removed from the banner, and loaded again from Settings", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/dashboard");
-  await page.getByRole("button", { name: "Remove sample data" }).click();
+  await page.getByTestId("demo-banner").getByRole("button", { name: "Options" }).click();
+  await page.getByTestId("demo-banner").getByRole("button", { name: "Remove sample data" }).click();
   await expect(page.getByTestId("demo-banner")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Try sample data" })).toBeVisible();
   await page.goto("/disputes"); // the sample recovery cases go too
   await expect(page.getByText("Nothing to recover yet")).toBeVisible();
   await expect(page.getByText("Duplicate November invoice OW-2211")).toHaveCount(0);
+  await page.goto("/settings?tab=privacy");
+  await page.getByRole("button", { name: "Load sample data" }).click();
+  await expect(page.getByRole("region", { name: "Sample data" }).getByRole("button", { name: "Remove sample data" })).toBeVisible();
   await page.goto("/dashboard");
-  await page.getByRole("button", { name: "Your profile menu" }).click();
-  await page.getByRole("menuitem", { name: "Load sample data" }).click();
   await expect(page.getByTestId("demo-banner")).toBeVisible();
-  await page.getByRole("button", { name: "Your profile menu" }).click();
-  await expect(page.getByRole("menuitem", { name: "Remove sample data" })).toBeVisible();
-});
-
-test("the Get started checklist appears after the first sign up, not before, and can be hidden", async ({ page }) => {
-  await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Get started" })).toHaveCount(0);
-  await page.goto("/sign-up");
-  await page.getByLabel("Name").fill("Sam Tester");
-  await page.getByLabel("Email").fill("sam@example.com");
-  await page.getByLabel("Password").fill("demo-pass");
-  await page.getByRole("button", { name: "Sign up", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Use sample data" }).click();
-  const gs = page.getByRole("region", { name: "Get started" });
-  await expect(gs).toBeVisible({ timeout: 20_000 });
-  await expect(gs).toContainText("0 of 3");
-  await expect(gs.getByRole("link", { name: "Check one of your own invoices" })).toBeVisible();
-  await gs.getByRole("button", { name: "Hide get started" }).click();
-  await expect(gs).toHaveCount(0);
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Get started" })).toHaveCount(0);
-});
-
-test("the Get started checklist fits a phone", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto("/sign-up");
-  await page.getByLabel("Name").fill("Sam Tester");
-  await page.getByLabel("Email").fill("sam@example.com");
-  await page.getByLabel("Password").fill("demo-pass");
-  await page.getByRole("button", { name: "Sign up", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Use sample data" }).click();
-  await expect(page.getByRole("region", { name: "Get started" })).toBeVisible({ timeout: 20_000 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test("/demo asks before replacing data the person created", async ({ page }) => {
   await page.goto("/invoices/new");
   await page.getByRole("tab", { name: "Paste text" }).click();
-  await page.getByRole("button", { name: "Insert a sample invoice" }).click();
+  await page.locator("#paste").fill(bill({ vendor: "Own Vendor", number: "OW-1", lines: ["Paper | 2 | 10.00"], subtotal: "20.00", tax: "4.20", total: "24.20" }));
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
   await page.goto("/demo");
@@ -740,14 +764,18 @@ test("recovery case timeline: contact, reply, promise, credit applied and refund
   await page.goto("/disputes");
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   const sheet = page.getByRole("dialog");
+  await sheet.getByText("History and more").click();
   await expect(sheet.getByRole("region", { name: "Amounts" })).toContainText("Nothing yet");
   await expect(sheet.getByRole("region", { name: "Next action" })).toBeVisible();
 
   const record = async (kind: string, fields: Record<string, string>) => {
-    await sheet.getByRole("button", { name: kind }).click();
+    const pick = sheet.getByRole("button", { name: kind });
+    if (!(await pick.isVisible())) await sheet.getByRole("button", { name: "More choices" }).click();
+    if ((await pick.getAttribute("aria-pressed")) !== "true") await pick.click(); // the usual next update is already chosen
     for (const [label, value] of Object.entries(fields)) await sheet.getByLabel(label).fill(value);
     await sheet.getByRole("button", { name: "Save to timeline" }).click();
   };
+  await expect(sheet.getByRole("button", { name: "Save to timeline" })).toHaveCount(0); // no form until a button is pressed
   await record("I contacted them", { "How and what you asked (optional)": "Emailed billing" });
   await record("They replied", { "What the vendor said": "We will credit you" });
   await record("They promised money", { "Amount (EUR): total the vendor agreed to": "100" });
@@ -767,6 +795,7 @@ test("recovery case timeline: contact, reply, promise, credit applied and refund
   // Saved data replaces the seed just after load: wait until the case has settled in its saved stage.
   await expect(page.getByRole("button", { name: "Duplicate November invoice OW-2211" })).toHaveCount(1);
   await page.getByRole("list", { name: "Cases" }).getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
+  await page.getByRole("dialog").getByText("History and more").click();
   await expect(page.getByRole("dialog").getByRole("region", { name: "Timeline" })).toContainText("Money received");
 });
 
@@ -774,7 +803,7 @@ test("a finding can only have one recovery case, and the invoice links to it", a
   await page.goto("/invoices/inv-orbit-resend");
   await page.getByRole("button", { name: "Show the evidence" }).first().click();
   await expect(page.getByRole("link", { name: /Open case/ }).first()).toBeVisible();
-  await page.getByRole("link", { name: /Open case/ }).first().click();
+  await page.getByRole("link", { name: /Open case/ }).first().click(); // Playwright waits for the panel to stop moving before it clicks
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Duplicate November invoice OW-2211" })).toHaveCount(1);
@@ -785,7 +814,9 @@ test("the case timeline fits a phone without sideways scrolling", async ({ page 
   await page.goto("/disputes");
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "More choices" }).click();
   await sheet.getByRole("button", { name: "They promised money" }).click();
+  await sheet.getByText("History and more").click();
   const overflow = await sheet.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
   expect(overflow).toBe(false);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -810,11 +841,10 @@ test("a credit note is matched to a bill, only counts once the user confirms it,
   await expect(page.getByText("Not matched to a bill").first()).toBeVisible();
   await expect(page.getByText("A credit note being issued does not mean you got the money")).toBeVisible();
 
-  // It appears in the credit notes list and on the dashboard as something to resolve.
+  // It appears in the credit notes list as something to resolve (Home no longer carries reminders).
   await page.goto("/dashboard");
-  await expect(page.getByRole("region", { name: "Credit notes to resolve" })).toContainText("1 credit note to resolve");
   expect(await settled()).toBe(spendBefore); // not counted in the figures
-  await page.getByRole("link", { name: "Review credit notes" }).click();
+  await page.goto("/invoices?status=credits");
   await expect(page.getByRole("status").filter({ hasText: "1 credit note needs you" })).toBeVisible();
   await page.getByRole("link", { name: /Brightline Telecom/ }).first().click();
 
@@ -852,10 +882,13 @@ test("a messy pasted bill is read, confirmed and checked instead of rejected", a
   await page.getByRole("button", { name: "A note to myself" }).click();
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByText("What Overbill read")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: /^Check this bill/ })).toBeVisible();
+  const closed = page.getByRole("button", { name: /^Edit line \d+/ });
+  while (await closed.count()) await closed.first().click(); // clean lines are one row until opened
   await expect.poll(() => page.getByRole("textbox", { name: /Line \d+ description/ }).evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value).join(" "))).toContain("backup addon");
   await page.getByRole("checkbox", { name: /I checked/ }).check();
-  await page.getByRole("button", { name: "Confirm and run audit" }).click();
-  await expect(page.getByRole("link", { name: /See what we found|Open invoice/ })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Check this bill" }).click();
+  await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 15_000 }); // the first clean bill opens by itself
 });
 
 test("a medical bill is highlighted, always confirmed, and held out of the clear-to-pay list", async ({ page }) => {
@@ -865,13 +898,16 @@ test("a medical bill is highlighted, always confirmed, and held out of the clear
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByText("This looks like a medical bill")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("checkbox", { name: /I checked/ }).check();
-  await page.getByRole("button", { name: "Confirm and run audit" }).click();
-  await page.getByRole("link", { name: /See what we found|Open invoice/ }).click();
+  // Nothing is filled in for a medical bill: the currency and due date it does not state come from the person.
+  await expect(page.getByTestId("medical-missing")).toContainText("currency, due date");
+  await expect(page.getByRole("button", { name: "Check this bill" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: /please confirm/ }).click();
+  await page.locator("#rv-due").fill("2026-12-03");
+  await page.getByRole("button", { name: "Check this bill" }).click();
+  await page.waitForURL(/\/invoices\/inv-up-/); // the first clean bill opens by itself
   await expect(page.getByText("Medical bill: take extra care")).toBeVisible();
   await page.goto("/pay-run");
   await expect(page.getByText(/Medical bill, wai/)).toBeVisible(); // held until its checks are done
-  await page.goto("/dashboard");
-  await expect(page.getByText(/unpaid medical bill/)).toBeVisible();
 });
 
 test("a bank statement without a header row can be pasted", async ({ page }) => {
@@ -907,23 +943,19 @@ test("after the fields are confirmed, a bill with nothing wrong is not left on R
   await page.getByRole("button", { name: "Check pasted invoice" }).click();
   await expect(page.getByText("What Overbill read")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("checkbox", { name: /I checked/ }).check();
-  await page.getByRole("button", { name: "Confirm and run audit" }).click();
-  await page.getByRole("link", { name: /See what we found|Open invoice/ }).click({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Check this bill" }).click();
+  await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 15_000 }); // a single clean bill opens by itself
   await expect(page.getByRole("heading", { name: /Corner Bakery/, level: 1 })).toBeVisible();
   await expect(page.getByText("Review needed")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Clear to pay" })).toBeVisible();
+  await expect(page.getByText("No findings")).toBeVisible();
 });
 
 test("forensic mode shows telemetry, runs the red team and verifies its own receipt", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto("/invoices/inv-northwind-7");
+  await page.goto("/invoices/inv-northwind-7?proof=1"); // the proof section is always on; the link opens it
   const telemetry = page.getByRole("region", { name: "Forensic telemetry" });
-  await page.getByText("More details").click();
-  await expect(page.getByLabel("Forensic audit mode")).toBeVisible();
-  await expect(telemetry).toHaveCount(0);
-  await page.getByLabel("Forensic audit mode").check();
   await expect(telemetry).toBeVisible();
   await telemetry.getByRole("button", { name: "Run attacks" }).click();
   await expect(telemetry.getByText(/Caught \d+ of \d+/)).toBeVisible();
@@ -955,6 +987,8 @@ test("what-if sandbox applies and the escalation letter cites evidence", async (
   await page.getByRole("button", { name: "Apply to ledger" }).click();
   await expect(page.getByText(/Applied\. The original figures are kept/)).toBeVisible();
   await page.reload();
+  await page.waitForFunction(() => document.documentElement.dataset.hydrated === "1"); // a click before this is undone by hydration
+  await page.getByText("More details").click();
   await expect(page.getByText("€145.20").first()).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -963,7 +997,7 @@ test("a ZIP of invoices and an email with a billing table are read on the upload
   await page.goto("/invoices/new");
   const html = "<p>Invoice number: ZZ-77</p><p>Invoice date: 2026-11-01</p><p>Due date: 2026-12-01</p><p>Currency: EUR</p><table><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr><tr><td>Hosting</td><td>2</td><td>10.00</td><td>20.00</td></tr><tr><td>Total</td><td>20.00</td></tr></table>";
   await page.getByLabel("Choose invoice files").setInputFiles({ name: "mail.eml", mimeType: "message/rfc822", buffer: Buffer.from(`From: "Zed Hosting" <bill@zed.test>\r\nSubject: Invoice\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${html}`) });
-  await page.getByRole("button", { name: /Read and check/ }).click();
+  // a single file is checked as soon as it is picked
   await expect(page.getByText(/confirm/i).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("#rv-date")).toHaveValue("2026-11-01");
   // a stored (uncompressed) one-file ZIP holding a CSV
@@ -999,11 +1033,12 @@ test("a counter-offer is weighed against escalating, and the new invoice panels 
   // the sections are still growing: a click during that can start on the button and end elsewhere
   await page.waitForFunction(() => new Promise<boolean>((done) => { const h = document.documentElement.scrollHeight; setTimeout(() => done(document.documentElement.scrollHeight === h), 400); }));
   await page.getByRole("button", { name: "Save usage rows" }).click();
-  await expect(page.getByText(/delivery log shows 0/).first()).toBeVisible();
+  await expect(page.getByText(/delivery log shows 0/).locator("visible=true").first()).toBeVisible();
   await page.screenshot({ path: "test-results/invoice-panels-375.png", fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.goto("/disputes");
   await page.goto("/disputes?case=" + encodeURIComponent(await page.evaluate(() => JSON.parse(localStorage.getItem("overbill:v1")!).recovery.find((r: { status: string }) => !["recovered", "dismissed"].includes(r.status)).id)));
+  await page.getByRole("dialog").getByText("History and more").click();
   await page.getByText("Should I take the offer?").click();
   await page.getByLabel(/^Offer \(/).fill("1,00");
   await expect(page.getByText("Accept the offer now")).toBeVisible();
@@ -1012,4 +1047,43 @@ test("a counter-offer is weighed against escalating, and the new invoice panels 
   await page.screenshot({ path: "test-results/settlement-375.png" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
+});
+
+test("an example chip catches something in one tap and stays out of your own bills", async ({ page }) => {
+  await page.goto("/invoices/new?example=3&run=1");
+  await page.waitForURL(/\/invoices\/inv-up-/, { timeout: 20_000 });
+  await expect(page.getByTestId("headline-catch")).toContainText("Possibly overcharged by");
+  await expect(page.getByText("Demo invoice with a fictional vendor and amounts.")).toBeAttached();
+});
+
+test("price lock: a locked price catches next month's rise, with the note in Dutch", async ({ page }) => {
+  const month = async (number: string, date: string, price: number) => {
+    await page.goto("/invoices/new");
+    await page.getByRole("tab", { name: "Paste text" }).click();
+    await page.locator("#paste").fill(`Factuur nr: ${number}\nVendor: Kantoor Groen BV\nInvoice #: ${number}\nInvoice date: ${date}\nDue date: 2026-12-30\nCurrency: EUR\nTax rate: 21%\nHuur werkplek | 1 | ${price}.00\nSubtotal: ${price}.00\nTax: ${(price * 0.21).toFixed(2)}\nTotal: ${(price * 1.21).toFixed(2)}`);
+    await page.getByRole("button", { name: "Check pasted invoice" }).click();
+    const link = page.getByRole("link", { name: /See what we found|Open invoice/ });
+    if ((await Promise.race([page.waitForURL(/invoices\/inv-up/).then(() => "auto"), link.waitFor().then(() => "link")])) === "link") await link.click();
+    await page.waitForURL(/invoices\/inv-up/);
+  };
+  await month("KG-1", "2026-10-01", 100);
+  await page.getByRole("button", { name: "Lock 1 price" }).click();
+  await month("KG-2", "2026-11-01", 120);
+  await expect(page.getByTestId("headline-catch")).toContainText("€24.20");
+  await page.getByTestId("headline-catch").getByRole("button", { name: /^Ask for .* back$/ }).click();
+  const note = page.getByRole("dialog").getByRole("textbox", { name: "Draft note" });
+  await expect(note).toHaveValue(/^Onderwerp: Vraag over factuur KG-2/);
+  await page.getByRole("button", { name: /Change tone, language/ }).click();
+  await page.getByRole("radio", { name: "English" }).click();
+  await expect(note).toHaveValue(/^Subject: /);
+});
+
+test("the sample overcharged CSV downloads, uploads and is flagged", async ({ page }) => {
+  await page.goto("/invoices/new");
+  await page.getByText("Using a spreadsheet (CSV)?").click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download a sample overcharged CSV" }).click()]);
+  await page.getByLabel("Choose invoice files").setInputFiles({ name: download.suggestedFilename(), mimeType: "text/csv", buffer: readFileSync(await download.path()) });
+  await page.getByText("See what we found").first().click({ timeout: 30_000 });
+  await expect(page.getByText(/Paper invoice \/ payment surcharge/).first()).toBeVisible();
+  await expect(page.getByText(/Wi-Fi access points/).first()).toBeVisible();
 });

@@ -31,7 +31,13 @@ const ghostVariants: Variants = {
 export function NotFound() {
   // Portal to <body>: the app shell's animated wrapper has a transform, which would trap a fixed overlay inside <main>.
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
-  if (!mounted) return null;
+  if (!mounted) return (
+    <div className="px-6 py-24 text-center">
+      <h1 className="text-3xl font-bold">Page not found</h1>
+      <p className="mt-3 text-muted-foreground">This page doesn’t exist.</p>
+      <p className="mt-6 flex flex-wrap justify-center gap-4"><Link href="/dashboard" className="underline">Go to Home</Link><Link href="/invoices" className="underline">See your bills</Link></p>
+    </div>
+  );
   return createPortal(
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto overscroll-contain bg-background px-6 py-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <motion.div className="text-center" variants={containerVariants} initial="hidden" animate="visible">
@@ -41,7 +47,7 @@ export function NotFound() {
           </motion.span>
           <motion.div variants={ghostVariants}>
             <div className="ghost-float">
-              <Image src="/ghost.png" alt="Ghost" width={120} height={120} sizes="(min-width: 768px) 120px, 80px" priority draggable={false} className="h-16 w-auto select-none object-contain min-[400px]:h-20 md:h-[120px]" />
+              <Image src="/owl.png" alt="Overbill owl" width={120} height={120} sizes="(min-width: 768px) 120px, 80px" priority draggable={false} className="size-16 select-none object-contain min-[400px]:size-20 md:size-[120px]" />
             </div>
           </motion.div>
           <motion.span className="select-none font-display text-[64px] leading-none font-bold text-foreground min-[400px]:text-[80px] md:text-[120px]" variants={numberVariants} custom={1}>
@@ -61,6 +67,7 @@ export function NotFound() {
           <Link href="/" className="inline-flex min-h-12 select-none items-center rounded-full bg-primary px-8 text-base font-medium text-primary-foreground transition-transform duration-200 hover:opacity-90 active:scale-95 sm:text-lg">
             Back to Overbill
           </Link>
+          <p className="mt-4 flex flex-wrap justify-center gap-x-6 text-sm"><Link href="/dashboard" className="inline-flex min-h-11 items-center underline underline-offset-4">Go to Home</Link><Link href="/invoices" className="inline-flex min-h-11 items-center underline underline-offset-4">See your bills</Link></p>
         </motion.div>
       </motion.div>
     </div>,

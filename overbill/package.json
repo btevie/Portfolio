@@ -13,10 +13,16 @@
     "build:sandbox": "node scripts/build-sandbox.mjs",
     "prebuild": "node scripts/build-sandbox.mjs",
     "predev": "node scripts/build-sandbox.mjs",
-    "eval": "vitest run src/lib/audit/eval src/lib/extraction/eval"
+    "eval": "vitest run src/lib/audit/eval src/lib/extraction/eval",
+    "fixtures:ingest": "tsx scripts/ingest-fixtures.ts",
+    "test:golden": "SCORECARD=1 vitest run src/lib/fixtures",
+    "score:accuracy": "tsx scripts/score-accuracy.ts",
+    "gate": "tsx scripts/quant-gate.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@simplewebauthn/browser": "13.3.0",
+    "@simplewebauthn/server": "13.3.3",
     "@tesseract.js-data/eng": "^1.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

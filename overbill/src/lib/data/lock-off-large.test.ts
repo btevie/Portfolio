@@ -21,6 +21,7 @@ beforeEach(() => {
 function workingIndexedDB() {
   const db = {
     close() {},
+    objectStoreNames: { contains: () => true },
     transaction() {
       const t: { oncomplete?: () => void; objectStore: () => object } = { objectStore: () => ({ put() {}, delete() {}, clear() {} }) };
       setTimeout(() => t.oncomplete?.(), 0);

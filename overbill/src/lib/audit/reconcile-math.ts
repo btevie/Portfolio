@@ -1,6 +1,8 @@
 import type { AuditFinding, Invoice, InvoiceLineItem } from "../types";
+import { toMinor } from "../engine/minor";
 import { D, formatMoney, sum } from "./money";
 import { makeFinding, taxFactor, withTax } from "./rules/util";
+import { canReach } from "./escalation";
 
 export interface SubsetMatch {
   items: InvoiceLineItem[];
@@ -27,7 +29,7 @@ export function solveLineSubsetSum(
   const limit = targetCents + toleranceCents;
 
   const all = lines
-    .map((line, order) => ({ line, order, cents: Math.round(Number(D(line.total).toFixed(2)) * 100) }))
+    .map((line, order) => ({ line, order, cents: Number(toMinor(line.total, "EUR")) }))
     .filter((x) => x.cents >= MIN_LINE_CENTS && x.cents <= limit);
   if (all.length === 0) return null;
   const candidates = (all.length > MAX_CANDIDATES ? [...all].sort((a, b) => b.cents - a.cents || a.order - b.order).slice(0, MAX_CANDIDATES) : all).sort((a, b) => a.order - b.order);
@@ -86,8 +88,12 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
   // Detect hidden rolled-up sub-bundle duplication:
   // A single large line equals the exact subset sum of 2+ other lines on the same invoice.
   const sorted = [...positiveLines].sort((a, b) => D(b.total).cmp(D(a.total)));
+  // When the lines already add up to the subtotal, only a line worded as a summary is suspect.
+  const balanced = sum(inv.lineItems.map((l) => D(l.total))).eq(D(inv.subtotal));
   for (const candidate of sorted.slice(0, 4)) {
-    const targetCents = Math.round(Number(D(candidate.total).toFixed(2)) * 100);
+    const labelled = ROLLUP_LABEL.test(candidate.description) || /\b(totaa?l|package|bundle|pakket|all[- ]in|combined|consolidated|subtotal)\b/i.test(candidate.description);
+    if (balanced && !labelled && !/\b(subtotaal|bundle|summary)\b/i.test(candidate.description)) continue;
+    const targetCents = Number(toMinor(candidate.total, "EUR"));
     if (targetCents < 1000) continue; // ignore trivial amounts under 10.00
     // A rollup header already excluded from the arithmetic is not a billed line: the document balances without it.
     if (ROLLUP_LABEL.test(candidate.description)) {
@@ -95,15 +101,19 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
       if (rest.minus(D(inv.total)).abs().lte("0.02") || rest.plus(D(inv.taxAmount)).minus(D(inv.total)).abs().lte("0.02")) continue;
     }
     const others = positiveLines.filter((l) => l.id !== candidate.id);
+    // The solver is skipped only when no two or more lines could possibly make this amount.
+    if (!canReach(others.map((l) => Number(toMinor(l.total, "EUR"))).filter((c) => c >= MIN_LINE_CENTS), targetCents, 1)) continue;
     const match = solveLineSubsetSum(others, targetCents, 1);
     if (match && match.items.length >= 2) {
+      // Without a word that says "this sums the others", an equal sum is often a coincidence: a 100 plan beside two 50 add-ons.
+      const strong = labelled;
       const componentNames = match.items.map((x) => `"${x.description}" (${m(x.total)})`).join(" + ");
       out.push(
         makeFinding(inv, {
           ruleId: "duplicate_line",
           key: `dp-subbundle-${candidate.id}`,
           classification: "REVIEW_NEEDED",
-          severity: "high",
+          severity: strong ? "high" : "low",
           title: `Possible double-counted sub-bundle: "${candidate.description}" equals ${match.items.length} other lines`,
           explanation: `Line "${candidate.description}" (${m(candidate.total)}) equals the exact mathematical sum of ${componentNames}. Vendors sometimes bill both itemized components and a rolled-up summary line on the same invoice.`,
           expected: `Either the summary line or the ${match.items.length} itemized lines`,
@@ -113,11 +123,11 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
             `Summary candidate: "${candidate.description}" = ${m(candidate.total)}`,
             `Exact subset sum (${match.items.length} lines): ${componentNames}`,
           ],
-          confidence: "high",
+          confidence: strong ? "high" : "low",
           confidenceReason: "Exact integer-cents dynamic programming subset-sum match across multiple distinct line items.",
           uncertainty: "Two independent sets of charges can occasionally sum to the exact same euro/cent amount by coincidence.",
           recommendedAction: "Verify whether the summary line duplicates the itemized lines above/below it and request a credit if double-billed.",
-          amountAtRisk: withTax(D(candidate.total), taxFactor(inv, candidate.taxRate)),
+          amountAtRisk: strong ? withTax(D(candidate.total), taxFactor(inv, candidate.taxRate)) : "0.00",
         })
       );
       break;

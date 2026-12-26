@@ -1,7 +1,9 @@
+import { todayISO } from "../calendar-date";
 import type { AppState } from "../types";
 import { createSeedState } from "./seed";
-import { mirrorClear, mirrorSave } from "./idb-mirror";
+import { mirrorClear, mirrorSave, mirrorSnapshot } from "./idb-mirror";
 import { isLocked, sealSoon, vaultEnabled } from "./vault-session";
+import { noteWriteFailure } from "./storage-health";
 import { parseStoredState } from "./validate-state";
 import { backupGate, CORRUPT_KEY, clearSnapshot, guardUpgrade, migrate, storedSchema } from "./snapshot";
 import { reportSave } from "./save-status";
@@ -17,6 +19,8 @@ export interface Repository {
   /** Returns false when the state could not be persisted (storage full or blocked). */
   save(state: AppState): boolean;
   clear(): void;
+  /** True when another tab has written newer data than this tab last read or wrote, so saving now would silently replace it. */
+  changedElsewhere?(): boolean;
 }
 
 const KEY = "overbill:v1";
@@ -30,11 +34,16 @@ let backupTimer: ReturnType<typeof setTimeout> | null = null;
 /** The newest state waiting for the upgrade backup to finish. */
 let held: AppState | null = null;
 
+/** The day the last snapshot of big data was taken: one a day, since each is a full copy. */
+let snapshotDay = "";
+
 /** After a big save: tell other tabs to reload from IndexedDB, and refresh the backup file if the person chose one. */
 function afterBigSave(state: AppState) {
   channel?.postMessage("saved");
+  const day = todayISO();
+  if (snapshotDay !== day) { snapshotDay = day; void mirrorSnapshot(JSON.stringify(state), day); }
   if (backupTimer) clearTimeout(backupTimer);
-  backupTimer = setTimeout(() => { backupTimer = null; void import("../file-backup").then((m) => m.writeBackupFile(JSON.stringify(state))).catch(() => {}); }, 2000);
+  backupTimer = setTimeout(() => { backupTimer = null; void import("../file-backup").then((m) => m.writeBackupFile(() => JSON.stringify(state))).catch(() => {}); }, 2000);
 }
 /** Another tab saved big data: run `fn` so this tab adopts it instead of overwriting it later. */
 export function onBigDataChanged(fn: () => void) { channel?.addEventListener("message", fn); return () => channel?.removeEventListener("message", fn); }
@@ -57,6 +66,8 @@ export async function hydrateBig(): Promise<{ state: AppState; dropped: number }
 
 /** The last localStorage payload this tab read or wrote, so a storage event carrying the same bytes (another tab re-saving unchanged data) needs no reparse. */
 let lastRaw: string | null = null;
+/** Marks a payload this tab itself just wrote outside the repository (e.g. when the lock is turned off), so the next save is not mistaken for a conflict. */
+export const setKnownRaw = (v: string) => { lastRaw = v; };
 export const isKnownRaw = (v: string | null): boolean => v !== null && v === lastRaw;
 
 /** The unreadable save found by this page load, if any. */
@@ -85,7 +96,14 @@ export const damagedData = () => corrupt;
 /** Starts fresh but leaves snapshots, the second copy and the quarantined text alone. */
 export function safeReset() { try { window.localStorage.removeItem(KEY); window.localStorage.removeItem(BIG_KEY); } catch { /* ignore */ } corrupt = null; }
 
+/** Plain (unlocked, small-data) mode only: the stored text is not what this tab last saw. Big data and the lock have their own change signals. */
+function storedChangedSinceSeen(): boolean {
+  if (typeof window === "undefined" || vaultEnabled() || isBig()) return false;
+  try { const raw = window.localStorage.getItem(KEY); return raw !== null && raw !== lastRaw; } catch { return false; }
+}
+
 export const localRepository: Repository = {
+  changedElsewhere: storedChangedSinceSeen,
   load() {
     if (isBig()) return null; // the store waits for hydrateBig()
     try {
@@ -112,11 +130,11 @@ export const localRepository: Repository = {
       void gate.then((ok) => { if (held !== state) return; held = null; if (!ok || !this.save(state)) reportSave(false); });
       return true;
     }
-    if (isBig()) { void entitySave(state).then(() => { reportSave(true); afterBigSave(state); }, () => reportSave(false)); return true; }
+    if (isBig()) { void entitySave(state).then(() => { reportSave(true); afterBigSave(state); }, (e) => { noteWriteFailure(e); reportSave(false); }); return true; }
     const json = JSON.stringify(state);
     if (json.length > limit() && typeof indexedDB !== "undefined") {
       // Outgrew localStorage: move to IndexedDB. The marker is set only after everything has been written there.
-      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep the old copy */ } reportSave(true); void mirrorClear(); afterBigSave(state); }, () => reportSave(false)); // on failure the localStorage copy stays
+      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep the old copy */ } reportSave(true); void mirrorClear(true); afterBigSave(state); }, (e) => { noteWriteFailure(e); reportSave(false); }); // on failure the localStorage copy stays
       return true;
     }
     mirrorSave(json); // second copy in IndexedDB, written even when localStorage is full
@@ -125,10 +143,11 @@ export const localRepository: Repository = {
       lastRaw = json;
       reportSave(true);
       return true;
-    } catch {
+    } catch (e) {
+      noteWriteFailure(e); // a full localStorage is remembered and shown, even though IndexedDB may take the save
       // localStorage is full: IndexedDB has far more room, so move there instead of losing the save.
       if (typeof indexedDB === "undefined") return false; // the store surfaces this to the user
-      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep going */ } reportSave(true); void mirrorClear(); }, () => reportSave(false)); // on failure the older localStorage copy stays
+      void entitySave(state).then(() => { try { window.localStorage.setItem(BIG_KEY, "1"); window.localStorage.removeItem(KEY); } catch { /* keep going */ } reportSave(true); void mirrorClear(true); afterBigSave(state); }, (e) => { noteWriteFailure(e); reportSave(false); }); // on failure the older localStorage copy stays
       return true;
     }
   },

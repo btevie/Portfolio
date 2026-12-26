@@ -1,29 +1,40 @@
+import { quantOf } from "../quant-config";
 import type { AuditFinding } from "../../types";
 import { scaled } from "../currency-scale";
 import type { Invoice } from "../../types";
 import { D, Decimal, formatMoney, round2, str2, sum } from "../money";
+import { allowanceAmount } from "../quant-config";
 import type { Rule } from "../types";
+import { retentionInTotal } from "../../engine/retention";
+import { fromMinor } from "../../engine/minor";
+import { proveLine } from "../../engine/line-math";
 import { isTaxInclusive, makeFinding, roundingAllowance, taxFactor, weightedTaxFactor, withTax } from "./util";
 
 const m = (v: Decimal.Value, inv: Invoice) => formatMoney(v, inv.currency);
 
 export const arithmeticRule: Rule = (inv, ctx) => {
-  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency);
+  const tol = roundingAllowance(ctx.config.roundingTolerance, inv.currency, 1, quantOf(ctx.config).slackMinor);
   const out: AuditFinding[] = [];
+  // Quant & Audit Controls: what is forgiven is the larger of the rounding floor and the LOWER of a percentage or a cent cap, with its own
+  // limit for being billed too much and for being billed too little. Integer minor units, so the same bill always gets the same answer.
+  const q = quantOf(ctx.config);
+  const allow = (expected: Decimal.Value, overBilled: boolean) => { const a = D(allowanceAmount(str2(D(expected)), inv.currency, overBilled ? q.upper : q.lower, q.slackMinor)); return a.gt(tol) ? a : tol; };
 
   // 1. quantity × unit price = line total
   for (const line of inv.lineItems) {
     const expected = round2(D(line.quantity).times(D(line.unitPrice)));
     const diff = D(line.total).minus(expected);
-    if (diff.abs().gt(tol)) {
+    if (diff.abs().gt(allow(expected, diff.gt(0)))) {
       const over = diff.gt(0);
+      // A line that is exactly the opposite of quantity × price was keyed or read with its sign turned round: say so, it is not a pricing question.
+      const flipped = proveLine(line, inv.currency).flipped;
       out.push(makeFinding(inv, {
         ruleId: "arithmetic",
         key: `line-${line.id}`,
         classification: "LIKELY_ERROR",
         severity: diff.abs().gte(scaled(50, inv.currency)) ? "high" : "medium",
-        title: `Line total doesn't match quantity × price: "${line.description}"`,
-        explanation: `${line.quantity} × ${m(line.unitPrice, inv)} should come to ${m(expected, inv)}, but the line shows ${m(line.total, inv)}. ${over ? "The line is higher than its own inputs support." : "The line is lower than its own inputs support."}`,
+        title: flipped ? `Line sign looks reversed: "${line.description}"` : `Line total differs from quantity × price: "${line.description}"`,
+        explanation: `${line.quantity} × ${m(line.unitPrice, inv)} should come to ${m(expected, inv)}, but the line shows ${m(line.total, inv)}. ${flipped ? "The amount is right but its sign is the other way round: a credit shown as a charge, or a charge shown as a credit." : over ? "The line is higher than its own inputs support." : "The line is lower than its own inputs support."}`,
         expected: m(expected, inv),
         actual: m(line.total, inv),
         difference: m(diff, inv, ),
@@ -63,7 +74,7 @@ export const arithmeticRule: Rule = (inv, ctx) => {
   // A subtotal printed ex-tax next to tax-inclusive lines (lines − tax = subtotal) is the same document read two ways, not an error.
   const subtotalIsNet = inclusive && !subtotalMissing && D(inv.subtotal).minus(itemSum.minus(D(inv.taxAmount))).abs().lte(tol.times(3));
   const subDiff = subtotalMissing || subtotalIsNet ? D(0) : D(inv.subtotal).minus(itemSum);
-  if (subDiff.abs().gt(tol)) {
+  if (subDiff.abs().gt(allow(itemSum, subDiff.gt(0)))) {
     out.push(makeFinding(inv, {
       ruleId: "arithmetic", key: "subtotal",
       classification: "LIKELY_ERROR", severity: "high",
@@ -80,7 +91,7 @@ export const arithmeticRule: Rule = (inv, ctx) => {
   }
   const feeSum = sum(inv.lineItems.filter((l) => l.kind === "fee").map((l) => D(l.total)));
   const feeDiff = D(inv.fees).minus(feeSum);
-  if (feeDiff.abs().gt(tol)) {
+  if (feeDiff.abs().gt(allow(feeSum, feeDiff.gt(0)))) {
     out.push(makeFinding(inv, {
       ruleId: "arithmetic", key: "fees",
       classification: "LIKELY_ERROR", severity: "medium",
@@ -96,16 +107,19 @@ export const arithmeticRule: Rule = (inv, ctx) => {
   }
 
   // 3. subtotal − discounts + tax + fees = total
-  const expectedTotal = inclusive
+  const baseTotal = inclusive
     ? sum(inv.lineItems.map((l) => D(l.total))).minus(D(inv.discounts)) // tax-inclusive: the tax is inside the lines
     : subtotal.minus(D(inv.discounts)).plus(D(inv.taxAmount)).plus(D(inv.fees));
+  // Holdback the buyer is entitled to withhold, already taken out of the printed total, is expected, not an arithmetic error.
+  const held = D(fromMinor(retentionInTotal(inv), inv.currency));
+  const expectedTotal = baseTotal.minus(held);
   const totDiff = D(inv.total).minus(expectedTotal);
-  if (totDiff.abs().gt(tol)) {
+  if (totDiff.abs().gt(allow(expectedTotal, totDiff.gt(0)))) {
     out.push(makeFinding(inv, {
       ruleId: "arithmetic", key: "total",
       classification: "LIKELY_ERROR", severity: "high",
-      title: "Total doesn't equal subtotal − discounts + tax + fees",
-      explanation: `${subtotalMissing ? "Line items" : "Subtotal"} ${m(subtotal, inv)} − discounts ${m(inv.discounts, inv)} + tax ${m(inv.taxAmount, inv)} + fees ${m(inv.fees, inv)} = ${m(expectedTotal, inv)}, but the invoice total is ${m(inv.total, inv)}.`,
+      title: "Total differs from subtotal − discounts + tax + fees",
+      explanation: `${subtotalMissing ? "Line items" : "Subtotal"} ${m(subtotal, inv)} − discounts ${m(inv.discounts, inv)} + tax ${m(inv.taxAmount, inv)} + fees ${m(inv.fees, inv)}${held.gt(0) ? ` − retention held back ${m(held, inv)}` : ""} = ${m(expectedTotal, inv)}, but the invoice total is ${m(inv.total, inv)}.`,
       expected: m(expectedTotal, inv), actual: m(inv.total, inv), difference: m(totDiff, inv),
       evidence: [`${subtotalMissing ? "Line items (no subtotal listed)" : "Subtotal"} ${str2(subtotal)}`, `Discounts ${inv.discounts}`, `Tax ${inv.taxAmount}`, `Fees ${inv.fees}`, `Stated total ${inv.total}`],
       confidence: "high",

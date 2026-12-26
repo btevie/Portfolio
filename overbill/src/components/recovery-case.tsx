@@ -1,6 +1,11 @@
 "use client";
-import { CaseProgress } from "@/components/insights/case-progress";
+import { copySensitive } from "@/lib/clipboard";
+import { useAudited } from "@/lib/data/hooks";
+import { Owl } from "@/components/ui/owl";
+import { senderName } from "@/lib/sender";
+import { CaseClockPanel } from "@/components/parity/case-clock-panel";
 import { ToneExport } from "@/components/quant/tone-export";
+import { ShareProof } from "@/components/odds/share-proof";
 import { SelectMenu } from "@/components/ui/select-menu";
 import Link from "next/link";
 import { useState } from "react";
@@ -10,17 +15,25 @@ import { formatMoney } from "@/lib/audit/money";
 import { today } from "@/lib/data/selectors";
 import { actions, useAppState } from "@/lib/data/store";
 import { fmtDate, STATUS_LABEL } from "@/lib/format";
-import { caseAging, caseFigures, MILESTONES, nextAction, type EventInput } from "@/lib/recovery";
+import { caseFigures, nextAction, type EventInput, formalNoticeOn } from "@/lib/recovery";
 import type { RecoveryEvent, RecoveryRecord } from "@/lib/types";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { amountOrRaw, localISODate } from "@/lib/parse-guards";
 import { readReply } from "@/lib/reply-coach";
 import { SettlementPanel } from "@/components/domain/settlement-panel";
-import { escalationFor } from "@/lib/escalation";
-import { Button, Field, fieldClass, Pill } from "@/components/ui";
+import { CaseProofs } from "@/components/case-proofs";
+import { OutcomePanel } from "@/components/dispute-outcome-panel";
+import { bodyFor } from "@/lib/escalation";
+import { disputeAging } from "@/lib/dispute-aging";
+import { Button, Disclosure, Field, fieldClass, Pill } from "@/components/ui";
+import { caseFileText } from "@/lib/case-file";
+import { allCreditPositions } from "@/lib/credits";
+import { downloadBlob } from "@/lib/download";
 import { LoopSteps } from "@/components/loop-steps";
 import { loopStage } from "@/lib/loop";
+import { findingHref } from "@/lib/private-ref";
+import { vendorHref } from "@/lib/private-ref";
 
 type Kind = "contacted" | "reply" | "counter" | "promise" | "applied" | "received";
 const KINDS: { id: Kind; label: string; icon: typeof Send }[] = [
@@ -31,14 +44,52 @@ const KINDS: { id: Kind; label: string; icon: typeof Send }[] = [
   { id: "applied", label: "Credit applied", icon: Ticket },
   { id: "received", label: "Money received", icon: Banknote },
 ];
+/** The few updates worth showing first in each state; the rest sit behind "More choices". */
+const MAIN: Partial<Record<RecoveryRecord["status"], Kind[]>> = {
+  flagged: ["contacted", "reply", "received"], disputed: ["reply", "promise", "received"], vendor_responded: ["reply", "promise", "received"], credit_issued: ["applied", "received"],
+};
 const EVENT_LABEL: Record<RecoveryEvent["kind"], string> = {
   opened: "Opened", note: "Note", status: "Status", disputed: "You contacted the vendor", vendor_response: "Vendor replied", counter_offer: "Vendor counter-offer", credit_issued: "Vendor promised a refund or credit",
   applied: "Credit applied to your account", received: "Money received", correction: "Correction", next_step: "Next step", deadline: "Deadline", edit: "Edited", closed: "Closed", reopened: "Reopened",
 };
 const TONE: Record<string, "ok" | "warn" | "info" | "neutral"> = { recovered: "ok", credit_issued: "ok", dismissed: "neutral", flagged: "warn" };
 
+/** One suggested letter per case, for the rung the recorded dates put it on. */
+/** A copy button that says whether it worked. */
+function CopyText({ text, children, className, variant }: { text: string; children: string; className?: string; variant?: "secondary" }) {
+  const [said, setSaid] = useState("");
+  return <><Button size="sm" variant={variant} className={className} onClick={() => { void copySensitive(text).then(() => setSaid("Copied"), () => setSaid("Could not copy")); }}>{children}</Button><span role="status" className="ml-2 text-xs text-muted-foreground">{said}</span></>;
+}
+
+function NextLetter({ r, sender }: { r: RecoveryRecord; sender: string }) {
+  const app = useAppState();
+  const [noticeDate, setNoticeDate] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const ag = disputeAging(r, today(), { invoice: app.invoices.find((i) => i.id === r.invoiceId), sender });
+  if (!ag) return null;
+  const notice = formalNoticeOn(r);
+  if (r.status === "credit_issued") return null; // money is promised: nothing to send
+  const body = ag.template.route === "ombudsman" ? bodyFor(r.vendorName, r.title) : null;
+  const copyLabel = ag.stage === "initial" ? "Copy a message to send" : ag.stage === "formal_demand" ? "Copy a firmer letter" : "Copy the final letter";
+  return (
+    <section aria-label="Next letter" className="mt-3">
+      <CopyText text={`To: ${ag.template.to}\nSubject: ${ag.template.subject}\n\n${ag.template.body}`}>{copyLabel}</CopyText>
+      {ag.template.notes.map((n) => <p key={n} className="mt-1 text-xs text-muted-foreground">{n}</p>)}
+      {body && <p className="mt-1"><a href={body.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{body.name}</a></p>}
+      {ag.stage !== "initial" && (notice ? <p className="mt-2 text-xs text-muted-foreground">Formal notice recorded as sent on {fmtDate(notice)}.</p> : noticeDate === null
+        ? <Button size="sm" variant="secondary" className="mt-2" onClick={() => setNoticeDate(today())}>I sent the formal notice</Button>
+        : <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="min-w-0 flex-1 text-xs text-muted-foreground">Date you sent the notice<input type="date" max={today()} className={fieldClass} value={noticeDate} onChange={(e) => setNoticeDate(e.target.value)} /></label>
+            <Button size="sm" variant="primary" onClick={() => { const error = actions.recordRecoveryEvent(r.id, { kind: "contacted", date: noticeDate, formal: true, text: "Formal notice sent" }); setProblem(error ?? ""); if (!error) setNoticeDate(null); }}>Record</Button>
+          </div>)}
+      <p role="status" className="text-xs text-bad">{problem}</p>
+    </section>
+  );
+}
+
 function ReplyCoach({ r, sender }: { r: RecoveryRecord; sender: string }) {
   const [text, setText] = useState("");
+  const [note, setNote] = useState("");
   const reading = text.trim() ? readReply(text, r, sender) : null;
   return (
     <section aria-label="Vendor reply helper" className="rounded-xl border border-line bg-card p-3 text-sm">
@@ -48,30 +99,40 @@ function ReplyCoach({ r, sender }: { r: RecoveryRecord; sender: string }) {
         <div role="status" className="mt-2">
           <p className="font-medium">{reading.label}</p>
           <p className="text-muted-foreground">{reading.advice}</p>
-          {reading.draft && <Button size="sm" className="mt-2" onClick={() => { void navigator.clipboard?.writeText(`Subject: ${reading.draft!.subject}\n\n${reading.draft!.body}`); }}>Copy suggested reply</Button>}
+          <Button size="sm" variant="primary" className="mt-2 mr-2" onClick={() => { const error = actions.recordRecoveryEvent(r.id, { kind: "reply", date: today(), text: text.trim().slice(0, 1000) }); if (error) setNote(error); else { setNote(text.trim().length > 1000 ? "Saved the first 1,000 characters to the timeline." : "Saved to the timeline."); setText(""); } }}>Save this reply</Button>
+          {reading.draft && <CopyText className="mt-2" text={`Subject: ${reading.draft.subject}\n\n${reading.draft.body}`}>Copy suggested reply</CopyText>}
         </div>
       )}
+      <p role="status" className="mt-1 text-xs text-muted-foreground">{note}</p>
     </section>
   );
 }
 
-export function CaseDetail({ r }: { r: RecoveryRecord }) {
+/** The money-back note sits above the form that was just used, so bring it (and the next case) into view. Defined once, so it runs only when the note appears. */
+const reveal = (el: HTMLElement | null) => { el?.scrollIntoView({ block: "nearest" }); };
+
+export function CaseDetail({ r, onNext }: { r: RecoveryRecord; /** Opens another case, so a finished one leads on to the next. */ onNext?: (id: string) => void }) {
   const app = useAppState();
-  const userName = app.user.name;
+  const { audits } = useAudited();
+  const userName = senderName(app.user);
   const vendorExists = app.vendors.some((v) => v.id === r.vendorId); // removing sample data can leave a case whose vendor page no longer exists
   const f = caseFigures(r);
   const act = nextAction(r, today());
   const fmt = (d: { toFixed(n: number): string }) => formatMoney(d.toFixed(2), r.currency);
-  const [kind, setKind] = useState<Kind | null>(null);
+  const [kind, setKind] = useState<Kind | null>(null); // nothing open until a button is pressed, so the panel stays short
   const [draft, setDraft] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const events = [...(r.events ?? [])].reverse();
   const done = r.status === "recovered" || r.status === "dismissed";
+  const next = app.recovery.find((x) => x.id !== r.id && x.status !== "recovered" && x.status !== "dismissed");
   const availableKinds = r.status === "credit_issued"
     ? KINDS // a late promise still needs "I chased them" and "they replied": those entries keep the promised and received totals as they are
     : r.status === "recovered"
       ? (f.outstanding.gt(0) ? KINDS.filter((k) => k.id === "applied" || k.id === "received") : [])
       : KINDS;
+  const [all, setAll] = useState(false);
+  const main = availableKinds.filter((k) => MAIN[r.status]?.includes(k.id));
+  const shownKinds = all || !main.length ? availableKinds : main;
 
   return (
     <>
@@ -79,83 +140,52 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
         <Pill tone={TONE[r.status] ?? "info"} className="w-fit">{STATUS_LABEL[r.status]}</Pill>
         <SheetTitle className="text-base leading-snug">{r.title}</SheetTitle>
         <SheetDescription>
-          {r.vendorId && vendorExists ? <Link href={`/vendors/${r.vendorId}`} className="text-primary hover:underline">{r.vendorName}</Link> : r.vendorName}
-          {r.invoiceId && <>, <Link href={`/invoices/${r.invoiceId}${r.findingId ? `?finding=${encodeURIComponent(r.findingId)}` : ""}`} className="text-primary hover:underline">View invoice and finding</Link></>}
+          {r.vendorId && vendorExists ? <Link href={vendorHref(r.vendorId)} className="text-primary hover:underline">{r.vendorName}</Link> : r.vendorName}
+          {r.invoiceId && <>, <Link href={r.findingId ? findingHref(r.invoiceId, r.findingId) : `/invoices/${r.invoiceId}`} className="text-primary hover:underline">See the bill</Link></>}
           {!r.invoiceId && <>, Added by hand, not linked to a finding</>}
         </SheetDescription>
       </SheetHeader>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <CaseProgress r={r} replyAfterDays={app.settings.reminders.replyAfterDays} />
         {r.status === "recovered" && f.outstanding.lte(0) && (
-          <motion.p role="status" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl bg-ok-bg px-4 py-3 text-sm font-semibold text-ok ring-1 ring-ok-line">Case Closed · Protected<span className="block text-xs font-normal">Recorded by you as returned. Listed under Resolved.</span></motion.p>
+          <motion.p ref={reveal} role="status" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="flex scroll-mt-24 items-center gap-3 rounded-xl bg-ok-bg px-4 py-3 text-sm font-semibold text-ok ring-1 ring-ok-line"><Owl size={40} mood="win" /><span><span className="num">{fmt(f.resolved)}</span> back · case closed<span className="block text-xs font-normal">Recorded by you as returned. Listed under Resolved.</span></span></motion.p>
         )}
-        {(() => {
-          const esc = escalationFor(r, today(), userName);
-          if (!esc || esc.stage === "closed") return null;
-          return (
-            <section aria-label="Escalation" className="rounded-xl border border-line bg-card p-3 text-sm">
-              <p className="font-semibold">{esc.headline}</p>
-              <p className="mt-1 text-muted-foreground">{esc.detail}</p>
-              {esc.body && <p className="mt-1"><a href={esc.body.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{esc.body.name}</a></p>}
-              {esc.letter && <Button size="sm" className="mt-2" onClick={() => { void navigator.clipboard?.writeText(`Subject: ${esc.letter!.subject}\n\n${esc.letter!.body}`); }}>Copy this letter</Button>}
-            </section>
-          );
-        })()}
-        <LoopSteps stage={loopStage(r)} />
-        {r.status !== "recovered" && r.status !== "dismissed" && <ReplyCoach r={r} sender={userName} />}
-        {r.status !== "recovered" && r.status !== "dismissed" && <SettlementPanel key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
-        {(() => {
-          const a = caseAging(r, today());
-          return (
-            <section aria-label="Progress" className="text-xs">
-              <ol className="flex flex-wrap gap-1.5">{MILESTONES.map((m) => <li key={m.id} aria-current={m.id === a.milestone ? "step" : undefined} className={`rounded-full px-2.5 py-1 ring-1 ring-line ${m.id === a.milestone ? "bg-primary font-semibold text-primary-foreground" : "text-muted-foreground"}`}>{m.label}</li>)}</ol>
-              <p className="mt-2 text-muted-foreground">Open {a.daysOpen} day{a.daysOpen === 1 ? "" : "s"} (since {fmtDate(a.since)}){done ? "" : a.contacted ? `. Last contact ${a.daysQuiet === 0 ? "today" : `${a.daysQuiet} day${a.daysQuiet === 1 ? "" : "s"} ago`}` : ". No contact recorded yet"}</p>
-            </section>
-          );
-        })()}
-        <section aria-label="Amounts">
-          <dl className="grid grid-cols-2 gap-2 text-sm">
-            <Figure label="Claimed" hint="What you say is owed" value={fmt(f.claimed)} />
-            <Figure label="Promised" hint="What the vendor agreed to" value={f.promised ? fmt(f.promised) : "Nothing yet"} />
-            <Figure label="Credit applied" hint="On your account, you reported" value={fmt(f.applied)} tone={f.applied.gt(0) ? "ok" : undefined} />
-            <Figure label="Refund received" hint={f.legacy ? "Marked recovered before amounts were tracked" : "In your bank, you reported"} value={fmt(f.received)} tone={f.received.gt(0) ? "ok" : undefined} />
-          </dl>
-          <p className="mt-2 text-xs text-muted-foreground">Still to come: <span className="num font-medium text-foreground">{fmt(f.outstanding)}</span>. These are your own records; Overbill cannot see vendor or bank accounts, so nothing here is independently verified.</p>
-        </section>
-
-        {r.status !== "dismissed" && (f.applied.gt(0) || f.received.gt(0)) && <CorrectionForm key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
-
-        {!done && <ToneExport r={r} sender={userName} />}
+        {r.status === "recovered" && f.outstanding.lte(0) && (next && onNext
+          ? <Button variant="primary" className="h-auto min-h-11 w-full py-2 whitespace-normal" onClick={() => onNext(next.id)}>Next case: {next.vendorName}, {formatMoney(next.amount, next.currency)}</Button>
+          : !next && <p className="text-sm text-muted-foreground">No other cases are open.</p>)}
+        {r.status !== "dismissed" && <LoopSteps stage={loopStage(r)} />}
+        <p className="text-sm"><span className="num font-semibold">{fmt(f.claimed)}</span> claimed · <span className="num font-semibold">{fmt(f.resolved)}</span> back so far</p>
         {act && (
-          <section aria-label="Next action" className={`rounded-xl border p-3.5 ${act.tone === "bad" ? "border-bad/40 bg-bad-bg" : "bg-muted/40"}`}>
-            <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><CalendarClock className="size-3.5" aria-hidden />Next action{act.overdueDays > 0 && <span className="text-bad">({act.overdueDays} day{act.overdueDays === 1 ? "" : "s"} overdue)</span>}</p>
-            <p className="mt-1 text-sm font-medium">{act.label}</p>
+          <section aria-label="Next action" className={`rounded-xl border p-3.5 text-sm ${act.tone === "bad" ? "border-bad/40 bg-bad-bg" : "bg-muted/40"}`}>
+            <h3 className="flex items-center gap-2 text-xs font-semibold text-muted-foreground"><CalendarClock className="size-3.5" aria-hidden />What to do now{act.overdueDays > 0 && <span className="text-bad">({act.overdueDays} day{act.overdueDays === 1 ? "" : "s"} late)</span>}</h3>
+            <p className="mt-1 font-medium">{act.label}</p>
+            {!done && <NextLetter r={r} sender={userName} />}
             {!done && (
-              <div className="mt-3 flex items-end gap-2">
-                <div className="min-w-0 flex-1">
-                  <label htmlFor={`fu-${r.id}`} className="mb-1 block text-xs text-muted-foreground">Follow-up date</label>
-                  <input id={`fu-${r.id}`} type="date" className={fieldClass} value={r.followUpDate ?? ""} onChange={(e) => actions.setRecoveryFollowUp(r.id, e.target.value || undefined)} />
-                </div>
-              </div>
+              <label className="mt-2 block text-xs text-muted-foreground" htmlFor={`fu-${r.id}`}>Follow-up date
+                <input id={`fu-${r.id}`} type="date" className={fieldClass} value={r.followUpDate ?? ""} onChange={(e) => actions.setRecoveryFollowUp(r.id, e.target.value || undefined)} />
+              </label>
             )}
           </section>
         )}
 
         {r.status !== "dismissed" && availableKinds.length > 0 && (
           <section aria-label="Record an update">
-            <h3 className="mb-2 text-sm font-semibold">Record an update</h3>
+            <h3 className="mb-2 text-sm font-semibold">What happened?</h3>
             <div role="group" aria-label="What happened" className="grid grid-cols-2 gap-2">
-              {availableKinds.map((k) => (
+              {shownKinds.map((k) => (
                 <Button key={k.id} size="sm" variant={kind === k.id ? "primary" : "secondary"} aria-pressed={kind === k.id} className="h-auto min-h-12 min-w-0 justify-start py-2 text-left leading-tight whitespace-normal" onClick={() => setKind(kind === k.id ? null : k.id)}>
                   <k.icon className="size-4" aria-hidden />{k.label}
                 </Button>
               ))}
+              {shownKinds.length < availableKinds.length && <Button size="sm" className="h-auto min-h-12 py-2" onClick={() => setAll(true)}>More choices</Button>}
             </div>
             {kind && availableKinds.some((k) => k.id === kind) && <EventForm key={`${r.id}-${kind}-${r.updatedAt}-${r.events?.length ?? 0}`} r={r} kind={kind} outstanding={f.outstanding.toFixed(2)} onSaved={() => setKind(null)} />}
           </section>
         )}
 
+        <details className="rounded-xl border bg-card px-3.5">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">History and more</summary>
+          <div className="space-y-5 pb-3.5">
         <section aria-label="Timeline">
           <h3 className="mb-2 text-sm font-semibold">Timeline</h3>
           {r.status !== "dismissed" && <NoteForm id={r.id} />}
@@ -164,7 +194,7 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
               {events.map((e) => (
                 <li key={e.id} className="relative">
                   <span aria-hidden className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-card bg-primary" />
-                  <p className="text-sm font-medium">{EVENT_LABEL[e.kind]}{e.amount && <span className="num ml-2 font-semibold text-ok">{formatMoney(e.amount, r.currency)}</span>}</p>
+                  <p className="text-sm font-medium">{e.formal ? "You sent a formal notice" : EVENT_LABEL[e.kind]}{e.amount && <span className="num ml-2 font-semibold text-ok">{formatMoney(e.amount, r.currency)}</span>}</p>
                   <p className="text-xs text-muted-foreground">{fmtDate(e.date ?? localISODate(new Date(e.at)))}{!e.date && !Number.isNaN(Date.parse(e.at)) ? `, ${new Date(e.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}{e.kind === "credit_issued" && e.date ? " (expected)" : ""}{e.reference ? `, Ref ${e.reference}` : ""}</p>
                   {e.text && e.kind !== "status" && <p className="mt-1 text-sm break-words whitespace-pre-wrap">{e.text}</p>}
                   {e.kind === "status" && <p className="mt-0.5 text-xs text-muted-foreground">{e.text}</p>}
@@ -181,7 +211,27 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
           )}
         </section>
 
-        <p className="text-xs text-muted-foreground">Case stages update from what you record. A promise is not money received; record the application or refund only after you confirm it.</p>
+        {r.status !== "recovered" && r.status !== "dismissed" && <ReplyCoach r={r} sender={userName} />}
+        <section aria-label="Amounts">
+          <dl className="grid grid-cols-2 gap-2 text-sm">
+            <Figure label="Claimed" hint="What you say is owed" value={fmt(f.claimed)} />
+            <Figure label="Promised" hint="What the vendor agreed to" value={f.promised ? fmt(f.promised) : "Nothing yet"} />
+            <Figure label="Credit applied" hint="On your account, you reported" value={fmt(f.applied)} tone={f.applied.gt(0) ? "ok" : undefined} />
+            <Figure label="Refund received" hint={f.legacy ? "Marked recovered before amounts were tracked" : "In your bank, you reported"} value={fmt(f.received)} tone={f.received.gt(0) ? "ok" : undefined} />
+          </dl>
+          <p className="mt-2 text-xs text-muted-foreground">Still to come: <span className="num font-medium text-foreground">{fmt(f.outstanding)}</span>. Your own records: Overbill cannot see your bank.</p>
+        </section>
+
+        {r.status !== "dismissed" && (f.applied.gt(0) || f.received.gt(0)) && <CorrectionForm key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
+
+        <CaseClockPanel r={r} />
+        <CaseProofs r={r} />
+        <OutcomePanel key={`o-${r.id}-${r.events?.length ?? 0}`} r={r} />
+        {r.status !== "recovered" && r.status !== "dismissed" && <SettlementPanel key={`${r.id}-${r.events?.length ?? 0}`} r={r} />}
+        {r.sentMessage && <Disclosure title="Message you sent"><p className="text-sm break-words whitespace-pre-wrap">{r.sentMessage}</p></Disclosure>}
+        <Button onClick={() => downloadBlob(caseFileText(r, app.invoices.find((i) => i.id === r.invoiceId), audits[r.invoiceId ?? ""]?.findings.find((x) => x.id === r.findingId), allCreditPositions(app).filter((p) => r.invoiceId && p.related?.id === r.invoiceId && !p.credit.voided)), "overbill-case.txt", "text/plain")}>Download case evidence</Button>
+        {!done && <Disclosure title="Other wordings"><ToneExport r={r} sender={userName} /></Disclosure>}
+        <ShareProof r={r} />
         <div>
           <label htmlFor={`notes-${r.id}`} className="mb-1.5 block text-sm font-medium">Notes</label>
           <Textarea id={`notes-${r.id}`} maxLength={5000} rows={4} value={draft ?? r.notes} placeholder="Who you contacted, what they said…"
@@ -189,6 +239,8 @@ export function CaseDetail({ r }: { r: RecoveryRecord }) {
             onBlur={() => { if (draft !== null && draft !== r.notes) { actions.updateRecovery(r.id, { notes: draft }); setSaved(true); } setDraft(null); }} />
           <p role="status" className="mt-1 h-4 text-xs text-ok">{saved ? "Notes saved" : ""}</p>
         </div>
+          </div>
+        </details>
         {r.status !== "dismissed" && r.status !== "recovered" && r.status !== "credit_issued" && !f.promised && f.resolved.isZero() && <Button onClick={() => actions.updateRecovery(r.id, { status: "dismissed" })}>It was fine, dismiss</Button>}
       </div>
     </>
@@ -218,12 +270,15 @@ function Figure({ label, hint, value, tone }: { label: string; hint: string; val
   );
 }
 
+/** Calendar days after an ISO date, kept in UTC so a daylight-saving change cannot move it. */
+function plusDays(d: string, n: number): string { return new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10); }
+
 function EventForm({ r, kind, outstanding, onSaved }: { r: RecoveryRecord; kind: Kind; outstanding: string; onSaved: () => void }) {
   const [date, setDate] = useState(kind === "promise" ? "" : today());
   const [text, setText] = useState("");
   const [amount, setAmount] = useState(kind === "promise" && r.confirmedAmount ? r.confirmedAmount : outstanding === "0.00" ? "" : outstanding);
   const [reference, setReference] = useState("");
-  const [follow, setFollow] = useState("");
+  const [follow, setFollow] = useState(kind === "contacted" ? plusDays(today(), 7) : ""); // the usual wait before chasing; change or clear it
   const [error, setError] = useState("");
   const money = kind === "counter" || kind === "promise" || kind === "applied" || kind === "received";
   const textLabel = kind === "contacted" ? "How and what you asked (optional)" : kind === "reply" ? "What the vendor said" : "Details (optional)";
@@ -246,7 +301,7 @@ function EventForm({ r, kind, outstanding, onSaved }: { r: RecoveryRecord; kind:
       <Field label={dateLabel} htmlFor={`ev-date-${kind}`}><input id={`ev-date-${kind}`} type="date" className={fieldClass} value={date} max={kind === "promise" ? undefined : today()} onChange={(e) => setDate(e.target.value)} /></Field>
       {(kind === "promise" || kind === "applied" || kind === "received") && <Field label="Reference (optional): credit note, refund id, ticket" htmlFor={`ev-ref-${kind}`}><input id={`ev-ref-${kind}`} className={fieldClass} value={reference} maxLength={120} onChange={(e) => setReference(e.target.value)} /></Field>}
       <Field label={textLabel} htmlFor={`ev-text-${kind}`}><Textarea id={`ev-text-${kind}`} rows={3} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /></Field>
-      {(kind === "contacted" || kind === "reply" || kind === "counter") && <Field label={kind === "contacted" ? "Follow up on (default: 7 days later)" : "Follow up on (optional)"} htmlFor={`ev-fu-${kind}`}><input id={`ev-fu-${kind}`} type="date" className={fieldClass} value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>}
+      {(kind === "contacted" || kind === "reply" || kind === "counter") && <Field label={kind === "contacted" ? "Follow up on (7 days later, change or clear it)" : "Follow up on (optional)"} htmlFor={`ev-fu-${kind}`}><input id={`ev-fu-${kind}`} type="date" className={fieldClass} value={follow} onChange={(e) => setFollow(e.target.value)} /></Field>}
       {error && <motion.p role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm text-bad">{error}</motion.p>}
       <div className="flex justify-end gap-2"><Button onClick={onSaved}>Cancel</Button><Button variant="primary" onClick={(e) => (e.currentTarget.form as HTMLFormElement).requestSubmit()}>Save to timeline</Button></div>
       <p className="text-xs text-muted-foreground"><StickyNote className="mr-1 inline size-3" aria-hidden />Saved on this device only, as your own record.</p>

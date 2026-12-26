@@ -15,7 +15,7 @@ export function PriorityList() {
   const rows = now === null ? [] : prioritise(state, audits, today(), now);
   if (!rows.length) return null;
   return (
-    <Disclosure className="mb-4" title="Priority order" subtitle="Ranked by due date, late-fee history, findings and disputes">
+    <Disclosure className="mb-4" title="Priority order">
       <ol className="divide-y divide-line text-sm">
         {rows.slice(0, 20).map((r) => (
           <li key={`${r.lane}-${r.id}`} className="flex items-start gap-3 py-2.5">

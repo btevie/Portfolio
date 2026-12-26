@@ -1,5 +1,5 @@
 export interface MonthlyBill { date: string; total: number }
-export interface Forecast { months: number; p10: number; p50: number; p90: number; annualP50: number }
+export interface Forecast { months: number; p5: number; p50: number; p95: number; annualP50: number }
 
 const MAX_MONTHS = 24;
 const index = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1;
@@ -25,5 +25,22 @@ export function forecastSpend(bills: MonthlyBill[], runs = 4000, seed = 42): For
   const month = Array.from({ length: runs }, pick).sort((a, b) => a - b);
   const year = Array.from({ length: runs }, () => { let s = 0; for (let k = 0; k < 12; k++) s += pick(); return s; }).sort((a, b) => a - b);
   const q = (a: number[], p: number) => Math.round(a[Math.floor(p * (a.length - 1))] * 100) / 100;
-  return { months: series.length, p10: q(month, 0.1), p50: q(month, 0.5), p90: q(month, 0.9), annualP50: q(year, 0.5) };
+  return { months: series.length, p5: q(month, 0.05), p50: q(month, 0.5), p95: q(month, 0.95), annualP50: q(year, 0.5) };
+}
+
+export interface DeductibleOdds { months: number; byMonth: { month: number; p: number }[] }
+
+/**
+ * Chance of using up what is left of a yearly deductible by the end of each remaining month, from 1,000 resampled futures.
+ * `history` is what counted toward it in past calendar months, quiet months included as 0. The current month is left out: it
+ * is already partly in `remaining`. Needs six months with at least two charges.
+ */
+export function deductibleOdds(history: number[], remaining: number, month: number, runs = 1000, seed = 42): DeductibleOdds | null {
+  if (history.length < 6 || history.filter((v) => v > 0).length < 2 || !(remaining > 0) || month >= 12) return null;
+  const rand = rng(seed), hits = new Array<number>(12 - month).fill(0);
+  for (let r = 0; r < runs; r++) {
+    let spent = 0;
+    for (let k = 0; k < hits.length; k++) { spent += history[Math.floor(rand() * history.length)]; if (spent >= remaining - 0.005) hits[k]++; }
+  }
+  return { months: history.length, byMonth: hits.map((h, k) => ({ month: month + 1 + k, p: h / runs })) };
 }

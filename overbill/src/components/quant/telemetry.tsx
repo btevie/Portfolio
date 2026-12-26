@@ -2,6 +2,9 @@
 import { useEffect, useState } from "react";
 import { formatMoney } from "@/lib/audit/money";
 import { useAudited } from "@/lib/data/hooks";
+import { cn } from "@/lib/cn";
+import { relatedLines } from "@/lib/dispute-kit";
+import { compareBaselines } from "@/lib/proof-compare";
 import { auditFingerprint, mathDeltas, outlierStats } from "@/lib/quant/telemetry";
 import type { AuditFinding, Invoice } from "@/lib/types";
 
@@ -75,6 +78,36 @@ export function RuleTelemetry({ inv }: { inv: Invoice }) {
   );
 }
 
+type Pick3 = "contract" | "prior" | "median";
+
+/** Pick a yardstick for the flagged line and see billed, baseline and delta side by side. All exact arithmetic on your own records. */
+function BaselineCompare({ f, inv }: { f: AuditFinding; inv: Invoice }) {
+  const { state } = useAudited();
+  const [pick, setPick] = useState<Pick3>("prior");
+  const line = relatedLines(inv, f)[0];
+  if (!line) return null;
+  const opts = compareBaselines(inv, line, state.invoices, state.contractRates);
+  const o = opts.find((x) => x.kind === pick) ?? opts[0];
+  if (!o) return null;
+  return (
+    <div data-testid="baseline-compare">
+      <p className="eyebrow">Compare this line with</p>
+      <div role="radiogroup" aria-label="Baseline" className="mt-1.5 flex flex-wrap gap-2">
+        {opts.map((x) => <button key={x.kind} type="button" role="radio" aria-checked={pick === x.kind} onClick={() => setPick(x.kind)} className={cn("inline-flex min-h-9 cursor-pointer items-center rounded-full px-3 text-xs font-medium", pick === x.kind ? "bg-primary text-primary-foreground" : "bg-muted", x.unitPrice === null && "opacity-60")}>{x.label}</button>)}
+      </div>
+      {o.unitPrice === null ? <p className="mt-2 text-xs text-muted-foreground">{o.source}</p> : (
+        <dl className="num mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
+          <div><dt className="text-xs text-muted-foreground">Billed</dt><dd>{formatMoney(line.unitPrice, inv.currency)}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">{o.label}</dt><dd>{formatMoney(o.unitPrice, inv.currency)}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Delta</dt><dd>{o.delta}{o.pct !== null ? ` (${o.pct}%)` : ""}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">On this line ({line.quantity})</dt><dd>{o.onLine}</dd></div>
+          <p className="col-span-full text-xs text-muted-foreground">{o.source}</p>
+        </dl>
+      )}
+    </div>
+  );
+}
+
 export function FindingTelemetry({ f, inv }: { f: AuditFinding; inv: Invoice }) {
   return (
     <div className="space-y-4 rounded-lg border border-border bg-card p-3" data-testid="finding-telemetry">
@@ -84,6 +117,7 @@ export function FindingTelemetry({ f, inv }: { f: AuditFinding; inv: Invoice }) 
         <Stat label="Severity" value={f.severity} />
         <Stat label="At stake" value={formatMoney(f.amountAtRisk, inv.currency)} />
       </Grid>
+      <BaselineCompare f={f} inv={inv} />
       <OutlierTelemetry inv={inv} />
       <MathTelemetry inv={inv} />
       <Fingerprint inv={inv} />

@@ -1,5 +1,7 @@
+import { asciiDigits, findRole, rolesOf } from "./statement-lexicon";
 import { D, Decimal } from "../audit/money";
 import { normalizeInvoiceNumber, normalizeVendor, parseISO } from "../audit/normalize";
+import { stripDescriptor, vendorAliasKeys } from "../audit/descriptor";
 import type { Invoice } from "../types";
 import { isSimulated } from "../evidence";
 import type { StatementColumns } from "./presets";
@@ -45,7 +47,7 @@ function splitRows(text: string, delimiter: string): string[][] {
 /** "1.234,56", "1,234.56", "(12.50)", "-12.50", "€12.50" -> signed number string, or null. */
 export function toAmount(raw: string | undefined): string | null {
   if (!raw) return null;
-  let s = raw.trim().replace(/[€$£¥]|\b[A-Za-z]{3}\b/g, "").replace(/\s/g, "");
+  let s = asciiDigits(raw).trim().replace(/[€$£¥₹₩₺₽₪₫₴₱฿₸₦₡₲₭៛৳﷼]|\b[A-Za-z]{3}\b|(?<![\p{L}])(?:kr|zł|zl|Kč|Ft|lei|Ks)(?![\p{L}])\.?/gu, "").replace(/[\s\u00a0\u202f'’]/g, "").replace(/٫/g, ".").replace(/٬/g, ",");
   if (!s) return null;
   let neg = false;
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
@@ -57,18 +59,29 @@ export function toAmount(raw: string | undefined): string | null {
   return `${neg ? "-" : ""}${s}`;
 }
 
-const MONTH_NUM: Record<string, number> = { jan: 1, feb: 2, mar: 3, mrt: 3, apr: 4, may: 5, mei: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, okt: 10, nov: 11, dec: 12, dez: 12 };
+// Three-letter starts of the month names in the languages banks write them in. Where two months share a start in one language the first wins, which is why the full word is also tried.
+const MONTH_NUM: Record<string, number> = { jan: 1, ene: 1, gen: 1, feb: 2, fev: 2, mar: 3, mrt: 3, apr: 4, abr: 4, avr: 4, may: 5, mai: 5, mei: 5, mag: 5, maj: 5, jun: 6, giu: 6, jul: 7, lug: 7, aug: 8, ago: 8, agu: 8, aou: 8, sep: 9, set: 9, oct: 10, okt: 10, out: 10, ott: 10, nov: 11, dec: 12, dez: 12, dic: 12, des: 12 };
 
-function toDate(raw: string | undefined): string {
-  const t = (raw ?? "").trim();
+/** Buddhist Era years (Thai statements write 2569 for 2026) and Minguo years are shown as the Gregorian year. */
+const gregorian = (y: number) => (y >= 2400 && y <= 2700 ? y - 543 : y);
+export function toDate(raw: string | undefined): string {
+  let t = asciiDigits(raw ?? "").trim();
+  const cjk = /^(\d{4})\s*[年\/.-]\s*(\d{1,2})\s*[月\/.-]\s*(\d{1,2})/.exec(t); // 2026年11月3日
+  if (cjk) { const v = `${gregorian(+cjk[1])}-${cjk[2].padStart(2, "0")}-${cjk[3].padStart(2, "0")}`; if (parseISO(v) !== null) return v; }
+  const be = /^(\d{1,2})[./-](\d{1,2})[./-](2[4-7]\d{2})\b/.exec(t); // 03/11/2569
+  if (be) t = `${be[1]}/${be[2]}/${gregorian(+be[3])}`;
   if (parseISO(t.slice(0, 10)) !== null) return t.slice(0, 10);
   const ymd = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})/.exec(t); // 2026/11/03
   if (ymd) { const v = `${ymd[1]}-${ymd[2].padStart(2, "0")}-${ymd[3].padStart(2, "0")}`; if (parseISO(v) !== null) return v; }
-  const named = /^(\d{1,2})(?:st|nd|rd|th)?[ -]([A-Za-z]{3,9})\.?,?[ -](\d{2,4})/.exec(t); // 3 Nov 2026
-  if (named && MONTH_NUM[named[2].slice(0, named[2].toLowerCase().startsWith("sept") ? 4 : 3).toLowerCase()]) {
-    const y = named[3].length === 2 ? `20${named[3]}` : named[3];
-    const v = `${y}-${String(MONTH_NUM[named[2].slice(0, named[2].toLowerCase().startsWith("sept") ? 4 : 3).toLowerCase()]).padStart(2, "0")}-${named[1].padStart(2, "0")}`;
-    if (parseISO(v) !== null) return v;
+  const named = /^(\d{1,2})(?:st|nd|rd|th|\.|º)?[ -]([\p{L}]{3,12})\.?,?[ -](\d{2,4})/u.exec(t); // 3 Nov 2026, 3 janv. 2026, 3 déc 2026
+  if (named) {
+    const word = named[2].toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+    const mon = MONTH_NUM[word.startsWith("sept") ? "sep" : word.slice(0, 3)] ?? (word.startsWith("juil") ? 7 : word.startsWith("juin") ? 6 : word.startsWith("mars") ? 3 : word.startsWith("mai") ? 5 : undefined);
+    if (mon) {
+      const y = named[3].length === 2 ? `20${named[3]}` : String(gregorian(+named[3]));
+      const v = `${y}-${String(mon).padStart(2, "0")}-${named[1].padStart(2, "0")}`;
+      if (parseISO(v) !== null) return v;
+    }
   }
   const m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/.exec(t);
   if (!m) return "";
@@ -159,7 +172,17 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
   let inI = find(/(credit|cr[eé]dit|deposit|paid in|money in|incoming|haben|bij\b)/);
   // "Debit Amount" / "Credit Amount" are the split columns, not the single signed Amount column.
   const amountMatch = find(/^(amount|value|sum)\b|\bamount\b/);
+  // Column names in other languages (French, Italian, Portuguese, Polish, Nordic, Turkish, Indonesian, Vietnamese, Thai, Burmese, Japanese, Chinese, Korean, Hindi, Arabic, Russian, Greek and more) are a second opinion.
+  const taken = new Set<number>();
+  if (dateI < 0) dateI = findRole(head, "date");
+  if (dateI >= 0) taken.add(dateI);
+  if (outI < 0) outI = findRole(head, "out", taken);
+  if (outI >= 0) taken.add(outI);
+  if (inI < 0) inI = findRole(head, "in", taken);
+  if (inI >= 0) taken.add(inI);
+  if (!descIs.length) descIs = head.map((h, i) => (!taken.has(i) && rolesOf(h).includes("desc") ? i : -1)).filter((i) => i >= 0);
   let amountI = amountMatch === outI || amountMatch === inI ? -1 : amountMatch;
+  if (amountI < 0 && outI < 0 && inI < 0) amountI = findRole(head, "amount", taken);
   if (usePreset) {
     dateI = chosen.date; amountI = chosen.amount; outI = -1; inI = -1;
     descIs = [chosen.description, chosen.reference].filter((n) => n >= 0);
@@ -173,6 +196,7 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
   if (dateI < 0 || !descIs.length || (amountI < 0 && outI < 0)) return { ...empty, error: "Couldn't find the date, description and amount columns. Export your statement as CSV with headers such as Date, Description and Amount." };
 
   const split = outI >= 0 && amountI < 0;
+  const currencyI = usePreset && chosen.currency >= 0 ? chosen.currency : find(/^(currency|ccy|valuta|munt|währung|devise|moneda)$/);
   const parsed = rows.slice(1).map((r, k) => ({ r, line: k + 2 }));
   const convention: SignConvention | undefined = split ? "split-columns" : opts.convention;
   let ambiguous = false;
@@ -196,7 +220,8 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
     if (!r.some((c) => c.trim())) continue;
     const raw = r.map((c) => c.trim()).filter(Boolean).join(" · ").slice(0, 160);
     const date = toDate(r[dateI]);
-    const currency = usePreset && chosen.currency >= 0 ? r[chosen.currency]?.trim().toUpperCase() : undefined;
+    const code = currencyI >= 0 ? r[currencyI]?.trim().toUpperCase() : undefined;
+    const currency = code && /^[A-Z]{3}$/.test(code) ? code : undefined; // "Valuta" can also be a value date
     const description = descIs.map((i) => r[i]?.trim()).filter(Boolean).join(" ").slice(0, 200);
     let out: string | null = null, inn: string | null = null, unclear = "";
     if (split) {
@@ -230,7 +255,7 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
 const idOf = (scope: string, txs: BankTx[]) => `${scope}#${txs.map((t) => `${t.date}|${t.amount}|${t.line}`).join(";")}`;
 const sameVendor = (inv: Invoice, bills: Invoice[]) => bills.filter((b) => b.currency === inv.currency && normalizeVendor(b.vendorName) === normalizeVendor(inv.vendorName));
 const days = (a: string, b: string) => Math.abs(((parseISO(a) ?? 0) - (parseISO(b) ?? 0)) / 86_400_000);
-const words = (s: string) => normalizeVendor(s).split(/\s+/).filter((w) => w.length >= 4);
+const words = (s: string) => vendorAliasKeys(s).flatMap((k) => k.split(/\s+/)).filter((w) => w.length >= 4);
 
 const sameAmount = (tx: BankTx, inv: Invoice) => D(tx.amount).eq(D(inv.total)) && (!tx.currency || tx.currency === inv.currency);
 function numberInMemo(tx: BankTx, inv: Invoice): boolean {
@@ -245,7 +270,7 @@ function numberInMemo(tx: BankTx, inv: Invoice): boolean {
   }
   return false;
 }
-const vendorInMemo = (tx: BankTx, inv: Invoice) => { const memo = normalizeVendor(tx.description); return words(inv.vendorName).some((w) => memo.includes(w)); };
+export const vendorInMemo = (tx: BankTx, inv: Invoice) => { const memo = normalizeVendor(stripDescriptor(tx.description)); return words(inv.vendorName).some((w) => memo.includes(w)); };
 
 /** Money paid twice. Matching is deliberately conservative and always shows its reasoning; the user decides. */
 export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): DuplicatePayment[] {
@@ -273,12 +298,27 @@ export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): Dupli
       why: `${hits.length} payments of ${inv.total} quote invoice ${inv.number} from ${inv.vendorName}, which was billed once.` });
   }
 
+  // 1b. A second payment quoting the same number for a different amount: together they come to more than the bill.
+  for (const inv of bills) {
+    if (byInvoice.has(inv.id) && byInvoice.get(inv.id)!.hits.length >= 2) continue;
+    const quoted = txs.filter((t) => D(t.amount).gt(0) === D(inv.total).gt(0) && (!t.currency || t.currency === inv.currency) && numberInMemo(t, inv) && vendorInMemo(t, inv));
+    // One payment must be the bill in full, and the others close to it: instalments add up to the total and stay quiet.
+    if (quoted.length !== 2 || !quoted.some((t) => sameAmount(t, inv))) continue;
+    const other = quoted.find((t) => !sameAmount(t, inv));
+    if (!other || D(other.amount).lt(D(inv.total).times("0.9")) || D(other.amount).gt(D(inv.total).times("1.1"))) continue;
+    quoted.forEach((t) => used.add(t.line));
+    out.push({ id: idOf(inv.id, quoted), strength: "medium", alternatives: sameVendor(inv, bills),
+      reasons: [`Both descriptions contain the invoice number ${inv.number}.`, `One payment is exactly ${inv.total}; the other is ${other.amount}.`],
+      kind: "same-invoice", vendorName: inv.vendorName, invoice: inv, txs: quoted, refundable: D(other.amount),
+      why: `Invoice ${inv.number} from ${inv.vendorName} was paid in full, then ${other.amount} was paid against it again.` });
+  }
+
   // 2. Only the vendor is in the memo: a vendor that bills the same amount monthly is normal, so flag only payments beyond the invoices on file.
   const byVendorAmount = new Map<string, { vendor: Invoice[]; hits: BankTx[] }>();
   for (const t of txs.filter((x) => !used.has(x.line))) {
     const candidates = bills.filter((i) => sameAmount(t, i) && vendorInMemo(t, i));
     if (!candidates.length) continue;
-    const key = `${normalizeVendor(candidates[0].vendorName)}|${t.amount}`;
+    const key = `${normalizeVendor(candidates[0].vendorName)}|${t.amount}|${t.currency ?? candidates[0].currency}`;
     const g = byVendorAmount.get(key) ?? { vendor: candidates, hits: [] };
     g.hits.push(t); byVendorAmount.set(key, g);
   }
@@ -337,15 +377,20 @@ export function applyCorrections(dups: DuplicatePayment[], c: Corrections): { sh
     const covered = d.covered ?? 1;
     if (txs.length <= covered) continue;
     const linked = d.alternatives?.find((i) => i.id === c.relinked.get(d.id)) ?? d.invoice;
+    // Payments need not be equal (a bill paid in full, then a near amount again). Full payments of the bill explain the invoices on
+    // file first; whatever is left over is what was paid too much.
+    const full = (t: BankTx) => (linked && D(t.amount).eq(D(linked.total)) ? 1 : 0);
+    const extra = [...txs].sort((a, b) => full(b) - full(a)).slice(covered);
+    const paid = txs.every((t) => D(t.amount).eq(D(txs[0].amount))) ? `of ${txs[0].amount}` : `(${txs.map((t) => t.amount).join(" and ")})`;
     const changed = txs.length !== d.txs.length || linked !== d.invoice;
     // The original reasons describe the original payments and invoice; once the user changes either, say so instead of repeating stale evidence.
     const edited = changed ? {
       strength: "weak" as const,
-      reasons: [`You adjusted this match: ${txs.length} payment${txs.length === 1 ? "" : "s"} of ${txs[0].amount}${linked ? `, compared with invoice ${linked.number} from ${linked.vendorName}` : ""}.`],
-      why: `After your changes, ${txs.length} payment${txs.length === 1 ? "" : "s"} of ${txs[0].amount} remain against ${covered} invoice${covered === 1 ? "" : "s"} on file.`,
+      reasons: [`You adjusted this match: ${txs.length} payment${txs.length === 1 ? "" : "s"} ${paid}${linked ? `, compared with invoice ${linked.number} from ${linked.vendorName}` : ""}.`],
+      why: `After your changes, ${txs.length} payment${txs.length === 1 ? "" : "s"} ${paid} remain against ${covered} invoice${covered === 1 ? "" : "s"} on file.`,
       ...(linked ? { vendorName: linked.vendorName } : {}),
     } : {};
-    shown.push({ ...d, ...edited, invoice: linked, txs, refundable: D(txs[0].amount).times(txs.length - covered) });
+    shown.push({ ...d, ...edited, invoice: linked, txs, refundable: extra.reduce((sum, t) => sum.plus(D(t.amount)), D(0)) });
   }
   return { shown, dismissed };
 }

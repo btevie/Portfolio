@@ -32,6 +32,7 @@ test("a timeline note, an overdue badge, a legend toggle and the diagnostics dra
   await page.goto("/disputes");
   await ready(page);
   await page.getByRole("list", { name: "Cases" }).getByRole("button").first().click();
+  await page.getByRole("dialog").getByText("History and more").click();
   await page.getByLabel("Add a timeline note").fill("Rang their billing desk");
   await page.getByRole("button", { name: "Add note" }).click();
   await expect(page.getByRole("region", { name: "Timeline" }).getByText("Rang their billing desk")).toBeVisible();

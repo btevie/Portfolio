@@ -1,0 +1,28 @@
+{
+  "id": "ocr-rotated-columns",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "EUR",
+  "locale": "en-GB",
+  "input": {
+    "kind": "ocr",
+    "text": "Northgate Hosting Demo\nInvoice No: NG-20931\nInvoice date: 2026-11-12\nDedicated server\nBackup add-on\nSubtotal\nVAT 21%\nTotal due EUR\n149.00\n9.99\n158.99\n33.39\n192.38"
+  },
+  "expectedSignedLineCents": [
+    14900,
+    999
+  ],
+  "expectedTaxCents": 3339,
+  "expectedTotalDueCents": 19238,
+  "expectedVendor": "Northgate Hosting Demo",
+  "expectedDate": "2026-11-12",
+  "expectedCurrency": "EUR",
+  "expectedNumber": "NG-20931",
+  "tags": [
+    "rotated-ocr",
+    "ocr-noise"
+  ],
+  "clean": false,
+  "status": "needs-review",
+  "reviewNote": "Labels and figures arrive as separate columns. The reader refuses rather than guesses; on a real photo, word positions would be needed."
+}

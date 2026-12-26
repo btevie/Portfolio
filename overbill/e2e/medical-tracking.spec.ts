@@ -41,12 +41,13 @@ test("medical bill: checks gate the pay run, the insurer figure is compared, dat
 
   // Held in the pay run until both checks are ticked.
   await page.goto("/pay-run");
-  await expect(page.getByText(/Medical bill, waiting on you: itemised bill not received yet and insurer statement not matched yet/)).toBeVisible();
+  await expect(page.getByText(/Medical bill, waiting on you: insurer statement not matched yet/)).toBeVisible();
 
   await page.goto("/invoices/inv-lumen-7");
   await openChecks(page);
-  await page.getByLabel("I received an itemised bill").check();
-  await page.getByLabel(/I matched my insurer's statement/).check();
+  await expect(page.getByLabel("I received an itemised bill")).toBeChecked(); // ticked from the bill's own lines
+  await expect(tracker).toContainText("lines on this bill");
+  await page.getByLabel(/I matched my insurer statement/).check();
   await expect(tracker).toContainText("ticked by you on");
   await page.goto("/pay-run");
   await expect(page.getByText(/Medical bill, waiting on you/)).toHaveCount(0);
@@ -152,16 +153,14 @@ test("medical bill: statement lines, plan year questions and visit grouping", as
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
-test("local AI helper: says it is not needed, explains Ollama in plain words, and a failed check is calm", async ({ page }) => {
+test("local AI helper: explains Ollama in plain words, and a failed check is calm", async ({ page }) => {
   await page.goto("/demo");
   await expect(page).toHaveURL(/\/dashboard/);
   await page.goto("/settings");
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Checks" }).click();
   const help = page.getByTestId("local-ai-help");
   await help.scrollIntoViewIfNeeded();
-  await expect(help).toContainText(/You don.t need this/);
-  await expect(help).toContainText("Photos and scans, read on your device");
-  await help.getByText(/I.d still like to try it/).click();
+  await help.getByText("Set it up").click();
   await expect(help).toContainText("a free program called Ollama");
   await expect(help.getByLabel("Copy: download the AI model")).toBeVisible();
   await help.getByRole("button", { name: /Check that it.s ready/ }).click();

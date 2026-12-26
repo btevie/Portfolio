@@ -28,9 +28,9 @@ describe("A1 secrets and environment hygiene", () => {
   it("no source, config or example file contains a recognisable secret", () => {
     for (const f of [...sourceFiles(), join(ROOT, "next.config.ts"), join(ROOT, ".env.example"), join(ROOT, "package.json")]) expect(readFileSync(f, "utf8"), f).not.toMatch(SECRET);
   });
-  it("only the OAuth client id, the checkout link and feature switches are public env variables", () => {
+  it("only the OAuth client id, the checkout link, the seller's payment details, the bot-check site key, the passkey domain and feature switches are public env variables", () => {
     const used = new Set(sourceFiles().flatMap((f) => [...readFileSync(f, "utf8").matchAll(/NEXT_PUBLIC_[A-Z0-9_]+/g)].map((m) => m[0])));
-    expect([...used].sort()).toEqual(["NEXT_PUBLIC_CHECKOUT_URL", "NEXT_PUBLIC_GOOGLE_CLIENT_ID", "NEXT_PUBLIC_OVERBILL_MOCK_EXTRACTION", "NEXT_PUBLIC_PAYWALL"]);
+    expect([...used].sort()).toEqual(["NEXT_PUBLIC_APP_VERSION", "NEXT_PUBLIC_BANK_DETAILS", "NEXT_PUBLIC_CHECKOUT_URL", "NEXT_PUBLIC_GOOGLE_CLIENT_ID", "NEXT_PUBLIC_OVERBILL_FUNNEL", "NEXT_PUBLIC_OVERBILL_MOCK_EXTRACTION", "NEXT_PUBLIC_OVERBILL_RP_ID", "NEXT_PUBLIC_PAYPAL_ME", "NEXT_PUBLIC_PAYWALL", "NEXT_PUBLIC_SELLER_EMAIL", "NEXT_PUBLIC_TURNSTILE_SITE_KEY"]);
     expect(read(".env.example")).toMatch(/NEXT_PUBLIC_GOOGLE_CLIENT_ID=\s*$/m); // the example never carries a value
   });
   it(".gitignore blocks env files, keys, certificates and local backup dumps", () => {
@@ -53,7 +53,7 @@ describe("A2 supply chain", () => {
   it("every dependency is on the reviewed list (a new or misspelled name fails here)", () => {
     const pkg = JSON.parse(read("package.json")) as { dependencies: Record<string, string> };
     expect(Object.keys(pkg.dependencies).sort()).toEqual([
-      "@base-ui/react", "@tesseract.js-data/eng", "class-variance-authority", "clsx", "decimal.js", "framer-motion", "lucide-react", "next", "openai", "papaparse",
+      "@base-ui/react", "@simplewebauthn/browser", "@simplewebauthn/server", "@tesseract.js-data/eng", "class-variance-authority", "clsx", "decimal.js", "framer-motion", "lucide-react", "next", "openai", "papaparse",
       "pdfjs-dist", "qrcode-generator", "react", "react-dom", "recharts", "tailwind-merge", "tesseract.js", "tw-animate-css", "zod",
     ]);
   });
@@ -141,7 +141,12 @@ describe("A5 headers, CSP and egress", () => {
   it("browser code never fetches a third-party URL", () => {
     for (const f of sourceFiles()) {
       const code = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, ""); // comments may mention hostile URLs as examples
-      for (const m of code.matchAll(/\bfetch\(\s*["'`](https?:\/\/[^"'`]+)/g)) expect(loopbackOllamaUrl(m[1]), `${f}: ${m[1]}`).not.toBeNull();
+      for (const m of code.matchAll(/\bfetch\(\s*["'`](https?:\/\/[^"'`]+)/g)) {
+        // Two exceptions, both server-only: the leaked-password range lookup (5 hash characters) and, when the owner switches it on, the bot check.
+        if (f.endsWith("/src/server/breach.ts") && m[1].startsWith("https://api.pwnedpasswords.com/range/")) continue;
+        if (f.endsWith("/src/server/bot.ts") && m[1] === "https://challenges.cloudflare.com/turnstile/v0/siteverify") continue;
+        expect(loopbackOllamaUrl(m[1]), `${f}: ${m[1]}`).not.toBeNull();
+      }
     }
   });
 });
@@ -169,5 +174,14 @@ describe("A6 SSRF and medical-AI isolation", () => {
     const mk = (host: string, content: string) => new NextRequest(`http://${host}/api/ai-audit`, { method: "POST", headers: { host, "content-type": "application/json" }, body: JSON.stringify({ content }) });
     expect((await POST(mk("evil.example.com", "hello"))).status).toBe(403);
     expect((await POST(mk("localhost:3000", "Patient CPT 99213 Ziekenhuis eigen risico"))).status).toBe(422);
+  });
+});
+
+describe("ai-audit health guard on descriptions", () => {
+  it("refuses medical text that arrives only in the descriptions", async () => {
+    const { POST } = await import("../app/api/ai-audit/route");
+    const req = new NextRequest("http://localhost/api/ai-audit", { method: "POST", headers: { host: "localhost", "content-type": "application/json" }, body: JSON.stringify({ content: "Office supplies\nTotal: 10.00", descriptions: ["Patient: Jane Doe; Diagnosis: diabetes; CPT 99213"] }) });
+    const res = await POST(req);
+    expect(res.status).toBe(422);
   });
 });

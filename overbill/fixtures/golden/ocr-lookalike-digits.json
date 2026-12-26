@@ -1,0 +1,26 @@
+{
+  "id": "ocr-lookalike-digits",
+  "source": "synthetic",
+  "license": "LicenseRef-project-synthetic",
+  "currency": "EUR",
+  "locale": "en-GB",
+  "input": {
+    "kind": "ocr",
+    "text": "Northgate Hosting Demo\nInvoice No: NG-20931\nInvoice date: 2026-11-12\nDedicated server 1 149.OO 149.OO\nBackup add-on 1 9 .99 9.99\nSubtotal 158.99\nVAT 21% 33.39\nTotal due EUR 192.38"
+  },
+  "expectedSignedLineCents": [
+    14900,
+    999
+  ],
+  "expectedTaxCents": 3339,
+  "expectedTotalDueCents": 19238,
+  "expectedVendor": "Northgate Hosting Demo",
+  "expectedDate": "2026-11-12",
+  "expectedCurrency": "EUR",
+  "expectedNumber": "NG-20931",
+  "tags": [
+    "ocr-noise"
+  ],
+  "clean": false,
+  "status": "verified"
+}
