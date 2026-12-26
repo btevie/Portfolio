@@ -6,8 +6,10 @@ type Base = Omit<AuditFinding, "id" | "invoiceId" | "amountAtRisk"> & { amountAt
 
 export function makeFinding(inv: Invoice, b: Base): AuditFinding {
   const { key, amountAtRisk, ...rest } = b;
+  const lineId = key ? inv.lineItems.find((l) => key === l.id || key.endsWith(`-${l.id}`))?.id : undefined;
   return {
     ...rest,
+    ...(lineId ? { lineId } : {}),
     id: `${inv.id}:${b.ruleId}${key ? `:${key}` : ""}`,
     invoiceId: inv.id,
     amountAtRisk: amountAtRisk ?? "0.00",

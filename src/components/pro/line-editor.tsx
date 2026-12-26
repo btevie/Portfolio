@@ -39,7 +39,7 @@ export function LineEditor({ inv }: { inv: Invoice }) {
   }
   if (!inv.lineItems.length) return null;
   return (
-    <Disclosure className="mb-4" title="Split, combine or fix lines" subtitle="Correct a misread row and see what it does to the totals">
+    <Disclosure className="mb-4" title="Split, combine or fix lines" subtitle="Fix a misread row">
       <div className="space-y-3 text-sm">
         <ul className="divide-y divide-border/60">
           {inv.lineItems.map((l) => (
@@ -61,7 +61,7 @@ export function LineEditor({ inv }: { inv: Invoice }) {
                 <label className="text-xs">Line total<input className={`${fieldClass} num mt-1 h-10`} inputMode="decimal" defaultValue={l.total} onChange={(e) => setPatch((p) => ({ ...p, total: e.target.value }))} /></label>
                 <label className="text-xs">Tax rate %<input className={`${fieldClass} num mt-1 h-10`} inputMode="decimal" defaultValue={l.taxRate ?? ""} onChange={(e) => setPatch((p) => ({ ...p, taxRate: e.target.value }))} /></label>
                 <label className="text-xs">Counts as<select className={`${fieldClass} mt-1 h-10`} defaultValue={l.kind} onChange={(e) => setPatch((p) => ({ ...p, kind: e.target.value as "item" | "fee" }))}><option value="item">An item</option><option value="fee">A fee</option></select></label>
-                <p className="text-xs text-muted-foreground sm:col-span-3">Change the quantity or price and the line total follows. Type a total yourself to keep it exactly as printed.</p>
+                <p className="text-xs text-muted-foreground sm:col-span-3">Type a total to keep it as printed.</p>
               </div>}
             </li>
           ))}

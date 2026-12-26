@@ -76,7 +76,7 @@ export function thresholdBunching(amounts: string[]): Bunching[] {
 /** Line amounts per currency from real bills, re-sent copies counted once. Currencies are never pooled. */
 export function lineAmountsByCurrency(invoices: Invoice[]): { currency: Currency; amounts: string[] }[] {
   const by = new Map<Currency, string[]>();
-  for (const { invoice } of dedupeCopies(invoices.filter((i) => !i.isCredit && !isSimulated(i)))) {
+  for (const { invoice } of dedupeCopies(invoices.filter((i) => !i.isCredit && !i.voided && !isSimulated(i)))) {
     by.set(invoice.currency, [...(by.get(invoice.currency) ?? []), ...invoice.lineItems.map((l) => l.total)]);
   }
   return [...by].map(([currency, amounts]) => ({ currency, amounts })).sort((a, b) => b.amounts.length - a.amounts.length);

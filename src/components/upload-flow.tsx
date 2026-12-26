@@ -51,7 +51,7 @@ import { today } from "@/lib/data/selectors";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/cn";
 import { reviewReconcile } from "@/lib/extraction/reconcile";
-import { Camera, AlertCircle, Check, CheckCircle2, Download, Eye, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, RefreshCw, ShieldCheck, X, ClipboardPaste, ArrowRight, Pencil } from "lucide-react";
+import { Plus, Camera, AlertCircle, Check, CheckCircle2, Download, Eye, FileImage, FileSpreadsheet, FileText, HeartPulse, LoaderCircle, RefreshCw, ShieldCheck, X, ClipboardPaste, ArrowRight, Pencil } from "lucide-react";
 import { useAudited } from "@/lib/data/hooks";
 import { effectiveClassification } from "@/lib/data/selectors";
 import { isSimulated } from "@/lib/evidence";
@@ -64,7 +64,7 @@ import { CURRENCIES, currencyName, isCurrency } from "@/lib/currencies";
 import { actions, getSnapshotState, useAppState, isFull } from "@/lib/data/store";
 import { buildInvoice } from "@/lib/extraction/build";
 import { extractInvoice, splitPdfInvoices } from "@/lib/extraction";
-import { CSV_TEMPLATE, isExampleText, MESSY_EXAMPLES, SAMPLE_TEXT } from "@/lib/extraction/parsers";
+import { CSV_TEMPLATE, isExampleText, isSampleCsv, MESSY_EXAMPLES, SAMPLE_OVERCHARGED_CSV, SAMPLE_TEXT } from "@/lib/extraction/parsers";
 import { analyzeCsvOffThread } from "@/lib/compute-offthread";
 import { CSV_FIELDS, datedText, readDateOrder, rememberDateOrder, mappedText, missingRequired, neededKeys, rememberMapping, splitInvoices, type CsvAnalysis, type CsvMap, type DateOrder } from "@/lib/extraction/csv-map";
 import { confirmedOf, MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, type ExtractedInvoice, type FieldKey, MAX_DESC_CHARS } from "@/lib/extraction/types";
@@ -132,6 +132,7 @@ const STAGES = [
 function downloadCsvTemplate() {
   downloadBlob(CSV_TEMPLATE, "overbill-invoice-template.csv", "text/csv");
 }
+const SAMPLE_CSV_NAME = "overbill-sample-overcharged.csv";
 const kb = (n: number) => (n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 
 function Icon({ name, type }: { name: string; type?: string }) {
@@ -406,6 +407,7 @@ export function UploadFlow() {
         if (sha) upd(job.id, { sha });
       }
       let extracted = override;
+      let sampleCsv = false;
       // One PDF can hold several invoices: each is checked on its own, so none is read as part of another.
       let pdfData: ArrayBuffer | undefined;
       if (!extracted && job.file && /\.pdf$/i.test(job.name)) {
@@ -424,6 +426,7 @@ export function UploadFlow() {
       if (!extracted) {
         let fileText = csvText ?? job.csvText ?? (job.file && job.name.toLowerCase().endsWith(".csv") ? await job.file.text() : undefined);
         let mapped = csvText !== undefined && job.csvText === undefined; // text that came out of the column-mapping step; a group already split off is not split again
+        sampleCsv = fileText !== undefined && isSampleCsv(fileText);
         if (fileText !== undefined && csvText === undefined && job.csvText === undefined) {
           // Column names that are not Overbill's own need the user's confirmation before anything is read from them.
           const a = await analyzeCsvOffThread(fileText);
@@ -469,7 +472,7 @@ export function UploadFlow() {
         // Nothing left to check by eye: the total is in the text and the lines add up to it to the cent.
         if (!job.confirmTotal && !job.readNotes?.length) extracted = autoConfirmTotal(extracted, extracted.rawText ?? job.text ?? fileText);
         // The one-tap example on the empty dashboard goes straight to its result: it is our own made-up bill, so there is nothing of the person's to confirm.
-        if (wantsRun && job.text !== undefined && isExampleText(job.text)) extracted = { ...extracted, lowConfidence: [] };
+        if (sampleCsv || (wantsRun && job.text !== undefined && isExampleText(job.text))) extracted = { ...extracted, lowConfidence: [] };
         if (extracted.lowConfidence.length) { upd(job.id, { state: "review", step: 2, progress: 45, stage: "Needs your confirmation", extracted, file: undefined }); return; }
       }
       if (!alive()) return;
@@ -484,7 +487,7 @@ export function UploadFlow() {
       const built = buildInvoice(extracted, getSnapshotState(), undefined, job.name);
       const { newVendor } = built;
       // A made-up example is sample data, never one of the person's own bills: it stays out of their totals and "Remove sample data" takes it away.
-      const example = job.text !== undefined && isExampleText(job.text) && !extracted.changed;
+      const example = (sampleCsv || (job.text !== undefined && isExampleText(job.text))) && !extracted.changed;
       const invoice = { ...built.invoice, ...(sha ? { sourceSha256: sha } : {}), ...(example ? { source: "demo" as const } : {}) };
       // The same bill arriving twice is the person's call, never a silent second record. Nothing is awaited between this check and the save.
       if (choice !== "keep") {
@@ -502,7 +505,7 @@ export function UploadFlow() {
     } catch (e) {
       if (!alive()) return;
       haptic([40, 60, 40]); // a short double buzz: this one did not work
-      upd(job.id, { state: "failed", progress: 0, stage: "", file: undefined, error: e instanceof Error ? e.message : "Something went wrong reading this invoice." });
+      upd(job.id, { state: "failed", progress: 0, stage: "", file: undefined, error: e instanceof Error ? e.message : "Could not read this invoice." });
     }
   }
 
@@ -510,6 +513,11 @@ export function UploadFlow() {
     begin();
     const q = queue.current;
     try { for (const j of jobs.filter((x) => x.state === "ready")) { if (queue.current !== q) break; await process(j); } } finally { end(); }
+  }
+
+  function downloadSampleCsv() {
+    downloadBlob(SAMPLE_OVERCHARGED_CSV, SAMPLE_CSV_NAME, "text/csv");
+    setNotice(`Saved ${SAMPLE_CSV_NAME}. Upload it as a file to see what gets flagged.`);
   }
 
   function addText() {
@@ -614,19 +622,11 @@ export function UploadFlow() {
 
   return (
     <>
-      <PageHeader title="Check a bill" description="Add a bill. We’ll check the numbers and show any charges worth reviewing, with the evidence and a ready-to-copy question." />
+      <PageHeader title="Check a bill" />
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-4">
           {before && jobs.some((j) => j.state === "done") && !jobs.some((j) => ["ready", "running", "review", "mapping", "duplicate"].includes(j.state)) && <ImportDiffBanner before={before} after={state} currency={state.settings.currency} />}
           <Handoff jobs={jobs} onMore={() => { setTab("files"); setTimeout(() => (document.querySelector('[data-slot="file-dropzone"] input[type="file"]') as HTMLInputElement | null)?.click(), 150); }} />
-          <ol aria-label="How it works" className="hidden grid-cols-3 gap-2 sm:grid">
-            {["Add your bill", "We check it against your history", "See what we found"].map((s, n) => (
-              <motion.li key={s} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.08 * n, ease: [0.23, 1, 0.32, 1] }}
-                className="flex flex-col items-start gap-1.5 rounded-lg border bg-card px-3 py-2.5 text-xs text-muted-foreground shadow-xs sm:flex-row sm:items-center sm:gap-2.5 sm:text-sm">
-                <span className="num grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{n + 1}</span>{s}
-              </motion.li>
-            ))}
-          </ol>
           <Tabs value={tab} onValueChange={(v) => setTab(v as "files" | "text")}>
             <TabsList variant="line" aria-label="Input method" className="h-11 gap-4">
               <TabsTrigger value="files" className="min-h-11 flex-none px-1 after:hidden data-active:font-semibold data-active:bg-transparent data-active:shadow-none dark:data-active:bg-transparent focus-visible:ring-0">Upload files</TabsTrigger>
@@ -649,12 +649,11 @@ export function UploadFlow() {
                 onFiles={(l) => { const all = Array.from(l); void addFiles(all, { auto: !(all.length > 1 && all.every((f) => IS_PHOTO.test(f.name))) }); /* several photos may be pages of one bill, so they wait to be joined */ }} accept={INTAKE_ACCEPT} inputLabel="Choose invoice files" label="Add your bills" status={dropStatus(jobs)}
                 hint={`PDF, photo or scan, spreadsheet, bank file, Word, email or ZIP, mixed together · up to ${MAX_FILES} files`}
               />
-              <p className="px-1 text-xs text-muted-foreground" data-testid="scope-notice">Your file is read in this browser. We check totals, line items, tax and price changes; you review any flagged charges before acting.</p>
-              {emailIntake && <p className="px-1 text-xs text-muted-foreground" data-testid="auto-intake">Tired of uploading? <Link href="/settings?tab=privacy" className="font-medium text-foreground underline-offset-4 hover:underline">Have bills sent to Overbill by email</Link>. Unlike files you add here, emailed bills go to our server and wait there, encrypted, for up to 14 days until you move them to this device to be checked. Medical bills are not kept there.</p>}
+              {emailIntake && <p className="px-1 text-xs text-muted-foreground" data-testid="auto-intake">Bills by email <Link href="/settings?tab=privacy" className="font-medium text-foreground underline-offset-4 hover:underline">Forward bills to Overbill</Link>. They wait encrypted on our server for up to 14 days. Medical bills are not kept.</p>}
               <details className="rounded-lg bg-muted/60 px-3 py-2 text-sm" data-testid="email-tip">
-                <summary className="min-h-9 cursor-pointer font-medium">Tip: check a whole year of bills in seconds</summary>
+                <summary className="min-h-9 cursor-pointer font-medium">Add a year of bills from your inbox</summary>
                 <ol className="mt-1 list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
-                  <li>In Gmail, Apple Mail or Outlook, search for <code className="rounded bg-card px-1">factuur OR invoice OR zorgnota</code>.</li>
+                  <li>In Gmail, Apple Mail or Outlook, search for <code className="rounded bg-card px-1">invoice OR receipt OR factuur OR rechnung OR facture</code>.</li>
                   <li>Select the results and drag them here (Apple Mail, Outlook), or save them as .eml files first (Gmail: ⋮ then Download message).</li>
                   <li>With 4+ months of history Overbill can spot price creep and sudden jumps. Up to {MAX_FILES} files at once.</li>
                 </ol>
@@ -664,12 +663,12 @@ export function UploadFlow() {
           ) : (
             <Card className="p-4">
               <label htmlFor="paste" className="mb-1 block text-sm font-medium">Paste invoice text{pasted && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal">Pasted from clipboard</span>}</label>
-              <p className="mb-2 text-xs text-muted-foreground">Paste an email, receipt or note, in English or Dutch. You see what was read before anything is checked.</p>
+              <p className="mb-2 text-xs text-muted-foreground">Email, receipt or note, in English or Dutch.</p>
               <Textarea id="paste" value={text} onChange={(e) => setText(e.target.value)} rows={11} placeholder={"Paste anything, for example:\n\nNorthwind Hosting, invoice 2026-0047\nServer 166.98\nBackup add-on 9.99\nTotal 176.97"} className="text-sm leading-relaxed" />
               <PastePreview text={text} />
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>Try a messy one:</span>{MESSY_EXAMPLES.map((x) => <button key={x.label} type="button" onClick={() => setText(x.text)} className="inline-flex min-h-9 cursor-pointer items-center rounded-full bg-muted px-3 font-medium text-foreground hover:bg-accent">{x.label}</button>)}</div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <button type="button" onClick={downloadCsvTemplate} className="mr-4 cursor-pointer text-sm font-medium text-primary hover:underline">Download CSV template</button><button type="button" onClick={() => setText(SAMPLE_TEXT)} className="cursor-pointer text-sm font-medium text-primary hover:underline">Try a sample bill</button>
+                <button type="button" onClick={downloadCsvTemplate} className="mr-4 cursor-pointer text-sm font-medium text-primary hover:underline">Download CSV template</button><button type="button" onClick={downloadSampleCsv} className="mr-4 min-h-11 cursor-pointer text-sm font-medium text-primary hover:underline">Download sample overcharged CSV</button><button type="button" onClick={() => setText(SAMPLE_TEXT)} className="cursor-pointer text-sm font-medium text-primary hover:underline">Try a sample bill</button>
                 <Button variant="primary" disabled={!text.trim() || busy} onClick={addText}>Check pasted invoice</Button>
               </div>
             </Card>
@@ -696,7 +695,7 @@ export function UploadFlow() {
 
           {jobs.length > 0 && (
             <Card>
-              <SectionHeader title={`${jobs.length} item${jobs.length === 1 ? "" : "s"}`} description="Files are read on this device." />
+              <SectionHeader title={`${jobs.length} item${jobs.length === 1 ? "" : "s"}`} />
               {(jobs.filter((j) => j.state === "running").length > 1 || (busy && ready.length > 0 && jobs.some((j) => j.state === "running")) || jobs.filter((j) => j.state === "duplicate").length > 1) && (
                 <div className="flex flex-wrap gap-2 border-b border-line px-5 py-2 max-sm:px-3">
                   {(jobs.filter((j) => j.state === "running").length > 1 || (busy && ready.length > 0 && jobs.some((j) => j.state === "running"))) && <Button size="sm" className="min-h-11" onClick={cancelAll}><X className="size-3.5" aria-hidden />Cancel all</Button>}
@@ -722,11 +721,12 @@ export function UploadFlow() {
         <aside className="space-y-3 sm:space-y-4">
           <Card className="p-4 sm:p-5">
             <h2 id="privacy-demo-limits" className="display flex items-center gap-2 text-base font-semibold"><ShieldCheck className="size-4 text-primary" aria-hidden />Private on this device</h2>
-            <p className="mt-2 text-sm text-muted-foreground">Bills you add on this screen are read in your browser and never uploaded. What we read from them is saved on this device only, unencrypted unless you turn on the lock. Bills you email in or fetch from Gmail wait on our server first.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Files are read in your browser, never uploaded. Saved data is unencrypted unless locked. Emailed and Gmail bills wait on our server first.</p>
           </Card>
           <details className="rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-line max-sm:hidden sm:p-5">
             <summary className="cursor-pointer text-base font-semibold text-ink">Using a spreadsheet (CSV)?</summary>
             <button type="button" onClick={downloadCsvTemplate} className="mt-2 inline-flex min-h-11 cursor-pointer items-center font-semibold text-primary hover:underline">Download a CSV template</button>
+            <button type="button" onClick={downloadSampleCsv} className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-primary hover:underline">Download a sample overcharged CSV</button>
             <p>Needs a header row with <code>description, quantity, unit_price</code>. Extra columns such as <code>vendor, invoice_date, due_date, currency, tax</code> are optional.</p>
           </details>
         </aside>
@@ -811,7 +811,7 @@ function ScanProgress({ job }: { job: Job }) {
   const cheer = encouragement(active, steps.length);
   return (
     <div className="mt-3" role="group" aria-label={`Progress for ${job.name}`}>
-      <p className="mb-2 flex items-center gap-2.5 text-sm font-medium text-muted-foreground"><Owl size={32} mood="scan" />{job.state === "review" ? "Almost there. Check these for me?" : "Hoo's counting? Your owl is checking every line."}</p>
+      <p className="mb-2 flex items-center gap-2.5 text-sm font-medium text-muted-foreground"><Owl size={32} mood="scan" />{job.state === "review" ? "A few things to confirm" : "Checking every line."}</p>
       <ol className="space-y-1.5">
         {steps.map(({ name, detail }, i) => {
           const label = name;
@@ -1179,6 +1179,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
             </li>
             );
           })}</ul>
+          {(e.method === "ocr" || e.method === "pdf") && <Button type="button" size="sm" className="mt-2" onClick={() => { setEdited(true); openLine(rows.length); setRows([...rows, { description: "", quantity: "1", unitPrice: "", total: "", kind: "item" }]); }}><Plus className="size-4" aria-hidden />Add line</Button>}
           {edited && <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={recalc} onChange={(ev) => setRecalc(ev.target.checked)} />Recalculate subtotal and fees from these lines (leave off to check the bill&apos;s own figures)</label>}
           {!rowsOk && <p role="alert" className="mt-2 text-bad">Keep at least one line, each with a description and valid numbers.</p>}
         </section>
@@ -1205,7 +1206,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
         <div className="min-w-0"><Field label="Currency" htmlFor="rv-currency" flagged={flagged("currency")}><SelectMenu id="rv-currency" label="Currency" value={v.currency} searchable options={CURRENCIES.map((c) => ({ value: c, label: `${currencyName(c)} (${c})` }))} onChange={(currency) => setV({ ...v, currency })} /></Field></div>
         <div className="min-w-0"><Field label={`Total (${v.currency})`} htmlFor="rv-total" flagged={flagged("total")}><input id="rv-total" onFocus={() => setFocus("total")} inputMode="decimal" className={fieldClass} value={v.total} onChange={set("total")} /></Field></div>
       </div>
-      {focus && e.rawText && <p data-testid="source-snippet" aria-live="polite" className="mt-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{snippet ? <>Read from: <code className="break-words whitespace-pre-wrap text-foreground">{snippet.before}<mark className={cn("rounded px-0.5 text-foreground", snippet.unsure ? "bg-warn-bg ring-1 ring-warn-line" : "bg-primary/15")}>{snippet.match}</mark>{snippet.after}</code></> : "This value is not in the text word for word, so there is no source line to show. Compare it with the bill by eye."}</p>}
+      {focus && e.rawText && <p data-testid="source-snippet" aria-live="polite" className="mt-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{snippet ? <>Read from: <code className="break-words whitespace-pre-wrap text-foreground">{snippet.before}<mark className={cn("rounded px-0.5 text-foreground", snippet.unsure ? "bg-warn-bg ring-1 ring-warn-line" : "bg-primary/15")}>{snippet.match}</mark>{snippet.after}</code></> : "No exact source line. Compare with the bill."}</p>}
       {focus && <p data-testid="provenance-tier" data-tier={prov[focus].tier} className="mt-1 text-xs text-muted-foreground"><span className="font-medium text-foreground">{TIER_LABEL[prov[focus].tier]}.</span> {prov[focus].why}</p>}
       <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="checkbox" checked={medical} onChange={(ev) => setMedical(ev.target.checked)} className="size-5 shrink-0 accent-[var(--primary)]" /><span>This is a medical bill (extra checks, and never marked clear to pay automatically)</span></label>
       {toCheck.length > 0 && (
@@ -1251,7 +1252,7 @@ function MappingForm({ a, onMap }: { a: CsvAnalysis; onMap: (m: CsvMap) => void 
   return (
     <form className="mt-3 rounded-md border border-warn-line bg-warn-bg/40 p-4" onSubmit={(e) => { e.preventDefault(); if (!missing.length) onMap(map); }}>
       <p className="mb-1 text-sm font-medium">This file uses different column names</p>
-      <p className="mb-3 text-sm text-muted-foreground">Tell Overbill which column holds what. Guesses are only suggestions: check them against the sample rows. Your choice is remembered for files with the same column names.</p>
+      <p className="mb-3 text-sm text-muted-foreground">Match the columns and check the sample rows. Remembered for similar files.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {CSV_FIELDS.map((f) => (
           <Field key={f.key} label={`${f.label}${neededKeys(map).includes(f.key) ? " (needed)" : ""}`} htmlFor={`map-${f.key}`}>

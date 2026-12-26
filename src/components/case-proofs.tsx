@@ -25,7 +25,6 @@ export function CaseProofs({ r }: { r: RecoveryRecord }) {
           <Link href={p.href} className="py-2 text-xs underline underline-offset-2">Open</Link>
         </li>
       ))}</ul>
-      <p className="px-4 py-2 text-xs text-muted-foreground">Attached items are listed in the dispute pack.</p>
     </Disclosure>
   );
 }

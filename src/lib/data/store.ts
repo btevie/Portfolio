@@ -170,6 +170,11 @@ const update = (fn: (s: AppState) => AppState) => commit(fn(current()));
 const today = () => todayISO();
 /** Adds one line to the audit workpaper inside an update. The log only grows: nothing here edits or removes a line. */
 const withWork = (s: AppState, e: WorkpaperInput | WorkpaperInput[]): AppState => ({ ...s, ap: { ...s.ap, workpaper: (Array.isArray(e) ? e : [e]).reduce((log, x) => appendWorkpaper(log, x, new Date().toISOString()), s.ap?.workpaper ?? []) } });
+/** Line proofs point at a line by position, so they follow their line when lines are added or removed. */
+const moveProofs = (i: Invoice, lines: Invoice["lineItems"]) => (i.lineProofs ?? []).flatMap((p) => {
+  const at = lines.findIndex((l) => l.id === i.lineItems[p.line]?.id);
+  return at < 0 ? [] : [{ ...p, line: at }];
+});
 const creditCtx = () => ({ id: () => `ce-${newId().slice(0, 12)}`, now: () => new Date().toISOString() });
 /** Run a credit-note rule; commit only when it passes. The error text is shown to the user as-is. */
 function creditAction(fn: (s: AppState) => CreditResult): { ok: true } | { ok: false; error: string } {
@@ -565,8 +570,8 @@ export const actions = {
   },
   unmuteRule(id: string) { actions.removeVendorException(id); },
   /** Several fields corrected at once, for example from the document viewer. The audit re-runs on the new figures. */
-  updateInvoice(id: string, patch: Partial<Pick<Invoice, "number" | "date" | "dueDate" | "total" | "lineItems" | "subtotal" | "taxAmount">>) {
-    withUndo("Bill corrected", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? { ...i, ...patch } : i)) })));
+  updateInvoice(id: string, patch: Partial<Pick<Invoice, "number" | "date" | "dueDate" | "total" | "lineItems" | "subtotal" | "discounts" | "fees" | "taxAmount">>) {
+    withUndo("Bill corrected", () => update((s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === id ? { ...i, ...patch, ...(patch.lineItems && i.lineProofs ? { lineProofs: moveProofs(i, patch.lineItems) } : {}) } : i)) })));
   },
   /** "The bill really prints these figures": releases the reconciliation hold for exactly the figures shown now. */
   confirmFigures(id: string) {

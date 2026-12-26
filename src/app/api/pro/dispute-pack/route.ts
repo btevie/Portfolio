@@ -4,7 +4,7 @@ import { disputePackHtml, REQUEST_LABEL, type DisputeKit, type DisputeRequest } 
 import { paywallOn, planAllows, verifyLicense } from "@/lib/license";
 import { isMedicalPack } from "@/lib/pack-privacy";
 import { makeLimiter } from "@/lib/rate-window";
-import { appOrigin } from "@/server/http";
+import { appOrigin, clientIp } from "@/server/http";
 
 /**
  * Builds the printable dispute pack. This is the one paid feature the server really enforces: the file is made here, so changing
@@ -14,7 +14,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_BODY = 200_000;
-const allow = makeLimiter(60, 60_000);
+// One allowance per caller, so one script cannot use up everyone's. Without a trusted proxy all callers count as one.
+const limiters = new Map<string, ReturnType<typeof makeLimiter>>();
+function allow(ip: string) {
+  if (limiters.size > 5_000) limiters.clear();
+  let l = limiters.get(ip);
+  if (!l) limiters.set(ip, (l = makeLimiter(60, 60_000)));
+  return l();
+}
 
 const s = (max = 2_000) => z.string().max(max);
 const list = <T extends z.ZodType>(item: T) => z.array(item).max(500);
@@ -60,7 +67,7 @@ export async function POST(req: NextRequest) {
   try { sameHost = !!origin && (process.env.OVERBILL_PUBLIC_URL ? origin === appOrigin(req) : new URL(origin).host === req.headers.get("host")); } catch { /* refused below */ }
   if (!sameHost || (site && site !== "same-origin") || req.headers.get("x-overbill-csrf") !== "1") return reply(403, { error: "Request refused." });
   if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return reply(415, { error: "Unsupported content type." });
-  if (!allow().ok) return reply(429, { error: "Too many requests. Try again shortly." });
+  if (!allow(clientIp(req)).ok) return reply(429, { error: "Too many requests. Try again shortly." });
   const raw = await readCapped(req);
   if (raw === null) return reply(413, { error: "That pack is too large." });
   let parsed: z.infer<typeof Body>;
@@ -70,7 +77,7 @@ export async function POST(req: NextRequest) {
   if (isMedicalPack(false, [invoice, kit, message])) return reply(422, { error: "Medical bills are not accepted by the server." });
   if (paywallOn()) {
     const lic = await verifyLicense(key);
-    if (!lic.ok || !planAllows(lic.license.plan, "dispute-pack")) return reply(402, { error: "The dispute pack is part of Pro. Add a valid licence key in Settings." });
+    if (!lic.ok || !planAllows(lic.license.plan, "dispute-pack")) return reply(402, { error: "The dispute pack is part of Premium. Add a valid licence key in Settings." });
   }
   try {
     const html = disputePackHtml(invoice, finding as Parameters<typeof disputePackHtml>[1], kit as unknown as DisputeKit, message, new Date(), { redact, terms, source });

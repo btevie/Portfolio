@@ -34,7 +34,7 @@ export function VendorMemoryCard({ vendorId }: { vendorId: string }) {
   if (!memory.flagged.length && !memory.back.length && !memory.reply) return null;
   return (
     <Card className="mb-4" data-testid="vendor-memory">
-      <SectionHeader title="Your history with them" description="From your own bills and cases, on this device." />
+      <SectionHeader title="Your history with them" />
       <div className="space-y-2 px-5 py-4">
         {memory.flagged.length > 0 && <ul className="text-sm">{memory.flagged.slice(0, 3).map((f) => <li key={f.ruleId}>{RULE_META.find((r) => r.id === f.ruleId)?.name ?? "Check"}: flagged on {f.bills} bill{f.bills === 1 ? "" : "s"}</li>)}</ul>}
         <VendorMemoryLines memory={memory} />

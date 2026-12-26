@@ -47,6 +47,7 @@ describe("licence keys", () => {
   it("free plan gets no paid features; pro gets them", () => {
     expect(planAllows("free", "dispute-send")).toBe(false);
     expect(planAllows("pro", "bank-track")).toBe(true);
+    for (const f of ["part-pay", "line-decide", "forensics", "business-tools", "outlook"] as const) expect([planAllows("free", f), planAllows("pro", f)], f).toEqual([false, true]);
     expect(Object.keys(REASON_TEXT)).toHaveLength(4);
   });
 });

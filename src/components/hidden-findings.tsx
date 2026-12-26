@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { EyeOff } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { Pill } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/audit/money";
@@ -19,17 +19,16 @@ export function CuePills({ trap, refs, className }: { trap?: Trap | null; refs: 
   );
 }
 
-/** "3 hidden findings" on a bill card or row. Folded to one line; opens to the few that matter most, each with its reason and what it was checked against. */
+/** "3 findings" on a bill card or row. Folded to one line; opens to the few that matter most, each with its reason and what it was checked against. */
 export function HiddenFindings({ invoiceId, summary, currency, className }: { invoiceId: string; summary: HiddenSummary | null; currency: Currency; className?: string }) {
   if (!summary) return null;
-  const { count, amount, preview, more } = summary;
-  const money = Number(amount) > 0 ? ` · ${formatMoney(amount, currency)}` : "";
+  const { count, preview, more } = summary;
   return (
-    <details data-testid="hidden-findings" onClick={(e) => e.stopPropagation()} className={cn("group rounded-lg bg-warn-bg/50 text-xs ring-1 ring-warn-line", className)}>
+    <details data-testid="hidden-findings" onClick={(e) => e.stopPropagation()} className={cn("group w-fit max-w-full rounded-lg bg-warn-bg/50 text-xs ring-1 ring-warn-line open:w-full", className)}>
       <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 px-2.5 py-1.5 font-medium text-warn outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <EyeOff className="size-3.5 shrink-0" aria-hidden />
-        <span>{count} hidden finding{count === 1 ? "" : "s"}{money}</span>
-        <span aria-hidden className="ml-auto text-muted-foreground group-open:rotate-180">▾</span>
+        <ListChecks className="size-3.5 shrink-0" aria-hidden />
+        <span>{count} finding{count === 1 ? "" : "s"}</span>
+        <span aria-hidden className="ml-2 text-muted-foreground group-open:rotate-180">▾</span>
       </summary>
       <ul className="space-y-2 border-t border-warn-line px-2.5 py-2">
         {preview.map((p) => (

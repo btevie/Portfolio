@@ -9,7 +9,8 @@
 
 export const LICENSE_PUBLIC_KEY = "wJowaU3O-6EXcFZH37qMG7ZZAvIjzkzrd46Hx9qwhzo";
 export type Plan = "free" | "pro" | "practice";
-export type Feature = "dispute-send" | "dispute-pack" | "bank-track";
+export type Feature = "dispute-send" | "dispute-pack" | "bank-track" | "part-pay" | "line-decide" | "forensics" | "business-tools" | "outlook";
+const PAID: readonly Feature[] = ["dispute-send", "dispute-pack", "bank-track", "part-pay", "line-decide", "forensics", "business-tools", "outlook"];
 
 export interface LicensePayload { v: 1; plan: Exclude<Plan, "free">; id: string; issued: string; /** ISO date; absent = never expires (one-time licence). */ exp?: string; /** Who it was sold to, shown back to them. */ name?: string }
 export type LicenseResult = { ok: true; license: LicensePayload } | { ok: false; reason: "format" | "signature" | "expired" | "unsupported" };
@@ -19,8 +20,8 @@ export const checkoutUrl = () => process.env.NEXT_PUBLIC_CHECKOUT_URL || "/prici
 
 const FEATURES: Record<Plan, readonly Feature[]> = {
   free: [],
-  pro: ["dispute-send", "dispute-pack", "bank-track"],
-  practice: ["dispute-send", "dispute-pack", "bank-track"],
+  pro: PAID,
+  practice: PAID,
 };
 export const planAllows = (plan: Plan, f: Feature) => FEATURES[plan].includes(f);
 

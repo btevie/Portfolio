@@ -47,5 +47,5 @@ test("phone photo reaches the laptop upload list over a direct WebRTC link", asy
   await phone.getByLabel("Take a photo of a receipt or bill").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: PNG });
   await expect(phone.getByText("1 sent")).toBeVisible();
   await laptop.keyboard.press("Escape");
-  await expect(laptop.getByText("receipt.png")).toBeVisible({ timeout: 10_000 });
+  await expect(laptop.getByText("receipt.png").first()).toBeVisible({ timeout: 10_000 });
 });

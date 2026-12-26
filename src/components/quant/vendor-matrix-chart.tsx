@@ -12,7 +12,7 @@ export function VendorMatrixChart() {
   const maxY = Math.max(0.1, ...points.map((p) => p.volatility!));
   const x = (v: number) => 30 + v * 270, y = (v: number) => 170 - (v / maxY) * 160;
   return (
-    <Disclosure title="Patterns across vendors" subtitle="Flags and bill variation across providers" keepMounted className="mb-4 ring-1 ring-border">
+    <Disclosure title="Patterns across vendors" keepMounted className="mb-4 ring-1 ring-border">
       {points.length === 0 ? <p className="text-sm text-muted-foreground">Needs a provider with at least 3 bills.</p> : <>
         <svg viewBox="0 0 320 195" className="h-auto w-full max-w-xl" role="img" aria-label="Share of bills with findings against price variation">
           <rect x="30" y="10" width="270" height="160" fill="none" stroke="var(--border)" />

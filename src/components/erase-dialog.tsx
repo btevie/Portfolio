@@ -45,12 +45,12 @@ export function EraseDialog({ onClose, onBackup, hasOwnData, onDone, action = "E
   };
   return (
     <Modal open={!suspended} onClose={onClose} title="Erase all data?">
-      <p className="text-sm text-muted-foreground">This permanently removes every invoice, vendor, case, saved setting and your profile from this browser. Nothing is sent anywhere, and nothing can be recovered afterwards.</p>
+      <p className="text-sm text-muted-foreground">Permanently removes all bills, vendors, cases, settings and your profile from this browser.</p>
       {hasOwnData && (
         <div className="mt-4 rounded-xl border border-border bg-muted/40 p-3 text-sm" data-testid="erase-backup">
           <p className="font-medium">1. Keep a copy first</p>
           {backedUp
-            ? <p role="status" className="mt-1 flex items-center gap-1.5 text-ok"><ShieldCheck className="size-4" aria-hidden />Backup downloaded. Keep the file somewhere safe: it is the only copy.</p>
+            ? <p role="status" className="mt-1 flex items-center gap-1.5 text-ok"><ShieldCheck className="size-4" aria-hidden />Backup downloaded. It is the only copy.</p>
             : <>
                 <Button className="mt-2 min-h-11" onClick={onBackup}><Download className="size-4" aria-hidden />Download a backup</Button>
                 <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={withoutBackup} onChange={(e) => setWithoutBackup(e.target.checked)} />Erase without a backup. I understand I cannot get this data back.</label>

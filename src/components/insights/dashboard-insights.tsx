@@ -1,11 +1,11 @@
 "use client";
+import { monthlySpend } from "@/lib/analytics";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { formatMoney, isValidDecimal } from "@/lib/audit/money";
 import { useAudited } from "@/lib/data/hooks";
-import { today } from "@/lib/data/selectors";
+import { headlineState, today } from "@/lib/data/selectors";
 import { actions } from "@/lib/data/store";
-import { isSimulated } from "@/lib/evidence";
 import { fmtDate } from "@/lib/format";
 import { annualLeakage } from "@/lib/insights/leakage";
 import type { Forecast } from "@/lib/insights/montecarlo";
@@ -34,13 +34,13 @@ export function DashboardInsights() {
   const radar = useMemo(() => renewalRadar(state, today()), [state]);
   return (
     <>
-      <Disclosure title="Renewal radar" subtitle="Billing rhythm and deadlines">
+      <Disclosure title="Renewal radar">
         {radar.length === 0 ? <p className="text-sm text-muted-foreground">Needs three regularly spaced bills, or a renewal date on a vendor.</p> : <ul className="divide-y text-sm">{radar.map((r) => (
           <li key={r.vendorId} className="flex flex-wrap justify-between gap-2 py-2"><Link href={vendorHref(r.vendorId)} className="font-medium hover:underline">{r.vendorName}</Link>
             <span className="num text-muted-foreground">{r.cadence ?? "no clear rhythm"}{r.nextBill && ` · next bill about ${fmtDate(r.nextBill)}`}{r.deadline ? ` · decide by ${fmtDate(r.deadline)}` : r.renewalDate ? ` · renews ${fmtDate(r.renewalDate)}` : ""}</span></li>))}</ul>}
       </Disclosure>
-      <Disclosure title="Spend forecast" subtitle="Likely range and open leakage"><ForecastPanel /></Disclosure>
-      <Disclosure title="Out-of-pocket cap" subtitle="Track a plan year across providers"><CapPanel /></Disclosure>
+      <Disclosure title="Spend forecast"><ForecastPanel /></Disclosure>
+      <Disclosure title="Out-of-pocket cap"><CapPanel /></Disclosure>
     </>
   );
 }
@@ -48,7 +48,9 @@ export function DashboardInsights() {
 function ForecastPanel() {
   const { state, audits } = useAudited();
   const currency = state.settings.currency;
-  const bills = useMemo(() => state.invoices.filter((i) => i.currency === currency && !i.isCredit && !isSimulated(i)).map((i) => ({ date: i.date, total: Number(i.total) })), [state.invoices, currency]);
+  // The same monthly totals as the spend chart (copies once, credits taken off, voided left out), finished months only.
+  const bills = useMemo(() => (monthlySpend(headlineState(state).invoices, {}, {}, state.credits).find((s) => s.currency === currency)?.months ?? [])
+    .filter((m) => m.month < today().slice(0, 7)).map((m) => ({ date: `${m.month}-01`, total: m.total })), [state, currency]);
   const [result, setResult] = useState<Forecast | null | undefined>(undefined);
   useEffect(() => {
     const worker = new Worker(new URL("../../lib/insights/forecast.worker.ts", import.meta.url), { type: "module" });
@@ -87,7 +89,7 @@ function CapPanel() {
         <Field label={`Annual out-of-pocket cap (${state.settings.currency})`} htmlFor="cap"><input id="cap" inputMode="decimal" className={fieldClass} value={cap} onChange={(e) => setCap(e.target.value.replace(",", "."))} /></Field>
         <Field label="Plan year starts" htmlFor="cap-start"><input id="cap-start" type="date" className={fieldClass} value={start} onChange={(e) => setStart(e.target.value)} /></Field>
       </div>
-      <fieldset><legend className="mb-1 font-medium">Providers that count</legend><div className="flex flex-wrap gap-x-4">{providers.map((v) => <label key={v.id} className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={ids.includes(v.id)} onChange={(e) => setIds((x) => (e.target.checked ? [...x, v.id] : x.filter((i) => i !== v.id)))} />{v.name}</label>)}</div>{providers.length === 0 && <p className="text-muted-foreground">No medical providers yet.</p>}<label className="flex min-h-11 items-center gap-2 text-muted-foreground"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />Show all providers</label></fieldset>
+      <fieldset><legend className="mb-1 font-medium">Providers that count</legend><div className="flex flex-wrap gap-x-4">{providers.map((v) => <label key={v.id} className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 shrink-0 accent-[var(--primary)]" checked={ids.includes(v.id)} onChange={(e) => setIds((x) => (e.target.checked ? [...x, v.id] : x.filter((i) => i !== v.id)))} />{v.name}</label>)}</div>{providers.length === 0 && <p className="text-muted-foreground">No medical providers yet.</p>}<label className="flex min-h-11 items-center gap-2 text-muted-foreground"><input type="checkbox" className="size-5 shrink-0 accent-[var(--primary)]" checked={all} onChange={(e) => setAll(e.target.checked)} />Show all providers</label></fieldset>
       <div className="flex gap-2"><Button variant="primary" disabled={!valid} onClick={() => actions.setPlan({ currency: state.settings.currency, cap, yearStart: start, vendorIds: ids })}>Save</Button>{plan && <Button onClick={() => actions.setPlan(undefined)}>Remove</Button>}</div>
       {view && <>
         <p className="num">Billed to you: {m(view.spent)} · remaining before cap: {m(view.remaining)}</p>

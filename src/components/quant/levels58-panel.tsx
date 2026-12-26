@@ -109,7 +109,7 @@ export function Levels58Panel({ inv, open, panels }: { inv: Invoice; open: Audit
   if (!panels.l5 && !panels.l6 && !panels.l7 && !panels.l8) return null;
   const m: Money = (c) => formatMoney(centsToString(c), inv.currency);
   return (
-    <Disclosure title="Technical Proof / Quant Audit: Levels 5 to 8" subtitle="Likely range, season, tail risk, fee creep and what a dispute is worth" className="ring-1 ring-border">
+    <Disclosure title="Technical Proof / Quant Audit: Levels 5 to 8" className="ring-1 ring-border">
       <div className="space-y-5" data-testid="levels58-panel">
         <p className="text-xs text-muted-foreground">Estimates from your own saved bills, worked out on this device. They never create findings or change totals, and none of them proves an error.</p>
         {panels.l5 && <Inference inv={inv} m={m} />}{panels.l6 && <Series inv={inv} m={m} />}{panels.l7 && <Tail inv={inv} m={m} />}{panels.l8 && <RegimeAndValue inv={inv} open={open} m={m} />}

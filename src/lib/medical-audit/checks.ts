@@ -165,6 +165,28 @@ export function stayDateChecks(bill: ProviderBill): MedicalFinding[] {
   return out;
 }
 
+// ───────── Room days ─────────
+// Adapted from MAcemek/medical-bill-checker, src/checks/room-days.ts (MIT, see THIRD_PARTY_NOTICES.md).
+
+const ROOM_LINE = /\b(?:room (?:and|&) board|r ?& ?b|semi-?private|private room|ward room|room charge|med(?:ical)?\/surg(?:ical)? room|icu room|intensive care room|nursery room)\b/i;
+/** Room and board is usually charged per night, so the discharge day is not billed. A same-day stay is 1 day. */
+export function roomDayChecks(bill: ProviderBill): MedicalFinding[] {
+  const rooms = bill.lines.filter((l) => ROOM_LINE.test(l.description));
+  const from = Date.parse(bill.admitDate ?? ""), to = Date.parse(bill.dischargeDate ?? "");
+  if (!rooms.length || !(to >= from)) return [];
+  const allowed = Math.max(1, Math.round((to - from) / 86_400_000));
+  const billed = sum(rooms.map((l) => l.units));
+  if (billed <= allowed) return [];
+  const total = sum(rooms.map((l) => l.amountMinor)), amount = mulDiv(total, billed - allowed, billed);
+  if (amount <= 0) return [];
+  const lineAmounts: Record<string, number> = {};
+  let left = amount;
+  for (const l of [...rooms].reverse()) { const part = Math.min(left, l.amountMinor); if (part > 0) lineAmounts[l.id] = part; left -= Math.max(0, part); }
+  const f = (n: number) => fmt(n, bill.currency);
+  return [{ id: "room-days", kind: "room_days", title: `${billed} room days billed for a ${allowed}-day stay`, amountMinor: amount, lineIds: Object.keys(lineAmounts), lineAmounts,
+    proof: [`Admitted ${bill.admitDate}, discharged ${bill.dischargeDate}: usually ${allowed} day${allowed === 1 ? "" : "s"}`, `Billed ${billed} room days for ${f(total)}`, `${f(total)} × ${billed - allowed} ÷ ${billed} = ${f(amount)} to ask about. A change of room or unit on one day can explain it.`] }];
+}
+
 // ───────── Summary bills ─────────
 
 export interface SummaryVerdict { vague: boolean; reasons: string[] }
@@ -207,7 +229,7 @@ export function statementLevelMinor(findings: MedicalFinding[]): number {
 }
 
 export function runMedicalAudit(bill: ProviderBill, eob?: Eob, history: { code: string; units: number }[] = [], estimate?: Estimate): MedicalAuditResult {
-  const findings = [...(eob ? [...reconcileEob(bill, eob), ...adjustmentChecks(bill, eob), ...deniedClaimChecks(bill, eob), ...lineMatchChecks(bill, eob)] : []), ...(estimate ? auditEstimate(estimate, bill) : []), ...duplicateAndUnitChecks(bill, history), ...unbundlingChecks(bill), ...timeUnitChecks(bill), ...stayDateChecks(bill), ...codingChecks(bill, eob)];
+  const findings = [...(eob ? [...reconcileEob(bill, eob), ...adjustmentChecks(bill, eob), ...deniedClaimChecks(bill, eob), ...lineMatchChecks(bill, eob)] : []), ...(estimate ? auditEstimate(estimate, bill) : []), ...duplicateAndUnitChecks(bill, history), ...unbundlingChecks(bill), ...timeUnitChecks(bill), ...stayDateChecks(bill), ...roomDayChecks(bill), ...codingChecks(bill, eob)];
   const perLine = new Map<string, number>();
   let statement = 0;
   for (const x of findings) {

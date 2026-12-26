@@ -7,5 +7,6 @@ test("advanced tools are hidden until switched on in Settings", async ({ page })
   await page.goto("/settings?tab=account");
   await page.getByRole("switch", { name: "Business tools" }).click();
   await page.goto("/disputes");
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(link).toBeVisible();
 });

@@ -27,6 +27,7 @@ import { StakeNote } from "@/components/stake-note";
 import { cancelStake } from "@/lib/stakes";
 import { isCurrency } from "@/lib/currencies";
 import { allSubs, percentSplit, CADENCE_LABEL, actionStrip, cutoffsInMonth, DEFAULT_NOTICE, hikeDelta, isHike, RAILS, renewalsInMonth, subsCsv, summarize, upcomingRenewals, type Cadence, type Mark, type Rail, type Sub } from "@/lib/subs/engine";
+import { SERVICE_NAMES } from "@/lib/subs/service-names";
 import type { PlayContext } from "@/lib/parity/playbooks";
 import { catLabel, MonthGrid, Mono } from "./visuals";
 import { EnvelopeTile, MonthPill, RingHero, TONES } from "./budget-style";
@@ -78,6 +79,7 @@ function SubRow({ s, sender, focus }: { s: Sub; sender: string; focus?: number }
   const ref = useRef<HTMLLIElement>(null);
   const gone = s.mark === "cancelled";
   const [open, setOpen] = useState(false);
+  const [resume, setResume] = useState("");
   const [panel, setPanel] = useState<"pushback" | "cancel" | null>(null);
   const show = (p: "pushback" | "cancel") => { setOpen(true); setPanel(panel === p && open ? null : p); };
   const wantCancel = s.mark === "cancel";
@@ -97,10 +99,11 @@ function SubRow({ s, sender, focus }: { s: Sub; sender: string; focus?: number }
             {s.trialDaysLeft !== undefined && s.trialDaysLeft >= 0 && <Pill tone={s.trialDaysLeft <= 3 ? "bad" : "warn"}>Trial ends {when(s.trialDaysLeft)}</Pill>}
             {open && s.confidence === "low" && <Pill title="Based on one bill, or an uneven rhythm. Check the date.">Estimate</Pill>}
             {wantCancel && <Pill tone="primary">To cancel</Pill>}
+            {s.paused && <Pill title="Not counted in your totals while paused">Paused until {fmtDate(s.paused)}</Pill>}
             {s.lapsed && <Pill title="Not counted in your totals. Choose Keep if you still pay it.">No bill since {fmtDate(s.lapsed)}</Pill>}
             {s.zombie && <Pill tone="bad"><Ghost className="mr-1 size-3" aria-hidden />Charged after cancelling</Pill>}
           </p>
-          <p className={cn("mt-0.5 text-[0.8rem] text-muted-foreground", !open && "truncate")}>{gone ? (s.zombie ? `${s.zombie.count} bill${s.zombie.count === 1 ? "" : "s"} since ${fmtDate(s.zombie.since)}: ${money(s.zombie.amount, s.currency)}` : "Cancelled, no longer counted.") : <>{when(s.daysUntil).replace(/^./, (c) => c.toUpperCase())} · {CADENCE_LABEL[s.cadence].toLowerCase()}{open && <> · {fmtDate(s.nextDate)}{s.railLabel ?? s.rail ? ` · ${s.railLabel ?? s.rail}` : ""} · cancel by {fmtDate(s.cutoffDate)} ({s.noticeDays}d notice{s.noticeAssumed ? ", assumed" : ""})</>}</>}</p>
+          <p className={cn("mt-0.5 text-[0.8rem] text-muted-foreground", !open && "truncate")}>{gone ? (s.zombie ? `${s.zombie.count} bill${s.zombie.count === 1 ? "" : "s"} since ${fmtDate(s.zombie.since)}: ${money(s.zombie.amount, s.currency)}` : "Cancelled, no longer counted.") : <>{s.paused ? "First charge after the pause " : ""}{when(s.daysUntil).replace(/^./, (c) => s.paused ? c : c.toUpperCase())} · {CADENCE_LABEL[s.cadence].toLowerCase()}{open && <> · {fmtDate(s.nextDate)}{s.railLabel ?? s.rail ? ` · ${s.railLabel ?? s.rail}` : ""} · cancel by {fmtDate(s.cutoffDate)} ({s.noticeDays}d notice{s.noticeAssumed ? ", assumed" : ""})</>}</>}</p>
         </div>
         <span className="hidden sm:block"><Spark points={s.series.map((p) => p.amount)} up={hike} /></span>
         <p className="num text-right"><span className="block font-heading text-base font-semibold">{money(s.amount, s.currency)}</span><span className="block text-xs font-normal text-muted-foreground">{CADENCE_LABEL[s.cadence].toLowerCase()}</span></p>
@@ -114,6 +117,13 @@ function SubRow({ s, sender, focus }: { s: Sub; sender: string; focus?: number }
       {open && <div className="space-y-3 px-1 pt-1 pb-4"><p className="text-sm text-muted-foreground">{money(s.monthly, s.currency)} a month, {money(s.yearly, s.currency)} a year.</p>
       <MarkButtons s={s} />
       {!gone && <UsageControl s={s} />}
+      {!gone && <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <label className="inline-flex items-center gap-1.5">Shared by<select aria-label={`People sharing ${s.name}`} className={`${fieldClass} !h-9 !w-auto`} value={s.people ?? 1} onChange={(e) => subActions.setShare(s.key, Number(e.target.value))}><option value={1}>Just me</option>{Array.from({ length: 19 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>{n} people</option>)}</select></label>
+        {s.myMonthly !== undefined && <span>Your part: <strong className="num text-foreground">{money(s.myMonthly, s.currency)}</strong> a month. Totals still count the full charge.</span>}</p>}
+      {!gone && <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <label className="inline-flex items-center gap-1.5">Paused until<input type="date" min={today()} aria-label={`Pause ${s.name} until`} className={`${fieldClass} !h-9 !w-auto`} value={resume || s.paused || ""} onChange={(e) => setResume(e.target.value)} /></label>
+        {resume > today() && resume !== s.paused && <button type="button" className="min-h-9 cursor-pointer font-medium text-primary underline" onClick={() => { subActions.pause(s.key, resume); setResume(""); }}>Pause</button>}
+        {s.paused ? <button type="button" className="min-h-9 cursor-pointer font-medium text-primary underline" onClick={() => subActions.pause(s.key, null)}>Resume now</button> : <span>If you paused it with the provider. Overbill does not contact them.</span>}</p>}
       {hike && s.hike && !gone && <p className="text-sm">Rate went from <strong className="num">{money(s.hike.prior, s.currency)}</strong> to <strong className="num">{money(s.hike.current, s.currency)}</strong> on {fmtDate(s.hike.startDate)}. The higher rate has cost <strong className="num">{money(s.hike.excess, s.currency)}</strong> over {s.hike.cycles} bill{s.hike.cycles === 1 ? "" : "s"} so far.</p>}
       {!gone && <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">Last day to cancel: <strong className="text-foreground">{fmtDate(s.cutoffDate)}</strong>
         <label className="inline-flex items-center gap-1.5">notice days<input type="number" min={0} max={365} inputMode="numeric" aria-label={`Notice days for ${s.name}`} className={`${fieldClass} !h-9 !w-16`} value={s.noticeDays} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) subActions.setNotice(s.key, n); }} /></label>
@@ -184,7 +194,7 @@ function AddForm() {
     <Card>
       <SectionHeader title="Add a subscription" description="For streaming, gym, apps and anything that does not come as a bill here. Add a free-trial end date to get a warning before it charges." />
       <form onSubmit={save} className="grid gap-4 p-5 sm:grid-cols-2" noValidate>
-        <Field label="Name" htmlFor="sb-name"><input id="sb-name" className={fieldClass} maxLength={80} value={v.name} onChange={set("name")} /></Field>
+        <Field label="Name" htmlFor="sb-name"><input id="sb-name" list="sb-services" autoComplete="off" className={fieldClass} maxLength={80} value={v.name} onChange={set("name")} /><datalist id="sb-services">{SERVICE_NAMES.map((n) => <option key={n} value={n} />)}</datalist></Field>
         <Field label="Price each time" htmlFor="sb-amt"><input id="sb-amt" inputMode="decimal" className={fieldClass} value={v.amount} onChange={set("amount")} /></Field>
         <Field label="Currency" htmlFor="sb-cur"><input id="sb-cur" className={fieldClass} maxLength={3} value={v.currency} onChange={set("currency")} /></Field>
         <Field label="How often" htmlFor="sb-cad"><select id="sb-cad" className={fieldClass} value={v.cadence} onChange={set("cadence")}>{(Object.keys(CADENCE_LABEL) as Cadence[]).map((c) => <option key={c} value={c}>{CADENCE_LABEL[c]}</option>)}</select></Field>
@@ -279,7 +289,7 @@ export function SubsHub() {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}>
-      <PageHeader title="Subscriptions" description="What you pay each month, and when each plan charges you next."
+      <PageHeader title="Subscriptions"
         actions={subs.length ? <Button onClick={() => downloadBlob(subsCsv(subs), "overbill-subscriptions.csv")}><Download aria-hidden className="size-4" />Export CSV</Button> : undefined} />
       {currencies.length > 1 && <label className="mb-3 flex items-center gap-2 text-sm font-medium">Currency<select className={`${fieldClass} !w-auto`} value={currency} onChange={(e) => setPick(e.target.value)}>{currencies.map((c) => <option key={c}>{c}</option>)}</select></label>}
       {(sum.zombies.length + sum.trials.length + sum.hikes.length + dealAlerts.length + chargeAlerts.length) > 0 ? (
@@ -307,7 +317,7 @@ export function SubsHub() {
         <div className="mt-2">
           <RingHero fraction={ring.fraction} label={ring.label} value={ring.remaining} sub={ring.sub} currency={currency} ideaLabel="See price watch" addLabel="Add a subscription" onIdea={() => setTab("price")} onAdd={() => setTab("add")} />
         </div>
-        <p className="num mt-2 text-center text-sm text-muted-foreground"><strong className="text-foreground">{fmt(sum.monthly)}</strong> a month · <strong className="text-foreground">{fmt(sum.yearly)}</strong> a year</p>
+        <p className="num mt-2 text-center text-sm text-muted-foreground"><strong className="text-foreground">{fmt(sum.yearly)}</strong> a year</p>
       </section>
       {sum.next && <p className="mb-4 rounded-2xl bg-card px-4 py-3 text-sm shadow-[var(--shadow-sm)]"><span className="text-muted-foreground">Next charge: </span><strong>{sum.next.name}</strong>, <span className="num">{money(sum.next.amount, currency)}</span> {when(sum.next.daysUntil)} ({fmtDate(sum.next.nextDate)})</p>}
       </>}
@@ -347,7 +357,6 @@ export function SubsHub() {
             </nav>}
           </Card>
           <Fold title="Potential savings" hint={<span className="num font-semibold text-foreground">{fmt(sum.recoverableYearly)} / year</span>}>
-            <p className="px-5 pt-3 text-sm text-muted-foreground">Money you could keep. It only counts once you act on it.</p>
             <ul className="divide-y divide-line text-sm">
               <li className="flex items-start justify-between gap-4 px-5 py-3"><span>Plans you want to cancel</span><span className="num font-semibold">{fmt(sum.toCancelYearly)} / year</span></li>
               <li className="flex items-start justify-between gap-4 px-5 py-3"><span>Price rises to push back on<span className="block text-muted-foreground">{sum.hikes.length} plan{sum.hikes.length === 1 ? "" : "s"}</span></span><span className="num font-semibold">{fmt(sum.hikeYearly)} / year</span></li>

@@ -88,7 +88,10 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
   // Detect hidden rolled-up sub-bundle duplication:
   // A single large line equals the exact subset sum of 2+ other lines on the same invoice.
   const sorted = [...positiveLines].sort((a, b) => D(b.total).cmp(D(a.total)));
+  // When the lines already add up to the subtotal, only a line worded as a summary is suspect.
+  const balanced = sum(inv.lineItems.map((l) => D(l.total))).eq(D(inv.subtotal));
   for (const candidate of sorted.slice(0, 4)) {
+    if (balanced && !/\b(total|totaal|subtotaal|subtotal|bundle|pakket|package|summary)\b/i.test(candidate.description)) continue;
     const targetCents = Number(toMinor(candidate.total, "EUR"));
     if (targetCents < 1000) continue; // ignore trivial amounts under 10.00
     // A rollup header already excluded from the arithmetic is not a billed line: the document balances without it.
@@ -102,8 +105,8 @@ export function reconcileMathFindings(inv: Invoice): AuditFinding[] {
     if (!canReach(others.map((l) => Number(toMinor(l.total, "EUR"))).filter((c) => c >= MIN_LINE_CENTS), targetCents, 1)) continue;
     const match = solveLineSubsetSum(others, targetCents, 1);
     if (match && match.items.length >= 2) {
-      // Without a word that says "this sums the others", and with other lines left over, an equal sum is often a coincidence.
-      const strong = labelled || match.items.length === others.length;
+      // Without a word that says "this sums the others", an equal sum is often a coincidence: a 100 plan beside two 50 add-ons.
+      const strong = labelled;
       const componentNames = match.items.map((x) => `"${x.description}" (${m(x.total)})`).join(" + ");
       out.push(
         makeFinding(inv, {

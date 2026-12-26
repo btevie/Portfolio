@@ -5,6 +5,7 @@
  */
 import { D, Decimal, str2 } from "../audit/money";
 import { parseISO } from "../audit/normalize";
+import { dedupeCopies } from "../data/selectors";
 import { isSimulated } from "../evidence";
 import type { Currency, Invoice, ISODate } from "../types";
 
@@ -14,7 +15,7 @@ export interface CashBuffer { bills: number; months: number; yearly: string; buf
 export function cashBuffer(invoices: Invoice[], currency: Currency, asOf: ISODate, opts: { delayDays: number; fee: string; ratePct: string }): CashBuffer | null {
   const now = parseISO(asOf);
   if (now === null) return null;
-  const rows = invoices.flatMap((i) => {
+  const rows = dedupeCopies(invoices).flatMap(({ invoice: i }) => {
     const t = parseISO(i.dueDate);
     return i.currency === currency && !i.isCredit && !i.voided && !isSimulated(i) && t !== null && t <= now && t > now - 365 * DAY && D(i.total).gt(0) ? [{ t, amount: D(i.total), date: i.dueDate }] : [];
   }).sort((a, b) => a.t - b.t);

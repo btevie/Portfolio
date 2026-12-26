@@ -52,7 +52,6 @@ export function BillOrigin({ inv }: { inv: Invoice }) {
       {o.snippets.length === 0
         ? <p className="mt-1 text-xs text-muted-foreground">The original text was not kept for this file. Open the original file to compare.</p>
         : <ul className="mt-1 space-y-1">{o.snippets.map((s, n) => <li key={n} className="flex flex-wrap gap-x-2 text-xs"><span className="w-28 shrink-0 text-muted-foreground">{s.field}</span><code className="min-w-0 break-words whitespace-pre-wrap">{s.text}</code></li>)}</ul>}
-      <p className="mt-1 text-xs text-muted-foreground">Only these lines are kept, on this device, with the bill.</p>
     </details>
   );
 }

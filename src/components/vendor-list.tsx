@@ -1,7 +1,5 @@
 "use client";
-import { VendorCards } from "@/components/home-board";
 import { CategoryRules, RulesBadge } from "@/components/quant/quant-controls";
-import { WatchLink } from "@/components/parity/watch-link";
 import { vendorCategory } from "@/lib/vendor-category";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { setSearch, useSearch } from "@/lib/search-intent";
@@ -55,7 +53,7 @@ export function VendorList() {
 
   return (
     <>
-      <PageHeader title="Vendors" description="Each supplier and what they usually charge. Open one to see price history and anything flagged." />
+      <PageHeader title="Vendors" />
       <div role="group" aria-label="Filter by vendor status" className="mb-4 flex flex-wrap gap-2">
         {summary.map((item) => {
           const active = status === item.value;
@@ -71,8 +69,6 @@ export function VendorList() {
       {rows.length > 0 && (q.trim() || category !== "all" || status !== "all") && (
         <button type="button" onClick={() => { setSearch("vendors", ""); set("category", "all"); set("status", "all"); }} className="-mt-2 mb-3 block min-h-11 cursor-pointer text-sm font-semibold text-primary hover:underline">Reset filters</button>
       )}
-      <VendorCards stats={stats} currency={state.settings.currency} />
-      <div className="my-4"><WatchLink /></div>
       <DuplicateVendors />
       <CategoryRules />
       <div>
@@ -86,9 +82,9 @@ export function VendorList() {
           <div role="group" aria-label="View" className="hidden rounded-lg border bg-card p-0.5 sm:flex">{([["grid", LayoutGrid, "Cards"], ["table", Rows3, "Table"]] as const).map(([v, Icon, label]) => <button key={v} type="button" aria-pressed={view === v} aria-label={`${label} view`} onClick={() => setView(v)} className={cn("grid size-8 cursor-pointer place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}><Icon className="size-4" aria-hidden /></button>)}</div>
         </div>
         {state.vendors.length === 0 ? (
-          <EmptyState icon={Store} title="No vendors yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>Vendors are added automatically when you check an invoice. Upload a bill to begin.</EmptyState>
+          <EmptyState icon={Store} title="No vendors yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>Vendors appear when you check a bill.</EmptyState>
         ) : rows.length === 0 ? (
-          <EmptyState icon={Search} title="No vendor by that name" action={<button type="button" className={buttonClass("primary")} onClick={() => { setSearch("vendors", ""); set("category", "all"); set("status", "all"); }}>Clear filters</button>}>Try fewer letters, or clear the filters.</EmptyState>
+          <EmptyState icon={Search} title="No vendor by that name" action={<button type="button" className={buttonClass("primary")} onClick={() => { setSearch("vendors", ""); set("category", "all"); set("status", "all"); }}>Clear filters</button>}>Clear the filters or shorten the search.</EmptyState>
         ) : view === "grid" ? (
           <ul aria-label="Vendors" className="grid max-sm:divide-y max-sm:divide-border max-sm:rounded-xl max-sm:bg-card max-sm:px-4 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">{shown.map((s) => <VendorCard category={vendorCategory(s.vendor, state.invoices)} key={s.vendor.id} s={s} fallback={state.settings.currency} />)}</ul>
         ) : (

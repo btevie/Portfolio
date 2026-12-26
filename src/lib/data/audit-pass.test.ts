@@ -58,7 +58,7 @@ describe("calendar days do not move with the time zone", () => {
   it("a due date and its all-day calendar end are exactly one day apart across months, years and DST changes, in every zone", () => {
     for (const tz of zones) {
       process.env.TZ = tz;
-      const inv = (dueDate: string) => ({ id: `i-${dueDate}`, paymentStatus: "unpaid", isCredit: false, dueDate, vendorName: "V", number: "1", total: "1.00", currency: "EUR", paidAmount: undefined }) as never;
+      const inv = (dueDate: string) => ({ id: `i-${dueDate}`, paymentStatus: "unpaid", isCredit: false, dueDate, date: dueDate, createdAt: 0, vendorName: "V", number: dueDate, total: "1.00", currency: "EUR", paidAmount: undefined }) as never;
       const ics = dueDatesCalendar([inv("2026-03-28"), inv("2026-10-25"), inv("2026-12-31"), inv("2028-02-28")], new Set(), new Date("2026-01-01T00:00:00Z"));
       const pairs = [...ics.matchAll(/DTSTART;VALUE=DATE:(\d{8})\r\nDTEND;VALUE=DATE:(\d{8})/g)].map((m) => [m[1], m[2]]);
       expect(pairs, tz).toEqual([["20260328", "20260329"], ["20261025", "20261026"], ["20261231", "20270101"], ["20280228", "20280229"]]);

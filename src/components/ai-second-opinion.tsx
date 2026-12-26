@@ -2,8 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { ChevronDown, FileSearch } from "lucide-react";
+import { fieldClass } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import type { Invoice } from "@/lib/types";
+import { useAudited } from "@/lib/data/hooks";
+import { actions } from "@/lib/data/store";
+import { D, isValidDecimal } from "@/lib/audit/money";
+import { sha256Hex } from "@/lib/state-ledger";
 import { AiBlocked, assertAiAllowed, cleanAiText, loopbackOllamaUrl } from "@/lib/extraction/ai-guard";
 import { safeJsonParse } from "@/lib/safe-json";
 import { CLOUD_REFUSAL, NOT_INSTALLED, isInstalled, readTags, runsRemotely } from "@/lib/extraction/model-name";
@@ -29,6 +34,18 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
   const [findings, setFindings] = useState<AiFinding[] | null>(null);
 
   const [preview, setPreview] = useState(false);
+  const { state, audits } = useAudited();
+  const comparison = audits[invoice.id]?.comparison;
+  const caseId = (f: AiFinding) => `${invoice.id}:ai:${sha256Hex(f.reason).slice(0, 12)}`;
+  const track = (f: AiFinding) => {
+    const claimed = f.overcharge !== undefined && isValidDecimal(String(f.overcharge)) ? D(String(f.overcharge)) : D(0);
+    actions.addRecovery({
+      vendorId: invoice.vendorId, vendorName: invoice.vendorName, invoiceId: invoice.id, findingId: caseId(f), currency: invoice.currency,
+      title: `${f.code || "AI observation"} on invoice ${invoice.number}`,
+      amount: claimed.gt(0) && claimed.lte(D(invoice.total)) ? claimed.toFixed(2) : "0.00", // a model's figure is never allowed past the bill
+      notes: `Suggested by a local AI model and not verified. ${f.reason}${f.action ? ` Suggested check: ${f.action}` : ""}`,
+    });
+  };
   const payload = {
     invoice_id: invoice.number,
     vendor: invoice.vendorName,
@@ -36,6 +53,10 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
     subtotal: invoice.subtotal,
     tax: invoice.taxAmount,
     total: invoice.total,
+    discounts: invoice.discounts,
+    isCredit: invoice.isCredit === true,
+    comparison: comparison?.baseline ? { label: comparison.baselineLabel, baseline: comparison.baseline, current: comparison.current, pctDiff: comparison.pctDiff } : null,
+    contractRates: state.contractRates.filter((r) => r.vendorId === invoice.vendorId && r.currency === invoice.currency).map((r) => ({ match: r.match, unitPrice: r.unitPrice, unit: r.unit, validFrom: r.validFrom, validTo: r.validTo })),
     lines: invoice.lineItems.map((l) => ({
       desc: l.description,
       qty: l.quantity,
@@ -114,7 +135,6 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4">
         <div>
           <p className="text-sm font-semibold">Optional: ask an AI for a second opinion</p>
-          <p className="text-xs text-muted-foreground">Advanced, and most people can skip it. Your bill is already checked without AI.</p>
         </div>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
       </summary>
@@ -129,7 +149,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               type="url"
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
+              className={`mt-1 ${fieldClass}`}
             />
           </label>
           <label className="text-xs font-medium">
@@ -139,7 +159,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               value={model}
               onChange={(e) => setModel(e.target.value)}
               placeholder="qwen2.5:7b"
-              className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
+              className={`mt-1 ${fieldClass}`}
             />
           </label>
           <label className="text-xs font-medium">
@@ -149,7 +169,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               placeholder="sk-... (never saved)"
-              className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
+              className={`mt-1 ${fieldClass}`}
             />
           </label>
         </div>
@@ -188,6 +208,7 @@ export function AiSecondOpinionCard({ invoice }: { invoice: Invoice }) {
                     </div>
                     <p className="mt-1 text-muted-foreground">{f.reason}</p>
                     {f.action && <p className="mt-1.5 text-xs font-medium">Suggested check: {f.action}</p>}
+                    <Button type="button" variant="secondary" size="sm" className="mt-2" disabled={state.recovery.some((r) => r.findingId === caseId(f))} onClick={() => track(f)}>{state.recovery.some((r) => r.findingId === caseId(f)) ? "Tracked" : "Track in Recovery"}</Button>
                   </li>
                 ))}
               </ul>

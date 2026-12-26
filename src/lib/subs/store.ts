@@ -32,7 +32,12 @@ function clean(raw: unknown): SubStore {
   if (o.notice && typeof o.notice === "object") for (const [k, v] of Object.entries(o.notice as Record<string, unknown>).slice(0, 500)) if (typeof v === "number" && v >= 0 && v <= 365) notice[k.slice(0, 120)] = Math.round(v);
   const usage: NonNullable<SubStore["usage"]> = {};
   if (o.usage && typeof o.usage === "object") for (const [k, v] of Object.entries(o.usage as Record<string, unknown>).slice(0, 500)) if (v === "daily" || v === "weekly" || v === "monthly" || v === "unused") usage[k.slice(0, 120)] = v;
-  return { manual, marks, since, notice, usage };
+  const dates = (raw: unknown) => Object.fromEntries(Object.entries(raw && typeof raw === "object" ? raw : {}).slice(0, 500)
+    .filter((e): e is [string, string] => typeof e[1] === "string" && ISO.test(e[1]) && parseISO(e[1]) !== null).map(([k, v]) => [k.slice(0, 120), v]));
+  const pausedUntil = dates(o.pausedUntil), coverEnds = dates(o.coverEnds);
+  const shares = Object.fromEntries(Object.entries(o.shares && typeof o.shares === "object" ? o.shares : {}).slice(0, 500)
+    .filter((e): e is [string, number] => Number.isInteger(e[1]) && (e[1] as number) >= 2 && (e[1] as number) <= 20).map(([k, v]) => [k.slice(0, 120), v]));
+  return { manual, marks, since, notice, usage, ...(Object.keys(pausedUntil).length ? { pausedUntil } : {}), ...(Object.keys(coverEnds).length ? { coverEnds } : {}), ...(Object.keys(shares).length ? { shares } : {}) };
 }
 
 const parse = (json: string | null): SubStore => { try { return clean(JSON.parse(json ?? "null")); } catch { return EMPTY_STORE; } };
@@ -61,8 +66,12 @@ export const subActions = {
     const { [key]: _o, ...rest } = cur.marks; void _o;
     const { [key]: _s, ...since } = cur.since; void _s;
     const iso = todayISO();
-    save({ ...cur, marks: mark ? { ...rest, [key]: mark } : rest, since: mark === "cancelled" ? { ...since, [key]: iso } : since });
+    const { [key]: _p, ...pausedUntil } = cur.pausedUntil ?? {}; void _p;
+    save({ ...cur, marks: mark ? { ...rest, [key]: mark } : rest, since: mark === "cancelled" ? { ...since, [key]: iso } : since, ...(mark === "cancelled" ? { pausedUntil } : {}) });
   },
+  pause: (key: string, until: string | null) => { const cur = load(); const { [key]: _p, ...rest } = cur.pausedUntil ?? {}; void _p; save(clean({ ...cur, pausedUntil: until ? { ...rest, [key]: until } : rest })); },
+  setShare: (key: string, people: number) => { const cur = load(); const { [key]: _h, ...rest } = cur.shares ?? {}; void _h; save(clean({ ...cur, shares: people >= 2 ? { ...rest, [key]: people } : rest })); },
+  setCoverEnd: (invoiceId: string, date: string | null) => { const cur = load(); const { [invoiceId]: _c, ...rest } = cur.coverEnds ?? {}; void _c; save(clean({ ...cur, coverEnds: date ? { ...rest, [invoiceId]: date } : rest })); },
   setUsage: (key: string, usage: "daily" | "weekly" | "monthly" | "unused" | null) => { const cur = load(); const { [key]: _u, ...rest } = cur.usage ?? {}; void _u; save({ ...cur, usage: usage ? { ...rest, [key]: usage } : rest }); },
   setNotice: (key: string, days: number) => { const cur = load(); save({ ...cur, notice: { ...cur.notice, [key]: Math.max(0, Math.min(365, Math.round(days))) } }); },
 };

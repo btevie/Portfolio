@@ -33,7 +33,7 @@ function profile(bills: Invoice[]): Profile {
 /** Compares one vendor with others in the same category and currency, using only the person's own bills. */
 export function peerBenchmark(invoices: Invoice[], vendors: Vendor[], vendorId: string, currency: Currency): PeerReport {
   const me = vendors.find((v) => v.id === vendorId);
-  const bills = (id: string) => invoices.filter((i) => i.vendorId === id && i.currency === currency && !i.isCredit && i.extraction !== "mock");
+  const bills = (id: string) => invoices.filter((i) => i.vendorId === id && i.currency === currency && !i.isCredit && !i.voided && i.extraction !== "mock");
   if (!me || me.category === "Other" || !bills(vendorId).length) return { rows: [], peerVendors: 0, enough: false };
   const others = vendors.filter((v) => v.id !== vendorId && v.category === me.category).map((v) => bills(v.id)).filter((b) => b.length).map(profile);
   if (others.length < MIN_PEERS) return { rows: [], peerVendors: others.length, enough: false };

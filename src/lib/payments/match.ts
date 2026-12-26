@@ -196,6 +196,7 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
   if (dateI < 0 || !descIs.length || (amountI < 0 && outI < 0)) return { ...empty, error: "Couldn't find the date, description and amount columns. Export your statement as CSV with headers such as Date, Description and Amount." };
 
   const split = outI >= 0 && amountI < 0;
+  const currencyI = usePreset && chosen.currency >= 0 ? chosen.currency : find(/^(currency|ccy|valuta|munt|währung|devise|moneda)$/);
   const parsed = rows.slice(1).map((r, k) => ({ r, line: k + 2 }));
   const convention: SignConvention | undefined = split ? "split-columns" : opts.convention;
   let ambiguous = false;
@@ -219,7 +220,8 @@ export function parseStatement(text: string, opts: { convention?: SignConvention
     if (!r.some((c) => c.trim())) continue;
     const raw = r.map((c) => c.trim()).filter(Boolean).join(" · ").slice(0, 160);
     const date = toDate(r[dateI]);
-    const currency = usePreset && chosen.currency >= 0 ? r[chosen.currency]?.trim().toUpperCase() : undefined;
+    const code = currencyI >= 0 ? r[currencyI]?.trim().toUpperCase() : undefined;
+    const currency = code && /^[A-Z]{3}$/.test(code) ? code : undefined; // "Valuta" can also be a value date
     const description = descIs.map((i) => r[i]?.trim()).filter(Boolean).join(" ").slice(0, 200);
     let out: string | null = null, inn: string | null = null, unclear = "";
     if (split) {
@@ -316,7 +318,7 @@ export function findDuplicatePayments(txs: BankTx[], invoices: Invoice[]): Dupli
   for (const t of txs.filter((x) => !used.has(x.line))) {
     const candidates = bills.filter((i) => sameAmount(t, i) && vendorInMemo(t, i));
     if (!candidates.length) continue;
-    const key = `${normalizeVendor(candidates[0].vendorName)}|${t.amount}`;
+    const key = `${normalizeVendor(candidates[0].vendorName)}|${t.amount}|${t.currency ?? ""}`;
     const g = byVendorAmount.get(key) ?? { vendor: candidates, hits: [] };
     g.hits.push(t); byVendorAmount.set(key, g);
   }
@@ -375,15 +377,20 @@ export function applyCorrections(dups: DuplicatePayment[], c: Corrections): { sh
     const covered = d.covered ?? 1;
     if (txs.length <= covered) continue;
     const linked = d.alternatives?.find((i) => i.id === c.relinked.get(d.id)) ?? d.invoice;
+    // Payments need not be equal (a bill paid in full, then a near amount again). Full payments of the bill explain the invoices on
+    // file first; whatever is left over is what was paid too much.
+    const full = (t: BankTx) => (d.invoice && D(t.amount).eq(D(d.invoice.total)) ? 1 : 0);
+    const extra = [...txs].sort((a, b) => full(b) - full(a)).slice(covered);
+    const paid = txs.every((t) => D(t.amount).eq(D(txs[0].amount))) ? `of ${txs[0].amount}` : `(${txs.map((t) => t.amount).join(" and ")})`;
     const changed = txs.length !== d.txs.length || linked !== d.invoice;
     // The original reasons describe the original payments and invoice; once the user changes either, say so instead of repeating stale evidence.
     const edited = changed ? {
       strength: "weak" as const,
-      reasons: [`You adjusted this match: ${txs.length} payment${txs.length === 1 ? "" : "s"} of ${txs[0].amount}${linked ? `, compared with invoice ${linked.number} from ${linked.vendorName}` : ""}.`],
-      why: `After your changes, ${txs.length} payment${txs.length === 1 ? "" : "s"} of ${txs[0].amount} remain against ${covered} invoice${covered === 1 ? "" : "s"} on file.`,
+      reasons: [`You adjusted this match: ${txs.length} payment${txs.length === 1 ? "" : "s"} ${paid}${linked ? `, compared with invoice ${linked.number} from ${linked.vendorName}` : ""}.`],
+      why: `After your changes, ${txs.length} payment${txs.length === 1 ? "" : "s"} ${paid} remain against ${covered} invoice${covered === 1 ? "" : "s"} on file.`,
       ...(linked ? { vendorName: linked.vendorName } : {}),
     } : {};
-    shown.push({ ...d, ...edited, invoice: linked, txs, refundable: D(txs[0].amount).times(txs.length - covered) });
+    shown.push({ ...d, ...edited, invoice: linked, txs, refundable: extra.reduce((sum, t) => sum.plus(D(t.amount)), D(0)) });
   }
   return { shown, dismissed };
 }

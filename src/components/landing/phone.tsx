@@ -1,15 +1,16 @@
 "use client";
-import { motion, useReducedMotion } from "framer-motion";
+import { useStill } from "@/lib/use-still";
+import { motion } from "framer-motion";
 import Image from "next/image";
 import { LiveCatch } from "@/components/landing/live-catch";
 
 /** A phone drawn in code, in a hand, showing Overbill catching an overcharge. */
 export function PhoneMock({ variant = "desktop" }: { variant?: "desktop" | "mobile" }) {
-  const reduce = useReducedMotion();
+  const reduce = useStill();
   return (
     <div className={variant === "desktop" ? "absolute top-[calc(51%-0.526*min(53vw,85vh,768px))] right-[calc(36vw-0.5425*min(53vw,85vh,768px))] z-10 hidden w-[min(53vw,85vh,768px)] lg:block" : "absolute right-[-58px] -bottom-6 z-[1] w-[410px] sm:right-0 sm:w-[470px] lg:hidden"}>
       {/* Held straight and still: a tilted or moving layer is resampled by the browser, which blurs the small text on the screen */}
-      <motion.div className={variant === "desktop" ? "px-stage" : undefined} initial={reduce ? false : { opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 90, damping: 16, delay: 0.25 }}>
+      <motion.div className={variant === "desktop" ? "px-stage" : undefined} initial={{ opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 90, damping: 16, delay: 0.25 }}>
         <div className={variant === "desktop" ? "px-card relative aspect-[3/4] w-full" : "relative aspect-[3/4] w-full"}>
           {/* A crisp phone, drawn in code, sits behind the photographed hand so the fingers wrap in front of it */}
           <div className="absolute" style={{ left: "28%", top: "14.2%", width: "35.5%", height: "50.5%" }}>

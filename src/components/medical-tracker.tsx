@@ -8,6 +8,7 @@ import { formatMoney } from "@/lib/audit/money";
 import { today } from "@/lib/data/selectors";
 import { actions, useAppState } from "@/lib/data/store";
 import { deadlinesCalendar } from "@/lib/calendar";
+import { looksDutch } from "@/lib/dispute-nl";
 import { fmtDate } from "@/lib/format";
 import { isSimulated } from "@/lib/evidence";
 import { eigenRisicoMonths, eigenRisicoQuestions, EIGEN_RISICO, planFromRemaining } from "@/lib/eigen-risico";
@@ -316,16 +317,16 @@ function PlanCard({ inv, m }: { inv: Invoice; m: MedicalBill }) {
     <Disclosure title="Your plan year" subtitle={plan ? `Deductible and out-of-pocket figures from ${fmtDate(plan.asOf ?? today())}` : "Optional: deductible and out-of-pocket maximum"}>
       <div className="space-y-3 px-5 py-4">
         <p className="text-xs text-muted-foreground">Copy these from your insurer’s statement or plan summary ({inv.currency}). They are saved once for all your medical bills, and only used to raise questions.</p>
-        {inv.currency === "EUR" && (
+        {inv.currency === "EUR" && (isDutchDental(inv) || looksDutch(inv) || /zorg|ziekenhuis|huisarts|apotheek|fysio/i.test(inv.vendorName)) && (
           <div className="rounded-lg bg-muted/60 p-3">
-            <p className="text-sm font-medium">Yearly deductible (Eigen risico cap, €{EIGEN_RISICO})</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">Type what is left of your verplicht eigen risico (see Mijn Zorgverzekeraar). Overbill then checks each zorgnota against it, and warns about double counting and huisarts care that should not count.</p>
+            <p className="text-sm font-medium">Dutch eigen risico (yearly deductible, €{EIGEN_RISICO})</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Enter what is left (see your insurer). Bills are checked for double counting and GP care, which should not count.</p>
             {isDutchDental(inv) && <p className="mt-1 text-xs text-muted-foreground">Dental care for adults is usually outside basic insurance, so it does not normally count towards your eigen risico.</p>}
             <div className="mt-2 flex flex-wrap items-end gap-2"><div className="w-40"><Field label="Eigen risico left to pay" htmlFor={`er-left-${inv.id}`}><input id={`er-left-${inv.id}`} inputMode="decimal" className={fieldClass} value={remaining} onChange={(e) => setRemaining(e.target.value)} placeholder={EIGEN_RISICO} /></Field></div><Button size="sm" onClick={saveRemaining}>Save</Button></div>
             {odds && <p className="num mt-2 text-xs" data-testid="deductible-odds">{oddsWords(odds)} Based on {odds.months} months of your own bills; an estimate, not a promise.</p>}
           </div>
         )}
-        <div className="grid gap-3 sm:grid-cols-2">{field("deductible", "Yearly deductible (Eigen risico cap)")}{field("deductibleMet", "Deductible paid so far")}{field("outOfPocketMax", "Out-of-pocket maximum")}{field("outOfPocketMet", "Out-of-pocket paid so far")}</div>
+        <div className="grid gap-3 sm:grid-cols-2">{field("deductible", "Yearly deductible")}{field("deductibleMet", "Deductible paid so far")}{field("outOfPocketMax", "Out-of-pocket maximum")}{field("outOfPocketMet", "Out-of-pocket paid so far")}</div>
         <div className="flex items-center gap-3"><Button size="sm" onClick={save}>Save plan figures</Button>{error && <p role="alert" className="text-sm text-bad">{error}</p>}</div>
         {q.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-warn" role="status">{q.map((t) => <li key={t}>{t}</li>)}</ul>}
       </div>

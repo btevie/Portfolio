@@ -33,14 +33,17 @@ export const taxRule: Rule = (inv, ctx) => {
   }
 
   // Tax-inclusive prices ("inclusief BTW"): the tax is rate / (100 + rate) of the price, not rate / 100 on top of it.
-  const inclusive = isTaxInclusive(inv, roundingAllowance(ctx.config.roundingTolerance, inv.currency, 1, quantOf(ctx.config).slackMinor));
+  const linesInclusive = isTaxInclusive(inv, roundingAllowance(ctx.config.roundingTolerance, inv.currency, 1, quantOf(ctx.config).slackMinor));
+  // A VAT-inclusive bill that prints the same figure as subtotal and total: with one stated rate, the tax sits inside the total.
+  const totalInclusive = !linesInclusive && D(inv.subtotal).eq(D(inv.total)) && D(inv.taxAmount).gt(0) && groups.size === 1 && rated.length === lines.length;
+  const inclusive = linesInclusive || totalInclusive;
   let expected = D(0);
   const parts: string[] = [];
   for (const [rate, base] of groups) {
     // Allocate invoice-wide discounts proportionally across every line, including
     // lines without a stated rate; their share reduces their own tax base (zero).
     const share = gross.isZero() ? D(0) : discount.times(base).div(gross);
-    const taxable = base.minus(share);
+    const taxable = totalInclusive ? D(inv.total) : base.minus(share);
     const tax = inclusive ? taxable.times(D(rate)).div(D(100).plus(D(rate))) : taxable.times(D(rate)).div(100);
     expected = expected.plus(tax);
     parts.push(`${rate}% ${inclusive ? "included in" : "on"} ${str2(taxable)} = ${str2(tax)}`);
@@ -50,7 +53,7 @@ export const taxRule: Rule = (inv, ctx) => {
   const m = (v: Parameters<typeof D>[0]) => formatMoney(D(v), inv.currency);
 
   // Vendors round tax once for the invoice or once per line. Either is correct; a cent of difference between them is not a billing error.
-  const rounding = taxRounding(inv, rated.map((l) => ({ total: l.total, rate: l.rate! })), gross, inclusive);
+  const rounding = totalInclusive ? { kind: "none" as const } : taxRounding(inv, rated.map((l) => ({ total: l.total, rate: l.rate! })), gross, inclusive);
   if (rounding.kind === "per_line" || rounding.kind === "variance") {
     const perLine = rounding.kind === "per_line";
     out.push({ ...makeFinding(inv, {

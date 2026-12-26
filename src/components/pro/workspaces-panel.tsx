@@ -39,7 +39,7 @@ export function WorkspacesPanel() {
   }
   return (
     <Card data-testid="workspaces">
-      <SectionHeader title="Workspaces" description="Keep each client, entity or set of books apart. Bills, vendors, settings, currency and history are never shared between workspaces." />
+      <SectionHeader title="Workspaces" description="One per client or entity. Nothing is shared between them." />
       <div className="space-y-3 px-4 pb-4 sm:px-6">
         <p className="text-sm">You are in <strong>{here.name}</strong> <Pill>{KINDS[here.kind]} · {here.currency}</Pill></p>
         {blocked && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm text-warn">{blocked}</p>}
@@ -62,7 +62,7 @@ export function WorkspacesPanel() {
         </div>
         <Button onClick={add} disabled={!f.name.trim()}>Create workspace</Button>
         {msg && <p role="status" className="text-sm">{msg}</p>}
-        <p className="text-xs text-muted-foreground">Everything stays in this browser. Back up each workspace from the Data page while you are in it: a backup holds only the workspace you are in. A new workspace starts empty.</p>
+        <p className="text-xs text-muted-foreground">A backup covers only the current workspace.</p>
       </div>
     </Card>
   );

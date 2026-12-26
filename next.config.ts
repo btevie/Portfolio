@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_APP_VERSION: process.env.npm_package_version ?? "dev" },
   devIndicators: false, // the floating "N" badge looked like a second profile and covered the sidebar footer
   async redirects() {
-    return [{ source: "/recovery", destination: "/disputes", permanent: false }, { source: "/money", destination: "/outlook", permanent: false }];
+    return [{ source: "/how-it-works", destination: "/", permanent: false }, { source: "/recovery", destination: "/disputes", permanent: false }, { source: "/money", destination: "/outlook", permanent: false }];
   },
   poweredByHeader: false, // no "X-Powered-By: Next.js" banner
   productionBrowserSourceMaps: false, // never ship readable source to browsers

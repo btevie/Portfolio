@@ -3,6 +3,7 @@
  * and after), chained by hash to the line before it. A line is undone by adding a new "undo" line that puts the records back, never by
  * deleting anything, and only while those records still hold what the change left there, so an undo can never wipe newer work.
  */
+import { neutralizeCell } from "../csv-safe";
 import { canonical, sha256Hex } from "../state-ledger";
 import { retainerPosition } from "./retainer";
 import type { ActivityChange, ActivityEntry, ActivityKind, AppState } from "../types";
@@ -194,7 +195,7 @@ export function undoActivity(state: AppState, seq: number, now: string): UndoRes
 
 /** One line per change for a workpaper: when, what, how many records. */
 export function activityCsv(log: readonly ActivityEntry[]): string {
-  const q = (v: string | number) => `"${String(v).replace(/"/g, '""').replace(/^([=+\-@\t\r])/, "'$1")}"`;
+  const q = (v: string | number) => `"${neutralizeCell(v).replace(/"/g, '""')}"`;
   const undone = undoneSet(log);
   const rows = log.map((e) => [e.seq, e.at, e.kind, e.label, e.changes.length, e.undoes ?? "", undone.has(e.seq) ? "undone" : "", e.hash.slice(0, 12)].map(q).join(","));
   return ["seq,at,kind,change,records,undoes,state,hash", ...rows].join("\n");

@@ -38,11 +38,11 @@ export function CsvTemplatesPanel() {
     if (!cols.date || !cols.amount) return setMsg("Choose the date and amount columns first.");
     if (preview && "txns" in preview && preview.txns.length === 0) return setMsg("No row could be read with these settings, so the layout was not saved.");
     setSaved(saveTemplate({ ...draft, id: newId() }));
-    setMsg(`Saved “${draft.name}”. Next time a file with these columns is added on the statement check, it is read this way.`);
+    setMsg(`Saved “${draft.name}”. It applies to the next file with these columns.`);
   }
   return (
     <Card data-testid="csv-templates">
-      <SectionHeader title="Saved CSV layouts" description="Tell Overbill once which column holds the date, amount, reference, vendor and currency, and how dates and numbers are written. Saved on this device, and used when you check a bank or card statement." />
+      <SectionHeader title="Saved CSV layouts" description="Map the columns once. Used for bank and card statement checks." />
       <div className="space-y-3 px-4 pb-4 sm:px-6">
         <label className="block text-xs">Choose a CSV export to map<input type="file" accept=".csv,.tsv,.txt" className={`${fieldClass} mt-1 h-auto py-2`} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} /></label>
         {parsed && <>

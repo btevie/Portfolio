@@ -27,7 +27,7 @@ export const ROUTES: readonly Route[] = [
 ];
 
 /** Screens listed only when "Business tools" is on in Settings. */
-export const BUSINESS_ROUTES: ReadonlySet<string> = new Set(["reconcile", "payments", "close", "forensics", "books"]);
+export const BUSINESS_ROUTES: ReadonlySet<string> = new Set(["reconcile", "payments", "close", "books"]);
 
 export function route(id: string): Route {
   const found = ROUTES.find((r) => r.id === id);

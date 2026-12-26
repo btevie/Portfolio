@@ -16,7 +16,7 @@ const FAQ: [string, string][] = [
   ["What if I clear my browser data?", "Everything is lost. Download a backup from Your data first, and restore it from the same page."],
   ["Does Overbill email vendors or pay bills?", "No. It never contacts vendors, banks or payment services. You copy a dispute note and send it yourself."],
   ["Does logging in protect my data?", "Signing up with a password encrypts your saved data on this device. Signing up with Google, online accounts, or using Overbill without signing up do not: turn on the lock in Settings. There is no password reset, so keep a backup."],
-  ["Is it free?", "Finding problems is free. Pro is a one-time €29 key and Practice is €299 a year; the Pricing page shows whether they are on sale. Overbill takes no percentage of what you get back."],
+  ["Is it free?", "Finding problems is free. Premium is a one-time €29 key; the Pricing page shows whether they are on sale. Overbill takes no percentage of what you get back."],
   ["How do I report a problem?", "Write to support@overbill.app. Do not attach bills that hold private details."],
 ];
 
@@ -41,7 +41,7 @@ function Scorecard() {
 
 export default function Help() {
   return (
-    <PageShell title="Help" intro="Short answers to the questions people ask first.">
+    <PageShell title="Help">
       <JsonLd id="ld-faq" data={{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } })) }} />
       <div className="space-y-4">
       <div className="divide-y rounded-xl border">
@@ -54,7 +54,7 @@ export default function Help() {
       </div>
       <Scorecard />
       </div>
-      <p className="text-base text-muted-foreground">Want the details of each check? Read <Link href="/how-it-works" className="font-semibold text-primary underline">how it works</Link>.</p>
+      <p className="text-base text-muted-foreground">Want the formulas behind the checks? Read the <Link href="/methodology" className="font-semibold text-primary underline">methodology</Link>.</p>
     </PageShell>
   );
 }

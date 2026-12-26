@@ -26,7 +26,7 @@ export function EvidenceBundleCard({ invoiceId, number }: { invoiceId: string; n
     } catch { setStatus("This browser could not build the bundle."); }
   }
   return (
-    <Disclosure className="mb-4" title="Audit replay and evidence" subtitle="Run the checks again, or export the figures, findings and timeline">
+    <Disclosure className="mb-4" title="Audit replay and evidence">
       <p className="text-sm text-muted-foreground">The full file holds this vendor&apos;s bills, your settings, decisions and disputes. The privacy copy holds only this bill and its findings, with personal details masked. Check either before sharing.</p>
       <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hide} onChange={(e) => setHide(e.target.checked)} />Privacy copy: hide personal details</label>
       <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="primary" onClick={() => run(true)}><Download className="size-3.5" aria-hidden />Download bundle</Button><MoreOptions label="Re-run instead"><Button size="sm" onClick={() => run(false)}>Re-run checks</Button></MoreOptions></div>

@@ -28,6 +28,12 @@ export interface SubStore {
   notice: Record<string, number>;
   /** How often the person uses each plan, for cost per use. Absent in data saved before this existed. */
   usage?: Record<string, "daily" | "weekly" | "monthly" | "unused">;
+  /** Plans on pause: the day charges start again. */
+  pausedUntil?: Record<string, ISODate>;
+  /** Return or warranty end date the person set, by invoice id. */
+  coverEnds?: Record<string, ISODate>;
+  /** People sharing a plan, the person included. */
+  shares?: Record<string, number>;
 }
 export const EMPTY_STORE: SubStore = { manual: [], marks: {}, since: {}, notice: {} };
 
@@ -44,6 +50,10 @@ export interface Sub {
   confidence: "high" | "low"; trialEnds?: ISODate; trialDaysLeft?: number; mark?: Mark; invoiceId?: string; vendorId?: string; note?: string; cancelUrl?: string;
   usage?: "daily" | "weekly" | "monthly" | "unused";
   rail?: Rail; /** How it is paid, with the account or card ending when the bill states one: "Card ••1234", "SEPA ••4300". */ railLabel?: string; hike?: Hike; noticeDays: number; noticeAssumed: boolean; cutoffDate: ISODate;
+  /** On pause: the day charges start again. Not counted until then. */
+  paused?: ISODate;
+  /** Set when the plan is shared: how many pay, and your part per month in cents-exact money. Totals still count the whole charge. */
+  people?: number; myMonthly?: number;
   /** Bills dated after the day it was marked Cancelled. */
   zombie?: { count: number; amount: number; since: ISODate };
 }
@@ -174,7 +184,13 @@ export function allSubs(invoices: Invoice[], vendors: Vendor[], store: SubStore,
     confidence: "high", trialEnds: m.trialEnds, note: m.note, cancelUrl: m.cancelUrl, rail: m.rail, railLabel: m.rail === "SEPA / Direct Debit" ? "SEPA" : m.rail,
     noticeDays: m.noticeDays ?? DEFAULT_NOTICE[m.cadence], noticeAssumed: m.noticeDays === undefined, cutoffDate: "",
   }));
-  return [...detected, ...manual].map((s) => {
+  return [...detected, ...manual].map((raw) => {
+    const until = store.marks[raw.key] === "cancelled" ? undefined : store.pausedUntil?.[raw.key];
+    const paused = until && until > asOf ? until : undefined;
+    // The first charge on the usual rhythm from the day the pause ends, so calendars and reminders follow it.
+    // Bills stop arriving during a pause, so a plan is not "lapsed" until two periods after it ended.
+    const justResumed = until !== undefined && daysBetween(parseISO(until) ?? 0, now) <= PERIOD_DAYS[raw.cadence] * 2 + 15;
+    const s: Sub = { ...raw, ...(justResumed ? { lapsed: undefined } : {}), ...(paused ? { paused, nextDate: rollForward(raw.anchor ?? raw.nextDate, raw.cadence, paused) } : {}) };
     const n = parseISO(s.nextDate);
     const t = s.trialEnds ? parseISO(s.trialEnds) : null;
     const set = store.notice[s.key];
@@ -182,8 +198,11 @@ export function allSubs(invoices: Invoice[], vendors: Vendor[], store: SubStore,
     const since = store.since[s.key];
     const late = since && store.marks[s.key] === "cancelled" ? (s.source === "bills" ? s.series.filter((p) => p.date > since) : []) : [];
     const zombie = late.length ? { count: late.length, amount: fromCents(late.reduce((a, p) => a + cents(p.amount), 0)), since } : undefined;
-    return { ...s, ...(store.marks[s.key] === "keep" ? { lapsed: undefined } : {}), noticeDays, noticeAssumed: set === undefined && s.noticeAssumed, cutoffDate: addDaysIso(s.nextDate, -noticeDays), ...(zombie ? { zombie } : {}), mark: store.marks[s.key], usage: store.usage?.[s.key], daysUntil: n === null ? 0 : Math.round((n - now) / DAY), ...(t !== null ? { trialDaysLeft: Math.round((t - now) / DAY) } : {}) };
-  }).sort((a, b) => a.daysUntil - b.daysUntil);
+    const at = Math.round(((parseISO(raw.nextDate) ?? now) - now) / DAY); // sorted by the usual date, so pausing a plan does not move its row
+    const people = store.shares?.[s.key];
+    const sub: Sub = { ...s, ...(people ? { people, myMonthly: fromCents(Math.ceil(cents(s.monthly) / people)) } : {}), ...(store.marks[s.key] === "keep" ? { lapsed: undefined } : {}), noticeDays, noticeAssumed: set === undefined && s.noticeAssumed, cutoffDate: addDaysIso(s.nextDate, -noticeDays), ...(zombie ? { zombie } : {}), mark: store.marks[s.key], usage: store.usage?.[s.key], daysUntil: n === null ? 0 : Math.round((n - now) / DAY), ...(t !== null ? { trialDaysLeft: Math.round((t - now) / DAY) } : {}) };
+    return { sub, at };
+  }).sort((a, b) => a.at - b.at).map((x) => x.sub);
 }
 
 export interface SubSummary {
@@ -195,7 +214,7 @@ export interface SubSummary {
 /** Totals are per currency: amounts in different currencies are never added together. */
 export function summarize(subs: Sub[], currency: string, soonDays = 14): SubSummary {
   const mine = subs.filter((s) => s.currency === currency);
-  const live = mine.filter((s) => s.mark !== "cancelled" && !s.lapsed);
+  const live = mine.filter((s) => s.mark !== "cancelled" && !s.lapsed && !s.paused);
   const sum = (l: Sub[], f: (s: Sub) => number) => r2(l.reduce((a, s) => a + f(s), 0));
   const cats = new Map<string, number>();
   for (const s of live) cats.set(s.category, (cats.get(s.category) ?? 0) + s.monthly);
@@ -247,7 +266,7 @@ export function actionStrip(kind: "hikes" | "cancel", subs: Sub[]): { count: num
 
 export function subsCsv(subs: Sub[]): string {
   const rows = [safeCsvRow(["Name", "Currency", "Amount", "Cadence", "Per month", "Per year", "Next renewal", "Change vs previous %", "Since first %", "Price hike %", "Hike extra per year", "Paid by", "Cancel by", "Status", "Source"])];
-  for (const s of subs) rows.push(safeCsvRow([s.name, s.currency, s.amount, s.cadence, s.monthly, s.yearly, s.nextDate, s.lastChangePct ?? "", s.sinceFirstPct ?? "", isHike(s) ? s.hike!.pct : "", isHike(s) ? hikeDelta(s).perYear : "", s.railLabel ?? s.rail ?? "", s.cutoffDate, s.mark ?? "", s.source]));
+  for (const s of subs) rows.push(safeCsvRow([s.name, s.currency, s.amount, s.cadence, s.monthly, s.yearly, s.nextDate, s.lastChangePct ?? "", s.sinceFirstPct ?? "", isHike(s) ? s.hike!.pct : "", isHike(s) ? hikeDelta(s).perYear : "", s.railLabel ?? s.rail ?? "", s.cutoffDate, s.paused ? `paused until ${s.paused}` : s.mark ?? "", s.source]));
   return rows.join("\r\n");
 }
 
@@ -258,7 +277,8 @@ function renewalsBetween(subs: Sub[], start: number, end: number): { date: ISODa
     if (s.mark === "cancelled" || s.lapsed) continue;
     const anchor = parseISO(s.anchor ?? s.nextDate);
     if (anchor === null) continue;
-    for (let n = -80; n <= 80; n++) { const d = nth(anchor, s.cadence, n); if (d >= start && d < end) out.push({ date: iso(d), sub: s }); }
+    const from = s.paused ? parseISO(s.paused)! : -Infinity; // no charges while paused
+    for (let n = -80; n <= 80; n++) { const d = nth(anchor, s.cadence, n); if (d >= from && d >= start && d < end) out.push({ date: iso(d), sub: s }); }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }

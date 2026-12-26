@@ -155,23 +155,6 @@ test.describe("money hierarchy", () => {
 });
 
 test.describe("review and trust", () => {
-  test("flagged review steps and decides from the keyboard", async ({ page }) => {
-    await open(page, "/findings");
-    await page.getByRole("button", { name: "Review flagged one by one" }).click();
-    const review = page.getByTestId("flagged-review");
-    await expect(review).toContainText(/^1 of \d+/);
-    await page.keyboard.press("j");
-    await expect(review).toContainText(/^2 of \d+/);
-    await page.keyboard.press("k");
-    await expect(review).toContainText(/^1 of \d+/);
-    await page.keyboard.press("c");
-    await expect(review).toContainText(/^2 of \d+/);
-    await page.keyboard.press("ArrowLeft");
-    await expect(review).toContainText(/^1 of \d+ · Approved/);
-    await page.keyboard.press("Escape");
-    await expect(review).toBeHidden();
-  });
-
   test("the calculation can be inspected and copied", async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t: string) => { (window as unknown as { copied: string }).copied = t; } } }));
     await open(page, "/invoices/inv-stackly-4");

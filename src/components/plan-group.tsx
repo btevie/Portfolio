@@ -8,7 +8,7 @@ import { useSessionDraft } from "@/lib/use-session-draft";
 import { Button, fieldClass } from "@/components/ui";
 import { Group, Row } from "@/components/settings-parts";
 
-const PLAN_NAME = { pro: "Pro", practice: "Practice" } as const;
+const PLAN_NAME = { pro: "Premium", practice: "Practice" } as const;
 
 /** Settings → Plan: shows the plan, takes a licence key. The key is checked on this device; nothing is sent anywhere. */
 export function PlanGroup() {
@@ -26,7 +26,7 @@ export function PlanGroup() {
   };
   return (
     <Group title="Plan" description="Overbill checks your key on this device. It never contacts a server or reports that you use it." onSubmit={lic ? undefined : submit}>
-      <Row label="Your plan" hint={lic ? `${lic.name ? `Licensed to ${lic.name}. ` : ""}${lic.exp ? `Valid until ${lic.exp}.` : "No expiry."}` : paywallOn() ? "Free: finding problems is free. Sending disputes and tracking recoveries is Pro." : "Everything is unlocked while Overbill is in early access."}>
+      <Row label="Your plan" hint={lic ? `${lic.name ? `Licensed to ${lic.name}. ` : ""}${lic.exp ? `Valid until ${lic.exp}.` : "No expiry."}` : paywallOn() ? "Free: finding problems is free. Mail and share buttons and the dispute pack are Premium." : "Everything is unlocked while Overbill is in early access."}>
         <span className="text-sm font-semibold">{lic ? PLAN_NAME[lic.plan] : "Free"}</span>
       </Row>
       {lic ? (

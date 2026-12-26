@@ -57,7 +57,7 @@ test("x-ray view renders an attached PDF and outlines a line", async ({ page }) 
   await page.getByRole("tab", { name: "Findings" }).click();
   await page.getByText("More details").click();
   await page.getByRole("button", { name: /X-ray view/ }).click();
-  await page.locator('input[type=file][accept*=".pdf"]:not(.sr-only)').setInputFiles({ name: "bill.pdf", mimeType: "application/pdf", buffer: pdf });
+  await page.getByLabel("Attach the original PDF or photo", { exact: true }).and(page.locator("input")).setInputFiles({ name: "bill.pdf", mimeType: "application/pdf", buffer: pdf });
   await expect(page.getByAltText("Page 1 of the original bill")).toBeVisible();
   await page.getByRole("button", { name: new RegExp(line.slice(0, 15).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().hover();
   await expect(page.locator("div[aria-hidden].border-warn").first()).toBeVisible();

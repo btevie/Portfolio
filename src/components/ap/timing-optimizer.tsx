@@ -43,7 +43,7 @@ export function TimingOptimizer({ invoices }: { invoices: Invoice[] }) {
       <summary className="cursor-pointer text-sm font-semibold">
         Payment timing{Object.keys(save).length > 0 && <span className="ml-2 font-normal text-ok">keep {fmt(save)} in discounts</span>}{Object.keys(pen).length > 0 && <span className="ml-2 font-normal text-bad">{fmt(pen)} in late charges due</span>}
       </summary>
-      <p className="mt-2 text-xs text-muted-foreground">Read from the terms printed on each bill; nothing is assumed. A discount is taken on the amount left to pay. Overbill pays nothing: this tells you when.</p>
+      <p className="mt-2 text-xs text-muted-foreground">Based on the terms on each bill. Overbill does not make payments.</p>
       <form onSubmit={saveCash} className="mt-3 flex flex-wrap items-end gap-2" aria-label="Cash on hand">
         <label className="text-xs">Cash on hand<input inputMode="decimal" className={cn(fieldClass, "mt-1 w-36")} value={avail ?? cash?.available ?? ""} onChange={(e) => setAvail(e.target.value)} placeholder="optional" /></label>
         <label className="text-xs">Keep at least<input inputMode="decimal" className={cn(fieldClass, "mt-1 w-36")} value={buffer ?? cash?.buffer ?? ""} onChange={(e) => setBuffer(e.target.value)} placeholder="0.00" /></label>

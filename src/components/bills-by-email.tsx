@@ -86,7 +86,7 @@ export function BillsByEmail() {
     <section className="space-y-4 px-4 py-4 text-sm" aria-labelledby="bills-email-h" data-testid="bills-by-email">
       <div>
         <h3 id="bills-email-h" className="flex items-center gap-2 font-heading text-base font-semibold"><Mail className="size-4 text-primary" aria-hidden />Bills by email</h3>
-        <p className="mt-1 text-muted-foreground">Bills that reach you by email get checked for errors without you downloading anything. They wait here, sealed, for up to {s.keepDays ?? 14} days. When you press <em>Check them</em>, they move onto this device and the copy here is deleted. Medical bills are never kept on the server.</p>
+        <p className="mt-1 text-muted-foreground">Emailed bills wait here, encrypted, for up to {s.keepDays ?? 14} days. When you press <em>Check them</em>, they move onto this device and the copy here is deleted. Medical bills are never kept on the server.</p>
       </div>
 
       {s.enabled && s.address && (
@@ -121,7 +121,7 @@ export function BillsByEmail() {
             </>
           ) : (
             <>
-              <p className="text-muted-foreground">Let Overbill look through Gmail for bills, once, whenever you press Scan. It asks Google for read-only access, only finds bill-like attachments, and you can revoke it at any time. Nothing is read until you press Scan.</p>
+              <p className="text-muted-foreground">Read-only access, revocable any time. Reads only when you press Scan, and only bill-like attachments.</p>
               <Button size="sm" className="min-h-11" disabled={!!busy} onClick={() => void connect()}>Connect Gmail</Button>
             </>
           )}

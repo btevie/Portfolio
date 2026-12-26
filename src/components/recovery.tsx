@@ -22,8 +22,6 @@ import { actions, useAppState } from "@/lib/data/store";
 import { ClawbackWatch } from "@/components/dispute-outcome-panel";
 import { CaseChainPanel } from "@/components/odds/case-chain-panel";
 import { cn } from "@/lib/cn";
-import { loopStage, pendingWithVendor } from "@/lib/loop";
-import { LoopSteps } from "@/components/loop-steps";
 import { AnimatePresence, motion } from "framer-motion";
 import { fmtDate } from "@/lib/format";
 import { VendorMark } from "@/components/vendor-mark";
@@ -85,7 +83,7 @@ const STATE: Record<Exclude<RecoveryStatus, "dismissed">, { label: string; Icon:
 const FILTERS = [{ value: "all", label: "All", tile: "Disputes" }, { value: "pending", label: "Open", tile: "Open" }, { value: "resolved", label: "Resolved", tile: "Resolved" }] as const;
 type Filter = (typeof FILTERS)[number]["value"];
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 6;
 
 export function Recovery() {
   const business = useBusinessTools();
@@ -128,40 +126,23 @@ export function Recovery() {
   const show = (f: Filter) => { setFilter(f); setLateOnly(false); setPage(1); };
   const otherCur = open.filter((r) => r.currency !== cur && r.status !== "recovered");
   const money = (v: { toFixed: (n: number) => string }) => formatMoney(v.toFixed(2), cur);
-  const held = pendingWithVendor(state.recovery, state.invoices, cur);
 
   return (
     <div className="mx-auto max-w-xl lg:max-w-none">
-      <div className="mb-4">
+      <div className="mb-4 flex min-h-11 items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold tracking-tight">Disputes</h1>
-        <p className="mt-1 text-sm text-muted-foreground">See what you have asked for and what you got back.</p>
+        <div className="hidden lg:block"><Button variant="primary" className={state.recovery.length === 0 ? undefined : "bg-selected text-background hover:bg-selected/90"} onClick={() => setAdding(true)}>Make a dispute</Button></div>
       </div>
 
-      {business && <p className="mb-2 text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check quotes and statements</Link></p>}
       <ClawbackWatch />
-      <CaseChainPanel />
-      <CreditWaitList records={state.recovery} />
       <div className="grid grid-cols-1 gap-4">
         <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
-          <div role="group" aria-label="Dispute counts" className={cn("grid grid-cols-3 gap-1 rounded-[1.5rem] bg-muted p-1.5", state.recovery.length === 0 && "lg:col-span-2")}>
-            {([FILTERS[0], FILTERS[2], FILTERS[1]] as const).map((f) => (
-              <motion.button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => show(f.value)} whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }}
-                transition={SPRING}
-                className={cn("relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[1.15rem] py-4 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter !== f.value && "hover:bg-card/60")}>
-                {filter === f.value && <motion.span layoutId="case-tile" aria-hidden className="absolute inset-0 rounded-[1.15rem] bg-card shadow-xs" transition={SPRING} />}
-                <span className="num relative font-heading text-4xl leading-none font-medium">{groups[f.value].length}</span>
-                <span className="relative text-sm text-muted-foreground">{f.tile}</span>
-              </motion.button>
-            ))}
-          </div>
-
           {state.recovery.length > 0 && (
-            <div role="region" aria-label="Recovery figures" className="flex flex-col justify-between rounded-xl bg-card p-4">
+            <div role="region" aria-label="Recovery figures" className="flex flex-col justify-between rounded-xl bg-card p-4 lg:col-span-2">
               <dl className="grid grid-cols-2 gap-4">
                 <div><dt className="text-xs text-muted-foreground">Money back</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold text-ok"><CountUpMoney value={stats.recovered.toFixed(2)} currency={cur} /></dd></div>
                 <div><dt className="text-xs text-muted-foreground">Still to get. Not money in hand</dt><dd className="num mt-0.5 font-heading text-2xl font-semibold"><CountUpMoney value={stats.potential.toFixed(2)} currency={cur} /></dd></div>
               </dl>
-              {held.gt(0) && <p className="num mt-3 text-sm font-semibold">{money(held)} promised, not received yet</p>}
               <details className="mt-2 border-t border-border">
                 <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">More details</summary>
               <dl aria-label="Potential savings by stage" className="mt-3 space-y-1 text-xs">
@@ -196,22 +177,14 @@ export function Recovery() {
           )}
         </div>
 
-        <div className="empty:hidden"><CycleAnalytics /></div>
-
-        <section aria-labelledby="history-h" className="mt-2 min-w-0">
-          <div className="flex min-h-11 items-center justify-between gap-3">
-            <h2 id="history-h" className="text-lg font-semibold">Dispute history</h2>
-            <div className="hidden items-center gap-2 lg:flex">
-              <Button variant={state.recovery.length === 0 ? "secondary" : "primary"} className={state.recovery.length === 0 ? undefined : "bg-selected text-background hover:bg-selected/90"} onClick={() => setAdding(true)}>Make a dispute</Button>
-            </div>
-          </div>
+        <section aria-label="Dispute history" className="min-w-0">
           <div className="mt-2 flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Filter disputes" className="flex gap-2">
             {FILTERS.map((f) => (
               <motion.button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => show(f.value)} whileTap={{ scale: 0.94 }}
                 className={cn("relative min-h-11 min-w-20 cursor-pointer rounded-full px-5 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter === f.value ? "text-btn-ink" : "bg-card hover:bg-muted")}>
                 {filter === f.value && <motion.span layoutId="case-filter" aria-hidden className="absolute inset-0 rounded-full bg-selected" transition={SPRING} />}
-                <span className="relative">{f.label}</span></motion.button>
+                <span className="relative">{f.label}<span aria-hidden className="num ml-1.5 font-normal opacity-70">{groups[f.value].length}</span></span></motion.button>
             ))}
           </div>
           {state.recovery.length > 0 && (
@@ -249,7 +222,7 @@ export function Recovery() {
           )}
 
           {dismissed.length > 0 && (
-            <Disclosure className="mt-4" title="Dismissed" subtitle="Cases that turned out to be fine" aside={<span className="num text-sm text-muted-foreground">{dismissed.length}</span>}>
+            <Disclosure className="mt-4" title="Dismissed" aside={<span className="num text-sm text-muted-foreground">{dismissed.length}</span>}>
               <ul className="divide-y divide-line">
                 {dismissed.map((r) => (
                   <li key={r.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
@@ -267,10 +240,20 @@ export function Recovery() {
           <div className="mt-4 lg:hidden"><MakeButton onClick={() => setAdding(true)} /></div>
         </section>
 
-        <div className="empty:hidden [&>section]:mb-0"><SavingsCard /></div>
-        <div className="empty:hidden"><YearCatches /></div>
-        <div className="empty:hidden"><WinsReport /></div>
-        <div className="empty:hidden"><DisputeOutcomes /></div>
+        {(state.recovery.length > 0 || business) && (
+          <Disclosure title="More">
+            <div className="space-y-4">
+              {business && <p className="text-sm"><Link href="/reconcile" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check quotes and statements</Link></p>}
+              <CreditWaitList records={state.recovery} />
+              <CaseChainPanel />
+              <CycleAnalytics />
+              <SavingsCard />
+              <YearCatches />
+              <WinsReport />
+              <DisputeOutcomes />
+            </div>
+          </Disclosure>
+        )}
       </div>
 
       <CaseSheet id={openId} onOpen={setOpenId} onClose={() => setOpenId(null)} />
@@ -304,23 +287,22 @@ function CaseRow({ r, onOpen, select }: { r: RecoveryRecord; onOpen: () => void;
         </span>
         <span id={`case-${r.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-3">
           <span className="min-w-0">
-            <span className="block break-words text-[0.9375rem] leading-snug font-semibold">{r.vendorName}</span>
+            <span title={r.vendorName} className="block truncate text-[0.9375rem] leading-snug font-semibold">{r.vendorName}</span>
             <span className="block break-words text-xs text-muted-foreground">{r.title}</span>
-            <span className="block break-words text-xs font-medium">{label}{r.status !== "recovered" && <span className={cn("font-normal", hint?.tone === "bad" ? "text-bad" : "text-muted-foreground")}>, open {age.daysOpen} day{age.daysOpen === 1 ? "" : "s"}{age.milestone === "counter" ? ", counter-offer waiting" : ""}</span>}</span>
+            <span className="block break-words text-xs font-medium">{label}{r.status !== "recovered" && <span className={cn("font-normal", hint?.tone === "bad" ? "text-bad" : "text-muted-foreground")}>, {age.daysOpen} day{age.daysOpen === 1 ? "" : "s"}{age.milestone === "counter" ? ", counter-offer waiting" : ""}</span>}</span>
             {follow && <span data-testid="follow-up-badge" className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-xs font-semibold", follow.tone === "overdue" ? "bg-bad-bg text-bad" : follow.tone === "today" ? "bg-warn-bg text-warn" : "bg-muted text-muted-foreground")}>{follow.tone === "overdue" ? `Reply overdue ${follow.days} day${follow.days === 1 ? "" : "s"}` : follow.tone === "today" ? "Follow up today" : `Follow up ${fmtDate(follow.date)}`}</span>}
           </span>
           <span className="shrink-0 text-right">
             <span className="num block font-heading text-base leading-snug font-semibold">{formatMoney(r.amount, r.currency)}</span>
-            <span className="num block text-xs text-muted-foreground">{still ? `${formatMoney(still, r.currency)} still to come` : "asked for"}</span>
+            {still && <span className="num block text-xs text-muted-foreground">{formatMoney(still, r.currency)} still to come</span>}
           </span>
         </span>
       </button>
-      <div className="flex justify-end empty:hidden lg:w-56 lg:shrink-0 lg:empty:flex">
+      <div className="flex justify-end empty:hidden lg:w-80 lg:shrink-0 lg:empty:flex">
         {r.status === "flagged" && r.invoiceId && <LinkButton size="sm" href={`/invoices/${r.invoiceId}?dispute=1`} className="mt-1.5 mr-2 min-h-11 lg:mt-0">Write the note</LinkButton>}
         {next && <Button size="sm" variant="secondary" className="mt-1.5 min-h-11 lg:mt-0" title={hint?.label} onClick={() => actions.updateRecovery(r.id, { status: next.to })}>{next.label}<ArrowRight className="size-3.5" aria-hidden /></Button>}
         {!next && OPEN_CASE[r.status] && <Button size="sm" variant="secondary" className="mt-1.5 min-h-11 lg:mt-0" title={hint?.label} onClick={onOpen}>{OPEN_CASE[r.status]}<ArrowRight className="size-3.5" aria-hidden /></Button>}
       </div>
-    <div className="mt-2 ml-14 lg:mt-1.5 lg:basis-full"><LoopSteps stage={loopStage(r)} /></div>
     </motion.li>
   );
 }

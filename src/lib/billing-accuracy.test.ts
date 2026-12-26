@@ -123,7 +123,7 @@ describe("tax rounding and original currency", () => {
   it("still reports a real tax error, in the bill's own currency", () => {
     const [f] = taxFindings(taxed("10.00", 2, "6.00", "26.00", "USD"));
     expect(f.informational).toBeUndefined();
-    expect(f.actual).toContain("US$");
+    expect(f.actual).toContain("$6.00");
   });
   it("keeps the original currency code beside a converted figure", () => {
     const v = fxView("100.00", { to: "EUR", rate: "0.90", date: "2026-03-01" }, "2026-03-01", "USD");

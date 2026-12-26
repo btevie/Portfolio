@@ -1,5 +1,5 @@
 /** The only routes meant for search engines. Everything else (the app, the vault, bills, exports, the API) stays out. */
-export const PUBLIC_ROUTES = ["/", "/pricing", "/how-it-works", "/methodology", "/privacy", "/terms", "/help"] as const;
+export const PUBLIC_ROUTES = ["/", "/pricing", "/methodology", "/privacy", "/terms", "/help"] as const;
 export type PublicRoute = (typeof PUBLIC_ROUTES)[number];
 
 /** The site's own address, or undefined when it is not configured or is not a web address. */

@@ -3,8 +3,9 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CircleCheck, Link2, Link2Off, Undo2 } from "lucide-react";
 import { D, formatMoney } from "@/lib/audit/money";
-import { billLabel, creditPosition, CREDIT_STATUS_LABEL, linkCandidates, type CreditPosition, type CreditStatus } from "@/lib/credits";
+import { billLabel, creditPosition, CREDIT_STATUS_LABEL, linkCandidates, suggestLink, type CreditPosition, type CreditStatus } from "@/lib/credits";
 import { actions, useAppState } from "@/lib/data/store";
+import { auditAll, openFindings } from "@/lib/data/selectors";
 import { fmtDate } from "@/lib/format";
 import type { CreditEvent, Invoice } from "@/lib/types";
 import { Button, Card, Field, fieldClass, Pill, SectionHeader } from "@/components/ui";
@@ -62,7 +63,8 @@ function MatchCard({ pos }: { pos: CreditPosition }) {
   const options = useMemo(() => linkCandidates(state, credit), [state, credit]);
   const [pick, setPick] = useState("");
   const [err, setErr] = useState("");
-  const chosen = pick || options[0]?.id || "";
+  const suggestion = useMemo(() => (related ? null : suggestLink(state, credit, openFindings(state, auditAll(state)))), [state, credit, related]);
+  const chosen = pick || suggestion?.invoice.id || options[0]?.id || "";
 
   function link() {
     const r = actions.linkCredit(credit.id, chosen);
@@ -91,6 +93,7 @@ function MatchCard({ pos }: { pos: CreditPosition }) {
             <Button variant="primary" onClick={link}><Link2 className="size-4" aria-hidden />Link to this bill</Button>
           </div>
         )}
+        {suggestion && <p className="mt-2 text-sm text-muted-foreground">Suggested: <span className="font-medium text-foreground">{suggestion.invoice.number}</span>. {suggestion.reason}</p>}
         {err && <p role="alert" className="mt-2 text-sm text-bad">{err}</p>}
       </div>
     </Card>
@@ -176,7 +179,7 @@ function HistoryCard({ pos, events }: { pos: CreditPosition; events: CreditEvent
 
   return (
     <Card>
-      <SectionHeader title="History and evidence" description="Every change is kept. A mistake is reversed, never erased." />
+      <SectionHeader title="History and evidence" />
       <div className="px-5 pb-5">
         {events.length === 0 ? <p className="text-sm text-muted-foreground">Nothing recorded yet. This credit has been issued, but nothing has been confirmed.</p> : (
           <ol className="space-y-3">

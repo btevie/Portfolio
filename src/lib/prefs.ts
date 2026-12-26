@@ -42,6 +42,14 @@ const business = pref("overbill:business-tools");
 export const setBusinessTools = (on: boolean) => business.set(on ? "1" : "");
 export const useBusinessTools = () => business.use() === "1";
 
+/** Forensic analysis on each bill. Until someone touches the switch it follows Business tools. */
+const forensic = pref("overbill:forensic");
+export const setForensic = (on: boolean) => forensic.set(on ? "1" : "0");
+export function useForensic(): boolean {
+  const own = forensic.use(), tools = useBusinessTools();
+  return own ? own === "1" : tools;
+}
+
 const equiv = pref("overbill:equivalents");
 export const setEquivalents = (on: boolean) => equiv.set(on ? "1" : "");
 export const useEquivalents = () => equiv.use() === "1";

@@ -31,9 +31,7 @@ describe("encrypted backup", () => {
     const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
     const legacy = JSON.stringify({ format: "overbill-encrypted-backup", version: 1, kdf: "PBKDF2-SHA256", iterations: 200_000, salt: b64(salt), iv: b64(iv), data: b64(sealed) });
     expect(await decryptBackup(legacy, pass)).toBe(data);
-    const { decryptBackup: viaWrapper } = await import("./crypto-backup");
-    expect(await viaWrapper(legacy, pass)).toBe(data);
-    expect(await viaWrapper(legacy, "wrongpass")).toBeNull();
+    await expect(decryptBackup(legacy, "wrongpass")).rejects.toThrow();
   });
   it("opens a backup whose iteration count is missing, using the default it was made with", async () => {
     const file = JSON.parse(await encryptBackup(data, "correct horse battery"));

@@ -34,7 +34,7 @@ export function PayeeGuard({ vendor, state }: { vendor: Vendor; state: AppState 
 
   return (
     <Card data-testid="payee-guard">
-      <SectionHeader title="Payment details" description="Where this vendor really wants to be paid, confirmed by you (a call, a contract). Every new bill is compared with it, and a change holds the bill until you have checked it with the vendor." action={<Button size="sm" onClick={open}>{base ? "Edit" : "Set up"}</Button>} />
+      <SectionHeader title="Payment details" description="Confirmed by you. A bill with different details is held until you check." action={<Button size="sm" onClick={open}>{base ? "Edit" : "Set up"}</Button>} />
       <div className="space-y-3 px-4 py-4 sm:px-6">
         {held.length > 0 && <p role="alert" className="flex items-start gap-2 rounded-lg bg-bad-bg px-3 py-2 text-sm font-medium text-bad ring-1 ring-bad-line"><ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{held.length} bill{held.length === 1 ? "" : "s"} from {vendor.name} {held.length === 1 ? "shows" : "show"} payment details that differ. Do not pay {held.length === 1 ? "it" : "them"} until checked.</p>}
         {base ? (
@@ -46,7 +46,7 @@ export function PayeeGuard({ vendor, state }: { vendor: Vendor; state: AppState 
             <div><dt className="text-xs text-muted-foreground">Confirmed</dt><dd className="font-medium">{fmtDate(base.confirmedOn)}</dd></div>
           </dl>
         ) : (
-          <p className="text-sm text-muted-foreground">No confirmed payment details yet. Bills are still checked for an invalid account number and a look-alike payee name.{suggestion && <> From your paid bills, the usual account is {suggestion.iban ? maskIban(suggestion.iban) : `…${suggestion.accountSuffix}`}. <button type="button" className="font-medium text-primary underline" onClick={() => { const r = actions.setPayeeBaseline(vendor.id, suggestion); setMsg(r.ok ? "Saved from your paid bills. Check it is right." : r.error); }}>Confirm these</button></>}</p>
+          <p className="text-sm text-muted-foreground">No confirmed payment details yet. Account numbers and look-alike names are still checked.{suggestion && <> From your paid bills, the usual account is {suggestion.iban ? maskIban(suggestion.iban) : `…${suggestion.accountSuffix}`}. <button type="button" className="font-medium text-primary underline" onClick={() => { const r = actions.setPayeeBaseline(vendor.id, suggestion); setMsg(r.ok ? "Saved from your paid bills. Check it is right." : r.error); }}>Confirm these</button></>}</p>
         )}
         {msg && <p role="status" className="text-xs text-muted-foreground">{msg}</p>}
         {edit && (

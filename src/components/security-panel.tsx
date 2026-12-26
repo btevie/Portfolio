@@ -36,7 +36,7 @@ export function PanicPanel() {
   return (
     <div className="mt-6 rounded-xl border border-bad-line p-4" data-testid="panic-panel">
       <h3 className="flex items-center gap-2 text-sm font-semibold"><ShieldAlert className="size-4 text-bad" aria-hidden />Panic lock and wipe</h3>
-      <p className="mt-1 text-sm text-muted-foreground">Lock drops the key and the decrypted data from memory at once. Wipe also removes what you choose from this browser. Download a backup first: wiped data cannot be recovered.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Lock clears decrypted data from memory. Wipe deletes what you select, permanently. Back up first.</p>
       <div className="mt-3 flex flex-wrap gap-2"><Button className="min-h-11" disabled={busy} onClick={() => void run("lock")}>Panic lock</Button></div>
       <fieldset className="mt-3 space-y-1"><legend className="text-xs font-medium text-muted-foreground">Wipe from this browser</legend>
         {GROUPS.map((g) => <label key={g.id} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={picked.includes(g.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, g.id] : p.filter((x) => x !== g.id)))} />{g.label}</label>)}
@@ -59,7 +59,7 @@ export function VerifyExport() {
     const manifest = files.find((f) => /manifest\.json$/i.test(f.name));
     if (!manifest) { setMsg({ ok: false, text: "Choose the export file and its .manifest.json together." }); return; }
     const r = await verifyBundle(files.filter((f) => f !== manifest), manifest.content);
-    setMsg(r.ok ? { ok: true, text: `Verified: ${r.checked} file${r.checked === 1 ? "" : "s"} unchanged since export. This shows they were not edited, not who made them.` } : { ok: false, text: r.problems.join(" ") });
+    setMsg(r.ok ? { ok: true, text: `Verified: ${r.checked} file${r.checked === 1 ? "" : "s"} unchanged since export. This does not prove who made them.` } : { ok: false, text: r.problems.join(" ") });
   }
   return (
     <div className="flex flex-col gap-2">

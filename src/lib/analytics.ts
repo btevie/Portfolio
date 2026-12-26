@@ -122,6 +122,18 @@ export function forecastWithBands(series: number[], horizon = 6): ForecastPoint[
   });
 }
 
+/** The next `horizon` months from today. The month still running is left out of the fit (its bills are not all in), and months between the last one with bills and today are skipped over rather than listed as "next". */
+export function forecastFromMonths(months: MonthPoint[], today: string, horizon = 6): { points: ForecastPoint[] | null; through: string | null; months: number; stale: boolean } {
+  const now = today.slice(0, 7), past = fillMonths(months.filter((m) => m.month < now));
+  const through = past.at(-1)?.month ?? null;
+  if (!through) return { points: null, through, months: 0, stale: false };
+  const index = (k: string) => Number(k.slice(0, 4)) * 12 + Number(k.slice(5, 7));
+  const gap = index(now) - index(through) - 1; // finished months with no bill after the last one
+  const stale = gap + horizon > 24;
+  const all = stale ? null : forecastWithBands(past.map((m) => m.total), gap + horizon);
+  return { points: all?.slice(gap) ?? null, through, months: past.length, stale };
+}
+
 /* ---------- 3. Overlapping coverage across vendors ---------- */
 
 export interface Overlap { group: string; vendors: string[]; lines: { vendor: string; description: string; invoiceId: string }[]; sentence: string }
@@ -131,7 +143,7 @@ const GROUPS: { group: string; re: RegExp }[] = [
   { group: "Contents / electronics insurance", re: /inboedel|contents\s+insurance|electronica\s*verzeker|home\s+contents|elektronik\s*versicherung|hausrat/i },
   { group: "AI assistants", re: /chat\s*gpt|openai|claude|anthropic|copilot|gemini|perplexity|midjourney|cursor/i },
   { group: "Cloud storage", re: /dropbox|icloud|google\s+(?:one|drive)|onedrive|box\.com|pcloud/i },
-  { group: "Video streaming", re: /netflix|disney\+?|prime\s+video|videoland|hbo|max\b|apple\s*tv/i },
+  { group: "Video streaming", re: /netflix|disney\+?|prime\s+video|videoland|\bhbo|\bmax\s+(?:subscription|abonnement|standard|premium)|apple\s*tv/i },
 ];
 
 /** The same kind of cover or tool on bills from different vendors. A prompt to check, never a finding. Device cover and contents insurance are treated as one overlap. */

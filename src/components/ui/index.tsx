@@ -200,7 +200,7 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: Re
     <header className="mb-5 flex flex-wrap items-end justify-between gap-4 sm:mb-7">
       <div className="min-w-0">
         {eyebrow && <p className="eyebrow mb-1.5">{eyebrow}</p>}
-        <h1 className="font-heading text-3xl font-semibold tracking-tight text-balance">{title}</h1>
+        <h1 className="font-heading text-2xl sm:text-3xl font-semibold tracking-tight text-balance">{title}</h1>
         {description && <p className="mt-1.5 hidden max-w-2xl text-sm text-muted-foreground sm:block">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -265,7 +265,7 @@ export const ConfidencePill = ({ value }: { value: Confidence }) => (
 );
 
 /* ---------- Forms ---------- */
-export const fieldClass = "h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3 py-1 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60";
+export const fieldClass = "h-10 w-full min-w-0 rounded-xl border border-input bg-card px-3 py-1 text-sm transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60";
 
 export function Field({ label, htmlFor, hint, children, flagged }: { label: string; htmlFor: string; hint?: string; children: ReactNode; flagged?: boolean }) {
   return (
@@ -342,7 +342,7 @@ export function ProgressRing({ pct, size = 52, label }: { pct: number; size?: nu
       <svg width={size} height={size} className="-rotate-90" aria-hidden>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={5} className="stroke-muted" />
         <motion.circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={5} strokeLinecap="round" className="stroke-primary" strokeDasharray={c}
-          initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - v / 100) }} transition={{ duration: 1, ease: EASE, delay: 0.2 }} />
+          initial={false} animate={{ strokeDashoffset: c * (1 - v / 100) }} transition={{ duration: 1, ease: EASE, delay: 0.2 }} />
       </svg>
       <span className="num absolute text-xs font-semibold">{Math.round(v)}%</span>
     </div>

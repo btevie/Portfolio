@@ -30,7 +30,7 @@ export function CashSplit({ bills, today }: { bills: CashBill[]; today: string }
             </ul>
             <p className="num">{Number(plan.short) > 0 ? `${m(plan.short)} short. If reminders go unanswered, collection costs could reach ${m(plan.costRisk)}; this split keeps that as low as it can.` : `Everything undisputed is covered, with ${m(plan.left)} left.`}</p>
             <p className="num text-xs text-muted-foreground">Statutory interest on what stays unpaid, held amounts included if they turn out to be owed: about {m(plan.interest30)} per 30 days at {plan.ratePct}% a year{plan.rateStale ? " (an older year’s rate: check the current one)" : ""}.</p>
-            <p className="text-xs text-muted-foreground">A company may refuse a part payment, and a contract may set its own late fees. Before holding anything back, tell them in writing what you dispute and why, and ask for a payment arrangement for the rest. This is not legal advice.</p>
+            <p className="text-xs text-muted-foreground">Before holding anything back, tell them in writing what you dispute and ask for a payment plan. Part payments can be refused and late fees can apply. Not legal advice.</p>
           </>
         )}
       </div>

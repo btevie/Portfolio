@@ -53,6 +53,11 @@ const sameAmount = (a: string, b: string): boolean => { try { return D(a.trim())
 /** The check as the confirm screen says it: a total that was added up from the lines agrees with them by construction, so it is not reported as a match. */
 export function reviewReconcile(e: Parameters<typeof reconcile>[0] & Pick<ExtractedInvoice, "totalCalculated">, typed?: string): Reconciliation {
   const r = reconcile(e, typed);
+  // The reader allows two cents of rounding; the check that releases a saved bill allows none. The screen says what the second one will say.
+  if (r.status === "ok") {
+    const off = D(r.stated!).minus(D(r.expected!));
+    if (!off.isZero()) return { ...r, status: "off", difference: str2(off), message: `The total is ${e.currency} ${str2(off.abs())} ${off.gt(0) ? "more" : "less"} than the lines and tax. Rounding by the vendor can do this: compare with the bill.` };
+  }
   if (!e.totalCalculated || r.status !== "ok" || !sameAmount(typed ?? e.total, e.total)) return r;
   return { status: "na", message: "No total was read from the bill. The one shown was added up from the lines, so compare it with the bill and type the printed total if it differs.", dateProblem: r.dateProblem };
 }

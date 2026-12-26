@@ -30,7 +30,9 @@ export function WorkspaceGroup() {
   const preview = applyPhrases(SAMPLE, { opener: cleanLine(text.opener, LIMITS.opener), closer: cleanLine(text.closer, LIMITS.closer), signoff: cleanLine(text.signoff, LIMITS.signoff).replace(/[,.]+$/, "") });
 
   return (
-    <Group title="Your workspace" description="Shape Overbill the way you like it. Everything here is yours: it is kept on this device only, never uploaded and never part of a backup, and it never changes an amount.">
+    <Group title="Your workspace">
+      <details>
+      <summary className="flex min-h-14 cursor-pointer items-center px-4 text-sm font-medium">Owl and dispute wording</summary>
       <div className="flex items-center gap-4 px-4 py-4" data-testid="workspace-owl">
         <motion.div key={`${w.mood}-${w.accent}`} initial={{ scale: 0.8, rotate: -6 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 420, damping: 16 }} className="grid size-20 shrink-0 place-items-center rounded-2xl bg-hero">
           <Owl size={64} mood="idle" className={cn(w.accent !== "lavender" && "[filter:drop-shadow(0_2px_0_var(--kawaii-accent))]")} />
@@ -70,6 +72,7 @@ export function WorkspaceGroup() {
         <Button type="button" onClick={reset} disabled={!isPersonalised(w) && !dirty}><RotateCcw className="size-4" aria-hidden />Start over</Button>
         <Button type="button" variant="primary" onClick={saveText} disabled={!dirty}>Save my wording</Button>
       </div>
+      </details>
     </Group>
   );
 }

@@ -1,3 +1,4 @@
+import { todayISO } from "../calendar-date";
 import type { AppState } from "../types";
 import { createSeedState } from "./seed";
 import { mirrorClear, mirrorSave, mirrorSnapshot } from "./idb-mirror";
@@ -39,7 +40,7 @@ let snapshotDay = "";
 /** After a big save: tell other tabs to reload from IndexedDB, and refresh the backup file if the person chose one. */
 function afterBigSave(state: AppState) {
   channel?.postMessage("saved");
-  const day = new Date().toISOString().slice(0, 10);
+  const day = todayISO();
   if (snapshotDay !== day) { snapshotDay = day; void mirrorSnapshot(JSON.stringify(state), day); }
   if (backupTimer) clearTimeout(backupTimer);
   backupTimer = setTimeout(() => { backupTimer = null; void import("../file-backup").then((m) => m.writeBackupFile(() => JSON.stringify(state))).catch(() => {}); }, 2000);

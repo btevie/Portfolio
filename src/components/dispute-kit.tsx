@@ -277,7 +277,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           {(Object.keys(TONE_LABEL) as DisputeTone[]).map((t) => <button key={t} type="button" role="radio" aria-checked={tone === t} onClick={() => { setTone(t); setCopied("idle"); }} className={cn("inline-flex h-11 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10", tone === t ? "bg-primary text-primary-foreground" : "bg-muted")}>{TONE_LABEL[t]}</button>)}
         </div>
       )}
-      {!activeLetter && stage === "day0" && (
+      {!activeLetter && stage === "day0" && looksDutch(inv) && (
         <div role="radiogroup" aria-label="Note language" className="mb-3 flex flex-wrap gap-2">
           {([["en", "English"], ["nl", "Nederlands"]] as const).map(([v, label]) => <button key={v} type="button" role="radio" aria-checked={lang === v} lang={v} onClick={() => { setLang(v); setCopied("idle"); }} className={cn("inline-flex h-11 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-10", lang === v ? "bg-primary text-primary-foreground" : "bg-muted")}>{label}</button>)}
         </div>
@@ -319,7 +319,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
       </Disclosure>
 
       {finding && kit && stage === "day0" && (
-        <Disclosure className="mt-3" title="Details behind this message" subtitle="Invoice, line, calculation and evidence">
+        <Disclosure className="mt-3" title="Details behind this message">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
             {kit.invoiceFacts.map(([k, v]) => <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="num font-medium">{v}</dd></div>)}
           </dl>
@@ -350,7 +350,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
               <button type="button" className="mt-1 min-h-9 px-1 text-xs font-medium text-primary hover:underline" onClick={() => { const e = actions.confirmGate(packGate, packReason); if (e) setPackError(e); else { setPackGate(null); setPackError(""); } }}>Confirm and record my reason, then make the pack again</button>
             </div>
           )}
-          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(hideNames ? maskText(kitSummaryText(inv, finding, kit), matcher(privateTerms(state))) : kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph><label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} />Hide personal details in copies and packs</label>{canPack ? <><Button size="sm" onClick={() => void printPack()}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button><Button size="sm" onClick={() => void savePack()}>Save pack with SHA-256 file</Button></> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Pro)</Link>}</div>{canPack && <p className="mt-2 text-xs text-muted-foreground" data-testid="pack-notice">The pack is put together on our server: the vendor, amounts, bill lines and your message are sent to make it, and are not kept. A bill marked medical is made on this device.</p>}{packError && <p role="alert" className="mt-2 text-sm text-muted-foreground">{packError}</p>}</div>
+          <div className="mt-3"><div className="flex flex-wrap gap-2"><CopyMorph size="sm" done={copied === "evidence"} onClick={() => copyText(hideNames ? maskText(kitSummaryText(inv, finding, kit), matcher(privateTerms(state))) : kitSummaryText(inv, finding, kit), "evidence")}>Copy evidence summary</CopyMorph><label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-5 shrink-0 accent-[var(--primary)]" checked={hideNames} onChange={(e) => setHideNames(e.target.checked)} />Hide personal details in copies and packs</label>{canPack ? <><Button size="sm" onClick={() => void printPack()}><Printer className="size-3.5" aria-hidden />Print dispute pack</Button><Button size="sm" onClick={() => void savePack()}>Save pack with SHA-256 file</Button></> : <Link href="/pricing" className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary hover:underline"><Lock className="size-3.5" aria-hidden />Print dispute pack (Premium)</Link>}</div>{canPack && <p className="mt-2 text-xs text-muted-foreground" data-testid="pack-notice">The pack is put together on our server: the vendor, amounts, bill lines and your message are sent to make it, and are not kept. A bill marked medical is made on this device.</p>}{packError && <p role="alert" className="mt-2 text-sm text-muted-foreground">{packError}</p>}</div>
         </Disclosure>
       )}
 
@@ -369,7 +369,6 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
           {asking && asking.text === plainText(text) && (
             <section aria-label="Did you send it?" className="rounded-xl border border-primary/30 bg-primary/5 p-3">
               <p className="text-sm font-semibold">Did you send it?</p>
-              <p className="mt-1 text-xs text-muted-foreground">Nothing is recorded until you say so, so no date is ever claimed for a message you did not send.</p>
               <label className="mt-2 block text-xs text-muted-foreground">Date you sent it<input type="date" max={today()} value={asking.date} onChange={(e) => setAsking({ ...asking, date: e.target.value })} className="mt-1 h-11 w-full rounded-xl border bg-card px-3 text-sm text-foreground" /></label>
               {logProblem && <p role="alert" className="mt-2 text-sm text-bad">{logProblem}</p>}
               <div className="mt-3 flex flex-wrap gap-2"><Button variant="primary" className="min-h-11" disabled={!asking.date || asking.date > today()} onClick={logDisputed}>Yes, record it</Button><Button className="min-h-11" onClick={() => setAsking(null)}>Not yet</Button></div>

@@ -6,7 +6,7 @@ import { CountUpMoney } from "@/components/count-up";
 import Link from "next/link";
 import { MESSY_EXAMPLES } from "@/lib/extraction/parsers";
 import { useMemo, useState } from "react";
-import { AlertCircle, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, Clock3 } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, ChevronRight, Clock3 } from "lucide-react";
 import { formatMoney } from "@/lib/audit/money";
 import { useVendorStats } from "@/lib/data/hooks";
 import { actions as store, hasOwnData } from "@/lib/data/store";
@@ -92,7 +92,7 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
                 <Link href={a.href} className="-mx-2 flex items-center gap-3 rounded-xl px-3 py-3 transition-colors active:bg-muted sm:hover:bg-muted/60">
                   <VendorMark name={a.vendorName} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[0.9375rem] font-semibold">{a.vendorName}</span>
+                    <span className="block text-[0.9375rem] leading-snug font-semibold break-words">{a.vendorName}</span>
                     <When a={a} />
                     {!lead && <span className={cn("text-xs text-muted-foreground", compact ? "line-clamp-1" : "line-clamp-2")}>{a.reason}</span>}
                   </span>
@@ -166,20 +166,17 @@ export function Dashboard() {
               <CountUpMoney value={top ? top.amount.toString() : "0"} currency={top?.currency ?? cur} />
             </Link>
             <div className="mt-1 flex flex-col items-center gap-1">
-              <Link href={flagged ? "/invoices?status=attention" : "/invoices"} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-chip px-3 text-sm font-medium text-chip-ink">
-                <span data-testid="plain-summary">{flagged ? <>{m.needsReview.length} bill{m.needsReview.length === 1 ? " needs" : "s need"} a closer look</> : "Nothing flagged"}</span>
-                <ArrowUpRight className="size-4" aria-hidden />
-              </Link>
-              <span className="text-xs text-muted-foreground">{m.invoicesChecked} bill{m.invoicesChecked === 1 ? "" : "s"} checked</span>
+              <p className="text-sm text-muted-foreground">
+                <span data-testid="plain-summary">{flagged ? <>{m.needsReview.length} of {m.invoicesChecked} bill{m.invoicesChecked === 1 ? "" : "s"} to check</> : <>Nothing flagged in {m.invoicesChecked} bill{m.invoicesChecked === 1 ? "" : "s"}</>}</span>
+              </p>
               {state.contractRates.some((r) => r.exact) && <span className="text-xs text-muted-foreground" data-testid="locked-count">{state.contractRates.filter((r) => r.exact).length} price{state.contractRates.filter((r) => r.exact).length === 1 ? "" : "s"} locked across {new Set(state.contractRates.filter((r) => r.exact).map((r) => r.vendorId)).size} supplier{new Set(state.contractRates.filter((r) => r.exact).map((r) => r.vendorId)).size === 1 ? "" : "s"}</span>}
             </div>
             <div className="mt-4 flex gap-3">
               <TriageButton className={green} fallback={<Link href={flagged ? "/invoices?status=attention" : "/invoices"} className={green}>{flagged ? "Check flagged bills" : "See bills"}</Link>} />
-              <Link href="/invoices/new" className={green}>Check a bill</Link>
             </div>
           </section>
           <MoneyStripBar state={state} audits={audits} className="board-card" />
-          <TrendCard title="Monthly spent" months={m.monthly} pick="total" currency={m.spendCurrency} tone="yellow">
+          <TrendCard title="Monthly spending" months={m.monthly} pick="total" currency={m.spendCurrency} tone="yellow">
             {m.otherCurrencySpendInvoices > 0 && <p className="mt-2 text-xs text-muted-foreground">{m.spendCurrency} only. Other currencies are never added in.</p>}
           </TrendCard>
         </div>

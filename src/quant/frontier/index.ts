@@ -13,7 +13,7 @@ import { ASSUMED, disputePlan, horizonFrom, LEVELS, sepaRefundBy, solve } from "
 import { billingDrift } from "./optimalTransport";
 import { bottleneck, cloud, persistence, splitBelowLimit, type Bill } from "./persistentHomology";
 
-const real = (i: Invoice) => !i.isCredit && !isSimulated(i);
+const real = (i: Invoice) => !i.isCredit && !i.voided && !isSimulated(i);
 const inOrder = (a: Invoice, b: Invoice) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt;
 const lineAmounts = (i: Invoice) => i.lineItems.map((l) => Number(l.total));
 const taxShare = (i: Invoice) => (Number(i.total) > 0 ? Number(i.taxAmount) / Number(i.total) : 0);

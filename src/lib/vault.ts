@@ -17,6 +17,10 @@ const VERSION = 2;
 const MIN_ITERATIONS_V2 = 600_000;
 const aad = (version: number, iterations: number) => new TextEncoder().encode(`${MAGIC}|v${version}|PBKDF2-SHA256|AES-256-GCM|${iterations}`);
 
+export function isEncryptedBackup(raw: string): boolean {
+  try { const x = JSON.parse(raw); return x !== null && typeof x === "object" && x.format === MAGIC; } catch { return false; }
+}
+
 /** Returns a reason to refuse the passphrase, or null. Length is the hard rule; obvious patterns are refused too. */
 export function passphraseProblem(p: string): string | null {
   if (p.length < MIN_PASSPHRASE) return `Use a passphrase of at least ${MIN_PASSPHRASE} characters.`;

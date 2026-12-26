@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button, Disclosure, PageHeader, Pill, fieldClass } from "@/components/ui";
+import { ProOnly } from "@/components/upgrade";
 import { useAudited } from "@/lib/data/hooks";
 import { actions } from "@/lib/data/store";
 import { today } from "@/lib/data/selectors";
@@ -33,19 +34,23 @@ function Hub() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Forensic review" description="Contract limits, payment-rail signals, cross-entity checks and a clawback dossier. Computed here; nothing leaves this browser." />
-      <Disclosure title="Contract limits" subtitle="Bills that break a ceiling, an escalation limit or a notice window" aside={<Pill tone={breaches.length ? "warn" : "neutral"}>{breaches.length}</Pill>} defaultOpen={breaches.length > 0}>
-        <ContractSection state={state} breaches={breaches} />
-      </Disclosure>
-      <Disclosure title="Payment-rail signals" subtitle="Changed accounts, odd bills, split bills. A person decides before anything is paid." aside={<Pill tone={open ? "bad" : "neutral"}>{open ? `${open} to review` : railList.length}</Pill>} defaultOpen={open > 0}>
+      <PageHeader title="Forensic review" />
+      <Disclosure title="Payment signals" subtitle="Changed accounts, unusual and split bills." aside={<Pill tone={open ? "bad" : "neutral"}>{open ? `${open} to review` : railList.length}</Pill>} defaultOpen={open > 0}>
         <RailSection state={state} list={railList} />
       </Disclosure>
-      <Disclosure title="Across entities" subtitle="Duplicate charges, price gaps and split billing between your workspaces" aside={<Pill tone={cross.length ? "warn" : "neutral"}>{cross.length}</Pill>} defaultOpen={cross.length > 0}>
-        <CrossSection state={state} cross={cross} skipped={entities?.skipped ?? []} count={entities?.entities.length ?? 1} />
-      </Disclosure>
-      <Disclosure title="Clawback dossier" subtitle="One audit-ready record per high-value discrepancy" aside={<Pill tone={dossier.items.length ? "primary" : "neutral"}>{dossier.items.length}</Pill>}>
-        <DossierSection state={state} dossier={dossier} />
-      </Disclosure>
+      <ProOnly feature="forensics">
+        <div className="space-y-4">
+          <Disclosure title="Contract limits" subtitle="Bills that break a ceiling, an escalation limit or a notice window" aside={<Pill tone={breaches.length ? "warn" : "neutral"}>{breaches.length}</Pill>} defaultOpen={breaches.length > 0}>
+            <ContractSection state={state} breaches={breaches} />
+          </Disclosure>
+          <Disclosure title="Across entities" subtitle="Duplicate charges, price gaps and split billing between your workspaces" aside={<Pill tone={cross.length ? "warn" : "neutral"}>{cross.length}</Pill>} defaultOpen={cross.length > 0}>
+            <CrossSection state={state} cross={cross} skipped={entities?.skipped ?? []} count={entities?.entities.length ?? 1} />
+          </Disclosure>
+          <Disclosure title="Clawback dossier" subtitle="One audit-ready record per high-value discrepancy" aside={<Pill tone={dossier.items.length ? "primary" : "neutral"}>{dossier.items.length}</Pill>}>
+            <DossierSection state={state} dossier={dossier} />
+          </Disclosure>
+        </div>
+      </ProOnly>
     </div>
   );
 }
@@ -55,7 +60,7 @@ function ContractSection({ state, breaches }: { state: AppState; breaches: Retur
   const vendors = state.vendors.filter((v) => state.invoices.some((i) => i.vendorId === v.id));
   return (
     <div className="space-y-4">
-      {breaches.length === 0 && <p className="text-sm text-muted-foreground">No bill breaks a limit you entered. Limits you have not entered are never checked.</p>}
+      {breaches.length === 0 && <p className="text-sm text-muted-foreground">No bill breaks your limits. Empty limits are not checked.</p>}
       <ul className="divide-y divide-border/60">
         {breaches.slice(0, 50).map((b) => {
           const inv = state.invoices.find((i) => i.id === b.invoiceId);
@@ -105,7 +110,7 @@ function TermsEditor({ state, vendor }: { state: AppState; vendor: Vendor }) {
       <label className="text-sm font-medium">Yearly price rise limit (%)<input inputMode="decimal" className={`${fieldClass} mt-1.5`} value={esc} onChange={(e) => setEsc(e.target.value)} placeholder="e.g. 3" /></label>
       <label className="text-sm font-medium">Most one bill may total<input inputMode="decimal" className={`${fieldClass} mt-1.5`} value={maxTotal} onChange={(e) => setMaxTotal(e.target.value)} placeholder="e.g. 5000" /></label>
       <label className="text-sm font-medium">Notice given on<input type="date" className={`${fieldClass} mt-1.5`} value={notice} onChange={(e) => setNotice(e.target.value)} /></label>
-      <p className="text-xs text-muted-foreground sm:self-end">The renewal date and notice period come from the vendor page. Leave a box empty to skip that check.</p>
+      <p className="text-xs text-muted-foreground sm:self-end">Renewal and notice dates come from the vendor page.</p>
       <div className="flex items-center gap-3 sm:col-span-2"><Button type="submit" variant="primary" size="sm">Save limits</Button>{msg && <p role="status" className={msg.ok ? "text-sm text-ok" : "text-sm text-bad"}>{msg.text}</p>}</div>
     </form>
   );
@@ -116,7 +121,7 @@ function RailSection({ state, list }: { state: AppState; list: ReturnType<typeof
   const currencies = [...new Set(state.invoices.map((i) => i.currency))];
   return (
     <div className="space-y-4">
-      {list.length === 0 && <p className="text-sm text-muted-foreground">No bill needs a review. A bill is flagged when its payment details change, it looks unlike the vendor&apos;s usual bills, it arrives off rhythm, or bills are split under your approval limit.</p>}
+      {list.length === 0 && <p className="text-sm text-muted-foreground">No bill needs a review.</p>}
       <ul className="divide-y divide-border/60">
         {list.slice(0, 40).map((r) => {
           const inv = state.invoices.find((i) => i.id === r.invoiceId)!, review = state.forensic?.reviews?.[r.invoiceId], st = reviewState(r, review);
@@ -162,7 +167,7 @@ function CrossSection({ state, cross, skipped, count }: { state: AppState; cross
   void state;
   return (
     <div className="space-y-3">
-      {count < 2 && <p className="text-sm text-muted-foreground">Add a second workspace under Books and controls to compare entities. Workspaces stay in this browser; nothing is uploaded.</p>}
+      {count < 2 && <p className="text-sm text-muted-foreground">Add a second workspace under Books and controls to compare.</p>}
       {count >= 2 && cross.length === 0 && <p className="text-sm text-muted-foreground">No duplicate charge, price gap or split pattern across {count} workspaces.</p>}
       <ul className="divide-y divide-border/60">
         {cross.slice(0, 40).map((h) => (

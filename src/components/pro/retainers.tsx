@@ -25,7 +25,7 @@ export function RetainersPanel() {
   }
   return (
     <Card data-testid="retainers">
-      <SectionHeader title="Retainers and deposits" description="Money paid ahead to a vendor. Apply parts of it to later bills; what is left stays exact, and nothing can be applied twice." action={<Button size="sm" onClick={() => setOpen(!open)}>{open ? "Cancel" : "Add a retainer"}</Button>} />
+      <SectionHeader title="Retainers and deposits" description="Money paid ahead, applied to later bills." action={<Button size="sm" onClick={() => setOpen(!open)}>{open ? "Cancel" : "Add a retainer"}</Button>} />
       <div className="space-y-3 px-4 pb-4 sm:px-6">
         {open && <div className="grid gap-3 rounded-xl bg-muted/50 p-3 sm:grid-cols-2">
           <label className="text-xs">Vendor<select className={`${fieldClass} mt-1`} value={f.vendorId} onChange={(e) => setF({ ...f, vendorId: e.target.value, currency: "" })}><option value="">Choose…</option>{state.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
@@ -36,7 +36,7 @@ export function RetainersPanel() {
           <label className="text-xs sm:col-span-2">Reference (transfer or receipt number)<input className={`${fieldClass} mt-1`} value={f.reference} maxLength={200} onChange={(e) => setF({ ...f, reference: e.target.value })} /></label>
           <div className="sm:col-span-2"><Button variant="primary" onClick={add} disabled={!f.vendorId || !vendor}>Save retainer</Button>{err && <p role="alert" className="mt-2 text-sm text-bad">{err}</p>}</div>
         </div>}
-        {list.length === 0 && !open && <p className="text-sm text-muted-foreground">No retainers yet. Credit notes are tracked on each credit note&apos;s own page.</p>}
+        {list.length === 0 && !open && <p className="text-sm text-muted-foreground">No retainers yet. Credit notes are tracked separately.</p>}
         {list.map((r) => <RetainerRow key={r.id} r={r} />)}
       </div>
     </Card>

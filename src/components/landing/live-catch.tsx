@@ -1,9 +1,10 @@
 "use client";
-import { AnimatePresence, animate, motion, useInView, useReducedMotion } from "framer-motion";
+import { AnimatePresence, animate, motion, useInView } from "framer-motion";
 import { AlertTriangle, Check, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { D, formatMoney, round2 } from "@/lib/audit/money";
 import { cn } from "@/lib/cn";
+import { useStill } from "@/lib/use-still";
 
 /** A made-up bill being checked, on the phone in the hero: it arrives, is scanned, one line is caught, the sum counts up and the note is written. */
 const DELTA = round2(D("75").times(D("1.21"))); // the repeated line, with VAT
@@ -21,7 +22,7 @@ const STEPS = [900, 1500, 1500, 2600, 2600];
 const SPRING = { type: "spring", stiffness: 260, damping: 22 } as const;
 
 export function LiveCatch() {
-  const still = useReducedMotion();
+  const still = useStill();
   const box = useRef<HTMLDivElement>(null);
   const seen = useInView(box);
   const [paused, setPaused] = useState(false);
@@ -66,7 +67,7 @@ export function LiveCatch() {
           {caught && (
             <motion.div key="sum" initial={still ? false : { scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} transition={SPRING} className="rounded-[5cqw] bg-blue-600 p-[4cqw] text-center text-white">
               <p className="text-[3.8cqw]">Possible overcharge</p>
-              <p className="text-[13cqw] leading-tight font-semibold tabular-nums"><Rolling to={Number(DELTA.toString())} still={!!still} /></p>
+              <p className="text-[13cqw] leading-tight font-semibold tabular-nums"><Rolling to={Number(DELTA.toString())} still={still} /></p>
             </motion.div>
           )}
           {step >= 3 && (
@@ -98,5 +99,5 @@ function Rolling({ to, still }: { to: number; still: boolean }) {
     const c = animate(0, to, { duration: 0.9, ease: "easeOut", onUpdate: setN });
     return () => c.stop();
   }, [to, still]);
-  return <>{eur(n)}</>;
+  return <>{eur(still ? to : n)}</>;
 }

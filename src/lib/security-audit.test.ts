@@ -28,9 +28,9 @@ describe("A1 secrets and environment hygiene", () => {
   it("no source, config or example file contains a recognisable secret", () => {
     for (const f of [...sourceFiles(), join(ROOT, "next.config.ts"), join(ROOT, ".env.example"), join(ROOT, "package.json")]) expect(readFileSync(f, "utf8"), f).not.toMatch(SECRET);
   });
-  it("only the OAuth client id, the checkout link, the bot-check site key, the passkey domain and feature switches are public env variables", () => {
+  it("only the OAuth client id, the checkout link, the seller's payment details, the bot-check site key, the passkey domain and feature switches are public env variables", () => {
     const used = new Set(sourceFiles().flatMap((f) => [...readFileSync(f, "utf8").matchAll(/NEXT_PUBLIC_[A-Z0-9_]+/g)].map((m) => m[0])));
-    expect([...used].sort()).toEqual(["NEXT_PUBLIC_APP_VERSION", "NEXT_PUBLIC_CHECKOUT_URL", "NEXT_PUBLIC_GOOGLE_CLIENT_ID", "NEXT_PUBLIC_OVERBILL_FUNNEL", "NEXT_PUBLIC_OVERBILL_MOCK_EXTRACTION", "NEXT_PUBLIC_OVERBILL_RP_ID", "NEXT_PUBLIC_PAYWALL", "NEXT_PUBLIC_TURNSTILE_SITE_KEY"]);
+    expect([...used].sort()).toEqual(["NEXT_PUBLIC_APP_VERSION", "NEXT_PUBLIC_BANK_DETAILS", "NEXT_PUBLIC_CHECKOUT_URL", "NEXT_PUBLIC_GOOGLE_CLIENT_ID", "NEXT_PUBLIC_OVERBILL_FUNNEL", "NEXT_PUBLIC_OVERBILL_MOCK_EXTRACTION", "NEXT_PUBLIC_OVERBILL_RP_ID", "NEXT_PUBLIC_PAYPAL_ME", "NEXT_PUBLIC_PAYWALL", "NEXT_PUBLIC_SELLER_EMAIL", "NEXT_PUBLIC_TURNSTILE_SITE_KEY"]);
     expect(read(".env.example")).toMatch(/NEXT_PUBLIC_GOOGLE_CLIENT_ID=\s*$/m); // the example never carries a value
   });
   it(".gitignore blocks env files, keys, certificates and local backup dumps", () => {

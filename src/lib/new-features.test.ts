@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { safeCsvCell } from "./csv-safe";
-import { decryptBackup, encryptBackup, isEncryptedBackup } from "./crypto-backup";
+import { decryptBackup, encryptBackup, isEncryptedBackup } from "./vault";
 import { recurringSignals } from "./recurring-watch";
 import { buildManifest, findingsCsv, sha256Hex } from "./export-pack";
 import { auditAll } from "./data/selectors";
@@ -28,7 +28,7 @@ describe("encrypted backup", () => {
     expect(isEncryptedBackup(enc)).toBe(true);
     expect(enc).not.toContain("hello");
     expect(await decryptBackup(enc, "correct horse")).toBe("{\"hello\":1}");
-    expect(await decryptBackup(enc, "wrong")).toBeNull();
+    await expect(decryptBackup(enc, "wrong")).rejects.toThrow();
     expect(isEncryptedBackup("{\"version\":1}")).toBe(false);
   });
 });

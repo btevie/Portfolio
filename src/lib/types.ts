@@ -369,6 +369,8 @@ export interface AuditRule {
 }
 
 export interface AuditFinding {
+  /** The line a finding is about, so two rules flagging it count that money once. */
+  lineId?: string;
   id: string;
   invoiceId: string;
   ruleId: RuleId;

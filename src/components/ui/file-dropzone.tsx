@@ -99,7 +99,7 @@ export function FileDropzone({ onFiles, accept, multiple = true, disabled, label
         <div className="space-y-1">
           <p className="font-heading text-lg font-semibold tracking-tight" data-testid={status && !over && !reject ? "dropzone-status" : undefined}>{reject ? "That file type won't work" : over ? "Release to add" : status ? status.title : label}</p>
           <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-            {reject ? "Try PDF, image or CSV files." : status && !over ? <>{status.detail ? `${status.detail}, ` : ""}<span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Add more</span><span className="pointer-coarse:hidden"> or drag here</span></> : <><span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Browse</span><span className="pointer-coarse:hidden"> or drag here</span>{hint ? `, ${hint}` : ""}</>}
+            {reject ? "Try PDF, image or CSV files." : status && !over ? <>{status.detail ? `${status.detail}, ` : ""}<span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Add more</span><span className="pointer-coarse:hidden"> or drag here</span></> : <><span className="font-medium text-foreground underline decoration-input underline-offset-[3px] group-hover/drop:decoration-muted-foreground">Browse</span><span className="pointer-coarse:hidden"> or drag here</span>{hint ? ` · ${hint}` : ""}</>}
           </p>
         </div>
       </label>

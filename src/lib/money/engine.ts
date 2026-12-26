@@ -103,7 +103,7 @@ export function safeToSpend(inp: SafeInput): SafeToSpend {
   // Unpaid bills due by payday, including anything already overdue. Credit notes and scripted examples are never bills.
   const carried = carriedOwed(inp.invoices), due = (i: Invoice) => D(plusCarried(owed(i).toFixed(Math.max(2, owed(i).decimalPlaces())), carried, i.id));
   const bills: Outflow[] = inp.invoices
-    .filter((i) => !i.isCredit && i.extraction !== "mock" && i.paymentStatus !== "paid" && i.currency === currency && parseISO(i.dueDate) !== null && i.dueDate <= pd && due(i).gt(0))
+    .filter((i) => !i.isCredit && !i.voided && i.extraction !== "mock" && i.paymentStatus !== "paid" && i.currency === currency && parseISO(i.dueDate) !== null && i.dueDate <= pd && due(i).gt(0))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
     .map((i) => ({ id: i.id, label: i.vendorName, date: i.dueDate, amount: str2(due(i)) }));
   const billDues = new Map<string, string[]>();
@@ -205,7 +205,7 @@ export function spendEntries(a: { invoices: Invoice[]; vendors: Vendor[]; manual
     else out.push({ id: refId, refId, date, label, amount: total, category: base, mine: true, source, split: false, total });
   };
   for (const i of a.invoices) {
-    if (i.isCredit || i.extraction === "mock" || i.currency !== a.currency || parseISO(i.date) === null || !isValidDecimal(i.total) || D(i.total).lte(0)) continue;
+    if (i.isCredit || i.voided || i.extraction === "mock" || i.currency !== a.currency || parseISO(i.date) === null || !isValidDecimal(i.total) || D(i.total).lte(0)) continue;
     push(i.id, i.date, i.vendorName, str2(D(i.total)), invoiceCategory(i, vendorOf.get(i.vendorId), a.rules), "bill");
   }
   for (const m of a.manual) {
@@ -258,7 +258,7 @@ export function budgetLines(budgets: Budgets, r: Rollup): BudgetLine[] {
 /* ───────────── bills vs memberships ───────────── */
 /** Bills & Utilities (utility, telecom, general invoices, medical) apart from Subscriptions & Memberships (software, streaming, hand-added plans). */
 export function groupRecurring(subs: Sub[]): { bills: Sub[]; memberships: Sub[] } {
-  const live = subs.filter((s) => s.mark !== "cancelled");
+  const live = subs.filter((s) => s.mark !== "cancelled" && !s.paused);
   const isMember = (s: Sub) => s.category === "subscription" || s.category === "manual";
   return { bills: live.filter((s) => !isMember(s)), memberships: live.filter(isMember) };
 }

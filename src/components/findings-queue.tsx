@@ -18,8 +18,7 @@ import { calibrationFor } from "@/lib/calibration/reliability";
 import { varianceLine } from "@/lib/proof";
 import { CATCH_META, catchKind } from "@/lib/catch-kinds";
 import { CuePills } from "@/components/hidden-findings";
-import { isHidden, refsOf, scanTiers, trapOf, type ScanTier } from "@/lib/hidden-findings";
-import { FlaggedReviewButton } from "@/components/flagged-review";
+import { refsOf, scanTiers, trapOf, type ScanTier } from "@/lib/hidden-findings";
 import { pref } from "@/lib/prefs";
 import { disputeRangeFor } from "@/lib/data/selectors";
 import { pendingCreditMinor } from "@/lib/audit/dispute-range";
@@ -136,11 +135,10 @@ export function FindingsQueue() {
   const total = items.length;
   return (
     <div>
-      <PageHeader title="Findings" description="Every open finding on every bill: likely errors first, then the ones most worth your look. Each currency has its own list, and amounts are never added across currencies." />
+      <PageHeader title="Findings" description="Likely errors first." />
       <QueueTabs current="/findings" />
       <BestUseOfTime currency={state.settings.currency} />
       <PillTabs id="queue-view" label="Show" value={view} onChange={(v) => { setView(v); sel.clear(); }} items={VIEWS} />
-      <FlaggedReviewButton />
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={!!saved} onChange={(e) => rankBy.set(e.target.checked ? `${minute},${friction}` : "")} />Rank by what is worth your time</label>
         {saved && <>
@@ -154,9 +152,9 @@ export function FindingsQueue() {
       {view === "decide" && approved > 0 && <button type="button" aria-pressed={showApproved} onClick={() => setShowApproved(!showApproved)} className="mt-3 min-h-11 cursor-pointer text-sm font-semibold text-primary hover:underline">{showApproved ? "Hide" : "Show"} {approved} approved</button>}
       {total === 0 ? (
         <EmptyState icon={ListChecks} title={view === "held" ? "Nothing on hold" : approved ? "All decided" : "No open findings"} action={view === "held" || approved ? undefined : <LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>{view === "held" ? "Findings you hold wait here until you take them off hold." : approved ? "Everything left is approved. Show it above to start disputes." : "A bill with something wrong lists it here."}</EmptyState>
-      ) : lanes.map((lane) => { const tiers = scanTiers(lane.items), hidden = lane.items.filter((i) => isHidden(i.finding)).length; return (
+      ) : lanes.map((lane) => { const tiers = scanTiers(lane.items); return (
         <section key={lane.currency} aria-label={`${lane.currency} findings`} className="mt-5">
-          <h2 className="flex items-baseline justify-between gap-3 font-heading text-base font-semibold"><span>{lane.currency} · {lane.items.length} finding{lane.items.length === 1 ? "" : "s"}{hidden > 0 && <span data-testid="lane-hidden" className="ml-2 text-xs font-medium text-warn">{hidden} hidden</span>}</span><span className="num text-sm text-muted-foreground">{formatMoney(lane.atStake, lane.currency)} at stake</span></h2>
+          <h2 className="flex items-baseline justify-between gap-3 font-heading text-base font-semibold"><span>{lane.currency} · {lane.items.length} finding{lane.items.length === 1 ? "" : "s"}</span><span className="num text-sm text-muted-foreground">{formatMoney(lane.atStake, lane.currency)} at stake</span></h2>
           <ul className="mt-2 space-y-4">
             {(all ? lane.items : lane.items.slice(0, FIRST)).map((it, n) => <Row key={it.id} it={it} tier={tiers.get(it.id) ?? "standard"} rank={n + 1} onApprove={() => actions.bulkDecide([it.id], "confirmed")} checked={sel.ids.has(it.id)} onToggle={() => sel.toggle(it.id)} proof={byInvoice.get(it.invoiceId) ? varianceLine(it.finding, byInvoice.get(it.invoiceId)!) : ""} />)}
           </ul>

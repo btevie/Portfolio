@@ -12,6 +12,7 @@ import { D, sum } from "../audit/money";
 import { splitLabelled } from "./split-labelled";
 import { ROLLUP_LABEL, solveLineSubsetSum } from "../audit/reconcile-math";
 import { solveBudget } from "../audit/escalation";
+import { findIbans, isKnownIbanCountry, trimIban } from "../iban-guard";
 
 const MONEY =/^[-(]?[€$£¥]?\d[\d.,]*\)?$/;
 const KEYWORD = /^(sub\s*-?\s*total|total(?:\s+due)?|amount\s+due|balance\s+due|grand\s+total|tax|vat|gst|discount|shipping|payment|invoice|date|due|currency|bill\s+to|ship\s+to|page|subtotaal|totaal|te\s+betalen|btw|korting|factuur\w*|vervaldatum|datum|zwischensumme|gesamt\w*|mwst|rechnung\w*|rabatt)\b/i;
@@ -139,6 +140,9 @@ export function pdfLinesToText(inputLines: string[]): string {
     }
   }
   dropRollupRows(out);
+  // The account to pay is usually in the header or footer, which is not a charge row. A line about collecting from the customer names their own account.
+  const iban = findIbans(rawLines.filter((l) => !/incass|afschrijv|uw rekening|your account|lastschrift/i.test(l)).join("\n")).find(isKnownIbanCountry);
+  if (iban) put("IBAN", trimIban(iban));
   // Several tax lines (VAT 9% and VAT 21%): add the amounts and do not apply any single rate to every item.
   // A tax row with no rate that equals the rated rows together is their total, not a further tax.
   if (ratedAmounts.length && taxAmounts.length > ratedAmounts.length) {
@@ -166,7 +170,7 @@ export function groupIntoLines(items: { str: string; x: number; y: number; w: nu
     for (const r of rows) {
       const dy = Math.abs(r.y - it.y);
       // Two pieces printed over the same stretch of the page on different baselines are two rows, however close.
-      if (dy >= 2.5 || (dy > 0.5 && r.parts.some((p) => it.x < p.x + p.w - 1 && p.x < it.x + it.w - 1))) continue;
+      if (dy >= 4 || (dy > 0.5 && r.parts.some((p) => it.x < p.x + p.w - 1 && p.x < it.x + it.w - 1))) continue;
       if (!row || dy < Math.abs(row.y - it.y)) row = r;
     }
     if (row) row.parts.push({ x: it.x, w: it.w, str: it.str });

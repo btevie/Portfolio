@@ -1,4 +1,5 @@
 "use client";
+import { ForensicToggle } from "@/components/forensic-setting";
 import { useAudited } from "@/lib/data/hooks";
 import { overrideNote, ruleStats } from "@/lib/override-stats";
 import { HiddenWords } from "@/components/hidden-words";
@@ -13,7 +14,7 @@ import { leverageSnapshot } from "@/lib/leverage-store";
 import { markBackedUp, useBackupAge } from "@/lib/backup";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AlarmClock, ArrowLeft, Bell, BookOpen, CalendarClock, Download, FileText, FlaskConical, Keyboard, KeyRound, LifeBuoy, MessageCircle, ScrollText, ShieldCheck, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
+import { AlarmClock, ArrowLeft, Bell, CalendarClock, Download, FileText, FlaskConical, Keyboard, KeyRound, LifeBuoy, MessageCircle, ScrollText, ShieldCheck, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
 import { RULE_META } from "@/lib/audit/engine";
 import { openShortcuts } from "@/components/shortcuts";
 import { actions, hasOwnData, useAppState } from "@/lib/data/store";
@@ -66,7 +67,6 @@ const VIEWS = ["menu", ...TABS.map((t) => t.value)] as const;
 
 const MORE = [
   { href: "/help", label: "Help", icon: LifeBuoy },
-  { href: "/how-it-works", label: "How it works", icon: BookOpen },
   { href: "/privacy", label: "Privacy policy", icon: ScrollText },
   { href: "/terms", label: "Terms", icon: FileText },
 ];
@@ -77,11 +77,11 @@ function LocalAiGroup() {
   const change = async (v: boolean) => { setLocalAi(v); setStatus(v ? "Checking…" : ""); if (v) setStatus((await localAiStatus()).message); };
   return (
     <div>
-    <Group title="AI helper for messy bills" description="Optional, and off by default. Most people never need it. Medical documents are never given to it.">
+    <Group title="AI helper for messy bills" description="Optional. Never sees medical documents.">
       <div className="px-4">
         <Toggle id="local-ai" checked={on} onChange={change} label="Let a helper on this computer try bills Overbill can't read" />
       </div>
-      {on && <p role="status" className="px-4 py-3 text-sm text-muted-foreground">{status || "On. It only works if the helper is installed (see the steps below). If it isn't, Overbill carries on without it."}</p>}
+      {on && <p role="status" className="px-4 py-3 text-sm text-muted-foreground">{status || "On. Needs the helper installed (steps below)."}</p>}
     </Group>
     <div className="mt-4 [&>div]:border-t-0 [&>div]:pt-0"><LocalAiHelp /></div>
     </div>
@@ -191,7 +191,7 @@ export function SettingsView() {
                 </Group>
 
                 <Group title="Currency">
-                  <Row label="Preferred currency" hint="Shown first, and used for the Home and Disputes totals. Other currencies are listed separately, never converted or added in." htmlFor="currency">
+                  <Row label="Preferred currency" hint="Used for Home and Disputes totals. Other currencies are listed separately, not converted." htmlFor="currency">
                     <SelectMenu id="currency" label="Preferred currency" className="w-64 max-w-full" searchable value={st.currency} options={CURRENCY_OPTIONS} onChange={(v) => { actions.updateSettings({ currency: v as Currency }); saved(`Currency set to ${v}.`); }} />
                   </Row>
                 </Group>
@@ -200,22 +200,23 @@ export function SettingsView() {
               {tab === "account" && <WorkspaceGroup />}
 
               {tab === "account" && (
-                <Group title="Display" description="How much room rows and cards take.">
+                <Group title="Display">
                   <div className="p-4"><Segmented name="density" label="Table density" value={density} options={DENSITY_OPTIONS} onChange={(d) => { setDensity(d); saved(`Spacing set to ${d}.`); }} /></div>
-                  <div className="px-4"><Toggle id="details-open" label="Show full detail on bills" description="Opens “More details” on every bill. Anything held for review shows either way." checked={st.details === "open"} onChange={(on) => { actions.updateSettings({ details: on ? "open" : "folded" }); saved(on ? "Bills open with full detail." : "Details start folded."); }} /></div>
+                  <div className="px-4"><Toggle id="details-open" label="Show full detail on bills" checked={st.details === "open"} onChange={(on) => { actions.updateSettings({ details: on ? "open" : "folded" }); saved(on ? "Bills open with full detail." : "Details start folded."); }} /></div>
                 </Group>
               )}
 
               {tab === "account" && (
                 <Group title="Tools">
-                  <div className="px-4"><Toggle id="business-tools" label="Business tools" description="Bank statement check, month-end close, books, forensic review and the analysis panels on each bill. Off by default." checked={business} onChange={setBusinessTools} /></div>
+                  <div className="px-4"><Toggle id="business-tools" label="Business tools" description="Bank statement check, month-end close, books and extra bill tools." checked={business} onChange={setBusinessTools} /></div>
+                  <ForensicToggle review />
                 </Group>
               )}
 
               {tab === "account" && (
                 <Group title="Feel">
-                  <div className="px-4"><Toggle id="sounds" label="Sounds" description="Quiet cues when you prioritise, record money back or clear a bill. Off by default." checked={sound} onChange={setSound} /></div>
-                  <div className="px-4"><Toggle id="tactile" label="Tactile click" description="A soft mechanical tick with taps, for screens that cannot vibrate. Off by default; Reduce motion silences it." checked={tactile} onChange={setTactile} /></div>
+                  <div className="px-4"><Toggle id="sounds" label="Sounds" checked={sound} onChange={setSound} /></div>
+                  <div className="px-4"><Toggle id="tactile" label="Tactile click" description="Tick on tap, for screens without vibration. Off when motion is reduced." checked={tactile} onChange={setTactile} /></div>
                   <div className="px-4"><Toggle id="calm" label="Reduce motion" description="Skips the line sweep, card slides and counting numbers." checked={calm} onChange={setCalm} /></div>
                 </Group>
               )}
@@ -223,14 +224,14 @@ export function SettingsView() {
               {tab === "monitoring" && (<>
                 <QuantControls />
 
-                <Group title="Your checks" description="Set up the way you want them. Turning a check off means it never flags anything.">
+                <Group title="Your checks" description="A check that is off flags nothing.">
                   {RULE_META.map((r) => (
                     <div key={r.id} className="px-4"><Toggle id={`rule-${r.id}`} label={r.name} description={[r.description, overrideNote(stats[r.id])].filter(Boolean).join(" ")} checked={!st.disabledRules.includes(r.id)} onChange={(on) => toggleRule(r.id, on)} /></div>
                   ))}
                 </Group>
 
                 {st.exceptions.length > 0 && (
-                  <Group title="Your rules: remembered as expected" description="Price changes and fees you told Overbill to expect. These are rules you set, kept on this device. Flag again to bring the warning back.">
+                  <Group title="Your rules: remembered as expected" description="Price changes and fees you marked as expected.">
                     {st.exceptions.map((e) => (
                       <Row key={e.id} label={`${s.vendors.find((v) => v.id === e.vendorId)?.name ?? "Vendor"}: ${e.ruleId === "price_history" ? "price changes" : "extra fees"}`} hint={[e.reason, e.expiresOn ? `until ${e.expiresOn}` : ""].filter(Boolean).join(", ") || undefined}>
                         <Button size="sm" onClick={() => actions.removeVendorException(e.id)}>Flag again</Button>
@@ -243,10 +244,10 @@ export function SettingsView() {
               </>)}
 
               {tab === "reminders" && (
-                <Group title="Remind me about" description="These show in the notification bell. Nothing is emailed or pushed to your phone.">
-                  <div className="px-4"><Toggle id="r-review" icon={AlarmClock} label="Overdue reviews" description="An invoice with open findings that nobody has looked at." checked={st.reminders.overdueReview} onChange={(v) => setReminder({ overdueReview: v })} /></div>
-                  <div className="px-4"><Toggle id="r-due" icon={CalendarClock} label="Upcoming due dates" description="An unpaid invoice with open findings that is almost due." checked={st.reminders.upcomingDue} onChange={(v) => setReminder({ upcomingDue: v })} /></div>
-                  <div className="px-4"><Toggle id="r-reply" icon={MessageCircle} label="Vendor replies" description="A dispute that has had no update for a while." checked={st.reminders.vendorReply} onChange={(v) => setReminder({ vendorReply: v })} /></div>
+                <Group title="Remind me about" description="Shown in the notification bell only. No email or push.">
+                  <div className="px-4"><Toggle id="r-review" icon={AlarmClock} label="Overdue reviews" checked={st.reminders.overdueReview} onChange={(v) => setReminder({ overdueReview: v })} /></div>
+                  <div className="px-4"><Toggle id="r-due" icon={CalendarClock} label="Upcoming due dates" checked={st.reminders.upcomingDue} onChange={(v) => setReminder({ upcomingDue: v })} /></div>
+                  <div className="px-4"><Toggle id="r-reply" icon={MessageCircle} label="Vendor replies" checked={st.reminders.vendorReply} onChange={(v) => setReminder({ vendorReply: v })} /></div>
                 </Group>
               )}
 
@@ -255,7 +256,7 @@ export function SettingsView() {
               {tab === "privacy" && (<>
                 <div>
                   <DataFacts invoices={s.invoices.length} sample={s.invoices.filter((i) => i.source !== "upload").length} />
-                  <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">Stored unencrypted unless you turn the lock on.<InfoTip label="how your data is handled">Files you add here are never uploaded; only the extracted fields are kept. Bills you email in or fetch from Gmail wait on our server first. Overbill never contacts vendors or banks, and has no advertising or tracking.</InfoTip></p>
+                  <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">What leaves this device<InfoTip label="how your data is handled">Files you add here are never uploaded; only the extracted fields are kept. Bills you email in or fetch from Gmail wait on our server first. Overbill never contacts vendors or banks, and has no advertising or tracking.</InfoTip></p>
                 </div>
 
                 <Group title="Lock">
@@ -264,7 +265,7 @@ export function SettingsView() {
                 </Group>
 
                 <Group title="Backups">
-                  <Row label="Export a copy" hint="Download everything as a JSON file."><Button onClick={exportData}><Download className="size-4" aria-hidden />Export JSON</Button></Row>
+                  <Row label="Export a copy"><Button onClick={exportData}><Download className="size-4" aria-hidden />Export JSON</Button></Row>
                   <EncryptedBackup state={s} />
                   <div id="backup"><BackupExtras /></div>
                   <div className="px-4"><MutedChecks /></div>
@@ -280,15 +281,15 @@ export function SettingsView() {
                 </Group>
 
                 <Group title="Beta feedback">
-                  <Row label="Send feedback" hint="Opens an email with the app version and browser basics. No bills, vendors, amounts or names are added."><FeedbackLink className="inline-flex min-h-10 items-center rounded-full border px-4 text-sm font-semibold hover:bg-muted">Write an email</FeedbackLink></Row>
+                  <Row label="Send feedback" hint="Email includes app version and browser details only."><FeedbackLink className="inline-flex min-h-10 items-center rounded-full border px-4 text-sm font-semibold hover:bg-muted">Write an email</FeedbackLink></Row>
                 </Group>
 
                 <Group title="Screen sharing">
-                  <div className="px-4"><Toggle id="redact-mode" label="Privacy mode" description="Blurs names, account and invoice numbers, emails and addresses it recognises. Check your screen before sharing: it can miss some." checked={redact} onChange={setRedact} /></div>
+                  <div className="px-4"><Toggle id="redact-mode" label="Privacy mode" description="Blurs names, numbers and addresses. It can miss some." checked={redact} onChange={setRedact} /></div>
                   <HiddenWords />
                 </Group>
 
-                <SovereigntyCard onErase={() => setConfirm("clear")} />
+                <SovereigntyCard />
 
 
                 <Disclosure title="Export a filtered list"><FilteredExport /></Disclosure>
@@ -298,7 +299,7 @@ export function SettingsView() {
                 </Group>}
 
                 <Disclosure title="Diagnostics">
-                  <Row label="Storage and error report" hint="For working out why something misbehaves on this device."><DiagnosticsPanel /></Row>
+                  <Row label="Storage and error report"><DiagnosticsPanel /></Row>
                 </Disclosure>
 
                 <Disclosure title="Danger zone">
@@ -313,7 +314,7 @@ export function SettingsView() {
       </div>
 
       <Modal open={confirm === "sample"} onClose={() => setConfirm(null)} title="Replace your data with sample data?">
-        <p className="text-sm text-muted-foreground">This swaps your invoices, credit notes, vendors, agreed rates, review decisions and recovery cases for the fictional sample set. Your profile and settings stay. Export a copy first if you want to keep what you have.</p>
+        <p className="text-sm text-muted-foreground">Your bills, vendors and cases are replaced. Profile and settings stay. Export first.</p>
         <div className="mt-5 flex justify-end gap-2"><Button onClick={() => setConfirm(null)}>Cancel</Button><Button variant="primary" onClick={loadSample}>Load sample data</Button></div>
       </Modal>
       {confirm === "clear" && <EraseDialog action="Delete everything" onClose={() => setConfirm(null)} onBackup={exportData} hasOwnData={hasOwnData(s)} onDone={(ok) => saved(ok ? "All data deleted." : "Data erased, but a copy from before an update could not be removed. Clear this site’s data in your browser settings.")} />}

@@ -22,6 +22,7 @@ test("a copied message is recorded only after a yes, and the case shows one next
   await page.goto("/disputes"); await page.waitForSelector("html[data-hydrated]");
   await page.getByRole("button", { name: /Possible expired promo/ }).click();
   await expect(page.getByRole("region", { name: "Next letter" }).first()).toBeVisible();
+  await page.getByRole("dialog").getByText("History and more").click();
   await expect(page.getByRole("button", { name: "Download case evidence" }).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -87,13 +88,13 @@ test("pasted text waiting to be checked comes back in a new tab, once", async ({
 
 test("one dispute button per charge opens the editor, and the tools under More details still open", async ({ page }) => {
   await page.goto("/invoices/inv-northwind-7"); await page.waitForSelector("html[data-hydrated]");
-  await page.getByTestId("next-steps").getByRole("button", { name: /^Ask for .* back$/ }).click();
+  await page.getByRole("button", { name: /^Ask for .* back$/ }).click();
   await expect(page.getByRole("dialog", { name: "Dispute or clarification note" })).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByTestId("quant-held")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Audit Proof & Technical Details/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Forensic analysis/ })).toHaveCount(0);
   await page.getByTestId("more-details").locator("> summary").click();
-  await expect(page.getByRole("button", { name: /Audit Proof & Technical Details/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Forensic analysis/ })).toBeVisible();
 });
 
 test("leaving the upload page and coming back keeps a bill waiting for confirmation", async ({ page }) => {

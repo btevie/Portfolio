@@ -14,7 +14,7 @@ import { fetchSession } from "@/lib/server-auth";
 
 const RELOAD_KEY = "overbill:resume-reload";
 const CHUNK_ERROR = /ChunkLoadError|Loading chunk [\w-]+ failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/i;
-const PUBLIC = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/methodology", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
+const PUBLIC = new Set(["/", "/log-in", "/sign-up", "/methodology", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
 
 /** At most one automatic reload every five minutes, so a page that cannot recover never turns into a loop. */
 function reloadOnce(): boolean {
@@ -89,15 +89,15 @@ export function ResumeGuard() {
   if (saved) return (
     <div role="status" className="fixed inset-x-3 bottom-24 z-[60] mx-auto flex max-w-md items-start gap-3 rounded-xl bg-card p-3 text-sm shadow-lg ring-1 ring-line lg:bottom-6 lg:left-auto" data-no-print>
       {saved === "cleared"
-        ? <p className="flex-1"><strong>Your saved bills are gone.</strong> Safari clears a website’s storage after a week unused, and this one was cleared. Restore from a backup file in <Link href="/settings" className="font-semibold text-primary underline">Settings</Link>. To stop it happening again, tap Share, then Add to Home Screen.</p>
-        : <p className="flex-1"><strong>Keep your bills safe on this iPhone.</strong> Safari clears a website’s storage after a week unused. Tap Share, then Add to Home Screen, and Overbill is exempt. A backup in <Link href="/settings" className="font-semibold text-primary underline">Settings</Link> covers the rest.</p>}
+        ? <p className="flex-1"><strong>Your saved bills are gone.</strong> Safari cleared this site after a week unused. Restore from a backup file in <Link href="/settings" className="font-semibold text-primary underline">Settings</Link>. To prevent this: Share, then Add to Home Screen.</p>
+        : <p className="flex-1"><strong>Keep your bills safe on this iPhone.</strong> Safari clears unused sites after a week. Tap Share, then Add to Home Screen. A backup in <Link href="/settings" className="font-semibold text-primary underline">Settings</Link> covers the rest.</p>}
       <button type="button" aria-label="Dismiss" onClick={closeSaved} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted"><X className="size-4" aria-hidden /></button>
     </div>
   );
   if (!pay || !paywallOn()) return null;
   return (
     <div role="status" className="fixed inset-x-3 bottom-24 z-[60] mx-auto flex max-w-md items-start gap-3 rounded-xl bg-card p-3 text-sm shadow-lg ring-1 ring-line lg:bottom-6 lg:left-auto" data-no-print>
-      <p className="flex-1">Did the payment finish? If something interrupted it, your licence key arrives by email once it has. Paste it in <Link href="/settings" className="font-semibold text-primary underline">Settings, Plan</Link> to unlock.</p>
+      <p className="flex-1">Payment interrupted? Your licence key arrives by email once it completes. Paste it in <Link href="/settings" className="font-semibold text-primary underline">Settings, Plan</Link> to unlock.</p>
       <button type="button" aria-label="Dismiss" onClick={() => { clearCheckoutNote(); setPay(false); }} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted"><X className="size-4" aria-hidden /></button>
     </div>
   );

@@ -1,8 +1,7 @@
 import { randomBytes } from "../crypto-guard";
 import { cryptoClient } from "../crypto/client";
 import { parseJsonStrict } from "../canonical-json";
-import { decryptBackup, encryptBackup, isEncryptedBackup } from "../crypto-backup";
-import { passphraseProblem } from "../vault";
+import { decryptBackup, encryptBackup, isEncryptedBackup, passphraseProblem } from "../vault";
 import type { RecordStore, StoredRecord } from "./store";
 import type { Estimate } from "./estimate";
 import type { Eob, PhiProfile, ProviderBill } from "./types";
@@ -209,7 +208,7 @@ export class MedicalVault {
   async importBackup(file: string, backupPassphrase: string): Promise<number> {
     if (this.handle === null) throw new Error("The medical vault is locked.");
     if (!isEncryptedBackup(file)) throw new Error("Only encrypted medical backups can be imported. Plain files are refused.");
-    const text = await decryptBackup(file, backupPassphrase);
+    const text = await decryptBackup(file, backupPassphrase).catch(() => null);
     if (text === null) throw new Error("Wrong passphrase, or the file has been changed.");
     const x = parseJsonStrict(text) as { format?: string; bills?: WorkspaceBill[]; blobs?: Record<string, { mime: string; b64: string }> };
     if (x.format !== "overbill-medical-workspace" || !Array.isArray(x.bills)) throw new Error("This is not a medical workspace backup.");

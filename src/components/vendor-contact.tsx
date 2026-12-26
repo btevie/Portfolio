@@ -17,7 +17,7 @@ export function VendorContact({ vendorName, medical, onUseEmail }: { vendorName:
       const body = (await res.json()) as { entry?: DirectoryEntry | null; error?: string };
       if (!res.ok) { setMsg(body.error ?? "The lookup did not work."); return; }
       setFound(body.entry ?? null);
-      setMsg(body.entry ? "" : "We have no checked address for this vendor yet. It is usually printed on the bill.");
+      setMsg(body.entry ? "" : "No verified address yet. Check the bill.");
     } catch { setMsg("Could not reach the server."); }
   }
   return (

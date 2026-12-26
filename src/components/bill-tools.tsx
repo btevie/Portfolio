@@ -1,4 +1,5 @@
 "use client";
+import { ProOnly } from "@/components/upgrade";
 import { todayISO } from "@/lib/calendar-date";
 import { requestPaid } from "@/components/pay-guard";
 import { isTypingTarget } from "@/lib/keys";
@@ -81,6 +82,7 @@ export function EvidenceDownload({ inv, findings }: { inv: Invoice; findings: Au
   if (!findings.length) return null;
   return (
     <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+    <ProOnly feature="dispute-pack">
     <Button onClick={() => {
       const ids = new Set(findings.map((f) => f.id));
       const html = evidenceBundleHtml({ invoice: inv, findings, interval: disputeRangeFor(state, inv.id), history: state.invoices, reasons: state.decisionReasons, decisions: state.decisions, allFindings: auditAll(state)[inv.id]?.findings, signals: longitudinalSignals(state, localISODate(), liveFindings(state, auditAll(state))).filter((s) => s.invoiceIds.includes(inv.id)), cases: state.recovery.filter((r) => r.invoiceId === inv.id || (r.findingId && ids.has(r.findingId))) }, new Date(), { redact: hide, state, sources: Object.fromEntries(findings.map((f) => [f.id, citationLines(citationsFor(f, inv, { contractRates: state.contractRates, vendor: state.vendors.find((v) => v.id === inv.vendorId), invoices: state.invoices }))])) });
@@ -88,6 +90,7 @@ export function EvidenceDownload({ inv, findings }: { inv: Invoice; findings: Au
       downloadBlob(new Blob([html], { type: "text/html" }), name);
       void buildBundleManifest([{ name, content: html }]).then((m) => downloadBlob(new Blob([JSON.stringify(m, null, 2)], { type: "application/json" }), `${name}.manifest.json`));
     }}><FileText className="size-4" aria-hidden />Download evidence summary</Button>
+    </ProOnly>
     <Button onClick={() => {
       const json = evidenceExport(state, inv, findings, localISODate(), loadStatements(), hide);
       downloadBlob(new Blob([json], { type: "application/json" }), `overbill-records-${hide ? "redacted-" : ""}${inv.date}.json`);

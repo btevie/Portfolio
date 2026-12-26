@@ -60,5 +60,6 @@ test("a dispute case shows its clocks and evidence", async ({ page }) => {
   await page.goto("/disputes");
   const id = await page.evaluate(() => (JSON.parse(localStorage.getItem("overbill:v1") ?? "null")?.recovery ?? [])[0]?.id as string | undefined);
   await page.goto(`/disputes?case=${encodeURIComponent(id ?? "rec-1")}`);
+  await page.getByRole("dialog").getByText("History and more").click();
   await expect(page.getByRole("region", { name: "Clocks, holds and evidence" })).toBeVisible();
 });

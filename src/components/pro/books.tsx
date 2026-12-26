@@ -1,6 +1,5 @@
 "use client";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import Link from "next/link";
 import { useAppState } from "@/lib/data/store";
 import { PageHeader } from "@/components/ui";
 import { ActivityLog } from "./activity-log";
@@ -21,15 +20,14 @@ export function Books() {
   const [period, setPeriod] = useState(() => today().slice(0, 7));
   const hasBills = useMemo(() => state.invoices.some((i) => i.source !== "demo"), [state.invoices]);
   return (
-    <div className="space-y-4">
-      <PageHeader title="Books and controls" description="Retainers, expected bills, the change log, accounting exports, separate workspaces and saved CSV layouts. All kept in this browser." />
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+      <div className="lg:col-span-2"><PageHeader title="Books and controls" /></div>
       <ClientOnly><WorkspacesPanel /></ClientOnly>
       <ExpectedBillsPanel period={period} onPeriod={setPeriod} />
       <RetainersPanel />
       <AccountingExport period={period} hasBills={hasBills} />
       <ClientOnly><CsvTemplatesPanel /></ClientOnly>
       <ActivityLog />
-      <p className="text-xs text-muted-foreground">Month-end sign-off lives on <Link href="/close" className="text-primary hover:underline">the close page</Link>. Contract limits, payment-rail signals, cross-workspace checks and the clawback dossier are on <Link href="/forensics" className="text-primary hover:underline">Forensic review</Link>.</p>
     </div>
   );
 }

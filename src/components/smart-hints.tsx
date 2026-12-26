@@ -97,8 +97,8 @@ export function BestUseOfTime({ currency, limit = 3 }: { currency: string; limit
   }, [state, audits, currency, limit]);
   if (!top.length) return null;
   return (
-    <section aria-label="Best use of your time" className="mb-4 rounded-2xl bg-primary-soft/40 p-4" data-testid="best-use">
-      <h2 className="flex items-center gap-2 text-sm font-semibold"><Zap className="size-4 text-primary" aria-hidden />Best use of your next {top.reduce((n, r) => n + r.minutes, 0)} minutes</h2>
+    <details className="mb-4 rounded-2xl bg-primary-soft/40 px-4 py-2" data-testid="best-use">
+      <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><Zap className="size-4 text-primary" aria-hidden />Best use of your next {top.reduce((n, r) => n + r.minutes, 0)} minutes</summary>
       <ol className="mt-2 divide-y divide-border/60 text-sm">
         {top.map((r) => (
           <li key={r.finding.id}>
@@ -109,7 +109,7 @@ export function BestUseOfTime({ currency, limit = 3 }: { currency: string; limit
           </li>
         ))}
       </ol>
-      <p className="mt-1 text-xs text-muted-foreground">Ranked by expected recovery (amount × how often this check is right × how often vendors agree, using your own closed disputes once you have two) less your time at 20 an hour. Ones not worth that time are left out here. An estimate, not a promise.</p>
-    </section>
+      <p className="mt-1 text-xs text-muted-foreground">Ordered by what you are likely to get back, minus your time at 20 an hour. An estimate, not a promise.</p>
+    </details>
   );
 }

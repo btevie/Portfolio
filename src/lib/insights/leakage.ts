@@ -9,16 +9,20 @@ const RECURS = new Set(["price_history", "contract_rate", "unexpected_fee"]);
 /** Yearly cost if open anomalies stay undisputed. Recurring kinds are annualised once per vendor and rule (latest only); others count once. */
 export function annualLeakage(state: AppState, audits: Audits, currency: Currency): Decimal {
   const byId = new Map(state.invoices.map((i) => [i.id, i]));
-  const latest = new Map<string, { date: string; value: Decimal }>();
-  let once = D(0);
+  const latest = new Map<string, { date: string; invoiceId: string; value: Decimal; per: number }>();
+  const once = new Map<string, Decimal>();
   for (const f of openFindings(state, audits)) {
     const inv = byId.get(f.invoiceId);
     if (!inv || inv.isCredit || isSimulated(inv) || inv.voided || inv.currency !== currency) continue;
     const cadence = detectCadence(state.invoices.filter((i) => i.vendorId === inv.vendorId && !i.isCredit && !i.voided && !isSimulated(i)).map((i) => i.date));
-    if (!cadence || !RECURS.has(f.ruleId)) { once = once.plus(D(f.amountAtRisk)); continue; }
+    if (!cadence || !RECURS.has(f.ruleId)) { once.set(inv.id, D(f.amountAtRisk).plus(once.get(inv.id) ?? 0)); continue; }
+    // Two lines that went up on the same bill are both repeating costs; an older bill's finding of the same kind is replaced.
     const key = `${inv.vendorId}:${f.ruleId}`, old = latest.get(key);
-    const value = D(f.amountAtRisk).times(12 / MONTHS[cadence]);
-    if (!old || inv.date > old.date || (inv.date === old.date && value.gt(old.value))) latest.set(key, { date: inv.date, value });
+    if (old?.invoiceId === inv.id) old.value = old.value.plus(D(f.amountAtRisk));
+    else if (!old || inv.date > old.date) latest.set(key, { date: inv.date, invoiceId: inv.id, value: D(f.amountAtRisk), per: 12 / MONTHS[cadence] });
   }
-  return [...latest.values()].reduce((a, x) => a.plus(x.value), once);
+  // Findings on one bill can overlap (a repeat bill that also has a new fee), so together they never count more than the bill.
+  const room = (id: string, value: Decimal) => Decimal.min(value, D(byId.get(id)!.total));
+  const oneOff = [...once].reduce((a, [id, v]) => a.plus(room(id, v)), D(0));
+  return [...latest.values()].reduce((a, x) => a.plus(room(x.invoiceId, x.value).times(x.per)), oneOff);
 }

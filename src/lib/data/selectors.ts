@@ -361,12 +361,14 @@ export interface VendorStats {
 export function vendorStats(state: AppState, audits: Audits): VendorStats[] {
   return state.vendors.map((vendor) => {
     const all = state.invoices.filter((i) => i.vendorId === vendor.id && !i.isCredit && !isSimulated(i) && !i.voided);
-    const copyGroups = new Map<string, Invoice[]>();
+    const copyGroups = new Map<string, Invoice[]>(), copyIds = new Map<string, string[]>();
     for (const i of [...all].sort((a, b) => (parseISO(a.date) ?? 0) - (parseISO(b.date) ?? 0) || a.createdAt - b.createdAt || a.id.localeCompare(b.id))) {
       const number = normalizeInvoiceNumber(i.number);
       const key = `${i.currency}|${number || `invoice:${i.id}`}`;
       const copies = copyGroups.get(key) ?? [];
       const duplicateIndex = number ? copies.findIndex((copy) => isDuplicateCopy(copy, i)) : -1;
+      // A credit note may be matched to any of the copies, so the one kept remembers them all.
+      copyIds.set(i.id, [...(duplicateIndex >= 0 ? copyIds.get(copies[duplicateIndex].id)! : []), i.id]);
       if (duplicateIndex >= 0) copies[duplicateIndex] = i;
       else copies.push(i);
       copyGroups.set(key, copies);
@@ -379,7 +381,7 @@ export function vendorStats(state: AppState, audits: Audits): VendorStats[] {
     // The baseline leaves out confirmed overcharges and dismissed one-off spikes, and counts credited bills net of the credit.
     const policy = baselinePolicy(state), credited = creditedByInvoice(state);
     const prior = series.slice(0, -1).filter((i) => !policy.exclude.has(i.id)).map((i) => policy.adjusted.get(i.id) ?? i);
-    const average = prior.length ? sum(prior.map((i) => D(i.total).minus(credited.get(i.id) ?? 0))).div(prior.length) : null;
+    const average = prior.length ? sum(prior.map((i) => D(i.total).minus(creditedForCopies(credited, copyIds.get(i.id) ?? [i.id], i.total)))).div(prior.length) : null;
     let changePct: number | null = null;
     if (latest && prior.length) {
       // Net pricing (before fees and tax), so a new fee or an arithmetic slip isn't reported as a price change.
@@ -635,14 +637,22 @@ export function stakeByVendor(queue: QueueItem[], currency: Currency): VendorSta
  * What is really at stake on one invoice. Several findings can describe the SAME money (a bad line total also makes the
  * subtotal and total wrong; a duplicate invoice makes every other finding on it moot), so summing them inflates exposure.
  * Rules: a duplicate invoice covers the whole total; arithmetic findings are one cascade, so only the largest counts;
- * every other rule is independent and adds up. Never more than the invoice total.
+ * rules that flag the same line (agreed rate, price history, fee) count the largest once; every other rule adds up. Never more than the invoice total.
  */
 export function invoiceExposure(open: AuditFinding[], invoiceTotal: string): Decimal {
   const total = D(invoiceTotal);
   if (open.some((f) => f.ruleId === "duplicate_invoice" && D(f.amountAtRisk).gt(0))) return total;
   const arithmetic = open.filter((f) => f.ruleId === "arithmetic").reduce((m, f) => (D(f.amountAtRisk).gt(m) ? D(f.amountAtRisk) : m), D(0));
-  const rest = sum(open.filter((f) => f.ruleId !== "arithmetic").map((f) => D(f.amountAtRisk)));
-  const exposure = arithmetic.plus(rest);
+  // A rise over earlier bills (or over the expected total) already contains the agreed-rate and fee overcharges behind it: count the larger, not both.
+  const isRise = (f: AuditFinding) => f.ruleId === "price_history" || !!f.id?.endsWith(":contract_rate:expected-amount");
+  const sameMoney = (f: AuditFinding) => f.ruleId === "contract_rate" || f.ruleId === "price_history" || f.ruleId === "unexpected_fee";
+  const perLine = new Map<string, Decimal>();
+  for (const f of open) if (f.lineId && sameMoney(f)) perLine.set(f.lineId, Decimal.max(perLine.get(f.lineId) ?? D(0), D(f.amountAtRisk)));
+  const whole = open.filter((f) => !(f.lineId && sameMoney(f)));
+  const rise = whole.filter(isRise).reduce((m, f) => (D(f.amountAtRisk).gt(m) ? D(f.amountAtRisk) : m), D(0));
+  const behind = sum([...perLine.values(), ...whole.filter((f) => !isRise(f) && (f.ruleId === "contract_rate" || f.ruleId === "unexpected_fee")).map((f) => D(f.amountAtRisk))]);
+  const rest = sum(open.filter((f) => !isRise(f) && !["arithmetic", "contract_rate", "unexpected_fee"].includes(f.ruleId)).map((f) => D(f.amountAtRisk)));
+  const exposure = arithmetic.plus(rest).plus(rise.gt(behind) ? rise : behind);
   return total.isNegative() ? D(0) : total.gt(0) && exposure.gt(total) ? total : exposure;
 }
 
@@ -709,7 +719,7 @@ const fmtShortDate = (t: number) => new Date(t).toISOString().slice(0, 10);
 export interface Reminder { id: string; kind: "review" | "due" | "reply" | "renewal" | "credit"; text: string; href: string }
 
 /** In-app reminders only (nothing is emailed or pushed). Each type honours its Settings toggle. */
-export function activeReminders(state: AppState, audits: Audits, now = Date.now(), subs: Sub[] = []): Reminder[] {
+export function activeReminders(state: AppState, audits: Audits, now = Date.now(), subs: Sub[] = [], covers: Record<string, string> = {}): Reminder[] {
   const r = state.settings.reminders;
   const out: Reminder[] = [];
   const day = 86_400_000;
@@ -756,6 +766,13 @@ export function activeReminders(state: AppState, audits: Audits, now = Date.now(
       if (s.trialDaysLeft !== undefined && s.trialDaysLeft >= 0 && s.trialDaysLeft <= 7) out.push({ id: `trial:${s.key}:${s.trialEnds}`, kind: "renewal", text: `${s.name} trial ends ${s.trialDaysLeft === 0 ? "today" : `on ${s.trialEnds}`}. Cancel first if you don't want to be charged.`, href: "/subscriptions" });
       const left = Math.round(((parseISO(s.cutoffDate) ?? 0) - (parseISO(today()) ?? 0)) / day);
       if (s.mark === "cancel" && left >= 0 && left <= r.dueWithinDays) out.push({ id: `cancel:${s.key}:${s.cutoffDate}`, kind: "renewal", text: `Cancel ${s.name} by ${s.cutoffDate} to avoid the next charge`, href: "/subscriptions" });
+    }
+  }
+  if (r.upcomingDue) {
+    for (const i of state.invoices) {
+      const end = parseISO(covers[i.id] ?? "");
+      const left = end === null ? -1 : Math.round((end - (parseISO(today()) ?? 0)) / day);
+      if (left >= 0 && left <= r.dueWithinDays) out.push({ id: `cover:${i.id}:${covers[i.id]}`, kind: "renewal", text: `Return or warranty date for ${i.vendorName} is ${left === 0 ? "today" : `on ${covers[i.id]}`}`, href: `/invoices/${i.id}` });
     }
   }
   if (r.vendorReply) {

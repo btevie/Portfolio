@@ -105,7 +105,7 @@ export function EncryptedBackup({ state }: { state: AppState }) {
       <div className="flex items-start gap-3">
         <LockKeyhole className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1 text-sm font-medium">Encrypted backup<InfoTip label="encrypted backup">Seal your data with a passphrase before you save it anywhere. It is encrypted in this browser.</InfoTip></p>
+          <p className="flex items-center gap-1 text-sm font-medium">Encrypted backup<InfoTip label="encrypted backup">Encrypted in this browser with your passphrase.</InfoTip></p>
           <p className="text-sm text-muted-foreground">A forgotten passphrase can’t be recovered.</p>
           <label htmlFor="vault-pass" className="mt-3 mb-1.5 block text-sm font-medium">Passphrase <span className="font-normal text-muted-foreground">(at least {MIN_PASSPHRASE} characters)</span></label>
           <input id="vault-pass" type="password" autoComplete="new-password" className={`${fieldClass} max-w-sm`} value={pass} onChange={(e) => setPass(e.target.value)} />

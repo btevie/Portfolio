@@ -41,7 +41,7 @@ test("1. dashboard loads with actionable figures", async ({ page }) => {
   await expect(kpis).toContainText("Possible overcharges to review");
   await expect(kpis).toContainText("€478.56");
   await expect(page.getByTestId("demo-banner")).toBeVisible();
-  await expect(page.getByTestId("plain-summary")).toContainText("5 bills need a closer look");
+  await expect(page.getByTestId("plain-summary")).toContainText("5 of 34 bills to check");
   // the outlook and detail panels now live on the Outlook page, so Home stays light
   await expect(page.getByRole("heading", { name: "Spending outlook" })).toBeHidden();
   await page.goto("/outlook");
@@ -198,16 +198,18 @@ test("11. recovery status can be updated and stats follow", async ({ page }) => 
   // Money milestones are recorded as dated updates now, not picked from a status list.
   for (const [kind, label] of [["They promised money", "Amount (EUR): total the vendor agreed to"], ["Money received", "Amount (EUR)"]] as const) {
     const pick = sheet.getByRole("button", { name: kind });
+    if (!(await pick.isVisible())) await sheet.getByRole("button", { name: "More choices" }).click();
     if ((await pick.getAttribute("aria-pressed")) !== "true") await pick.click(); // the usual next update is already chosen
     await sheet.getByLabel(label).fill("338.80");
     await sheet.getByRole("button", { name: "Save to timeline" }).click();
   }
+  await sheet.getByText("History and more").click();
   await sheet.getByLabel("Notes").fill("Vendor refunded on 26 Nov.");
   await sheet.getByLabel("Notes").blur();
   await expect(sheet.getByText("Notes saved")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€531.20");
-  await expect(page.getByRole("button", { name: /^3\s*Resolved/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resolved", exact: true })).toContainText("3");
   await page.reload();
   await expect(page.getByRole("region", { name: "Recovery figures" })).toContainText("€531.20");
   await expect(page.getByRole("button", { name: "Duplicate November invoice OW-2211" })).toHaveCount(1);
@@ -249,6 +251,7 @@ test("12. vendor search, filter, sort and detail", async ({ page }) => {
   await page.locator('a[href="/vendors/v-northwind"]').first().click();
   await expect(page.getByRole("heading", { name: "Northwind Hosting", level: 1 })).toBeVisible();
   await expect(page.getByRole("img", { name: /invoice totals/ })).toBeVisible();
+  await page.getByRole("tab", { name: "Analysis" }).click();
   await expect(page.getByText(/Looks like a monthly charge/)).toBeVisible();
   // user-defined expected amount drives a new finding
   await page.getByRole("tab", { name: "Rules & settings" }).click();
@@ -466,7 +469,7 @@ test("'Delete all data' also blanks the profile", async ({ page }) => {
 test("privacy copy states that extracted fields are stored unencrypted", async ({ page }) => {
   await page.goto("/settings");
   await page.getByRole("button", { name: "Privacy & data" }).click();
-  await expect(page.getByText(/unencrypted/).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText(/unencrypted|not encrypted/).filter({ visible: true }).first()).toBeVisible();
   await page.goto("/invoices/new");
   await expect(page.getByText(/unencrypted/).first()).toBeVisible();
 });
@@ -545,7 +548,7 @@ test("log in checks the email and never adopts a typed password", async ({ page 
 
 test("public pages load and are linked from the home page footer", async ({ page }) => {
   await page.goto("/");
-  for (const [name, heading] of [["How it works", "How it works"], ["Help", "Help"], ["Your data", "Settings"], ["Privacy", "Privacy"], ["Terms", "Terms"]] as const) {
+  for (const [name, heading] of [["Help", "Help"], ["Your data", "Settings"], ["Privacy", "Privacy"], ["Terms", "Terms"]] as const) {
     await page.goto("/");
     await page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name }).click();
     await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible({ timeout: 20_000 }); // first visit compiles the page in dev
@@ -590,7 +593,7 @@ test("one tap on the sample opens a real audit: exact amount first, next steps b
   await expect(page).toHaveURL(/\/invoices\/inv-/);
   await expect(page.getByRole("heading", { name: "Findings" })).toBeVisible();
   const steps = page.getByTestId("next-steps");
-  await expect(steps.getByRole("button", { name: /Ask for .* back|Draft a question/ })).toBeVisible();
+  await expect(page.getByTestId("headline-catch").getByRole("button", { name: /^Ask for .* back$/ })).toBeVisible();
   await expect(steps.getByRole("link", { name: "Protect it with the lock" })).toBeVisible();
   const findings = await page.locator("#findings-h").boundingBox();
   const next = await steps.boundingBox();
@@ -657,7 +660,7 @@ test("the profile picture dialog: initials first, then upload, save and remove",
 test("log in never shows whether an email is saved here", async ({ page }) => {
   await page.goto("/log-in");
   await page.getByLabel("Email").fill("demo@overbill.example");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Welcome back");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Log in");
   await expect(page.getByRole("img", { name: /profile picture/ })).toHaveCount(0);
 });
 
@@ -709,7 +712,7 @@ test("a signed-in person can load sample data from Settings, with a warning if t
   await page.getByRole("button", { name: "Load sample data" }).click();
   await expect(page.getByText("Sample data loaded.")).toBeVisible();
   await page.getByRole("link", { name: "Home" }).first().click();
-  await expect(page.getByTestId("plain-summary")).toContainText("5 bills need a closer look");
+  await expect(page.getByTestId("plain-summary")).toContainText("5 of 34 bills to check");
 });
 
 test("signing up asks about sample data instead of showing it; starting empty keeps the profile", async ({ page }) => {
@@ -761,16 +764,18 @@ test("recovery case timeline: contact, reply, promise, credit applied and refund
   await page.goto("/disputes");
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   const sheet = page.getByRole("dialog");
+  await sheet.getByText("History and more").click();
   await expect(sheet.getByRole("region", { name: "Amounts" })).toContainText("Nothing yet");
   await expect(sheet.getByRole("region", { name: "Next action" })).toBeVisible();
 
   const record = async (kind: string, fields: Record<string, string>) => {
     const pick = sheet.getByRole("button", { name: kind });
+    if (!(await pick.isVisible())) await sheet.getByRole("button", { name: "More choices" }).click();
     if ((await pick.getAttribute("aria-pressed")) !== "true") await pick.click(); // the usual next update is already chosen
     for (const [label, value] of Object.entries(fields)) await sheet.getByLabel(label).fill(value);
     await sheet.getByRole("button", { name: "Save to timeline" }).click();
   };
-  await expect(sheet.getByRole("button", { name: "I contacted them" })).toHaveAttribute("aria-pressed", "true"); // the usual first update is chosen for them
+  await expect(sheet.getByRole("button", { name: "Save to timeline" })).toHaveCount(0); // no form until a button is pressed
   await record("I contacted them", { "How and what you asked (optional)": "Emailed billing" });
   await record("They replied", { "What the vendor said": "We will credit you" });
   await record("They promised money", { "Amount (EUR): total the vendor agreed to": "100" });
@@ -790,6 +795,7 @@ test("recovery case timeline: contact, reply, promise, credit applied and refund
   // Saved data replaces the seed just after load: wait until the case has settled in its saved stage.
   await expect(page.getByRole("button", { name: "Duplicate November invoice OW-2211" })).toHaveCount(1);
   await page.getByRole("list", { name: "Cases" }).getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
+  await page.getByRole("dialog").getByText("History and more").click();
   await expect(page.getByRole("dialog").getByRole("region", { name: "Timeline" })).toContainText("Money received");
 });
 
@@ -808,7 +814,9 @@ test("the case timeline fits a phone without sideways scrolling", async ({ page 
   await page.goto("/disputes");
   await page.getByRole("button", { name: "Duplicate November invoice OW-2211" }).click();
   const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "More choices" }).click();
   await sheet.getByRole("button", { name: "They promised money" }).click();
+  await sheet.getByText("History and more").click();
   const overflow = await sheet.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
   expect(overflow).toBe(false);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
@@ -1030,6 +1038,7 @@ test("a counter-offer is weighed against escalating, and the new invoice panels 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.goto("/disputes");
   await page.goto("/disputes?case=" + encodeURIComponent(await page.evaluate(() => JSON.parse(localStorage.getItem("overbill:v1")!).recovery.find((r: { status: string }) => !["recovered", "dismissed"].includes(r.status)).id)));
+  await page.getByRole("dialog").getByText("History and more").click();
   await page.getByText("Should I take the offer?").click();
   await page.getByLabel(/^Offer \(/).fill("1,00");
   await expect(page.getByText("Accept the offer now")).toBeVisible();
@@ -1061,10 +1070,20 @@ test("price lock: a locked price catches next month's rise, with the note in Dut
   await page.getByRole("button", { name: "Lock 1 price" }).click();
   await month("KG-2", "2026-11-01", 120);
   await expect(page.getByTestId("headline-catch")).toContainText("€24.20");
-  await page.getByRole("button", { name: "Get the dispute note" }).click();
+  await page.getByTestId("headline-catch").getByRole("button", { name: /^Ask for .* back$/ }).click();
   const note = page.getByRole("dialog").getByRole("textbox", { name: "Draft note" });
   await expect(note).toHaveValue(/^Onderwerp: Vraag over factuur KG-2/);
   await page.getByRole("button", { name: /Change tone, language/ }).click();
   await page.getByRole("radio", { name: "English" }).click();
   await expect(note).toHaveValue(/^Subject: /);
+});
+
+test("the sample overcharged CSV downloads, uploads and is flagged", async ({ page }) => {
+  await page.goto("/invoices/new");
+  await page.getByText("Using a spreadsheet (CSV)?").click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download a sample overcharged CSV" }).click()]);
+  await page.getByLabel("Choose invoice files").setInputFiles({ name: download.suggestedFilename(), mimeType: "text/csv", buffer: readFileSync(await download.path()) });
+  await page.getByText("See what we found").first().click({ timeout: 30_000 });
+  await expect(page.getByText(/Paper invoice \/ payment surcharge/).first()).toBeVisible();
+  await expect(page.getByText(/Wi-Fi access points/).first()).toBeVisible();
 });

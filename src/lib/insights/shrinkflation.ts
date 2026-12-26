@@ -31,15 +31,17 @@ export function shrinkflationFindings(inv: Invoice, ctx: AuditContext): AuditFin
   for (const line of inv.lineItems) {
     const now = packSize(line.description);
     if (!now || now.stem.length < 3 || D(line.unitPrice).lte(0) || D(line.quantity).lte(0)) continue;
-    let before: { price: Decimal; size: Decimal; number: string; text: string } | null = null;
+    let before: { price: Decimal; size: Decimal; quantity: string; number: string; text: string } | null = null;
     for (const p of prior) {
       for (const l of p.lineItems) {
         const s = packSize(l.description);
-        if (!before && s && s.stem === now.stem && s.unit === now.unit && D(l.unitPrice).gt(0)) before = { price: D(l.unitPrice), size: s.size, number: p.number, text: l.description };
+        if (!before && s && s.stem === now.stem && s.unit === now.unit && D(l.unitPrice).gt(0)) before = { price: D(l.unitPrice), size: s.size, quantity: l.quantity, number: p.number, text: l.description };
       }
       if (before) break;
     }
     if (!before || !now.size.lt(before.size)) continue;
+    // 1 x 20 GB sold as 2 x 10 GB includes just as much, so nothing shrank.
+    if (!D(line.quantity).times(now.size).lt(D(before.quantity).times(before.size))) continue;
     const oldRate = before.price.div(before.size), newRate = D(line.unitPrice).div(now.size);
     if (newRate.lte(oldRate.times("1.03"))) continue;
     const extra = newRate.minus(oldRate).times(now.size).times(D(line.quantity));

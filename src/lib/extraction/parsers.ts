@@ -7,7 +7,7 @@ import { isCurrency, SYMBOLS } from "../currencies";
 import type { Currency } from "../types";
 import { canonicalizeText, cleanText } from "./sanitize";
 import { looseRead, markedRate, RATE_MARK } from "./loose";
-import { hasMixedScriptHomograph } from "../iban-guard";
+import { findIbans, hasMixedScriptHomograph, isKnownIbanCountry, trimIban } from "../iban-guard";
 import { splitLabelled } from "./split-labelled";
 import { conflictNotes, conflictReport, readRows } from "./two-pass";
 import { checkTaxBuckets, readTaxBuckets, unreadTaxTable } from "../engine/tax-buckets";
@@ -26,12 +26,14 @@ const toCurrency = (raw: string | undefined): Currency | undefined => { const t 
 let activeLocale: NumberLocale | undefined;
 /** How this bill writes its figures, when the figures themselves say. */
 let activeFigures: NumberLocale | undefined;
-const num = (s: string | undefined): string | undefined => {
+const num = (s: string | undefined, thousands = true): string | undefined => {
   if (!s) return undefined;
   let cleaned = s;
   for (const symbol of Object.keys(SYMBOLS)) cleaned = cleaned.replaceAll(symbol, "");
   const c0 = cleaned.trim().replace(/^[A-Za-z]{3}\s+|\s+[A-Za-z]{3}$/g, "");
   // Amounts are normalized to non-negative values; credit-note documents are normalized before parsing.
+  // "1.250" with nothing after the group is European thousands, unless the bill itself writes its figures the US way. "0.250" never matches.
+  if (thousands && activeFigures !== "us" && /^[1-9]\d{0,2}(\.\d{3})+$/.test(c0)) { const whole = c0.replace(/\./g, ""); return isValidDecimal(whole) ? whole : undefined; }
   const c = /^\d[\d\s\u00a0.,']*$/.test(c0) && /\d/.test(c0) ? parseLocaleAmount(c0, activeFigures, "decimal") : null;
   if (c !== null) return isValidDecimal(c) ? c : undefined;
   const plain = c0.replace(/\s/g, "");
@@ -45,9 +47,9 @@ const signedNum = (s: string | undefined): string | undefined => {
   const v = num(sp.core);
   return v === undefined ? undefined : signed(v, sp.negative);
 };
-const optionalNumber = (raw: string | undefined, field: string): string | undefined => {
+const optionalNumber = (raw: string | undefined, field: string, thousands = true): string | undefined => {
   if (raw === undefined || !raw.trim()) return undefined;
-  const value = num(raw);
+  const value = num(raw, thousands);
   if (value === undefined) throw new Error(`${field} must be a non-negative number with up to 12 digits and 6 decimal places.`);
   return value;
 };
@@ -56,7 +58,7 @@ const optionalDiscount = (raw: string | undefined): string | undefined => option
 const optionalRate = (raw: string | undefined, field: string): string | undefined => {
   if (raw === undefined || !raw.trim()) return undefined;
   const cleaned = raw.trim().endsWith("%") ? raw.trim().slice(0, -1).trim() : raw.trim();
-  return optionalNumber(cleaned, field);
+  return optionalNumber(cleaned, field, false); // a rate such as 9.375 is never nine thousand
 };
 const iso = (s: string | undefined): string => {
   if (!s) return "";
@@ -347,7 +349,11 @@ Total: 65.34`;
 /** Key/value lines plus pipe-delimited items:  description | qty | unit price | total [| fee] */
 export function parseText(rawText: string, defaultCurrency: Currency, method: "text" | "pdf" | "ocr" = "text"): ExtractedInvoice {
   // A table drawn with bars ("| Total 82,73 |") comes out of many PDFs and scans with the bars still on the line. They are the frame, not a column.
-  const text = canonicalizeText(clipLines(rawText)).split("\n").map((r) => r.replace(/^[ \t]*[|¦│][ \t]?/, "").replace(/[ \t]?[|¦│][ \t]*$/, "")).join("\n"); // bounded input: no pattern below can be made to backtrack on a giant line
+  // A framed table with column names ("| Description | Qty | Price | Amount |") is a printed table, not Overbill's own "a | b | c" format:
+  // its cells become tabs, so the footer ("BTW 21%", "Totaal te betalen") is read the same way as under any other table.
+  const framed = canonicalizeText(clipLines(rawText)).split("\n");
+  const drawn = framed.some((r) => /^[ \t]*[|¦│]/.test(r) && r.split(/[|¦│]/).length >= 5 && /\p{L}/u.test(r) && !/\d/.test(r));
+  const text = (drawn ? framed.map((r) => (/^[ \t]*[|¦│]/.test(r) ? r.replace(/^[ \t]*[|¦│]|[|¦│][ \t]*$/g, "").split(/[|¦│]/).map((c) => c.trim()).join("\t").replace(/^[-:=+ \t]+$/, "") : r)) : framed).map((r) => r.replace(/^[ \t]*[|¦│][ \t]?/, "").replace(/[ \t]?[|¦│][ \t]*$/, "")).join("\n"); // bounded input: no pattern below can be made to backtrack on a giant line
   const previous = activeLocale, previousFigures = activeFigures;
   activeLocale = detectLocale(text, /\b(EUR|USD|GBP)\b/.exec(text.toUpperCase())?.[1] ?? (/€/.test(text) ? "EUR" : undefined));
   activeFigures = detectNumberFormat(text) ?? activeLocale;
@@ -371,6 +377,7 @@ function parseTextCore(text: string, defaultCurrency: Currency, method: "text" |
     // A line that starts with "|" is a drawn table, not Overbill's own format: the loose reader handles it.
     // A two-cell row ("Small | 10.00") is a table too: own-format lines have at least three.
     if (!l.startsWith("|") && l.split("|").length >= 3) {
+      if (!/\d/.test(l)) continue; // column names or a ruled line: no figure on it, so it is not a line of the bill
       const [d, q, p, t, k] = l.split("|").map((x) => x.trim());
       const qn = num(q), pn = signedNum(p); // a credit is written on the money; a negative quantity is still refused
       if (lines.length >= MAX_LINES) throw new Error(`More than ${MAX_LINES} line items. Split it into smaller invoices.`);
@@ -464,6 +471,8 @@ function parseTextCore(text: string, defaultCurrency: Currency, method: "text" |
   const taxTable = readTaxBuckets(text, result.currency, activeFigures), buckets = checkTaxBuckets(taxTable, result.lines, result);
   if (buckets.status === "unchecked" && unreadTaxTable(text, taxTable)) result.notes = [...(result.notes ?? []), "This bill shows more than one tax rate, but its tax table could not be read well enough to check it. Compare the tax rows yourself."];
   if (buckets.status === "mismatch") { guessed.push("total"); doubts.push(...buckets.problems); }
+  const iban = findIbans(kv["iban"] ?? "").filter(isKnownIbanCountry)[0];
+  if (iban) result.payDetails = { iban: trimIban(iban) };
   if (!L) return guessed.length ? { ...result, lowConfidence: [...new Set([...result.lowConfidence, ...guessed])], ...(doubts.length ? { notes: [...(result.notes ?? []), ...doubts] } : {}) } : result;
   // Everything the loose read guessed must be confirmed by the person before the audit runs.
   const low = new Set([...result.lowConfidence, ...guessed]);
@@ -486,7 +495,16 @@ export const MESSY_EXAMPLES: { label: string; hint: string; text: string }[] = [
 export const isExampleText = (text: string) => [SAMPLE_TEXT, ...MESSY_EXAMPLES.map((x) => x.text)].some((t) => t.trim() === text.trim());
 
 /** A ready-to-fill CSV in the format `parseCsv` reads. Header + one example row per kind. */
-export const CSV_TEMPLATE = `description,quantity,unit_price,line_total,kind,vendor,invoice_number,invoice_date,due_date,currency,tax_rate,discounts,tax,total
+export const CSV_TEMPLATE = `description,quantity,unit_price,line_total,kind,vendor,invoice_number,invoice_date,due_date,currency,tax_rate,discounts,tax,invoice_total
 Business fibre 500/500,1,49.00,49.00,item,Example Telecom,INV-1001,2026-11-01,2026-11-15,EUR,21,0,11.34,65.34
 Static IP address,1,5.00,5.00,fee,,,,,,,,,
 `;
+
+/** A made-up bill with two planted problems, so the real CSV upload can be tried without a bill: 3 × 12.00 is printed as 48.00, and there is a paper statement fee. */
+export const SAMPLE_OVERCHARGED_CSV = `description,quantity,unit_price,line_total,kind,vendor,invoice_number,invoice_date,due_date,currency,tax_rate,discounts,tax,invoice_total
+Business fibre 500/500,1,49.00,49.00,item,Sample Telecom,SAMPLE-1001,2026-12-01,2026-12-15,EUR,21,0,21.41,123.36
+Wi-Fi access points,3,12.00,48.00,item,,,,,,,,,
+Paper statement fee,1,4.95,4.95,fee,,,,,,,,,
+`;
+/** True only for the untouched sample file (line endings aside). Once edited, it is treated as the person's own bill. */
+export const isSampleCsv = (text: string) => text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim() === SAMPLE_OVERCHARGED_CSV.trim();

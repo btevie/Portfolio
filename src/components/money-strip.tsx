@@ -13,7 +13,7 @@ export function MoneyStripBar({ state, audits, className }: { state: AppState; a
   if (!s.disputed.gt(0) && !s.saved.gt(0)) return null; // flagged money is already the big figure on the dashboard, so it is not repeated here
   const tiles = [
     { id: "disputed", label: "In dispute", hint: "not received yet", value: s.disputed, href: "/disputes", tone: "text-primary" },
-    { id: "saved", label: "Money back", hint: "recorded as back", value: s.saved, href: "/disputes", tone: "text-ok" },
+    { id: "saved", label: "Money back", hint: "marked by you", value: s.saved, href: "/disputes", tone: "text-ok" },
   ];
   return (
     <section aria-label="Recoverable and saved" data-testid="money-strip" className={cn("@container min-w-0", className)}>

@@ -5,6 +5,7 @@ import { Button, Disclosure, fieldClass, Pill, Toggle } from "@/components/ui";
 import { InfoTip } from "@/components/ui/info-tip";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Group, Segmented } from "@/components/settings-parts";
+import { ProOnly } from "@/components/upgrade";
 import { actions, useAppState } from "@/lib/data/store";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/cn";
@@ -86,12 +87,12 @@ export function QuantControls() {
 
   return (
     <div className="space-y-4" data-testid="quant-controls">
-      <Group title="Sensitivity" description="One tap sets every control below. Balanced suits most people.">
+      <Group title="How strict?" description="Balanced suits most people.">
         <div className="p-4">
-          <Segmented name="quant-preset" label="Sensitivity preset" value={matched ?? "custom"}
+          <Segmented name="quant-preset" label="How strict?" value={matched ?? "custom"}
             options={[...PRESETS.map((id) => ({ id, label: PRESET_INFO[id].label, desc: PRESET_INFO[id].desc })), { id: "custom" as const, label: "Custom", desc: "You changed individual controls. Pick a preset to start from one again." }]}
             onChange={(id) => { if (id !== "custom") setPreset(id); }} />
-          <div className="mt-4"><Button size="sm" onClick={reset}><RotateCcw className="size-4" aria-hidden />Reset to Balanced defaults</Button></div>
+          <div className="mt-4"><Button size="sm" onClick={reset}><RotateCcw className="size-4" aria-hidden />Back to Balanced</Button></div>
         </div>
         <div className="p-4" aria-live="polite" data-testid="quant-impact">
           <p className="flex items-center gap-1 text-[0.9375rem] font-semibold">What would change<InfoTip label="what would change">Before you apply anything, Overbill audits your existing bills with the new settings and counts how many would move. Nothing is saved until you press Apply.</InfoTip></p>
@@ -107,6 +108,16 @@ export function QuantControls() {
         )}
       </Group>
 
+      <Disclosure title="Turn a check off" subtitle="A check that is off never flags anything">
+        <div className="px-4"><Toggle id="q-dup" label="Duplicate date-window matching" description={`Same vendor and amount, different invoice number, within ${p.dupDays} day${p.dupDays === 1 ? "" : "s"}.`} checked={p.duplicateWindow} onChange={(duplicateWindow) => set({ duplicateWindow })} /></div>
+        <div className="px-4"><Toggle id="q-cadence" label="Payment-term and cadence shift" description="Payment terms that change from what the vendor usually gives." checked={p.cadenceShift} onChange={(cadenceShift) => set({ cadenceShift })} /></div>
+        <div className="px-4"><Toggle id="q-round" label="Round-number and cent-ending check" description="A suddenly round lump sum from a vendor that normally bills to the cent." checked={p.roundNumber} onChange={(roundNumber) => set({ roundNumber })} /></div>
+        <div className="px-4"><Toggle id="q-benford" label="Benford’s Law digit check" description={`Compares the first digits of a vendor's line amounts with the natural pattern. Only runs with ${BENFORD_MIN_LINES} or more line items from the vendor, because fewer say nothing.`} checked={p.benford} onChange={(benford) => set({ benford })} /></div>
+      </Disclosure>
+
+      <Disclosure title="Expert settings" subtitle="Fine-tune how differences are judged">
+        <ProOnly feature="forensics">
+        <div className="space-y-8" data-testid="quant-advanced">
       <Group title="Tolerances" description="How much of a difference is forgiven before a bill is flagged. The lower of a percentage or a fixed number of cents.">
         <ToleranceEditor idPrefix="g" upper={p.upper} lower={p.lower} raw={raw} setRaw={setRaw} onChange={(n) => set(n)} />
         <div className="p-4">
@@ -124,15 +135,6 @@ export function QuantControls() {
         <div className="px-4"><Toggle id="q-repeat-on" label="Still show small amounts that keep repeating" description="Only matters when the floor above is more than 0." checked={p.repeatN > 0} onChange={(on) => set({ repeatN: on ? 3 : 0 })} /></div>
       </Group>
 
-      <Group title="Checks you can switch" description="Each one is a separate pattern check. Turning one off means it never flags anything.">
-        <div className="px-4"><Toggle id="q-dup" label="Duplicate date-window matching" description={`Same vendor and amount, different invoice number, within ${p.dupDays} day${p.dupDays === 1 ? "" : "s"}.`} checked={p.duplicateWindow} onChange={(duplicateWindow) => set({ duplicateWindow })} /></div>
-        <div className="px-4"><Toggle id="q-cadence" label="Payment-term and cadence shift" description="Payment terms that change from what the vendor usually gives." checked={p.cadenceShift} onChange={(cadenceShift) => set({ cadenceShift })} /></div>
-        <div className="px-4"><Toggle id="q-round" label="Round-number and cent-ending check" description="A suddenly round lump sum from a vendor that normally bills to the cent." checked={p.roundNumber} onChange={(roundNumber) => set({ roundNumber })} /></div>
-        <div className="px-4"><Toggle id="q-benford" label="Benford’s Law digit check" description={`Compares the first digits of a vendor's line amounts with the natural pattern. Only runs with ${BENFORD_MIN_LINES} or more line items from the vendor, because fewer say nothing.`} checked={p.benford} onChange={(benford) => set({ benford })} /></div>
-      </Group>
-
-      <Disclosure title="Advanced quant parameters" subtitle="Statistical windows, sensitivity sliders and every detector">
-        <div className="space-y-8" data-testid="quant-advanced">
           <section aria-label="Statistical baseline" className="space-y-5">
             <div>
               <p className="mb-1.5 flex items-center gap-1 text-sm font-medium">Rolling baseline<InfoTip label="rolling baseline">How many of the vendor’s earlier bills count as “normal”. A shorter window follows recent prices; All is steadier but slower to adapt.</InfoTip></p>
@@ -168,6 +170,7 @@ export function QuantControls() {
             </div>
           </section>
         </div>
+        </ProOnly>
       </Disclosure>
     </div>
   );

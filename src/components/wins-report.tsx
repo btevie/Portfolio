@@ -15,7 +15,7 @@ export function WinsReport() {
   const [hide, setHide] = useState(true);
   const [msg, setMsg] = useState("");
   const input = useMemo<WinsInput>(() => {
-    const real = state.invoices.filter((i) => !i.isCredit && !isSimulated(i));
+    const real = state.invoices.filter((i) => !i.isCredit && !i.voided && !isSimulated(i));
     const own = real.filter((i) => i.source === "upload");
     const sample = own.length === 0; // with nothing of the person's own, the example is clearly labelled
     const bills = sample ? real : own;
@@ -39,7 +39,7 @@ export function WinsReport() {
     window.print();
   }
   return (
-    <Disclosure title="Wins and savings card" subtitle="Share-safe summary to copy, download or print">
+    <Disclosure title="Wins and savings card">
       <div data-wins data-testid="wins-report" className="rounded-xl bg-muted p-4">
         {input.sample && <p className="mb-2 text-xs font-semibold text-warn">Sample data, not your bills</p>}
         <dl className="grid grid-cols-2 gap-3">

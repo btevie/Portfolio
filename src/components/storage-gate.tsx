@@ -47,7 +47,7 @@ function RecoveryScreen() {
     <main className="grid min-h-dvh place-items-center px-4">
       <div role="alert" className="w-full max-w-md space-y-4 rounded-xl bg-card p-6 ring-1 ring-border">
         <h1 className="text-xl font-semibold">Your saved data is damaged</h1>
-        <p className="text-sm text-muted-foreground">Overbill could not read what is saved in this browser. Nothing has been deleted. Download a copy first, then restore or start again.</p>
+        <p className="text-sm text-muted-foreground">Nothing has been deleted. Download a copy, then restore or start again.</p>
         <div className="grid gap-2">
           <Button variant="primary" onClick={downloadDamaged}>Download the damaged data</Button>
           {good && <Button onClick={() => void restoreRaw(good)}>Restore the last readable copy</Button>}

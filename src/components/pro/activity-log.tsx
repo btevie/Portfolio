@@ -20,7 +20,7 @@ export function ActivityLog() {
   const shown = useMemo(() => [...log].reverse().filter((e) => kind === "all" || e.kind === kind).slice(0, 100), [log, kind]);
   return (
     <Card data-testid="activity-log">
-      <SectionHeader title="Change log" description="Every change to your data, oldest lines never edited. Each line commits to the one before it, so an edited or removed line shows. Undo adds a new line instead of erasing one." />
+      <SectionHeader title="Change log" description="Every change to your data. Edited or removed lines are detected. Undo adds a line." />
       <div className="space-y-3 px-4 pb-4 sm:px-6">
         <p role="status" className={`text-sm font-medium ${broken >= 0 ? "text-bad" : "text-ok"}`}>{log.length === 0 ? "No changes recorded yet." : broken >= 0 ? `The log does not verify: line ${log[broken].seq} (${fmtDate(dayOf(log[broken].at))}) was changed or a line before it is missing.` : `${log.length} line${log.length === 1 ? "" : "s"}, chain verified.`}</p>
         {msg && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">{msg}</p>}

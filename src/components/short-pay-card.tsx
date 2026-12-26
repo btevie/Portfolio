@@ -34,7 +34,7 @@ export function ShortPayCard({ inv }: { inv: Invoice }) {
 
   return (
     <Card className="mb-4 space-y-3 p-4" data-testid="short-pay">
-      <div><h3 className="font-heading text-base font-semibold">Pay short by a disputed overcharge</h3><p className="text-sm text-muted-foreground">Take an overcharge you are still disputing off this bill, and send the vendor the sum so their accounts team can see why.</p></div>
+      <div><h3 className="font-heading text-base font-semibold">Pay short by a disputed overcharge</h3></div>
       {open.length > 0 && <fieldset className="space-y-1"><legend className="text-xs text-muted-foreground">Your open disputes with {inv.vendorName}</legend>
         {open.map((r) => <label key={r.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!picked[r.id]} onChange={(e) => setPicked({ ...picked, [r.id]: e.target.checked })} /><span>{r.title}</span><span className="num ml-auto">{m(caseFigures(r).outstanding.toFixed(2))}</span></label>)}
       </fieldset>}

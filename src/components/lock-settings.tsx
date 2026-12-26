@@ -67,7 +67,7 @@ export function LockSettings() {
         <LockKeyhole className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">Lock this device’s data {on && <span className="ml-1 rounded-full bg-ok-bg px-2 py-0.5 text-xs font-semibold text-ok ring-1 ring-ok-line">On</span>}</p>
-          <p className="text-sm text-muted-foreground">Encrypts your data on this device with a passphrase and asks for it again after inactivity. It protects the saved data, not the app while it is open. There is no recovery if you forget the passphrase.</p>
+          <p className="text-sm text-muted-foreground">Encrypts saved data with a passphrase. A forgotten passphrase cannot be recovered.</p>
           {on ? (
             <div className="mt-3 space-y-3">
               <label className="block text-sm font-medium" htmlFor="idle-min">Lock after
@@ -89,7 +89,7 @@ export function LockSettings() {
               {pass && again && pass !== again && <p role="alert" className="text-sm text-bad">The two passphrases don’t match yet.</p>}
               <p className="text-xs text-muted-foreground" data-testid="lock-next">{!ready ? "Next: enter the same passphrase twice." : !saved ? "Next: download the backup." : !understood ? "Next: tick the box." : "Ready: turn the lock on."}</p>
               <div className="flex flex-wrap items-center gap-3"><Button className="h-auto min-h-11 max-w-full whitespace-normal py-2 pointer-coarse:h-auto" disabled={!ready || busy} onClick={backup}><Download className="size-4" aria-hidden />1. Download a backup with this passphrase</Button>{saved && <span role="status" className="text-sm text-ok">Backup downloaded. Keep it somewhere safe.</span>}</div>
-              <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />I understand that if I forget this passphrase, my data on this device cannot be opened by anyone.</label>
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />I understand a forgotten passphrase means this data is lost.</label>
               <Button variant="primary" className="min-h-11" disabled={!ready || !saved || !understood || busy} title={!ready ? "Type the same passphrase twice first" : !saved ? "Download the backup first (step 1)" : !understood ? "Tick the box to confirm you understand" : undefined} onClick={turnOn}>2. Turn the lock on</Button>
               {passkeys && <Button className="h-auto min-h-11 max-w-full whitespace-normal py-2 pointer-coarse:h-auto" disabled={!saved || !understood || busy} title={!saved ? "Download the backup first (step 1)" : !understood ? "Tick the box to confirm you understand" : undefined} onClick={turnOnPasskey}>2b. Or turn it on with a passkey (Touch ID, Face ID, security key)</Button>}
             </div>

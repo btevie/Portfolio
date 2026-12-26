@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { TrendsPanel } from "@/components/analytics-panels";
+import { SpendMapPanel } from "@/components/spend-map";
 import { CalendarClock } from "lucide-react";
 import { Disclosure, EmptyState, LinkButton } from "@/components/ui";
 import { isSimulated } from "@/lib/evidence";
@@ -18,7 +19,7 @@ import { DeductiblePanel } from "@/components/odds/deductible-panel";
 import { vendorHref } from "@/lib/private-ref";
 
 /** Detail panels start closed, so the page opens on the forecast and the rest is one tap away. */
-function Detail({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+function Detail({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return <Disclosure title={title} subtitle={subtitle}>{children}</Disclosure>;
 }
 
@@ -38,12 +39,13 @@ export function OutlookView() {
   return (
     <div className="grid min-w-0 gap-4">
       <DiscountWatch invoices={state.invoices.filter((i) => !i.voided && !isSimulated(i))} withinDays={30} />
+      <SpendMapPanel />
       <TrendsPanel part="panels" />
       <section aria-labelledby="outlook-h" className="min-w-0">
         <h2 id="outlook-h" className="mb-2 text-lg font-semibold">Spending outlook</h2>
         <TrendsPanel part="forecast" />
       </section>
-      <Disclosure title="More forecasts" subtitle="Cash to keep ready, likely price rises, expensive months">
+      <Disclosure title="More forecasts">
         <div className="grid min-w-0 gap-4 [&>figure]:p-0">
           <BufferAndShock invoices={state.invoices} currency={cur} />
           <RiseForecast />
@@ -51,7 +53,7 @@ export function OutlookView() {
         </div>
       </Disclosure>
       <DeductiblePanel />
-        <Detail title="Vendor price changes" subtitle="Latest vs usual charge">
+        <Detail title="Vendor price changes">
           {moved.length === 0 ? <p className="text-sm text-muted-foreground">No monitored vendor has moved beyond its normal range.</p> : (
             <>
               <div className="overflow-x-auto"><table className="num w-full text-sm">
@@ -73,7 +75,7 @@ export function OutlookView() {
           )}
         </Detail>
 
-        <Detail title="Where the money at stake sits" subtitle="Open findings by vendor">
+        <Detail title="Where the money at stake sits">
           {vendors.length === 0 ? <p className="text-sm text-muted-foreground">No open problems.</p> : (
             <>
             <Gauge parts={[...vendors.slice(0, 3).map((v) => ({ name: v.vendorName, amount: v.amount })), ...(vendors.length > 3 ? [{ name: "Others", amount: vendors.slice(3).reduce((a, v) => a.plus(v.amount), D(0)) }] : [])]} total={formatMoney(vendorTotal, cur)} />

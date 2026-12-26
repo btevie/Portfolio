@@ -3,6 +3,7 @@
  * tight; IndexedDB holds far more and is asked to be persistent. The mirror is only read to offer a restore when
  * localStorage has lost the data, so it can never overwrite newer data by itself.
  */
+import { todayISO } from "../calendar-date";
 import { reportMirror } from "./save-status";
 import { ensurePersistence, noteWriteFailure, refreshSoon } from "./storage-health";
 
@@ -74,7 +75,7 @@ export function mirrorSave(json: string): void {
   timer = setTimeout(() => {
     timer = null;
     writeNewest(json, mine).then(() => { primaryOk = true; report(); }, (e) => { noteWriteFailure(e); primaryOk = false; report(); }); // the mirror is a safety net, but a failed copy is shown, not hidden
-    void mirrorSnapshot(json, new Date().toISOString().slice(0, 10));
+    void mirrorSnapshot(json, todayISO());
     void import("../file-backup").then((m) => m.writeBackupFile(json)).catch(() => { /* best effort */ });
     if (!askedPersist) { askedPersist = true; void ensurePersistence().finally(() => refreshSoon()); } else refreshSoon();
   }, 600);

@@ -1,3 +1,6 @@
+import type { AppState } from "./types";
+import { isDuplicateCopy } from "./audit/history";
+import { owedBills } from "./data/selectors";
 import { balanceDue } from "./bill-ops";
 import { carriedOwed, plusCarried } from "./carried";
 import { addDaysISO } from "./calendar-date";
@@ -16,15 +19,16 @@ const fold = (line: string) => (line.length <= 73 ? line : line.match(/.{1,73}/g
  * An .ics calendar of invoice due dates, so reminders work in the phone's own calendar even when Overbill is closed.
  * Only unpaid invoices with a valid due date are included. `stamp` is injectable for tests.
  */
-export function dueDatesCalendar(invoices: Invoice[], flagged: Set<string>, stamp = new Date()): string {
+export function dueDatesCalendar(invoices: Invoice[], flagged: Set<string>, stamp = new Date(), decisions: AppState["decisions"] = {}): string {
   const carried = carriedOwed(invoices);
   const dtstamp = stamp.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  const events = invoices
-    .filter((i) => i.paymentStatus !== "paid" && !i.isCredit && parseISO(i.dueDate) !== null)
+  // One reminder per bill actually owed: a re-sent copy must not remind you to pay twice.
+  const events = owedBills(invoices, decisions).map((o) => o.bill)
+    .filter((i) => parseISO(i.dueDate) !== null)
     .flatMap((i) => {
       const start = day(i.dueDate);
       const end = day(addDaysISO(i.dueDate, 1)!);
-      const hold = flagged.has(i.id);
+      const hold = flagged.has(i.id) || invoices.some((o) => flagged.has(o.id) && isDuplicateCopy(o, i));
       return [
         "BEGIN:VEVENT",
         `UID:${uid(i.id)}@overbill.local`,

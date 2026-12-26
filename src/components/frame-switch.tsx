@@ -13,7 +13,7 @@ let appSeen = false;
 // Every page, words-only ones included: installed before anything makes a request.
 if (typeof window !== "undefined") installEgressFirewall();
 /** Pages with words only, which never show a saved bill: they skip the app and its download. */
-const WORDS_ONLY = new Set(["/", "/how-it-works", "/methodology", "/privacy", "/terms", "/help", "/pricing"]);
+const WORDS_ONLY = new Set(["/", "/methodology", "/privacy", "/terms", "/help", "/pricing", "/buy"]);
 
 export function FrameSwitch({ serverAuth, children }: { serverAuth: boolean; children: React.ReactNode }) {
   const path = usePathname();

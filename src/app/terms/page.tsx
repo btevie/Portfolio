@@ -2,12 +2,11 @@ import type { Metadata } from "next";
 import { publicPage } from "@/lib/seo";
 import Link from "next/link";
 import { PageShell, Section } from "@/components/site/page-shell";
+import { OPERATOR, operatorComplete } from "@/lib/operator";
 
 export const metadata: Metadata = { ...publicPage("/terms"), title: "Terms" };
 
-/** Who runs Overbill. Fill these in before launch: the page says it is a draft while any of them is empty. */
-const OPERATOR = { legalName: "", registrationNumber: "", registeredAddress: "", noticeAddress: "" };
-const draft = Object.values(OPERATOR).some((v) => !v.trim());
+const draft = !operatorComplete();
 const orBlank = (v: string) => v.trim() || "[to be confirmed]";
 
 export default function Terms() {
@@ -52,13 +51,12 @@ export default function Terms() {
         <p>4.8 You confirm that you have the rights, permissions and lawful basis needed to enter, process and store documents and personal information, including information about other people, in the Service.</p>
       </Section>
       <Section title="5. Plans, payment, refunds and cancellation">
-        <p>5.1 As of the effective date, no paid plan is offered unless checkout is enabled. References to Pro or Practice are previews until checkout is available, you complete an order and we provide a licence key or subscription confirmation.</p>
-        <p>5.2 <strong>Pro licence (EUR 29, one-time, when offered).</strong> A completed purchase grants you a personal, non-exclusive, non-transferable licence to use the Pro features. Licence keys are checked on your device and, once paid plans are on sale, again by our server when it builds a dispute pack. We do not use licence keys for telemetry. Keep your key secure. If you lose it, contact support@overbill.app with proof of purchase. Sharing, reselling or redistributing a key is not permitted.</p>
-        <p>5.3 <strong>Practice subscription (EUR 299 per year, when offered).</strong> Practice is intended for accounting practices, bookkeepers and administrative offices. Unless checkout says otherwise, the subscription renews annually. Cancel before renewal by writing to support@overbill.app, or through a billing portal if checkout provides one. Cancellation stops future renewals; access continues through the paid period unless applicable law requires otherwise. We will notify you of price changes before they take effect.</p>
-        <p>5.4 Prices are in EUR. Unless checkout states otherwise, prices exclude VAT, sales tax and similar taxes. Checkout will show the total payable, including applicable taxes, before you purchase.</p>
-        <p>5.5 <strong>Fourteen-day refund guarantee.</strong> You may request a full refund of your initial purchase within 14 calendar days by emailing support@overbill.app with your receipt. This guarantee is additional to statutory rights. If you request immediate access to digital content, statutory withdrawal rights may end when access begins where the law allows; that does not remove this contractual refund guarantee unless checkout expressly states otherwise and the law permits it.</p>
-        <p>5.6 Practice renewals are not refundable pro rata for a partial term unless required by law or stated at checkout. No contingency fee is charged: Overbill takes no percentage of a recovery, refund, credit or claimed saving.</p>
-        <p>5.7 Payments are handled by the merchant of record or payment processor identified at checkout. Its terms apply to payment processing. We do not store full payment-card details.</p>
+        <p>5.1 As of the effective date, no paid plan is offered unless checkout is enabled. References to Premium are previews until checkout is available, you complete an order and we provide a licence key.</p>
+        <p>5.2 <strong>Premium licence (EUR 29, one-time, when offered).</strong> A completed purchase grants you a personal, non-exclusive, non-transferable licence to use the Premium features. Licence keys are checked on your device and, once paid plans are on sale, again by our server when it builds a dispute pack. We do not use licence keys for telemetry. Keep your key secure. If you lose it, contact support@overbill.app with proof of purchase. Sharing, reselling or redistributing a key is not permitted.</p>
+        <p>5.3 Prices are in EUR. The price shown when you buy is the total you pay to us, including any tax. Your bank or payment service may charge its own fees.</p>
+        <p>5.4 <strong>Fourteen-day refund guarantee.</strong> You may request a full refund of your initial purchase within 14 calendar days by emailing support@overbill.app with your receipt. This guarantee is additional to statutory rights. If you request immediate access to digital content, statutory withdrawal rights may end when access begins where the law allows; that does not remove this contractual refund guarantee unless checkout expressly states otherwise and the law permits it.</p>
+        <p>5.5 No contingency fee is charged: Overbill takes no percentage of a recovery, refund, credit or claimed saving.</p>
+        <p>5.6 You pay by PayPal or bank transfer, as shown when you buy. PayPal’s or your bank’s own terms apply to the payment. We never see or store your card details.</p>
       </Section>
       <Section title="6. Ownership and acceptable use">
         <p>6.1 We or our licensors own the Service, software, interface, algorithms, design, trademarks and documentation. You retain ownership of documents and data you provide.</p>

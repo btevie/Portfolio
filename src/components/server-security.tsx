@@ -86,7 +86,7 @@ export function ServerSecurity() {
       )}
       {codes && (
         <div role="status" className="space-y-2 rounded-lg bg-muted p-3">
-          <p className="font-medium">Save your recovery codes now. Each works once, and they are not shown again.</p>
+          <p className="font-medium">Save these recovery codes now. Each works once and is shown only now.</p>
           <p className="font-mono text-xs leading-6">{codes.join("  ")}</p>
           <Button size="sm" onClick={() => downloadBlob(codes.join("\n") + "\n", "overbill-recovery-codes.txt", "text/plain")}>Download codes</Button>
         </div>

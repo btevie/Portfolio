@@ -15,7 +15,7 @@ describe("hidden findings on screen", () => {
     const fs = [F("trap-admin-l1", "unexpected_fee", "4.00"), F("estimate-e1-x", "unexpected_fee", "40.00"), F("line-l2", "arithmetic", "9.00"), F("eob-total-paid", "arithmetic", "7.00")];
     const html = renderToStaticMarkup(h(HiddenFindings, { invoiceId: "i1", summary: hiddenSummary(fs), currency: "EUR" }));
     expect(html).toContain('data-testid="hidden-findings"');
-    expect(html).toContain("4 hidden findings");
+    expect(html).toContain("4 findings");
     expect(html).toMatch(/T estimate-e1-x[\s\S]*T line-l2[\s\S]*T eob-total-paid/); // biggest first
     expect(html).toContain("vs. estimate");
     expect(html).toContain("Quantity or unit off");

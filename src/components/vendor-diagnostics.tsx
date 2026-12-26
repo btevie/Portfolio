@@ -19,7 +19,7 @@ export function VendorDiagnostics({ vendorId, vendorName, currency }: { vendorId
   const rate = (v: number) => `${currency} ${v < 1 ? v.toPrecision(3) : v.toFixed(2)}`;
   const link = "font-medium text-primary hover:underline";
   return (
-    <Disclosure title="Price diagnostics" subtitle="Step changes, price per unit and similar vendors. Estimates to ask about, not confirmed errors.">
+    <Disclosure title="Price diagnostics" subtitle="Estimates to query, not confirmed errors.">
       <div className="space-y-5 text-sm">
         <section>
           <h3 className="font-semibold">When the price level changed</h3>

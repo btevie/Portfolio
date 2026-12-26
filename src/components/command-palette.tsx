@@ -91,7 +91,7 @@ export function CommandPalette() {
       ? { id: "a-lock", label: "Lock the vault", hint: "Security", keywords: "lock now password privacy", icon: Lock, run: () => void import("@/components/lock-gate").then((m) => m.lockNow()).then((ok) => { if (!ok) notify({ message: "Not locked: your latest changes could not be saved yet. Try again in a moment.", tone: "bad" }); }) }
       : { id: "a-lock", label: "Lock the vault", hint: "Set a password first", keywords: "lock now password privacy encrypt", icon: Lock, run: go("/settings?tab=privacy") };
     const vendors: Item[] = state.vendors.map((v) => ({ id: `v-${v.id}`, label: `Go to ${v.name}`, hint: "Vendor", icon: Store, run: go(vendorHref(v.id)) }));
-    const bills = state.invoices.filter((i) => !i.isCredit);
+    const bills = state.invoices.filter((i) => !i.isCredit && !i.voided);
     const invoices: Item[] = bills.map((i) => ({ id: `i-${i.id}`, label: `${i.vendorName} ${i.number}`.trim(), hint: "Bill", icon: FileText, run: go(`/invoices/${i.id}`) }));
     const pay: Item[] = bills.filter((i) => i.paymentStatus !== "paid").map((i) => ({ id: `m-${i.id}`, label: `Mark paid: ${i.vendorName} ${i.number}`.trim(), hint: "Action", icon: CheckCheck, run: () => requestPaid(i.id) }));
     const cases: Item[] = state.recovery.filter((r) => r.status !== "dismissed").map((r) => ({ id: `c-${r.id}`, label: `Dispute: ${r.vendorName} ${r.title}`, hint: "Dispute", icon: PiggyBank, run: go(`/disputes?case=${encodeURIComponent(r.id)}`) }));
@@ -127,6 +127,7 @@ export function CommandPalette() {
     return [...found, { id: "s-bills", label: `Search bills for “${text}”`, icon: Search, run: () => { setSearch("invoices", text); router.push("/invoices"); } }];
   }, [items, q, router]);
 
+  const hits = shown.filter((i) => i.id !== "s-bills"); // the "search bills" fallback is always there, so it is not a match
   if (!open) return null;
   const pick = (i?: Item) => { if (!i) return; setOpen(false); i.run(); };
   return (
@@ -145,8 +146,9 @@ export function CommandPalette() {
             }}
             className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" />
         </div>
+        <p role="status" className="sr-only">{q.trim() ? `${hits.length} result${hits.length === 1 ? "" : "s"}` : ""}</p>
+        {hits.length === 0 && <p className="px-3 pt-4 pb-2 text-center text-sm text-muted-foreground">No matching commands</p>}
         <ul id="cmd-list" role="listbox" className="max-h-80 overflow-y-auto p-1.5">
-          {shown.length === 0 && <li className="px-3 py-6 text-center text-sm text-muted-foreground">Nothing matches that.</li>}
           {shown.map((i, n) => (
             <li key={i.id} id={`cmd-${n}`} role="option" aria-selected={n === at}>
               <button type="button" onMouseEnter={() => setAt(n)} onClick={() => pick(i)}

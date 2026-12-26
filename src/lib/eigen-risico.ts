@@ -20,7 +20,7 @@ export function eigenRisicoCharged(inv: Invoice): number {
   return inv.lineItems.filter((l) => ER_LINE.test(l.description)).reduce((t, l) => t.plus(D(l.total || 0)), D(0)).toNumber();
 }
 
-const isMedicalEur = (i: Invoice) => i.medical === true && i.currency === "EUR" && !i.isCredit;
+const isMedicalEur = (i: Invoice) => i.medical === true && i.currency === "EUR" && !i.isCredit && !i.voided;
 /** The same bill uploaded twice must not count twice. */
 const dedupe = (list: Invoice[]) => [...new Map(list.map((i) => [`${i.vendorName.toLowerCase()}|${i.number.toLowerCase()}`, i])).values()];
 

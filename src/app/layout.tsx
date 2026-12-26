@@ -29,7 +29,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined; // per-request CSP nonce set in proxy.ts (also makes pages render per request)
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning className={cn("h-full", "antialiased", "font-sans", body.variable, firaCode.variable)}>
+    <html data-scroll-behavior="smooth" lang="en" data-theme="light" suppressHydrationWarning className={cn("h-full", "antialiased", "font-sans", body.variable, firaCode.variable)}>
       <head suppressHydrationWarning>{/* Blocking on purpose: sets the theme before first paint. Same-origin file, nonce-checked by the CSP. */}{/* eslint-disable @next/next/no-sync-scripts */}
         <script nonce={nonce} src="/tt-init.js" suppressHydrationWarning />
         <script nonce={nonce} src="/theme-init.js" suppressHydrationWarning />{/* eslint-enable @next/next/no-sync-scripts */}</head>

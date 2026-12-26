@@ -34,8 +34,8 @@ describe("CSV number format", () => {
     const r = parseCsv(`${head}Rack;1;1.250;1.250;EUR;3.250,50\nSupport;1;2.000,50;2.000,50;;`, "EUR");
     expect(r.lines.map((l) => l.total)).toEqual(["1250", "2000.50"]);
   });
-  it("leaves three decimals alone when nothing says otherwise", () => {
-    expect(parseCsv(`${head}Power;1;1.250;1.250;EUR;1.250`, "EUR").lines[0].unitPrice).toBe("1.250");
+  it("reads a bare dot group as thousands when nothing says the file writes figures the US way", () => {
+    expect(parseCsv(`${head}Power;1;1.250;1.250;EUR;1.250`, "EUR").lines[0].unitPrice).toBe("1250");
   });
 });
 

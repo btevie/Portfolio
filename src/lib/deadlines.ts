@@ -13,7 +13,7 @@ const DAY = 86_400_000;
 const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** Dates derived only from data the user entered: unpaid invoices with open findings, contract notice dates, and follow-ups on disputes. */
-export function upcomingDeadlines(state: AppState, audits: Audits, now = Date.now(), subs: Sub[] = []): Deadline[] {
+export function upcomingDeadlines(state: AppState, audits: Audits, now = Date.now(), subs: Sub[] = [], covers: Record<string, string> = {}): Deadline[] {
   const out: Deadline[] = [];
   const notify = (vendorId: string) => state.vendors.find((v) => v.id === vendorId)?.monitoring.notify !== false;
   for (const i of state.invoices) {
@@ -32,6 +32,11 @@ export function upcomingDeadlines(state: AppState, audits: Audits, now = Date.no
     if (s.mark === "cancelled" || s.lapsed) continue;
     if (s.trialEnds && parseISO(s.trialEnds) !== null) out.push({ uid: `trial-${s.key}-${s.trialEnds}`, date: s.trialEnds, title: `Trial ends: ${s.name}`, note: "Cancel before today if you don't want to be charged." });
     if (s.mark === "cancel" && parseISO(s.cutoffDate) !== null) out.push({ uid: `cancel-${s.key}-${s.cutoffDate}`, date: s.cutoffDate, title: `Last day to cancel: ${s.name}`, note: `Next charge ${s.nextDate}.` });
+  }
+  for (const s of subs) if (s.paused && s.mark !== "cancelled") out.push({ uid: `resume-${s.key}-${s.paused}`, date: s.paused, title: `Pause ends: ${s.name}`, note: "Charges start again. Cancel or extend the pause first if you want." });
+  for (const i of state.invoices) {
+    const end = covers[i.id];
+    if (end && parseISO(end) !== null && !isSimulated(i)) out.push({ uid: `cover-${i.id}-${end}`, date: end, title: `Return or warranty ends: ${i.vendorName}`, note: "The date you set for this bill. Report any problem before it." });
   }
   const wait = state.settings.reminders.replyAfterDays;
   for (const c of state.recovery) {

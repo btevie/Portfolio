@@ -45,7 +45,6 @@ export function ForensicsHome() {
     <section aria-labelledby="forensics-h" className="grid min-w-0 items-start gap-4 lg:grid-cols-2" data-testid="bill-forensics">
       <Card className="min-w-0 p-4 sm:p-5">
         <h2 id="forensics-h" className="flex items-center gap-2 text-lg font-semibold"><History className="size-5 text-muted-foreground" aria-hidden />Same mistake, earlier bills</h2>
-        <p className="mt-1 text-xs text-muted-foreground">When a wrong rate or an unwanted fee shows up, Overbill scans every earlier bill from that vendor for the same line.</p>
         {fx.lookbacks.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No recurring overcharge found across your bills.</p> : (
           <ul className="mt-3 divide-y divide-line">
             {fx.lookbacks.slice(0, 4).map((l) => {

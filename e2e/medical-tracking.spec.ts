@@ -153,16 +153,14 @@ test("medical bill: statement lines, plan year questions and visit grouping", as
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
-test("local AI helper: says it is not needed, explains Ollama in plain words, and a failed check is calm", async ({ page }) => {
+test("local AI helper: explains Ollama in plain words, and a failed check is calm", async ({ page }) => {
   await page.goto("/demo");
   await expect(page).toHaveURL(/\/dashboard/);
   await page.goto("/settings");
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Checks" }).click();
   const help = page.getByTestId("local-ai-help");
   await help.scrollIntoViewIfNeeded();
-  await expect(help).toContainText(/You don.t need this/);
-  await expect(help).toContainText("Photos and scans, read on your device");
-  await help.getByText(/I.d still like to try it/).click();
+  await help.getByText("Set it up").click();
   await expect(help).toContainText("a free program called Ollama");
   await expect(help.getByLabel("Copy: download the AI model")).toBeVisible();
   await help.getByRole("button", { name: /Check that it.s ready/ }).click();

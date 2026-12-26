@@ -12,6 +12,6 @@ describe("todoGroup", () => {
 
 describe("copy", () => {
   it("never promises a simulated example for an unreadable file", () => {
-    for (const page of ["help", "how-it-works"]) expect(readFileSync(`src/app/${page}/page.tsx`, "utf8")).not.toMatch(/simulated/i);
+    for (const file of ["app/help/page.tsx", "components/landing/hero.tsx"]) expect(readFileSync(`src/${file}`, "utf8")).not.toMatch(/simulated/i);
   });
 });

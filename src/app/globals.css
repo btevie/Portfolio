@@ -214,6 +214,7 @@
   body { @apply bg-background text-foreground font-sans antialiased; padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color: transparent; }
   html { -webkit-text-size-adjust: 100%; }
   html, body { overscroll-behavior-y: none; }
+  html { scroll-behavior: smooth; }
   html { scrollbar-gutter: stable; } /* modals lock scroll; keep the gutter so the page does not jump sideways */
   /* iOS Safari zooms the page when a field under 16px gets focus. Keep every text field at 16px on phones and tablets. */
   @media (max-width: 767px) { input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, select { font-size: 16px !important; } }
@@ -522,7 +523,8 @@ body { line-height: 1.6; }
 :is(div, p):is(.rounded-full):is(.px-2, .px-3):not(.size-2) { padding-inline: 1rem; padding-block: 0.5rem; }
 :is(div, p, li, section, details):is(.rounded-lg, .rounded-md):is(.px-2, .px-3, .px-4) { padding-inline: 1rem; }
 :is(div, p, li, section, details):is(.rounded-lg, .rounded-md):is(.py-1, .py-1\.5, .py-2) { padding-block: 0.75rem; }
-button:not([data-slot="button"]).rounded-full:is(.px-2, .px-3) { padding-inline: 1rem; }
+/* Hand-rolled pill buttons and links get the same breathing room as the shared Button; tabs keep their own. */
+:is(button, a, summary):not([data-slot="button"]):not([role="tab"]).rounded-full:is(.px-2, .px-2\.5, .px-3, .px-3\.5, .px-4) { padding-inline: 1.25rem; }
 button:not([data-slot="button"]).rounded-full:is(.py-1, .py-1\.5) { padding-block: 0.5rem; }
 
 /* ---- Ledger paper, safe margins and one motion grammar (visual-identity pass) ---- */
@@ -771,3 +773,28 @@ img[src*="owl"], svg[aria-label*="owl" i] { animation: kawaii-bob 4.5s ease-in-o
 :root[data-theme="light"] :is([data-slot="card"], section.rounded-3xl, section.rounded-2xl.bg-card, section.rounded-xl.bg-card, details.rounded-xl.bg-card) { box-shadow: none; border-color: transparent; border-radius: 1rem; }
 :root[data-theme="light"] :is(.bg-selected, .\!bg-selected).text-background, :root[data-theme="light"] .\!bg-selected.\!text-background { color: var(--btn-ink) !important; }
 span.num.break-words { white-space: normal; }
+
+/* The home page picture melting away. Solid page colour along the very bottom, then an eased climb to nothing. */
+.hero-mist {
+  height: 9rem;
+  transform-origin: bottom;
+  background: linear-gradient(to top,
+    var(--background) 0%, var(--background) 30%,
+    color-mix(in srgb, var(--background) 92%, transparent) 40%,
+    color-mix(in srgb, var(--background) 74%, transparent) 52%,
+    color-mix(in srgb, var(--background) 50%, transparent) 64%,
+    color-mix(in srgb, var(--background) 27%, transparent) 76%,
+    color-mix(in srgb, var(--background) 10%, transparent) 88%,
+    transparent 100%);
+}
+/* Where the browser can tie an animation to the scroll, the mist grows from nothing. Elsewhere it stays a low, still band. */
+@supports (animation-timeline: scroll()) {
+  .hero-mist {
+    height: 80%;
+    animation: hero-mist-grow linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 360px;
+    will-change: transform;
+  }
+}
+@keyframes hero-mist-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }

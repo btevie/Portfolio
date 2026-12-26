@@ -40,7 +40,7 @@ export default function ErrorPage({ reset, error, retry }: { error: Error & { di
   return (
     <div role="alert" className="mx-auto max-w-lg px-6 py-20 text-center">
       <h1 className="text-2xl font-semibold">Something went wrong</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Overbill hit an unexpected error. Your bills are most likely still saved in this browser. Try again first. If it keeps happening, download a copy before you reset anything.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Your bills are most likely still saved. Try again. If it persists, download a backup before resetting.</p>
       {error?.digest && <p className="mt-2 text-xs text-muted-foreground">Reference: <code className="select-all">{error.digest}</code></p>}
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         <button type="button" onClick={() => (retry ?? reset)()} className={`${btn} !border-transparent !bg-primary text-primary-foreground`}>Try again</button>
@@ -49,7 +49,7 @@ export default function ErrorPage({ reset, error, retry }: { error: Error & { di
       </div>
       {confirm && (
         <div className="mt-4 rounded-xl border border-bad-line p-4 text-sm">
-          <p>Resetting removes the current saved data from this browser and opens the sample bills. Download a backup first if you have not.</p>
+          <p>Reset deletes your saved data and loads sample bills. Back up first.</p>
           <div className="mt-3 flex flex-wrap justify-center gap-3">
             <button type="button" onClick={() => setConfirm(false)} className={btn}>Cancel</button>
             <button type="button" onClick={() => { safeReset(); window.location.reload(); }} className={`${btn} text-bad`}>Yes, reset</button>

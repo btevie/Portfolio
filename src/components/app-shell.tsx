@@ -63,7 +63,7 @@ const ICONS = { home: CuteHome, bills: CuteBills, todo: ListChecks, outlook: Cut
 const NAV = SIDEBAR.map(({ id, also }) => ({ id, href: route(id).href, label: route(id).label, icon: ICONS[id], match: [route(id).href, ...also] as string[] }));
 const navItem = (id: (typeof SIDEBAR)[number]["id"]) => NAV.find((n) => n.id === id)!;
 
-const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/methodology", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing"]);
+const PUBLIC_PATHS = new Set(["/", "/log-in", "/sign-up", "/methodology", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing", "/buy"]);
 function Brand() {
   const { collapsed } = useSidebar();
   return (
@@ -217,7 +217,7 @@ export function AppShell({ children, serverAuth = false }: { children: React.Rea
           <TopBar locked={lockNeeded} />
           {/* Mobile header, the same on every screen: menu, greeting, bell, profile. */}
           <div data-no-print className="sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center justify-between gap-3 bg-background px-5 pt-[env(safe-area-inset-top)] lg:hidden">
-            <div className="flex min-w-0 items-center gap-2"><HomeMenu /><Link href="/dashboard" aria-label="Overbill home" className="grid size-11 shrink-0 place-items-center"><Mark className="size-9" /></Link><Greeting short className="min-w-0 text-sm" /></div>
+            <div className="flex min-w-0 items-center gap-2"><HomeMenu /><Link href="/dashboard" aria-label="Overbill home" className="grid size-11 shrink-0 place-items-center max-[399px]:hidden"><Mark className="size-9" /></Link><Greeting short className="min-w-0 text-sm" /></div>
             <div className="flex shrink-0 items-center gap-2">{!lockNeeded && <button type="button" aria-label="Search" onClick={() => openPalette()} className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-card"><Search className="size-5" aria-hidden /></button>}{path !== "/dashboard" && <PrivacyToggle className="size-10 bg-card" />}{!lockNeeded && <NotificationBell className="size-10 bg-card" />}<UserMenu size={40} /></div>
           </div>
 

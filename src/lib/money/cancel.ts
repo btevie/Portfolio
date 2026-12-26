@@ -82,7 +82,7 @@ export function zombieCharges(cancels: Cancellation[], invoices: Invoice[], manu
       if (gone.has(id) || parseISO(date) === null || date <= effective || !isValidDecimal(amount) || D(amount).lte(0)) return;
       out.push({ cancellationId: c.id, chargeId: id, name: name || c.name, date, amount: str2(D(amount)), currency: cur, daysAfter: daysBetween(parseISO(effective)!, parseISO(date)!), source });
     };
-    for (const i of invoices) if (!i.isCredit && i.extraction !== "mock" && ((c.vendorId && i.vendorId === c.vendorId) || sameVendor(i.vendorName, c.name))) hit(i.id, i.date, i.total, i.currency, "bill", i.vendorName);
+    for (const i of invoices) if (!i.isCredit && !i.voided && i.extraction !== "mock" && ((c.vendorId && i.vendorId === c.vendorId) || sameVendor(i.vendorName, c.name))) hit(i.id, i.date, i.total, i.currency, "bill", i.vendorName);
     for (const m of manual) if (sameVendor(m.merchant, c.name)) hit(m.id, m.date, m.amount, m.currency, "manual", m.merchant);
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));

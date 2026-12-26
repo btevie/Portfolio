@@ -83,7 +83,6 @@ function BillHealth({ clear, review, overdue, stake, split, others, onReview }: 
         {flagged > 0
           ? <TriageButton className="btn-pulse h-10 flex-1 pointer-coarse:h-11" fallback={<button type="button" onClick={onReview} className="min-h-10 flex-1 cursor-pointer rounded-full bg-selected px-4 text-sm font-semibold whitespace-nowrap pointer-coarse:min-h-11 text-background outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.98]">Review {flagged} flagged {flagged === 1 ? "bill" : "bills"}</button>} />
           : <LinkButton href="/invoices/new" variant="primary" className="w-full">Check a new bill</LinkButton>}
-        <p className="w-full text-xs text-muted-foreground">Our checks are not a guarantee.</p>
       </div>
     </section>
   );
@@ -178,7 +177,7 @@ export function InvoiceList() {
   const min = normalizeAmountInput(minText);
   const minCur = `${sp.get("cur") || state.settings.currency}`;
   const printing = usePrinting();
-  const pageSize = 12;
+  const pageSize = 8;
   const requestedPage = Math.max(1, Math.floor(Number(sp.get("page") ?? 1)) || 1); // a fractional page would slice from the middle of a page
 
   // Filters and sorting live in the URL; search text stays in memory, and tags and categories appear only as refs (URLs end up in history).

@@ -7,7 +7,7 @@ import { Disclosure } from "@/components/ui";
 export function BillsExtras() {
   return (
     <div className="mt-4 mb-4 grid min-w-0 gap-3">
-      <Disclosure title="Audit health and insights" subtitle="How well your checks are doing, renewal radar, pattern cards">
+      <Disclosure title="Audit health and insights">
         <div className="grid min-w-0 gap-3 px-0 pt-1 pb-0 sm:gap-4 sm:px-5 sm:pb-4"><AuditHealthCard /><div className="divide-y divide-line overflow-hidden rounded-xl border border-line [&_section]:rounded-none [&_section]:bg-transparent"><DashboardInsights /></div></div>
       </Disclosure>
     </div>

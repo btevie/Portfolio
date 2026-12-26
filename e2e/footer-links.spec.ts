@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const LINKS = [["How it works", "/how-it-works"], ["Pricing", "/pricing"], ["Help", "/help"], ["Your data", "/data"], ["Privacy", "/privacy"], ["Terms", "/terms"]] as const;
+const LINKS = [["Help", "/help"], ["Your data", "/data"], ["Privacy", "/privacy"], ["Terms", "/terms"]] as const;
 
 test("every home page footer and header link opens its page", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -9,8 +9,9 @@ test("every home page footer and header link opens its page", async ({ page }) =
     await page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    if (path.includes("#")) await expect(page.getByRole("heading", { name })).toBeInViewport();
   }
-  for (const [name, path] of [["How it works", "/how-it-works"], ["Pricing", "/pricing"], ["Privacy", "/privacy"], ["Log in", "/log-in"], ["Sign up", "/sign-up"], ["See how it works", "/how-it-works"]] as const) {
+  for (const [name, path] of [["Pricing", "/#pricing"], ["Log in", "/log-in"], ["Sign up", "/sign-up"]] as const) {
     await page.goto("/");
     await page.locator(`a[href="${path}"]:visible`, { hasText: name }).first().click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));

@@ -92,7 +92,7 @@ export function PayRun() {
   const [marked, setMarked] = useState<string[]>([]); // bills marked paid on this visit; counted from state, so Undo lowers it
   const positions = useMemo(() => ledger(state), [state]);
   const { ready, hold } = useMemo(() => {
-    const unpaid = state.invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !isSimulated(i)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    const unpaid = state.invoices.filter((i) => i.paymentStatus !== "paid" && !i.isCredit && !i.voided && !isSimulated(i)).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
     const drifts = remittanceScan(unpaid, state.vendors, state.ap);
     const rails = scanRails(state.invoices, state.vendors, { baselines: state.ap?.payeeBaselines, forensic: state.forensic, only: (i) => i.paymentStatus !== "paid" });
     const disputed = disputedBillIds(state.recovery);
@@ -127,7 +127,7 @@ export function PayRun() {
 
   function exportCalendar() {
     const flagged = new Set(hold.map((r) => r.invoice.id));
-    const blob = new Blob([dueDatesCalendar([...ready, ...hold].map((r) => r.invoice), flagged)], { type: "text/calendar" });
+    const blob = new Blob([dueDatesCalendar([...ready, ...hold].map((r) => r.invoice), flagged, new Date(), state.decisions)], { type: "text/calendar" });
     downloadBlob(blob, "overbill-due-dates.ics");
   }
 
@@ -201,7 +201,6 @@ export function PayRun() {
     <div className="mx-auto max-w-3xl lg:max-w-none">
       <header className="mb-4 sm:mb-6">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Bills to pay</h1>
-        <p className="mt-1 text-sm text-muted-foreground">What you can pay now, and what to wait on.</p>
         <div className="mt-1 flex flex-wrap gap-x-5 text-sm">{business && <Link href="/payments" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Check a bank statement for double payments</Link>}{business && <Link href="/close" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline">Month-end close checklist</Link>}
         <button type="button" onClick={exportCalendar} className="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary hover:underline">Add due dates to your calendar (.ics)</button></div>
       </header>
@@ -224,7 +223,7 @@ export function PayRun() {
             <h2 id="hold-h" className="flex items-center gap-2 text-sm font-semibold"><PauseCircle className="size-4 text-warn" aria-hidden />Don’t pay yet</h2>
             <button type="button" onClick={exportHold} className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-medium text-primary hover:underline sm:min-h-9"><Download className="size-3.5" aria-hidden />Hold list (CSV)</button>
           </div>
-          <ul className="space-y-4">
+          <ul className="grid gap-3 xl:grid-cols-2">
             {hold.map(({ invoice: i, open, exposure, wait, drift, timing, disputed }, k) => {
               const due = dueText(i.dueDate);
               return (
@@ -274,7 +273,6 @@ export function PayRun() {
       {watch.length > 0 && (
         <details className="mt-4 rounded-xl bg-card px-4 ring-1 ring-line" data-testid="recurring-watch">
           <summary className="min-h-12 cursor-pointer content-center text-sm font-semibold">Recurring bills to double-check ({watch.length})</summary>
-          <p className="mb-2 text-xs text-muted-foreground">Worked out from each vendor’s own bill dates and totals. These are prompts to look, not proof of a problem.</p>
           <ul className="space-y-4 pb-3">
             {watch.map((s) => (
               <li key={`${s.vendorId}-${s.currency}-${s.kind}`} className="rounded-lg bg-muted/60 px-4 py-3">

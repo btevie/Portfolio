@@ -42,7 +42,7 @@ function withCredit(text: string, parse: (t: string) => ExtractedInvoice, about 
 }
 
 /** Text read by OCR can have a wrong digit or letter, so every field must be confirmed by the person before it is audited. */
-const confirmAll = (e: ExtractedInvoice): ExtractedInvoice => ({ ...applyArithmeticRepair(e), lowConfidence: [...new Set([...(e.lowConfidence ?? []), "vendorName", "number", "date", "dueDate", "total"])] as ExtractedInvoice["lowConfidence"] });
+const confirmAll = (e: ExtractedInvoice): ExtractedInvoice => ({ ...applyArithmeticRepair(e), lowConfidence: [...new Set([...(e.lowConfidence ?? []), "vendorName", "number", "date", "dueDate", "total", "currency"])] as ExtractedInvoice["lowConfidence"] });
 const IMAGE = /\.(png|jpe?g|webp)$/i;
 
 /**

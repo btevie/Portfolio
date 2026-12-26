@@ -133,12 +133,10 @@ export function Todo() {
           <h1 className="font-heading text-2xl font-semibold tracking-tight">To do</h1>
           {all.length > 0 && <span className={cn(TAG, "bg-muted")}><span className="num mr-1">{all.length}</span>{all.length === 1 ? "item" : "items"}</span>}
         </header>
-        {all.length > 0 && <p className="px-4 pt-1 text-xs text-muted-foreground sm:px-5">Amounts are not confirmed.</p>}
         {all.length > 0 && <DayStrip all={all} day={day} onPick={(d) => { setDay(d); setPage(0); }} />}
-        <div className="flex gap-2 border-b border-line px-4 py-3 sm:px-5">
-          {all.length > 0 && <FilterMenu groups={GROUPS.filter((g) => all.some((a) => todoGroup(a) === g.key))} picked={picked} onToggle={(g) => { setPicked((p) => (p.includes(g) ? p.filter((x) => x !== g) : [...p, g])); setPage(0); }} />}
-          <Link href="/invoices/new" className={cn(barButton, "bg-accent text-accent-foreground hover:brightness-95")}><ScanLine className="size-4" aria-hidden />Check a bill</Link>
-        </div>
+        {all.length > 0 && <div className="flex gap-2 border-b border-line px-4 py-3 sm:px-5">
+          <FilterMenu groups={GROUPS.filter((g) => all.some((a) => todoGroup(a) === g.key))} picked={picked} onToggle={(g) => { setPicked((p) => (p.includes(g) ? p.filter((x) => x !== g) : [...p, g])); setPage(0); }} />
+        </div>}
         {all.length === 0 ? (
           <EmptyState icon={CheckCircle2} title="Nothing needs you right now" action={<ContinueFromData ctx={{ skip: ["/todo"] }} bare />}>Our checks are not a guarantee.</EmptyState>
         ) : ordered.length === 0 ? (
@@ -164,7 +162,6 @@ export function Todo() {
       </Card>
       <p className="flex justify-center gap-6 text-sm font-medium text-primary">
         <Link href="/pay-run" className="inline-flex min-h-11 items-center hover:underline">Bills to pay</Link>
-        <Link href="/disputes" className="inline-flex min-h-11 items-center hover:underline">Disputes</Link>
       </p>
       <HomeReminders />
       <SnoozedList />

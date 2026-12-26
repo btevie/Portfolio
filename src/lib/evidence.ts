@@ -43,7 +43,7 @@ export function extractionInfo(inv: Pick<Invoice, "extraction" | "source">): Ext
     default:
       return inv.source === "demo"
         ? { kind: "sample", short: "sample data", label: "Fictional sample data",
-          detail: "This invoice ships with Overbill as an example. It is not a real bill.", fromYourDocument: false }
+          detail: "An example that comes with Overbill, not a real bill.", fromYourDocument: false }
         : { kind: "unknown", short: "source not recorded", label: "Source of these figures was not recorded",
           detail: "This invoice was saved before Overbill recorded how figures were read. Check every figure against the original bill.", fromYourDocument: true };
   }

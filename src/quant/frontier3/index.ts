@@ -14,7 +14,7 @@ import { solveStackelberg, type Game } from "./stackelbergDispute";
 import { fitPair, fitVine } from "./tailCopula";
 
 const MAX_ROWS = 60, MAX_COLS = 30, MAX_NODES = 120, MAX_EVENTS = 500, WINDOW = 3, DAY = 86_400_000;
-export const usable = (all: Invoice[], currency: string) => all.filter((i) => !i.isCredit && !isSimulated(i) && i.currency === currency);
+export const usable = (all: Invoice[], currency: string) => all.filter((i) => !i.isCredit && !i.voided && !isSimulated(i) && i.currency === currency);
 const oldest = (a: Invoice, b: Invoice) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt;
 const sum = (v: number[]) => neumaierSum(v);
 const kindCents = (i: Invoice, kind: "item" | "fee") => sum(i.lineItems.filter((l) => l.kind === kind).map((l) => toCents(l.total)));

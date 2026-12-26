@@ -25,7 +25,7 @@ export function AccountingExport({ period, hasBills }: { period: string; hasBill
   };
   return (
     <Card data-testid="accounting-export">
-      <SectionHeader title="Export for your accounting software" description="Xero and QuickBooks Online bill imports, and double-entry journal rows. Amounts are exact; a bill that does not add up shows its difference on a labelled row." />
+      <SectionHeader title="Export for your accounting software" description="Xero and QuickBooks Online imports and journal rows. Any mismatch appears on its own row." />
       <div className="space-y-3 px-4 pb-4 sm:px-6">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />All months (otherwise only {period})</label>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -40,9 +40,9 @@ export function AccountingExport({ period, hasBills }: { period: string; hasBill
           <Button disabled={!hasBills} onClick={() => run("overbill-quickbooks-bills.csv", () => quickbooksBillsCsv(state, opts))}>QuickBooks bills (CSV)</Button>
           <Button disabled={!hasBills} onClick={() => run("overbill-journal.csv", () => journalCsv(state, opts))}>Journal rows (CSV)</Button>
         </div>
-        {!hasBills && <p className="text-xs text-muted-foreground">Add your own bills first: the sample data is not exported.</p>}
+        {!hasBills && <p className="text-xs text-muted-foreground">Add your own bills first. Sample data is not exported.</p>}
         {msg && <p role="status" className="text-sm">{msg}</p>}
-        <p className="text-xs text-muted-foreground">Check one imported bill against the original before importing a whole file. Tax types and account codes must exist in your accounting software. For a printable summary with names and numbers hidden, use the year-end pack on the Data page.</p>
+        <p className="text-xs text-muted-foreground">Test one bill before importing the whole file. Tax types and account codes must already exist in your software.</p>
       </div>
     </Card>
   );

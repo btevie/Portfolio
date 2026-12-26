@@ -13,7 +13,7 @@ export const isValidIbanMod97 = isValidIban;
 
 export function extractIbans(inv: Invoice): string[] {
   // "PO12 STANDARD SUPPORT" starts like an account number but names no country that issues them: ordinary text.
-  return findIbans([inv.number, ...inv.lineItems.map((l) => l.description)].join(" \n ")).filter(isKnownIbanCountry);
+  return [...new Set(findIbans([inv.number, inv.payDetails?.iban ?? "", ...inv.lineItems.map((l) => l.description)].join(" \n ")).filter(isKnownIbanCountry))];
 }
 
 /** A payment reference or bill-slip number whose check digits do not hold: paid as printed, it may not be matched to the bill, or may go astray. */

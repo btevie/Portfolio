@@ -210,7 +210,6 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
         {token && server?.enabled ? (
           <form onSubmit={submitConfirm} className="w-full max-w-sm space-y-3 rounded-2xl border bg-card p-6" data-testid="confirm-form">
             <h1 className="text-xl font-semibold">Confirm your account</h1>
-            <p className="text-sm text-muted-foreground">Enter the password you chose when you signed up.</p>
             <label htmlFor="confirm-password" className="sr-only">Password</label>
             <input id="confirm-password" type="password" autoFocus autoComplete="current-password" maxLength={128} value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} className="h-12 w-full rounded-xl border bg-background px-3 text-base" />
             {error && <p role="alert" className="text-sm text-bad">{error}</p>}
@@ -244,7 +243,7 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
           </form>
         ) : <CleanMinimalSignIn
           mode={mode}
-          title={up ? "Sign up now. It’s free!" : "Welcome back"}
+          title={up ? "Create your account" : "Log in"}
           subtitle={up && server?.enabled ? "Save your own bills and come back to them." : undefined}
           notice={notice}
           fields={[
@@ -278,7 +277,6 @@ export function AuthForm({ mode }: { mode: "log-in" | "sign-up" }) {
         />}
       </main>
       <Modal open={ask} onClose={() => setAsk(false)} title="Start with sample data?">
-        <p className="text-sm text-muted-foreground">Sample data is a set of fictional vendors and invoices so you can look around first. You can load it or clear it any time from your profile menu.</p>
         <div className="mt-5 grid gap-2 sm:flex sm:justify-end">
           <Button onClick={() => { actions.removeSample(); router.push("/dashboard"); }}>Start empty</Button>
           <Button variant="primary" onClick={() => router.push("/dashboard")}>Use sample data</Button>

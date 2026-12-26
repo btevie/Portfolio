@@ -2,8 +2,9 @@
 import { QueueTabs } from "@/components/queue-tabs";
 import Link from "next/link";
 import { isTypingTarget } from "@/lib/keys";
+import { newId } from "@/lib/ids";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Inbox } from "lucide-react";
+import { Inbox, Plus, Trash2 } from "lucide-react";
 import { D, formatMoney, isValidDecimal, str2, sum } from "@/lib/audit/money";
 import { DAY, parseISO } from "@/lib/audit/normalize";
 import { useAudited } from "@/lib/data/hooks";
@@ -58,7 +59,7 @@ export function TriageView() {
 
   return (
     <>
-      <PageHeader title="Prioritise" />
+      <PageHeader title="One at a time" />
       <QueueTabs current="/triage" />
       <p role="status" className="mb-3 min-h-11 text-sm">{last && <>{last.text}. <button type="button" className="min-h-11 font-semibold text-primary hover:underline" onClick={() => { actions.setTriage(last.id, null); setLast(null); }}>Undo</button></>}</p>
       {!inv ? <Card><EmptyState icon={Inbox} title={total ? `All ${total} decided or snoozed` : "Nothing to decide"} action={<div className="flex w-full flex-col items-center gap-3"><LinkButton href="/pay-run">Go to Pay run</LinkButton><ContinueFromData ctx={{ skip: ["/triage", "/pay-run"] }} bare /></div>}>Nothing is waiting for a decision.</EmptyState></Card> : (
@@ -89,16 +90,30 @@ export function TriageView() {
 }
 
 function EditForm({ inv, onDone }: { inv: Invoice; onDone: () => void }) {
-  const [v, setV] = useState({ number: inv.number, date: inv.date, dueDate: inv.dueDate, subtotal: inv.subtotal, taxAmount: inv.taxAmount, total: inv.total });
+  const [v, setV] = useState({ number: inv.number, date: inv.date, dueDate: inv.dueDate, subtotal: inv.subtotal, taxAmount: inv.taxAmount, total: inv.total, discounts: inv.discounts, fees: inv.fees });
   const [lines, setLines] = useState(inv.lineItems);
   const num = (s: string) => isValidDecimal(s) && !s.trim().startsWith("-");
-  const valid = !!v.number.trim() && parseISO(v.date) !== null && parseISO(v.dueDate) !== null && [v.subtotal, v.taxAmount, v.total, ...lines.flatMap((l) => [l.quantity, l.unitPrice, l.total])].every(num);
-  const LABEL = { number: "Invoice number", date: "Invoice date", dueDate: "Due date", subtotal: "Subtotal", taxAmount: "Tax", total: "Total" } as const;
+  const valid = !!v.number.trim() && parseISO(v.date) !== null && parseISO(v.dueDate) !== null && lines.every((l) => l.description.trim()) && [v.subtotal, v.taxAmount, v.total, v.discounts, v.fees, ...lines.flatMap((l) => [l.quantity, l.unitPrice, l.total])].every(num);
+  const LABEL = { number: "Invoice number", date: "Invoice date", dueDate: "Due date", subtotal: "Subtotal", discounts: "Discounts", fees: "Fees", taxAmount: "Tax", total: "Total" } as const;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (!valid) return; actions.updateInvoice(inv.id, { ...v, lineItems: lines }); onDone(); }} className="space-y-3">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{(Object.keys(LABEL) as (keyof typeof LABEL)[]).map((k) => <Field key={k} label={LABEL[k]} htmlFor={`ed-${k}`}><input id={`ed-${k}`} type={k === "date" || k === "dueDate" ? "date" : "text"} maxLength={100} className={fieldClass} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></Field>)}</div>
-      {lines.map((l, i) => <fieldset key={l.id} className="grid grid-cols-3 gap-2"><legend className="mb-1 text-sm font-medium">{l.description}</legend>{(["quantity", "unitPrice", "total"] as const).map((k) => <input key={k} aria-label={`${l.description} ${k}`} inputMode="decimal" className={fieldClass} value={l[k]} onChange={(e) => setLines(lines.map((x, n) => (n === i ? { ...x, [k]: e.target.value } : x)))} />)}</fieldset>)}
-      <p className="num text-xs text-muted-foreground">Item lines add up to {str2(sum(lines.filter((l) => l.kind === "item" && num(l.total)).map((l) => D(l.total))))}.</p>
+      {lines.map((l, i) => {
+        const name = l.description.trim() || `Line ${i + 1}`;
+        const set = (patch: Partial<typeof l>) => setLines(lines.map((x, n) => (n === i ? { ...x, ...patch } : x)));
+        return (
+          <fieldset key={l.id} className="space-y-2"><legend className="sr-only">{name}</legend>
+            <div className="flex items-center gap-2">
+              <input aria-label={`${name} description`} placeholder="Description" maxLength={300} className={fieldClass} value={l.description} onChange={(e) => set({ description: e.target.value })} />
+              <select aria-label={`${name} type`} className={`${fieldClass} w-auto!`} value={l.kind} onChange={(e) => set({ kind: e.target.value as typeof l.kind })}><option value="item">Item</option><option value="fee">Fee</option></select>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Remove ${name}`} onClick={() => setLines(lines.filter((x) => x.id !== l.id))}><Trash2 className="size-4" aria-hidden /></Button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">{(["quantity", "unitPrice", "total"] as const).map((k) => <input key={k} aria-label={`${name} ${k}`} placeholder={{ quantity: "Quantity", unitPrice: "Unit price", total: "Total" }[k]} inputMode="decimal" className={fieldClass} value={l[k]} onChange={(e) => set({ [k]: e.target.value })} />)}</div>
+          </fieldset>
+        );
+      })}
+      <Button type="button" size="sm" onClick={() => setLines([...lines, { id: newId(), description: "", quantity: "1", unitPrice: "", total: "", kind: "item" }])}><Plus className="size-4" aria-hidden />Add line</Button>
+      <p className="num text-xs text-muted-foreground">Item lines add up to {str2(sum(lines.filter((l) => l.kind === "item" && num(l.total)).map((l) => D(l.total))))}, fee lines to {str2(sum(lines.filter((l) => l.kind === "fee" && num(l.total)).map((l) => D(l.total))))}.</p>
       <div className="flex justify-end gap-2"><Button type="button" onClick={onDone}>Cancel</Button><Button type="submit" variant="primary" disabled={!valid}>Save and re-check</Button></div>
     </form>
   );

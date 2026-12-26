@@ -21,9 +21,10 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/reconcile");
     await expect(page.getByRole("heading", { name: "Reconcile and guard" })).toBeVisible();
-    await expect(page.getByTestId("snapshot")).toContainText("0% platform fee");
+    await expect(page.getByTestId("snapshot")).toHaveCount(0); // nothing recovered yet, so no empty card
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     await page.goto("/disputes");
+    await page.getByRole("button", { name: "More", exact: true }).click();
     await expect(page.getByRole("link", { name: /Check quotes and statements/ })).toBeVisible();
   });
 }

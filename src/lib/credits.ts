@@ -6,8 +6,8 @@
  *  - "Issued" is not "received". Settled money is only what the user confirmed with a date and evidence.
  *  - History is append-only. A wrong entry is reversed with a reason; it is never edited or deleted.
  */
-import type { AppState, CreditEvent, CreditRecord, Invoice } from "./types";
-import { D, Decimal, formatMoney, isValidDecimal, str2 } from "./audit/money";
+import type { AppState, AuditFinding, CreditEvent, CreditRecord, Invoice } from "./types";
+import { D, Decimal, formatMoney, isValidDecimal, str2, sum } from "./audit/money";
 import { netOf } from "./audit/history";
 import type { BaselinePolicy } from "./audit/types";
 import { parseISO } from "./audit/normalize";
@@ -104,6 +104,31 @@ export function linkCandidates(state: Pick<AppState, "invoices">, credit: Invoic
   return state.invoices
     .filter((i) => !i.isCredit && i.vendorId === credit.vendorId && i.currency === credit.currency)
     .sort((a, b) => (parseISO(b.date) ?? 0) - (parseISO(a.date) ?? 0) || b.createdAt - a.createdAt);
+}
+
+/**
+ * The bill a credit note most likely belongs to, by amount: one you disputed for that sum, else one whose open findings come to it,
+ * else one with that total. Null when nothing matches or two bills match equally well: a suggestion is never a guess.
+ */
+export function suggestLink(state: Pick<AppState, "invoices" | "recovery">, credit: Invoice, findings: readonly Pick<AuditFinding, "invoiceId" | "amountAtRisk">[]): { invoice: Invoice; reason: string } | null {
+  const amount = D(credit.total).abs();
+  if (amount.isZero()) return null;
+  const is = (v: string) => isValidDecimal(v) && D(v).eq(amount);
+  const atRisk = (id: string) => {
+    const own = findings.filter((f) => f.invoiceId === id && isValidDecimal(f.amountAtRisk));
+    return own.some((f) => is(f.amountAtRisk)) || (own.length > 1 && is(sum(own.map((f) => D(f.amountAtRisk))).toString()));
+  };
+  const tiers: [string, (i: Invoice) => boolean][] = [
+    ["the amount you disputed on this bill", (i) => state.recovery.some((r) => r.invoiceId === i.id && r.currency === credit.currency && r.status !== "dismissed" && r.status !== "recovered" && is(r.amount))],
+    ["what is flagged on this bill", (i) => atRisk(i.id)],
+    ["this bill's total", (i) => is(i.total)],
+  ];
+  const bills = linkCandidates(state, credit).filter((i) => !i.voided);
+  for (const [what, test] of tiers) {
+    const hits = bills.filter(test);
+    if (hits.length) return hits.length === 1 ? { invoice: hits[0], reason: `The credit is exactly ${what}.` } : null;
+  }
+  return null;
 }
 
 export const billLabel = (i: Invoice) => `${i.vendorName} · ${i.number}`;
@@ -232,7 +257,7 @@ export function pruneCredits(state: AppState, ctx: Ctx): AppState {
 export function creditTargets(state: Pick<AppState, "invoices" | "credits">): Map<string, Invoice> {
   const out = new Map<string, Invoice>();
   const claimed = new Set<string>();
-  const credits = state.invoices.filter((i) => i.isCredit);
+  const credits = state.invoices.filter((i) => i.isCredit && !i.voided); // a cancelled credit note takes nothing off
   for (const c of credits) {
     const linked = state.credits.find((r) => r.creditId === c.id)?.relatedInvoiceId;
     const bill = linked ? state.invoices.find((i) => i.id === linked && !i.isCredit && !i.voided && i.vendorId === c.vendorId && i.currency === c.currency) : undefined;

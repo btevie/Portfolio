@@ -5,7 +5,7 @@ import { GO_KEYS } from "./keys";
 import { PHONE_MENU, ROUTES, SIDEBAR, onScreen, route } from "./nav";
 
 /** Screens outside the signed-in menus: public pages, sign-in, and developer pages. */
-const NOT_LISTED = new Set(["/", "/data", "/demo", "/how-it-works", "/log-in", "/methodology", "/phone", "/pricing", "/privacy", "/sign-up", "/terms", "/ui-kit"]);
+const NOT_LISTED = new Set(["/", "/buy", "/data", "/demo", "/log-in", "/methodology", "/phone", "/pricing", "/privacy", "/sign-up", "/terms", "/ui-kit"]);
 
 function screens(dir: string, base = ""): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

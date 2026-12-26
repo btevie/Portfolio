@@ -52,7 +52,7 @@ export function CostBar({ bills, atRisk }: { bills: Invoice[]; atRisk: (i: Invoi
 
 /** The same bar over whatever the list is showing, one currency at a time. */
 export function PeriodBreakdown({ rows }: { rows: { invoice: Invoice; amountAtRisk: Decimal }[] }) {
-  const real = rows.filter((r) => !r.invoice.isCredit && !isSimulated(r.invoice));
+  const real = rows.filter((r) => !r.invoice.isCredit && !r.invoice.voided && !isSimulated(r.invoice));
   const currencies = [...new Set(real.map((r) => r.invoice.currency))];
   const [pick, setPick] = useState("");
   const cur = currencies.includes(pick) ? pick : currencies[0];
@@ -87,7 +87,7 @@ export function ReceiptPreview({ inv, atRisk }: { inv: Invoice; atRisk: Decimal 
   const [raw, setRaw] = useState(false);
   const m = (v: string) => formatMoney(v, inv.currency);
   return (
-    <Disclosure className="mb-4" title="Receipt preview" subtitle="Stamped summary of the saved figures">
+    <Disclosure className="mb-4" title="Receipt preview">
       <div role="group" aria-label="Receipt view" className="mb-3 flex gap-1">
         {([[false, "Line items"], [true, "Plain text"]] as const).map(([v, label]) => <button key={label} type="button" aria-pressed={raw === v} onClick={() => setRaw(v)} className="min-h-11 cursor-pointer rounded-full px-4 text-xs font-medium ring-1 ring-line aria-pressed:bg-foreground aria-pressed:text-background sm:min-h-9">{label}</button>)}
       </div>

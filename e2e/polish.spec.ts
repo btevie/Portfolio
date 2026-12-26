@@ -47,6 +47,7 @@ test("pasting a bill goes straight to checking it, ordinary text does not", asyn
 
 test("savings report hides vendor names by default; shortcuts navigate but not while typing", async ({ page }) => {
   await open(page, "/disputes");
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: /Wins and savings card/ }).click();
   await expect(page.getByTestId("wins-report")).toContainText("Vendor A");
   await page.keyboard.press("?");

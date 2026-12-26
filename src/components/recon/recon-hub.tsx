@@ -1,4 +1,5 @@
 "use client";
+import { ProOnly } from "@/components/upgrade";
 import { reconDismissals } from "@/lib/override-stats";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -28,17 +29,18 @@ const KIND: Record<ReconKind, string> = {
   vendor_lookalike: "Look-alike name", remit_drift: "Account changed", approval_threshold: "Approval limit", off_cycle: "Extra bill", credit_aging: "Unused credit", disputed_rebill: "Billed again", figures_conflict: "Needs review", regime_shift: "New level", one_off_spike: "One-off", window_comovement: "Shifted together", insurer_delta: "Insurer figures",
 };
 
-/** Exact cents recovered, per currency, with the fee spelled out as zero. */
+/** Exact cents recovered, per currency. Nothing to show until there is some, or a rate hold is watching. */
 export function RecoverySnapshotCard() {
   const { snapshot } = useRecon();
+  if (!snapshot.rows.length && !snapshot.protectedUnits) return null;
   return (
     <section aria-label="Recovery snapshot" data-testid="snapshot" className="rounded-xl bg-card p-4 ring-1 ring-border sm:p-5">
-      <p className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold"><span className="flex items-center gap-2"><BadgeCheck className="size-4 text-ok" aria-hidden />Recovery snapshot</span><Pill tone="ok">0% platform fee</Pill></p>
-      {snapshot.rows.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Nothing recovered yet. When a vendor refunds or credits you, the exact amount shows here and you keep all of it.</p> : (
+      <p className="flex items-center gap-2 text-sm font-semibold"><BadgeCheck className="size-4 text-ok" aria-hidden />Money recovered</p>
+      {snapshot.rows.length > 0 && (
         <ul className="mt-2 space-y-2">{snapshot.rows.map((r) => (
           <li key={r.currency} data-testid="snapshot-row">
             <p className="num font-heading text-3xl font-semibold text-ok">{m(r.resolved, r.currency)}</p>
-            <p className="text-xs text-muted-foreground"><span className="num">{m(r.received, r.currency)}</span> received · <span className="num">{m(r.applied, r.currency)}</span> credited · {r.cases} case{r.cases === 1 ? "" : "s"} · fee <span className="num">{m(snapshot.fee, r.currency)}</span> · you keep 100%{Number(r.outstanding) > 0 ? ` · ${m(r.outstanding, r.currency)} still promised or claimed` : ""}</p>
+            <p className="text-xs text-muted-foreground"><span className="num">{m(r.received, r.currency)}</span> received · <span className="num">{m(r.applied, r.currency)}</span> credited · {r.cases} case{r.cases === 1 ? "" : "s"}{Number(r.outstanding) > 0 ? ` · ${m(r.outstanding, r.currency)} still promised or claimed` : ""}</p>
           </li>))}</ul>
       )}
       {snapshot.protectedUnits > 0 && <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-4" aria-hidden />{snapshot.activeHolds} rate hold{snapshot.activeHolds === 1 ? "" : "s"} watching{snapshot.breaches ? `, ${snapshot.breaches} breach${snapshot.breaches === 1 ? "" : "es"}` : ""}.</p>}
@@ -252,11 +254,11 @@ export function ReconHub() {
   const open = findings.filter((f) => !store.dismissed.includes(f.id)).length;
   return (
     <>
-      <PageHeader title="Reconcile and guard" description="Bills against quotes and statements, fees charged during a dispute, credits that hide rate rises, unit slips, short payment windows, and 90 days of rate-hold watch. Stays in this browser." />
+      <PageHeader title="Reconcile and guard" description="Bills against quotes and statements, fees charged during a dispute, credits that hide rate rises, unit slips, short payment windows, and 90 days of rate-hold watch." />
       <div className="mb-4"><RecoverySnapshotCard /></div>
       <div className="mb-4"><ReconSampleCard /></div>
       <div className="mb-4"><PillTabs id="recon" label="Reconcile views" value={tab} onChange={setTab} items={[{ value: "findings", label: "Findings", count: open }, { value: "quotes", label: "Quotes" }, { value: "statements", label: "Statements" }, { value: "rates", label: "Rates by date" }, { value: "holds", label: "Rate holds" }]} /></div>
-      <SlideView value={tab} order={["findings", "quotes", "statements", "rates", "holds"] as const}>{tab === "findings" && <Findings go={setTab} />}{tab === "quotes" && <Quotes />}{tab === "statements" && <StatementsTab />}{tab === "rates" && <RateSchedule />}{tab === "holds" && <Holds />}</SlideView>
+      <SlideView value={tab} order={["findings", "quotes", "statements", "rates", "holds"] as const}>{tab === "findings" && <Findings go={setTab} />}{tab === "quotes" && <ProOnly feature="business-tools"><Quotes /></ProOnly>}{tab === "statements" && <ProOnly feature="business-tools"><StatementsTab /></ProOnly>}{tab === "rates" && <RateSchedule />}{tab === "holds" && <Holds />}</SlideView>
     </>
   );
 }

@@ -51,7 +51,7 @@ export interface Eob { lines: EobLine[]; /** Split contractual adjustment lines,
 
 export type MedicalFindingKind =
   | "balance_billing" | "uncredited_insurer_payment" | "patient_responsibility_mismatch" | "eob_inconsistent"
-  | "duplicate_code" | "unit_inflation" | "unbundled_panel" | "unbundled_supply" | "time_unit_overrun" | "after_discharge" | "before_admission"
+  | "duplicate_code" | "unit_inflation" | "unbundled_panel" | "unbundled_supply" | "time_unit_overrun" | "after_discharge" | "before_admission" | "room_days"
   | "cross_bill_duplicate" | "episode_balance_excess" | "estimate_exceeded" | "estimate_unlisted" | "partial_writeoff" | "denied_claim_charge" | "modifier_conflict" | "eob_mismatch";
 
 export interface MedicalFinding {

@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
  * those trusted scripts load their own chunks), so injected inline scripts and event handlers are blocked.
  * Styles keep 'unsafe-inline' because React and the chart library set style attributes; styles cannot run code.
  */
-const OPEN_PATHS = new Set(["/", "/log-in", "/sign-up", "/how-it-works", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing", "/methodology", "/robots.txt", "/sitemap.xml"]);
+const OPEN_PATHS = new Set(["/", "/log-in", "/sign-up", "/privacy", "/terms", "/data", "/help", "/demo", "/phone", "/pricing", "/buy", "/methodology", "/robots.txt", "/sitemap.xml"]);
 
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -38,7 +38,7 @@ export function proxy(request: NextRequest) {
   // Server login (opt-in): a page that is not public needs a session cookie. This is only a quick turn-away; the server checks the session itself.
   if (process.env.OVERBILL_SERVER_AUTH === "1") {
     const p = request.nextUrl.pathname;
-    const open = OPEN_PATHS.has(p) || p.startsWith("/api/auth/") || p === "/api/inbox/inbound" || p === "/api/gmail/callback" || p === "/api/breach" || p === "/api/health" || p === "/manifest.webmanifest"
+    const open = OPEN_PATHS.has(p) || p.startsWith("/api/auth/") || p === "/api/inbox/inbound" || p === "/api/gmail/callback" || p === "/api/breach" || p === "/api/health" || p === "/api/funnel" || p === "/offline.html" || p === "/manifest.webmanifest"
       // Files from public/ (scripts, images): the sign-in pages need them before anyone has a session.
       || /^\/[\w.-]+\.(js|mjs|png|jpg|svg|ico)$/.test(p) || /^\/(brand|scene|screens)\//.test(p);
     const cookie = request.cookies.get(process.env.NODE_ENV === "production" ? "__Host-session" : "ob_session");

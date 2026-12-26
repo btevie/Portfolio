@@ -41,7 +41,7 @@ export function ApprovedPanel({ inv }: { inv: Invoice }) {
         <label className="block text-xs">Rows: {HINT[kind]}<textarea className={`${fieldClass} mt-1 h-24 py-2 font-mono`} value={text} maxLength={400_000} onChange={(e) => setText(e.target.value)} /></label>
         <div className="flex flex-wrap items-center gap-2"><input type="file" accept=".csv,.tsv,.txt" aria-label="Choose a CSV file" className="text-xs" onChange={(e) => { void file(e.target.files?.[0]); e.target.value = ""; }} />{kind === "timesheet" && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={onlyMonth} onChange={(e) => setOnlyMonth(e.target.checked)} />Only {inv.date.slice(0, 7)}</label>}<Button variant="primary" size="sm" onClick={attach} disabled={!text.trim()}>Attach</Button></div>
         {msg && <p role="status" className="text-xs">{msg}</p>}
-        <p className="text-xs text-muted-foreground">The item&apos;s words must appear in the bill line. Read on this device and saved with the bill.</p>
+        <p className="text-xs text-muted-foreground">Item names must appear in the bill lines.</p>
       </div>
     </Disclosure>
   );

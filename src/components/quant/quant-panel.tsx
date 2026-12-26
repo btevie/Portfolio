@@ -42,7 +42,7 @@ export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; in
   if (isSimulated(inv)) return null;
   // Every check below reads the figures, so none of them runs on figures that are not verified yet.
   if (holdOf(inv)) return (
-    <Disclosure title="Audit Proof & Technical Details" subtitle="Needs quick review: checks wait for verified figures" open={proofOpen} onOpenChange={setProofOpen} keepMounted className="mb-4 ring-1 ring-border">
+    <Disclosure title="Forensic analysis" subtitle="Needs quick review: checks wait for verified figures" open={proofOpen} onOpenChange={setProofOpen} keepMounted className="mb-4 ring-1 ring-border">
       <p data-testid="quant-held" className="text-sm text-muted-foreground">Settle the fields listed under “Needs quick review” at the top of this bill, and these checks run again.</p>
     </Disclosure>
   );
@@ -59,9 +59,8 @@ export function QuantPanel({ inv, invoices, settings, open }: { inv: Invoice; in
       <div aria-hidden className="mt-1 h-1.5 rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (Math.abs(value) / max) * 100)}%` }} /></div></li>
   );
   return (
-    <Disclosure title="Audit Proof & Technical Details" subtitle="Automatic arithmetic, history, integrity and advanced pattern checks" open={proofOpen} onOpenChange={setProofOpen} keepMounted className="mb-4 ring-1 ring-border">
+    <Disclosure title="Forensic analysis" subtitle="Automatic arithmetic, history, integrity and advanced pattern checks" open={proofOpen} onOpenChange={setProofOpen} keepMounted className="mb-4 ring-1 ring-border">
       <div className="space-y-5">
-        <p className="text-xs text-muted-foreground">These checks run automatically on this device. Statistical signals are prompts to review a bill, not proof of an error.</p>
         <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--primary)]" checked={stats} disabled={wantsProof} onChange={(e) => setStatistics(e.target.checked)} />Show statistics</label>
         {stats && <><AuditSummary inv={inv} open={open} panels={panels} />
         <OutlierTelemetry inv={inv} /><MathTelemetry inv={inv} /><RuleTelemetry inv={inv} /></>}

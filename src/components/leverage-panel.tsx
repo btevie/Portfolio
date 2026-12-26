@@ -114,7 +114,7 @@ function BenchmarkCard({ vendor }: { vendor: Vendor }) {
   const own = useMemo(() => ownRateLines(ownRateEvidence(state.invoices, vendor.id), cur), [state.invoices, vendor.id, cur]);
   const [lo, setLo] = useState(card ? String(card.discountMinPct) : ""), [hi, setHi] = useState(card ? String(card.discountMaxPct) : ""); // start from the typical range for this kind of vendor
   return (
-    <Disclosure title="Rate-card benchmark" subtitle="Typical discount, notice and dispute route for this kind of vendor">
+    <Disclosure title="Rate-card benchmark">
       <div className="space-y-3 text-sm">
         {own.length > 0 && <div><p className="font-medium">From your own bills</p><ul className="list-disc space-y-1 pl-5">{own.map((l) => <li key={l}>{l}</li>)}</ul></div>}
         {card ? <>

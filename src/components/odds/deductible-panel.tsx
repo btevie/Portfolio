@@ -24,7 +24,7 @@ export function DeductiblePanel() {
   const pct = (c: number) => (c > 0.99 ? "over 99%" : c < 0.01 ? "under 1%" : `${Math.round(c * 100)}%`);
   const field = (label: string, value: string, set: (v: string) => void) => <label className="min-w-0 text-xs text-muted-foreground">{label}<input inputMode="decimal" className={fieldClass} value={value} onChange={(e) => set(e.target.value)} /></label>;
   return (
-    <Disclosure title="Eigen risico forecast" subtitle="Dutch health insurance: when your deductible is likely to be used up">
+    <Disclosure title="Deductible forecast (Netherlands)" subtitle="Eigen risico: when it is likely to be used up">
       <div className="space-y-3 px-5 py-4 text-sm">
         <div role="group" aria-label="Year" className="flex gap-1">{[thisYear, thisYear + 1].map((y) => <button key={y} type="button" aria-pressed={year === y} onClick={() => { setYear(y); setUsed(null); }} className={`min-h-11 cursor-pointer rounded-full px-4 font-semibold ring-1 ring-line ${year === y ? "bg-primary text-primary-foreground" : ""}`}>{y}</button>)}</div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

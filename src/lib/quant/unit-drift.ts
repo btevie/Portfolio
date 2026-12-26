@@ -33,7 +33,7 @@ export function packSize(description: string): { name: string; size: number; uni
 export function unitDrift(invoices: Invoice[], vendorName: string, currency: Currency, minPct = 5): UnitDrift[] {
   const key = normalizeVendor(vendorName);
   const list = invoices
-    .filter((i) => !i.isCredit && i.extraction !== "mock" && i.currency === currency && normalizeVendor(i.vendorName) === key && parseISO(i.date) !== null && netOf(i).gt(0))
+    .filter((i) => !i.isCredit && !i.voided && i.extraction !== "mock" && i.currency === currency && normalizeVendor(i.vendorName) === key && parseISO(i.date) !== null && netOf(i).gt(0))
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt);
   const series = new Map<string, { label: string; unit: string; points: UnitDrift["from"][] }>();
   for (const i of list) {

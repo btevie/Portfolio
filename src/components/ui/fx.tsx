@@ -243,7 +243,7 @@ export function MorphIcon({ to, className }: { to: "plus" | "close" | "menu" | "
   }[to];
   return (
     <svg aria-hidden viewBox="-12 -12 24 24" className={cn("morph-icon", className)}>
-      {bars.map((b, i) => <line key={i} x1={-b.w / 2} x2={b.w / 2} y1={0} y2={0} stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" style={{ transform: `translate(${b.x}px, ${b.y}px) rotate(${b.r}deg)`, transition: "transform 0.35s cubic-bezier(.34,1.5,.5,1), opacity 0.2s", opacity: b.w ? 1 : 0, transformOrigin: "center" }} />)}
+      {bars.map((b, i) => <line key={i} x1={-b.w / 2} x2={b.w / 2} y1={0} y2={0} stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" style={{ transform: `translate(${b.x}px, ${b.y}px) rotate(${b.r}deg)`, transition: "transform 0.35s cubic-bezier(.34,1.5,.5,1), opacity 0.2s", opacity: b.w ? 1 : 0, transformOrigin: "0 0" }} />)}
     </svg>
   );
 }

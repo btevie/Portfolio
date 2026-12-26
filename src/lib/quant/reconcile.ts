@@ -26,7 +26,7 @@ const names = (memo: string, vendor: string) => {
 
 /** Bank debits against bills. Only matches a payment that names both the vendor and exactly one invoice number; never guesses. */
 export function reconcile(txs: BankTx[], invoices: Invoice[], credits: OpenCredit[] = []): ReconcileIssue[] {
-  const bills = invoices.filter((i) => !i.isCredit && i.extraction !== "mock");
+  const bills = invoices.filter((i) => !i.isCredit && !i.voided && i.extraction !== "mock");
   const out: ReconcileIssue[] = [];
   const used = new Set<string>();
   const paidTo = new Map<string, { bill: Invoice; debits: BankTx[] }>();

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { backupNudgeDue, backupNudgeFacts } from "@/components/backup-nudge";
-import { reviewKey } from "./flagged-review";
 import { proofText, varianceLine } from "./proof";
 import { spendDrift } from "./vendors/drift";
 import type { AppState, AuditFinding, Invoice } from "./types";
@@ -19,20 +18,6 @@ describe("variance proof", () => {
   it("copies vendor, line and amount at stake, and flags a mismatch", () => {
     const t = proofText(f({ difference: "€7.00" }), inv);
     for (const s of ["Meridian MA-1: Rate", "Variance +€6.00", "At stake: €6.00", "does not match"]) expect(t).toContain(s);
-  });
-});
-
-describe("review keys", () => {
-  it("steps and decides", () => {
-    expect(reviewKey({ key: "j" }, false)).toEqual({ type: "step", by: 1 });
-    expect(reviewKey({ key: "ArrowLeft" }, false)).toEqual({ type: "step", by: -1 });
-    expect(reviewKey({ key: "d" }, false)).toEqual({ type: "decide", kind: "dismiss" });
-  });
-  it("ignores typing, modifiers and held-down decisions", () => {
-    expect(reviewKey({ key: "c" }, true)).toBeNull();
-    expect(reviewKey({ key: "c", metaKey: true }, false)).toBeNull();
-    expect(reviewKey({ key: "c", repeat: true }, false)).toBeNull();
-    expect(reviewKey({ key: "constructor" }, false)).toBeNull();
   });
 });
 

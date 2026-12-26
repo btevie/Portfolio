@@ -9,7 +9,7 @@ import { sniffFile, validateFile } from "@/lib/extraction/validate";
 import { groupIntoLines } from "@/lib/extraction/pdf-layout";
 import type { AuditFinding, Invoice } from "@/lib/types";
 import { relatedLines } from "@/lib/dispute-kit";
-import { Disclosure } from "@/components/ui";
+import { Button, Disclosure } from "@/components/ui";
 
 export interface Doc { pages: string[]; rows: Row[] }
 
@@ -57,7 +57,7 @@ export async function readImage(file: File): Promise<Doc> {
 /** The original bill beside the parsed lines; hovering or focusing a line outlines it on the document. */
 export function XrayViewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
   return (
-    <Disclosure className="mb-4" title="X-ray view" subtitle="Your bill beside what we read">
+    <Disclosure className="mb-4" title="X-ray view">
       <Viewer inv={inv} findings={findings} />
     </Disclosure>
   );
@@ -68,6 +68,7 @@ function Viewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
   const [doc, setDoc] = useState<{ file: File; doc?: Doc; error?: string } | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!file) return;
     let alive = true;
@@ -91,8 +92,9 @@ function Viewer({ inv, findings }: { inv: Invoice; findings: AuditFinding[] }) {
 
   return (
     <div>
-      <label className="block text-sm"><span className="mb-1 block text-muted-foreground">{file ? file.name : "Attach the original PDF or photo."} It stays in memory for this tab only.</span>
-        <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" className="min-h-11 text-sm" onChange={(e) => attach(e.target.files?.[0])} /></label>
+      <p className="mb-2 text-sm text-muted-foreground">{file ? file.name : "Attach the original PDF or photo."} It stays in memory for this tab only.</p>
+      <Button type="button" size="sm" onClick={() => picker.current?.click()}>{file ? "Choose another file" : "Choose file"}</Button>
+      <input ref={picker} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" className="sr-only" tabIndex={-1} aria-label="Attach the original PDF or photo" onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
       {file && <div className="mt-3 grid gap-4 lg:grid-cols-2">
         <div className="max-h-[70vh] space-y-2 overflow-auto rounded-lg border bg-muted p-3">
           {!current && <p role="status" className="p-4 text-sm">Reading the document…</p>}

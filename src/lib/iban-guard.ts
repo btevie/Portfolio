@@ -11,6 +11,9 @@ const LENGTHS: Record<string, number> = { AD: 24, AE: 23, AL: 28, AT: 20, AZ: 28
 /** True when the country is in the table, i.e. its length can be verified. */
 export const isKnownIbanCountry = (raw: string): boolean => LENGTHS[normalizeIban(raw).slice(0, 2)] !== undefined;
 
+/** Cuts a match at its country's fixed length, so a following "BIC" is not read as part of the account number. */
+export const trimIban = (iban: string): string => iban.slice(0, LENGTHS[iban.slice(0, 2)] ?? iban.length);
+
 export function normalizeIban(raw: string): string {
   return raw.normalize("NFKC").replace(INVISIBLE, "").replace(/[\s\-.]/g, "").toUpperCase();
 }
