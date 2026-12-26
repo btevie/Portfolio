@@ -7,7 +7,8 @@ const nextConfig: NextConfig = {
     return [{ source: "/recovery", destination: "/disputes", permanent: false }, { source: "/money", destination: "/outlook", permanent: false }];
   },
   poweredByHeader: false, // no "X-Powered-By: Next.js" banner
-  productionBrowserSourceMaps: false, // never ship readable source to browsers
+  // Never ship readable source: maps are made only for `npm run build`, whose SEO bundle check reads and then deletes them.
+  productionBrowserSourceMaps: process.env.SEO_CHECK_MAPS === "1",
   // Import only the icons and animation modules that are used, instead of whole barrel files.
   experimental: { optimizePackageImports: ["lucide-react", "framer-motion", "recharts", "@base-ui/react"] },
   turbopack: {

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "SEO_CHECK_MAPS=1 next build && node scripts/check-seo-bundle.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",

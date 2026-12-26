@@ -524,7 +524,7 @@ describe("R9 headers, CSP and build flags fail closed", () => {
   });
   it("hides the framework banner and ships no source maps", () => {
     expect(cfg).toMatch(/poweredByHeader: false/);
-    expect(cfg).toMatch(/productionBrowserSourceMaps: false/);
+    expect(cfg).toMatch(/productionBrowserSourceMaps: process\.env\.SEO_CHECK_MAPS === "1"/); // on only inside `npm run build`, whose check deletes the maps
   });
   it.each(["default-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'", "'nonce-"])("CSP has %s", (d) => expect(proxy).toContain(d));
   it("CSP allows no wildcard script source and no unsafe-inline scripts", () => {
@@ -998,6 +998,7 @@ describe("Z6 sandboxed parser and header lockdown", () => {
   });
   it("the firewall is installed before the app makes requests", () => {
     expect(readFileSync("src/components/security-bootstrap.tsx", "utf8")).toMatch(/installEgressFirewall\(\)/);
-    expect(readFileSync("src/app/layout.tsx", "utf8")).toMatch(/<SecurityBootstrap \/>/);
+    expect(readFileSync("src/components/app-frame.tsx", "utf8")).toMatch(/<SecurityBootstrap \/>/);
+    expect(readFileSync("src/app/layout.tsx", "utf8")).toMatch(/<AppChrome>/);
   });
 });

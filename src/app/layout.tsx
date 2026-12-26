@@ -1,15 +1,7 @@
-import { DevSupport } from "@/components/dev-support";
 import type { Metadata, Viewport } from "next";
 import { Archivo, Fira_Code } from "next/font/google";
 import "./globals.css";
-import { AppShell } from "@/components/app-shell";
-import { PwaRegister } from "@/components/pwa-register";
-import { ResumeGuard } from "@/components/resume-guard";
-import { MirrorRestore } from "@/components/mirror-restore";
-import { LockGate } from "@/components/lock-gate";
-import { SecurityBootstrap } from "@/components/security-bootstrap";
-import { PrivacyGuard } from "@/components/privacy-mode";
-import { StorageGate } from "@/components/storage-gate";
+import { AppChrome } from "@/components/app-chrome";
 import { cn } from "@/lib/utils";
 import { headers } from "next/headers";
 
@@ -39,17 +31,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script nonce={nonce} src="/tt-init.js" suppressHydrationWarning />
         <script nonce={nonce} src="/theme-init.js" suppressHydrationWarning />{/* eslint-enable @next/next/no-sync-scripts */}</head>
       <body className="min-h-full">
-        <LockGate>
-          <StorageGate>
-            <DevSupport />
-            <SecurityBootstrap />
-            <PrivacyGuard />
-            <AppShell>{children}</AppShell>
-            <PwaRegister />
-            <ResumeGuard />
-            <MirrorRestore />
-          </StorageGate>
-        </LockGate>
+        <AppChrome>{children}</AppChrome>
       </body>
     </html>
   );

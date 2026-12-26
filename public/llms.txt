@@ -1,0 +1,51 @@
+# Overbill
+
+> Overbill checks bills for overcharges before you pay: arithmetic, tax, duplicates, price rises, contract rates and unexpected fees. Finding problems is free and needs no account.
+
+## Exact-cent verification
+
+- Money is calculated in exact decimals, not floating point. Each line should equal quantity × unit price, and tax should equal rate × net. A small rounding gap is allowed before anything is flagged.
+- A flag is not proof. A price rise can be agreed and a fee can be in a contract, so the person decides.
+
+## Local-first privacy
+
+- Bill files you add are read in your browser, including text recognition for photos, and are not kept or uploaded. Extracted details are saved in the browser.
+- Some optional features use the server (bills by email or Gmail, building a dispute pack, vendor address lookup, online accounts). The privacy page lists each one.
+- The free calculators run entirely in the browser.
+
+## Free calculators
+
+- [Promo price increase calculator](/tools/expired-promo-rate)
+- [Duplicate charge finder](/tools/duplicate-charge)
+- [EOB vs. provider bill calculator](/tools/eob-provider-mismatch)
+- [28-day billing cycle calculator](/tools/28-day-billing-cycle)
+
+## Letter templates (copy and paste, no sign-in)
+
+- [Expired promo rate](/templates/expired-promo-rate)
+- [Duplicate charge](/templates/duplicate-charge)
+- [EOB and provider bill mismatch](/templates/eob-provider-mismatch)
+- [28-day billing cycle inquiry](/templates/28-day-billing-cycle)
+
+## Bill checks
+
+- [Expired promo rate](/check/expired-promo-rate)
+- [Duplicate charge](/check/duplicate-charge)
+- [Medical bill against an EOB](/check/eob-provider-mismatch)
+- [28-day billing](/check/28-day-billing-cycle)
+
+## Guides
+
+- [When a promo rate expires](/guides/expired-promo-rate)
+- [Getting a duplicate charge refunded](/guides/duplicate-charge)
+- [Resolving an EOB mismatch](/guides/eob-provider-mismatch)
+- [Asking about a 28-day cycle](/guides/28-day-billing-cycle)
+
+## About
+
+- [How it works](/how-it-works)
+- [Methodology](/methodology)
+- [Pricing](/pricing)
+- [Privacy](/privacy)
+- [Terms](/terms)
+- [Help](/help)

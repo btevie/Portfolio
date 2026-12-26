@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isMissingSeoPath, isSeoPath } from "@/lib/seo/routes";
 
 /**
  * Strict, nonce-based Content Security Policy. Scripts run only if they carry this request's nonce ('strict-dynamic' lets
@@ -38,7 +39,7 @@ export function proxy(request: NextRequest) {
   // Server login (opt-in): a page that is not public needs a session cookie. This is only a quick turn-away; the server checks the session itself.
   if (process.env.OVERBILL_SERVER_AUTH === "1") {
     const p = request.nextUrl.pathname;
-    const open = OPEN_PATHS.has(p) || p.startsWith("/api/auth/") || p === "/api/inbox/inbound" || p === "/api/gmail/callback" || p === "/api/breach" || p === "/api/health" || p === "/manifest.webmanifest"
+    const open = OPEN_PATHS.has(p) || isSeoPath(p) || isMissingSeoPath(p) || p === "/llms.txt" || p === "/robots.txt" || p === "/sitemap.xml" || p.startsWith("/api/auth/") || p === "/api/inbox/inbound" || p === "/api/gmail/callback" || p === "/api/breach" || p === "/api/health" || p === "/manifest.webmanifest"
       // Files from public/ (scripts, images): the sign-in pages need them before anyone has a session.
       || /^\/[\w.-]+\.(js|mjs|png|jpg|svg|ico)$/.test(p) || /^\/(brand|scene|screens)\//.test(p);
     const cookie = request.cookies.get(process.env.NODE_ENV === "production" ? "__Host-session" : "ob_session");
@@ -47,7 +48,9 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  // An unknown search-page address goes to the ordinary 404: a notFound() thrown inside a page builds its error shell in the browser, which Trusted Types blocks.
+  const init = { request: { headers: requestHeaders } };
+  const response = isMissingSeoPath(request.nextUrl.pathname) ? NextResponse.rewrite(new URL("/_missing", request.url), init) : NextResponse.next(init);
   response.headers.set("Content-Security-Policy", csp);
   // Keeps invoices and medical bills out of the browser's HTTP and disk caches. This does NOT reliably keep a page out of the back/forward
   // cache (Chrome allows some no-store pages in it), so a restored page is locked and reloaded by the `pageshow` handler in app-shell.tsx.

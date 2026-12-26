@@ -10,6 +10,8 @@ export function SiteFooter() {
     <footer className="border-t px-5 py-8 text-sm text-muted-foreground">
       <nav aria-label="Footer" className="mx-auto flex max-w-2xl flex-wrap gap-x-6 gap-y-3">
         {FOOTER.map(([label, href]) => <Link key={href} href={href} className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-foreground">{label}</Link>)}
+        {/* Full page loads, not Link: the search pages run without the app frame, so leaving for them must drop an unlocked vault's key. */}
+        {[["Guides", "/guides"], ["Letter templates", "/templates"]].map(([label, href]) => <a key={href} href={href} className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-foreground">{label}</a>)}
         <FeedbackLink className="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-foreground" />
       </nav>
     </footer>

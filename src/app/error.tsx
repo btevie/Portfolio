@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
-import { safeReset } from "@/lib/data/repository";
-import { entityLoad } from "@/lib/data/entity-store";
-import { kvGet, mirrorLoad } from "@/lib/data/idb-mirror";
 import { downloadBlob } from "@/lib/download";
+
+// The data layer is loaded on demand: this boundary ships with every page, and the search pages must not carry the app or its engine.
+const dataLayer = () => Promise.all([import("@/lib/data/repository"), import("@/lib/data/entity-store"), import("@/lib/data/idb-mirror")]);
 
 /** Whatever copy of the person's data can still be read: the saved text, the large-data records, the sealed copy or the second copy. */
 async function rescue(): Promise<{ text: string; name: string } | null> {
+  const [, { entityLoad }, { kvGet, mirrorLoad }] = await dataLayer();
   const get = (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } };
   const sealed = get("overbill:vault");
   if (sealed) {
@@ -52,7 +53,7 @@ export default function ErrorPage({ reset, error, retry }: { error: Error & { di
           <p>Resetting removes the current saved data from this browser and opens the sample bills. Download a backup first if you have not.</p>
           <div className="mt-3 flex flex-wrap justify-center gap-3">
             <button type="button" onClick={() => setConfirm(false)} className={btn}>Cancel</button>
-            <button type="button" onClick={() => { safeReset(); window.location.reload(); }} className={`${btn} text-bad`}>Yes, reset</button>
+            <button type="button" onClick={() => void dataLayer().then(([{ safeReset }]) => { safeReset(); window.location.reload(); }, () => setMsg("The reset could not load. Reload the page and try again."))} className={`${btn} text-bad`}>Yes, reset</button>
           </div>
         </div>
       )}
