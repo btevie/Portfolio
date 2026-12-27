@@ -7,7 +7,7 @@ test("forensic mode shows the level-4 frontier card", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/invoices/inv-northwind-7?proof=1");
   await page.waitForSelector("html[data-hydrated]");
-  await page.getByRole("button", { name: /Forensic: spectrum/ }).click();
+  await page.getByRole("button", { name: /What drives the fees/ }).click();
   const panel = page.getByTestId("frontier4-panel");
   for (const title of ["Marchenko", "transfer entropy", "Hurst", "HJB", "Billing regimes", "Stein"]) await expect(panel.getByRole("heading", { name: new RegExp(title) })).toBeVisible();
   await expect(panel).not.toContainText(/NaN|Infinity|undefined/);

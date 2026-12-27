@@ -106,7 +106,7 @@ function NavItems({ path, locked, onNavigate }: { path: string; locked: boolean;
       <div className="px-2 pb-2">
         <Link
           href="/invoices/new" onClick={onNavigate} data-detent title={collapsed ? "Check a bill" : undefined}
-          className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-full px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-[var(--btn-blue,var(--primary))] text-[var(--btn-blue-fg,var(--primary-foreground))] hover:brightness-95" : "border border-border hover:bg-muted")}
+          className={cn("inline-flex h-9 w-full items-center justify-center gap-2 rounded-full px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50", solid ? "bg-[var(--btn-blue,var(--primary))] text-[var(--btn-blue-fg,var(--primary-foreground))] hover:brightness-95" : "border border-border")}
         >
           <CuteScan className="size-4 shrink-0" aria-hidden />
           {!collapsed && <span>Check a bill</span>}

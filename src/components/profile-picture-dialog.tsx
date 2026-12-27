@@ -54,8 +54,8 @@ export function ProfilePictureDialog({ open, onClose, name }: { open: boolean; o
 
         <div className="my-8 flex flex-col-reverse items-center gap-6 sm:my-10 sm:flex-row sm:justify-between">
           <div className="flex w-full flex-col gap-1 sm:w-auto">
-            <button type="button" onClick={() => file.current?.click()} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md px-1 text-left text-base hover:bg-muted"><Upload className="size-5" aria-hidden />Upload picture</button>
-            <button type="button" disabled={!shown} onClick={() => { op.current++; setDraft(null); }} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md px-1 text-left text-base hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"><Trash2 className="size-5" aria-hidden />Remove picture</button>
+            <button type="button" onClick={() => file.current?.click()} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md px-1 text-left text-base"><Upload className="size-5" aria-hidden />Upload picture</button>
+            <button type="button" disabled={!shown} onClick={() => { op.current++; setDraft(null); }} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md px-1 text-left text-base disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"><Trash2 className="size-5" aria-hidden />Remove picture</button>
           </div>
           <Avatar name={name ?? user.name} email={user.email} picture={shown} size={176} className="sm:size-[200px]" />
         </div>

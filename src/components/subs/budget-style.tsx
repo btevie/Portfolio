@@ -44,7 +44,7 @@ export function MonthPill({ year, month, onMove }: { year: number; month: number
 export function RingHero({ fraction, label, value, sub, currency, onIdea, onAdd, ideaLabel, addLabel }: { fraction: number; label: string; value: number; sub: string; currency: string; onIdea: () => void; onAdd: () => void; ideaLabel: string; addLabel: string }) {
   const reduce = useStill();
   const f = Math.min(1, Math.max(0, fraction));
-  const round = "grid size-9 shrink-0 place-items-center rounded-full border border-line bg-card text-foreground shadow-[var(--shadow-sm)] transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
+  const round = "grid size-9 shrink-0 place-items-center rounded-full border border-line bg-card text-foreground shadow-[var(--shadow-sm)] transition-colors focus-visible:ring-2 focus-visible:ring-ring";
   return (
     <div className="flex items-center justify-center gap-3 sm:gap-6">
       <button type="button" data-haptic="light" aria-label={ideaLabel} onClick={onIdea} className={round}><Lightbulb className="size-5" aria-hidden /></button>

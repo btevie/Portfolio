@@ -182,7 +182,7 @@ export function Recovery() {
           <div role="group" aria-label="Filter disputes" className="flex gap-2">
             {FILTERS.map((f) => (
               <motion.button key={f.value} type="button" aria-pressed={filter === f.value} aria-description={`${groups[f.value].length} disputes`} onClick={() => show(f.value)} whileTap={{ scale: 0.94 }}
-                className={cn("relative min-h-11 min-w-20 cursor-pointer rounded-full px-5 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter === f.value ? "text-btn-ink" : "bg-card hover:bg-muted")}>
+                className={cn("relative min-h-11 min-w-20 cursor-pointer rounded-full px-5 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", filter === f.value ? "text-btn-ink" : "bg-card")}>
                 {filter === f.value && <motion.span layoutId="case-filter" aria-hidden className="absolute inset-0 rounded-full bg-selected" transition={SPRING} />}
                 <span className="relative">{f.label}<span aria-hidden className="num ml-1.5 font-normal opacity-70">{groups[f.value].length}</span></span></motion.button>
             ))}
@@ -210,11 +210,11 @@ export function Recovery() {
                 <nav aria-label="History pages" className="flex items-center justify-between gap-3 border-t border-border py-2">
                   <p className="num text-xs text-muted-foreground" aria-live="polite">{(at - 1) * size + 1}–{Math.min(at * size, matched.length)} of {matched.length}</p>
                   <div className="flex items-center gap-1">
-                    <button type="button" aria-label="Previous page" disabled={at === 1} onClick={() => setPage(at - 1)} className="grid size-11 cursor-pointer place-items-center rounded-full hover:bg-muted disabled:cursor-default disabled:opacity-35"><ChevronLeft className="size-4" aria-hidden /></button>
+                    <button type="button" aria-label="Previous page" disabled={at === 1} onClick={() => setPage(at - 1)} className="grid size-11 cursor-pointer place-items-center rounded-full disabled:cursor-default disabled:opacity-35"><ChevronLeft className="size-4" aria-hidden /></button>
                     {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
-                      <button key={n} type="button" aria-label={`Page ${n}`} aria-current={n === at ? "page" : undefined} onClick={() => setPage(n)} className={cn("num size-11 cursor-pointer rounded-full text-sm font-semibold", n === at ? "bg-selected text-background" : "hover:bg-muted")}>{n}</button>
+                      <button key={n} type="button" aria-label={`Page ${n}`} aria-current={n === at ? "page" : undefined} onClick={() => setPage(n)} className={cn("num size-11 cursor-pointer rounded-full text-sm font-semibold", n === at ? "bg-selected text-background" : "")}>{n}</button>
                     ))}
-                    <button type="button" aria-label="Next page" disabled={at === pages} onClick={() => setPage(at + 1)} className="grid size-11 cursor-pointer place-items-center rounded-full hover:bg-muted disabled:cursor-default disabled:opacity-35"><ChevronRight className="size-4" aria-hidden /></button>
+                    <button type="button" aria-label="Next page" disabled={at === pages} onClick={() => setPage(at + 1)} className="grid size-11 cursor-pointer place-items-center rounded-full disabled:cursor-default disabled:opacity-35"><ChevronRight className="size-4" aria-hidden /></button>
                   </div>
                 </nav>
               )}
@@ -280,7 +280,7 @@ function CaseRow({ r, onOpen, select }: { r: RecoveryRecord; onOpen: () => void;
   return (
     <motion.li layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="py-2.5 lg:flex lg:flex-wrap lg:items-center lg:gap-x-4">
       {select}
-      <button type="button" data-print-keep aria-label={r.title} aria-describedby={`case-${r.id}`} onClick={onOpen} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted lg:w-auto lg:min-w-0 lg:flex-1">
+      <button type="button" data-print-keep aria-label={r.title} aria-describedby={`case-${r.id}`} onClick={onOpen} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-lg px-2 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring lg:w-auto lg:min-w-0 lg:flex-1">
         <span className="relative shrink-0">
           <VendorMark name={r.vendorName} />
           <span aria-hidden className={cn("absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full ring-2 ring-card", badge)}><Icon className="size-3" /></span>

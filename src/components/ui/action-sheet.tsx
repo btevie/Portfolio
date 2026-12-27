@@ -30,14 +30,14 @@ export function ActionSheet({ open, onOpenChange, title, description, actions, c
               {actions.map(({ label, icon: Icon, danger, disabled, onSelect }) => (
                 <li key={label}>
                   <button type="button" disabled={disabled} onClick={() => { onOpenChange(false); onSelect() }}
-                    className={cn("flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 px-4 text-[0.95rem] outline-none transition-colors hover:bg-muted focus-visible:bg-muted disabled:pointer-events-none disabled:opacity-50", danger && "text-destructive")}>
+                    className={cn("flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 px-4 text-[0.95rem] outline-none transition-colors focus-visible:bg-muted disabled:pointer-events-none disabled:opacity-50", danger && "text-destructive")}>
                     {Icon && <Icon aria-hidden className="size-4" />}{label}
                   </button>
                 </li>
               ))}
             </ul>
           </div>
-          <Dialog.Close className="min-h-12 w-full cursor-pointer rounded-2xl border border-border bg-popover text-[0.95rem] font-semibold shadow-(--shadow-pop) outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">{cancelLabel}</Dialog.Close>
+          <Dialog.Close className="min-h-12 w-full cursor-pointer rounded-2xl border border-border bg-popover text-[0.95rem] font-semibold shadow-(--shadow-pop) outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50">{cancelLabel}</Dialog.Close>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

@@ -281,7 +281,7 @@ export function SettingsView() {
                 </Group>
 
                 <Group title="Beta feedback">
-                  <Row label="Send feedback" hint="Email includes app version and browser details only."><FeedbackLink className="inline-flex min-h-10 items-center rounded-full border px-4 text-sm font-semibold hover:bg-muted">Write an email</FeedbackLink></Row>
+                  <Row label="Send feedback" hint="Email includes app version and browser details only."><FeedbackLink className="inline-flex min-h-10 items-center rounded-full border px-4 text-sm font-semibold">Write an email</FeedbackLink></Row>
                 </Group>
 
                 <Group title="Screen sharing">

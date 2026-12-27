@@ -59,7 +59,7 @@ export function VendorList() {
           const active = status === item.value;
           return (
             <button key={item.value} type="button" aria-pressed={active} onClick={() => set("status", item.value)}
-              className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-selected text-background" : "bg-card hover:bg-accent")}>
+              className={cn("flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-selected text-background" : "bg-card")}>
               <span className="font-medium">{item.label}</span>
               <span className="num font-semibold">{item.count}</span>
             </button>
@@ -79,7 +79,7 @@ export function VendorList() {
           </div>
           <SelectMenu label="Filter by category" value={category} onChange={(v) => set("category", v)} className="w-full sm:w-48" options={[{ value: "all", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))]} />
           <SelectMenu label="Sort vendors" value={sort} onChange={(v) => set("sort", v)} className="w-full sm:w-52" options={Object.entries(SORTS).map(([k, v]) => ({ value: k, label: `Sort: ${v}` }))} />
-          <div role="group" aria-label="View" className="hidden rounded-lg border bg-card p-0.5 sm:flex">{([["grid", LayoutGrid, "Cards"], ["table", Rows3, "Table"]] as const).map(([v, Icon, label]) => <button key={v} type="button" aria-pressed={view === v} aria-label={`${label} view`} onClick={() => setView(v)} className={cn("grid size-8 cursor-pointer place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}><Icon className="size-4" aria-hidden /></button>)}</div>
+          <div role="group" aria-label="View" className="hidden rounded-lg border bg-card p-0.5 sm:flex">{([["grid", LayoutGrid, "Cards"], ["table", Rows3, "Table"]] as const).map(([v, Icon, label]) => <button key={v} type="button" aria-pressed={view === v} aria-label={`${label} view`} onClick={() => setView(v)} className={cn("grid size-8 cursor-pointer place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground")}><Icon className="size-4" aria-hidden /></button>)}</div>
         </div>
         {state.vendors.length === 0 ? (
           <EmptyState icon={Store} title="No vendors yet" action={<LinkButton href="/invoices/new" variant="primary">Check a bill</LinkButton>}>Vendors appear when you check a bill.</EmptyState>
@@ -129,7 +129,7 @@ function VendorCard({ s, fallback, category }: { s: VendorStats; fallback: strin
   const drift = spendDrift(s.unique);
   return (
     <li className="group relative">
-      <Link href={vendorHref(s.vendor.id)} className="flex items-center gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted sm:hidden">
+      <Link href={vendorHref(s.vendor.id)} className="flex items-center gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden">
         <VendorMark name={s.vendor.name} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[0.9375rem] font-semibold">{s.vendor.name}</span>
@@ -142,7 +142,7 @@ function VendorCard({ s, fallback, category }: { s: VendorStats; fallback: strin
           {drift && <span className="num block text-[11px] text-muted-foreground">{drift}</span>}
         </span>
       </Link>
-      <Link href={vendorHref(s.vendor.id)} className="hidden h-full rounded-xl bg-card p-4 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring sm:block">
+      <Link href={vendorHref(s.vendor.id)} className="hidden h-full rounded-xl bg-card p-4 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:block">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <VendorMark name={s.vendor.name} />

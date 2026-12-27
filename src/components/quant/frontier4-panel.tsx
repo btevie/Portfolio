@@ -79,5 +79,5 @@ export function Frontier4Panel({ inv, open }: { inv: Invoice; open: AuditFinding
     return () => window.removeEventListener(OPEN_FRONTIER4, on);
   }, []);
   useEffect(() => { if (initial || asked) box.current?.scrollIntoView({ block: "start" }); }, [initial, asked]);
-  return <div ref={box} className="scroll-mt-20"><Disclosure key={asked} defaultOpen={initial || asked > 0} title="Forensic: spectrum, information flow, control, regimes" subtitle="Unusual line patterns, what drives fees, price drift, next action, billing patterns, worst case" keepMounted lazy className="ring-1 ring-border"><Diagnostics inv={inv} open={open} /></Disclosure></div>;
+  return <div ref={box} className="scroll-mt-20"><Disclosure key={asked} defaultOpen={initial || asked > 0} title="What drives the fees" keepMounted lazy flat><Diagnostics inv={inv} open={open} /></Disclosure></div>;
 }

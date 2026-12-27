@@ -160,7 +160,7 @@ export function MedicalTracker({ inv }: { inv: Invoice }) {
               <li key={d.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
                 <span className="min-w-0"><span className={`font-medium ${st.status === "overdue" ? "text-bad" : ""}`}>{d.label}: {fmtDate(d.date)}</span> <span className="text-muted-foreground">({deadlineWhen(st.days)})</span>
                   <span className="block text-xs text-muted-foreground">Source you gave: {d.source}. Entered {fmtDate(d.addedOn)}. Check it against the original letter.</span></span>
-                <button type="button" aria-label={`Remove ${d.label}`} onClick={() => actions.removeMedicalDeadline(inv.id, d.id)} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-bad"><Trash2 className="size-4" aria-hidden /></button>
+                <button type="button" aria-label={`Remove ${d.label}`} onClick={() => actions.removeMedicalDeadline(inv.id, d.id)} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:text-bad"><Trash2 className="size-4" aria-hidden /></button>
               </li>); })}
           </ul>
         )}
@@ -257,7 +257,7 @@ function StatementLines({ inv, m }: { inv: Invoice; m: MedicalBill }) {
         {(m.eobLines ?? []).length > 0 && (
           <ul className="space-y-1">{(m.eobLines ?? []).map((l) => (
             <li key={l.id} className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span className="min-w-0 truncate">{l.label}{l.code ? ` (${l.code})` : ""}: {money(l.patientOwes)}{l.allowed ? `, allowed ${money(l.allowed)}` : ""}</span>
-              <button type="button" aria-label={`Remove statement line ${l.label}`} onClick={() => actions.removeEobLine(inv.id, l.id)} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-muted hover:text-bad"><Trash2 className="size-4" aria-hidden /></button></li>))}</ul>
+              <button type="button" aria-label={`Remove statement line ${l.label}`} onClick={() => actions.removeEobLine(inv.id, l.id)} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full hover:text-bad"><Trash2 className="size-4" aria-hidden /></button></li>))}</ul>
         )}
         <form onSubmit={add} className="grid gap-3 sm:grid-cols-[1fr_7rem_8rem]">
           <Field label="Statement line" htmlFor={`eob-l-${inv.id}`}><input id={`eob-l-${inv.id}`} className={fieldClass} maxLength={120} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder="e.g. Blood test" /></Field>

@@ -69,5 +69,5 @@ function Results({ inv, open, panels }: { inv: Invoice; open: AuditFinding[]; pa
 }
 
 export function AuditSummary(props: { inv: Invoice; open: AuditFinding[]; panels: Record<PanelId, boolean> }) {
-  return <Disclosure title="All checks in plain words" subtitle="One run of every level, with the figures behind each answer" className="ring-1 ring-border"><Results {...props} /></Disclosure>;
+  return <Disclosure title="All checks in plain words" flat><Results {...props} /></Disclosure>;
 }

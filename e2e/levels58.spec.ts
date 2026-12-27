@@ -7,7 +7,7 @@ test("the Level 5 to 8 audit drawer shows plain verdicts first, at laptop and ph
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/invoices/inv-northwind-7?proof=1");
   await page.waitForSelector("html[data-hydrated]");
-  await page.getByRole("button", { name: /Levels 5 to 8/ }).click();
+  await page.getByRole("button", { name: /Long-term risk/ }).click();
   const panel = page.getByTestId("levels58-panel");
   for (const level of [5, 6, 7, 8]) await expect(panel.getByRole("heading", { name: new RegExp(`Level ${level}`) })).toBeVisible();
   await expect(panel).not.toContainText(/NaN|Infinity|undefined/);

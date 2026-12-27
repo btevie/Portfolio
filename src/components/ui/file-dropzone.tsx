@@ -81,7 +81,7 @@ export function FileDropzone({ onFiles, accept, multiple = true, disabled, label
         className={cn(
           "group/drop relative isolate flex w-full cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-xl bg-card px-6 py-14 text-center outline-none transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.995] sm:py-16",
           "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-          !over && "hover:bg-muted/60",
+          !over && "",
           over && !reject && "bg-accent",
           reject && "bg-bad-bg",
           disabled && "pointer-events-none opacity-50",

@@ -90,7 +90,7 @@ function Workspace({ v, bills, open, setOpen, mask, reload }: { v: MedicalVault;
     <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
       <div className="space-y-2">
         <div className="flex flex-wrap gap-2"><Button variant="primary" onClick={() => setOpen("new")}>Add a bill</Button>{open !== null && <Button variant="secondary" onClick={() => setOpen(null)}>All bills</Button>}</div>
-        <ul className="space-y-1">{bills.map((b) => <li key={b.id}><button type="button" className="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm ring-1 ring-border hover:bg-muted" onClick={() => setOpen(b.id)}>{mask ? redactPhi(b.title, b.phi) : b.title}<span className="block text-xs text-muted-foreground">{b.provider} · {b.createdAt}</span></button></li>)}</ul>
+        <ul className="space-y-1">{bills.map((b) => <li key={b.id}><button type="button" className="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm ring-1 ring-border" onClick={() => setOpen(b.id)}>{mask ? redactPhi(b.title, b.phi) : b.title}<span className="block text-xs text-muted-foreground">{b.provider} · {b.createdAt}</span></button></li>)}</ul>
         <div className="flex flex-wrap gap-2 pt-2"><Button size="sm" variant="secondary" onClick={() => { setBp(""); setAsk({ kind: "backup" }); }}>Encrypted backup</Button><Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>Restore</Button></div>
         <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setBp(""); setAsk({ kind: "restore", file: f }); } }} />
         {ask && (

@@ -37,7 +37,7 @@ export function SpendBars({ months: all, format, currency }: { months: Month[]; 
       <div role="group" aria-label="What the bars show" className="mt-2 grid grid-cols-2 gap-2 sm:mt-4">
         {([["total", "Invoiced", "bg-primary"], ["flagged", "On flagged bills", "hatched"]] as const).map(([key, label, swatch]) => (
           <button key={key} type="button" aria-pressed={metric === key} onClick={() => setMetric(key)}
-            className={cn("min-h-14 cursor-pointer rounded-lg px-3 py-1.5 sm:min-h-16 sm:py-2 text-left transition-colors", metric === key ? "bg-muted ring-1 ring-primary/25" : "hover:bg-muted/60 active:bg-muted/60")}>
+            className={cn("min-h-14 cursor-pointer rounded-lg px-3 py-1.5 sm:min-h-16 sm:py-2 text-left transition-colors", metric === key ? "bg-muted ring-1 ring-primary/25" : "")}>
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><span aria-hidden className={cn("size-2.5 rounded-sm", swatch === "hatched" ? "flag-fill" : swatch)} />{label}</span>
             <span className={cn("num mt-0.5 block font-heading text-lg font-semibold sm:text-xl", metric !== key && "text-muted-foreground")}>{format(sel[key])}</span>
           </button>

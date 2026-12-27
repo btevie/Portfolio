@@ -87,5 +87,5 @@ export function Frontier3Panel({ inv, open }: { inv: Invoice; open: AuditFinding
     return () => window.removeEventListener(OPEN_FRONTIER3, on);
   }, []);
   useEffect(() => { if (initial || asked) box.current?.scrollIntoView({ block: "start" }); }, [initial, asked]);
-  return <div ref={box} className="scroll-mt-20"><Disclosure key={asked} defaultOpen={initial || asked > 0} title="Forensic: robust PCA, fee cascades, tails, dispute game" subtitle="Standout lines, fee chains, charges that arrive together, hidden price creep, dispute strategy" keepMounted className="ring-1 ring-border"><Diagnostics inv={inv} open={open} mine={mine} setMine={setMine} /></Disclosure></div>;
+  return <div ref={box} className="scroll-mt-20"><Disclosure key={asked} defaultOpen={initial || asked > 0} title="Unusual lines and fees" keepMounted flat><Diagnostics inv={inv} open={open} mine={mine} setMine={setMine} /></Disclosure></div>;
 }

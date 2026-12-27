@@ -37,7 +37,7 @@ export function Row({ label, hint, htmlFor, children, danger }: { label: string;
 type Section<T> = { value: T; label: string; about: string; icon: LucideIcon; group: string };
 
 /** One settings row: round icon, name, a line saying what is inside, and a chevron. */
-export const menuRow = "group flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left outline-none transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-muted";
+export const menuRow = "group flex min-h-16 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left outline-none transition-colors first:rounded-t-xl last:rounded-b-xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 export function MenuRowBody({ icon: Icon, label, about, aboutId, trailing }: { icon: LucideIcon; label: string; about?: string; aboutId?: string; trailing?: ReactNode }) {
   return (
     <>

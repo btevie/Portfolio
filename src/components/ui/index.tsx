@@ -66,7 +66,7 @@ const EASE = [0.23, 1, 0.32, 1] as const;
 export const SPRING = { type: "spring", stiffness: 380, damping: 30 } as const;
 /** shadcn Card. It does not animate in: content should be there the moment the screen is. */
 export function Card({ className, children, interactive, onPointerMove, ...p }: React.HTMLAttributes<HTMLDivElement> & { /** Use on cards that are clickable. */ interactive?: boolean }) {
-  return <ShCard className={cn("gap-0 py-0", interactive && "squish spotlight cursor-pointer hover:bg-muted/40 active:bg-muted/60", className)} onPointerMove={interactive ? (e) => { trackSpotlight(e); onPointerMove?.(e); } : onPointerMove} {...p}>{children}</ShCard>;
+  return <ShCard className={cn("gap-0 py-0", interactive && "squish spotlight cursor-pointer", className)} onPointerMove={interactive ? (e) => { trackSpotlight(e); onPointerMove?.(e); } : onPointerMove} {...p}>{children}</ShCard>;
 }
 
 /** Number that rolls to its value with a spring (useSpring) on mount and on every change. Tabular digits keep it from jittering; reduced motion jumps straight to the value. */
@@ -172,7 +172,7 @@ export function PillTabs<T extends string>({ value, onChange, items, label, id }
         const active = it.value === value;
         return (
           <button key={it.value} type="button" data-haptic="medium" aria-pressed={active} onClick={() => onChange(it.value)}
-            className={cn("squish relative inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3 text-sm hover:bg-muted/60 font-medium outline-none transition-colors focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background", active ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
+            className={cn("squish relative inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3 text-sm font-medium outline-none transition-colors focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background", active ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
             {it.icon && <it.icon className="size-4" aria-hidden />}<span>{it.label}</span>
             {it.count !== undefined && <span className="num text-xs text-subtle">{it.count}</span>}
             {active && <motion.span layoutId={`pill-${id}`} className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-selected" transition={SPRING} />}
@@ -314,7 +314,7 @@ export function Reveal({ children, className }: { children: ReactNode; className
 }
 
 /** Expanding section: a real button (aria-expanded) + Framer height/opacity reveal. */
-export function Disclosure({ title, subtitle, aside, defaultOpen = false, keepMounted = false, lazy = false, open: controlledOpen, onOpenChange, children, className }: { title: ReactNode; subtitle?: ReactNode; aside?: ReactNode; defaultOpen?: boolean; keepMounted?: boolean; /** With keepMounted: build the content the first time it is opened, then keep it. */ lazy?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode; className?: string }) {
+export function Disclosure({ title, subtitle, aside, defaultOpen = false, keepMounted = false, lazy = false, open: controlledOpen, onOpenChange, children, className, flat }: { /** A plain row with a divider, for lists that already sit inside a card. */ flat?: boolean; title: ReactNode; subtitle?: ReactNode; aside?: ReactNode; defaultOpen?: boolean; keepMounted?: boolean; /** With keepMounted: build the content the first time it is opened, then keep it. */ lazy?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode; className?: string }) {
   const [localOpen, setLocalOpen] = useState(defaultOpen);
   const open = controlledOpen ?? localOpen;
   const toggle = () => controlledOpen === undefined ? setLocalOpen((o) => !o) : onOpenChange?.(!open);
@@ -322,14 +322,14 @@ export function Disclosure({ title, subtitle, aside, defaultOpen = false, keepMo
   const [opened, setOpened] = useState(open);
   if (open && !opened) setOpened(true); // adjusted while rendering, so the content is there for the first frame of the opening
   return (
-    <section className={cn("overflow-hidden rounded-xl bg-card", className)}>
+    <section className={cn("overflow-hidden", flat ? "border-t border-line" : "rounded-xl bg-card", className)}>
       <button type="button" data-haptic="medium" aria-expanded={open} aria-controls={id} onClick={toggle}
-        className="flex min-h-14 w-full cursor-pointer items-start justify-between gap-3 px-5 pt-4 pb-4 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5">
+        className={cn("flex w-full cursor-pointer items-start justify-between gap-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", flat ? "min-h-12 py-3" : "min-h-14 px-5 py-4")}>
         <span><span className="block text-sm font-semibold">{title}</span>{subtitle && <span className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</span>}</span>
         <span className="flex shrink-0 items-center gap-3 self-center">{aside}<ChevronDown className={cn("size-4 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden /></span>
       </button>
-      {keepMounted ? <motion.div id={id} initial={false} animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }} transition={SPRING} style={{ overflow: "hidden" }} aria-hidden={!open} inert={!open}><div className="border-t p-4 sm:p-5">{(!lazy || opened) && children}</div></motion.div>
-        : <AnimatePresence initial={false}>{open && <Reveal><div id={id} className="border-t p-4 sm:p-5">{children}</div></Reveal>}</AnimatePresence>}
+      {keepMounted ? <motion.div id={id} initial={false} animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }} transition={SPRING} style={{ overflow: "hidden" }} aria-hidden={!open} inert={!open}><div className={flat ? "pb-4" : "border-t p-4 sm:p-5"}>{(!lazy || opened) && children}</div></motion.div>
+        : <AnimatePresence initial={false}>{open && <Reveal><div id={id} className={flat ? "pb-4" : "border-t p-4 sm:p-5"}>{children}</div></Reveal>}</AnimatePresence>}
     </section>
   );
 }

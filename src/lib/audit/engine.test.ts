@@ -329,6 +329,9 @@ describe("review follow-ups", () => {
     const r = parseCsv(`${head}Server,1,1.250,1.250,,1.250\n`, "EUR");
     expect(D(r.total).toFixed(2)).toBe("1250.00");
   });
+  it("takes a company whose name starts like a label as the vendor", () => {
+    expect(pdfLinesToText(["Total Hosting Ltd", "Invoice #: T-1", "Total: 10.00"])).toContain("Vendor: Total Hosting Ltd");
+  });
   it("takes a negative CSV discount off", () => {
     const r = parseCsv(`${head}Server,1,100.00,100.00,-10.00,90.00\n`, "EUR");
     expect(D(r.discounts ?? "0").toFixed(2)).toBe("10.00");

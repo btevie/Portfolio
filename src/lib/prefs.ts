@@ -101,9 +101,6 @@ export function quickRefs(p: Pins, exists: (r: Ref) => boolean, max = 3): (Ref &
   return out;
 }
 
-const statistics = pref("overbill:statistics");
-export const setStatistics = (on: boolean) => statistics.set(on ? "1" : "");
-export const useStatistics = () => statistics.use() === "1";
 
 const domainForensics = pref("overbill:domain-forensics");
 export const setDomainForensics = (json: string) => domainForensics.set(json);

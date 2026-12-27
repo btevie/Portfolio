@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { formatMoney } from "@/lib/audit/money";
+import { D, formatMoney } from "@/lib/audit/money";
+import { residualOf } from "@/lib/audit/verified";
 import { useAudited } from "@/lib/data/hooks";
 import { cn } from "@/lib/cn";
 import { relatedLines } from "@/lib/dispute-kit";
@@ -46,6 +47,20 @@ export function MathTelemetry({ inv }: { inv: Invoice }) {
   );
 }
 
+/** The arithmetic checks: one line when everything adds up, and only the problems when it does not. */
+export function BasicChecks({ inv }: { inv: Invoice }) {
+  const d = mathDeltas(inv), sums = residualOf(inv); // the same rules that verify a bill: tax-inclusive prices, fees stated only in the summary and retention are not errors
+  const off = (label: string, v: string) => (D(v).isZero() ? null : `${label} off by ${formatMoney(v, inv.currency, { signed: true })}`);
+  const problems = [
+    off("Item lines against the subtotal:", d.subtotal),
+    D(d.fees).lt(0) ? off("Fee lines against the fees:", d.fees) : null,
+    sums ? off("The total against its parts:", sums.difference) : null,
+    d.linesOff ? `Quantity × price differs on ${d.linesOff} of ${inv.lineItems.length} lines` : null,
+    d.repeatedLines ? `${d.repeatedLines} repeated line${d.repeatedLines === 1 ? "" : "s"} (${formatMoney(d.repeatedAmount, inv.currency)})` : null,
+  ].filter((p): p is string => p !== null);
+  return problems.length ? <ul className="space-y-1 text-sm text-warn">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
+    : <p className="text-sm text-ok">The sums on this bill add up, with no repeated lines.</p>;
+}
 export function Fingerprint({ inv }: { inv: Invoice }) {
   const { audits } = useAudited();
   const findings = audits[inv.id]?.findings;

@@ -91,14 +91,14 @@ export function ResumeGuard() {
       {saved === "cleared"
         ? <p className="flex-1"><strong>Your saved bills are gone.</strong> Safari cleared this site after a week unused. Restore from a backup file in <Link href="/settings" className="font-semibold text-primary underline">Settings</Link>. To prevent this: Share, then Add to Home Screen.</p>
         : <p className="flex-1"><strong>Keep your bills safe on this iPhone.</strong> Safari clears unused sites after a week. Tap Share, then Add to Home Screen. A backup in <Link href="/settings" className="font-semibold text-primary underline">Settings</Link> covers the rest.</p>}
-      <button type="button" aria-label="Dismiss" onClick={closeSaved} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted"><X className="size-4" aria-hidden /></button>
+      <button type="button" aria-label="Dismiss" onClick={closeSaved} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground"><X className="size-4" aria-hidden /></button>
     </div>
   );
   if (!pay || !paywallOn()) return null;
   return (
     <div role="status" className="fixed inset-x-3 bottom-24 z-[60] mx-auto flex max-w-md items-start gap-3 rounded-xl bg-card p-3 text-sm shadow-lg ring-1 ring-line lg:bottom-6 lg:left-auto" data-no-print>
       <p className="flex-1">Payment interrupted? Your licence key arrives by email once it completes. Paste it in <Link href="/settings" className="font-semibold text-primary underline">Settings, Plan</Link> to unlock.</p>
-      <button type="button" aria-label="Dismiss" onClick={() => { clearCheckoutNote(); setPay(false); }} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted"><X className="size-4" aria-hidden /></button>
+      <button type="button" aria-label="Dismiss" onClick={() => { clearCheckoutNote(); setPay(false); }} className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground"><X className="size-4" aria-hidden /></button>
     </div>
   );
 }

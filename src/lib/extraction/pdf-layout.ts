@@ -90,7 +90,7 @@ export function pdfLinesToText(inputLines: string[]): string {
   const rawLines = inputLines.slice(0, 5_000).map((l) => (l.length > MAX_LINE_CHARS ? l.slice(0, MAX_LINE_CHARS) : l));
   const lines = rawLines.flatMap((r) => splitLabelled(r)).map((l) => normalizeSignMarkers(clean(l))).filter(Boolean);
   const out: string[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<string>(), headers = new Set<string>(); // lines that were read as a header
   const taxRates: string[] = [], taxAmounts: string[] = [], ratedAmounts: string[] = [];
   const put = (k: string, v: string) => { if (!seen.has(k) && v) { seen.add(k); out.push(`${k}: ${v}`); } };
 
@@ -124,6 +124,7 @@ export function pdfLinesToText(inputLines: string[]): string {
       }
       if (key.endsWith(" NL")) put(key.slice(0, -3), textDate(dayFirst(v))); else put(key, /date$/i.test(key) ? textDate(v) : v);
       matched = true;
+      headers.add(l);
       break;
     }
     if (matched) continue;
@@ -158,7 +159,7 @@ export function pdfLinesToText(inputLines: string[]): string {
   if (lines.some((l) => /^(credit\s*(note|memo))\b/i.test(l) && !/\d/.test(l))) out.unshift("Type: credit note");
   // No labelled vendor: the first real line of an invoice is nearly always the issuing company.
   if (!seen.has("Vendor")) {
-    const first = lines.find((l) => /[A-Za-z]{3}/.test(l) && !/^(invoice|tax invoice|receipt|bill|page)\b/i.test(l) && !LABELS.some(([re]) => re.test(l)) && !isMoney(l.split(" ")[0]));
+    const first = lines.find((l) => /[A-Za-z]{3}/.test(l) && !/^(invoice|tax invoice|receipt|bill|page)\b/i.test(l) && !headers.has(l) && !isMoney(l.split(" ")[0]));
     if (first) out.unshift(`Vendor: ${first.slice(0, 100)}`);
   }
   return out.join("\n");

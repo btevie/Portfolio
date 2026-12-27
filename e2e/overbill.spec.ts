@@ -954,7 +954,7 @@ test("forensic mode shows telemetry, runs the red team and verifies its own rece
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto("/invoices/inv-northwind-7?proof=1"); // the proof section is always on; the link opens it
+  await page.goto("/invoices/inv-northwind-7?proof=1"); // the link shows the checks even with the switch off
   const telemetry = page.getByRole("region", { name: "Forensic telemetry" });
   await expect(telemetry).toBeVisible();
   await telemetry.getByRole("button", { name: "Run attacks" }).click();

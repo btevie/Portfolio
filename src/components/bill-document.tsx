@@ -39,7 +39,7 @@ export function BillDocument({ inv, flagged, active, visible }: { inv: Invoice; 
 
   if (!file) return (
     <div className="mb-4">
-      <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+      <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium focus-within:ring-2 focus-within:ring-ring">
         <FileSearch className="size-4 text-primary" aria-hidden />Show these lines on the original bill
         <input type="file" className="sr-only" accept=".pdf,.png,.jpg,.jpeg,.webp" aria-label="Attach the original bill" onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
       </label>

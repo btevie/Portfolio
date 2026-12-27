@@ -41,7 +41,7 @@ export function CleanMinimalSignIn({ mode, title, subtitle, fields, extra, error
       {subtitle && <p className="mt-1 text-center text-sm text-muted-foreground">{subtitle}</p>}
 
       {onGoogle && <>
-        <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={onGoogle} className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border bg-background text-base font-medium transition-colors hover:bg-muted"><GoogleMark />{mode === "log-in" ? "Log in" : "Sign up"} with Google</motion.button>
+        <motion.button type="button" whileTap={{ scale: 0.97 }} onClick={onGoogle} className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border bg-background text-base font-medium transition-colors"><GoogleMark />{mode === "log-in" ? "Log in" : "Sign up"} with Google</motion.button>
         <div className="mt-4 flex items-center gap-2">
           <div className="flex-grow border-t border-dashed" />
           <span className="text-xs text-muted-foreground">or</span>

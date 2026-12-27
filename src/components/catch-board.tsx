@@ -44,7 +44,7 @@ export function CatchBoard({ findings, currency }: { findings: readonly AuditFin
           return (
             <motion.li key={g.kind} initial={reduce ? false : { opacity: 0, y: 10, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ ...SPRING, delay: reduce ? 0 : i * 0.06 }}>
               <button type="button" onClick={() => jump(g.ids[0])} data-haptic={g.severe ? "warning" : "light"} data-catch={g.kind}
-                className={cn("flex min-h-11 w-full cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", g.severe ? "border-bad-line bg-bad-bg/40 hover:bg-bad-bg/60" : "border-border/60 bg-card hover:bg-muted/50")}>
+                className={cn("flex min-h-11 w-full cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", g.severe ? "border-bad-line bg-bad-bg/40 hover:bg-bad-bg/60" : "border-border/60 bg-card")}>
                 <Icon className={cn("mt-0.5 size-5 shrink-0", g.severe ? "text-bad" : "text-primary")} aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-3">

@@ -100,7 +100,7 @@ export function LikeButton({ pressed, onPressedChange, label, count, icon: Icon 
   return (
     <button type="button" aria-pressed={pressed} aria-label={count !== undefined ? `${label}, ${count}` : label} data-pressed={pressed || undefined}
       onClick={() => { if (!pressed) { triggerHaptic("light"); setBurst((n) => n + 1); } onPressedChange(!pressed); }}
-      className={cn("like-btn relative inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11", className)}>
+      className={cn("like-btn relative inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11", className)}>
       <span className="relative grid size-5 place-items-center">
         <Icon aria-hidden className={cn("like-icon size-[1.125rem] transition-colors", pressed ? "fill-[var(--color-bad)] text-[var(--color-bad)]" : "text-muted-foreground")} key={pressed && !still ? `on${burst}` : "off"} data-on={pressed && !still ? "" : undefined} />
         {!still && burst > 0 && pressed && (

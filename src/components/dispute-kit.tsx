@@ -241,7 +241,7 @@ export function DisputeKitEditor({ inv, findings, onDone }: { inv: Invoice; find
     setStep(3);
   }
 
-  const chip = (active: boolean) => cn("inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/70");
+  const chip = (active: boolean) => cn("inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-primary text-primary-foreground" : "bg-muted text-foreground");
 
   return (
     <div>

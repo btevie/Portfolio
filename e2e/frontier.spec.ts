@@ -11,7 +11,7 @@ test("the command palette opens frontier diagnostics in forensic mode", async ({
   await page.getByRole("textbox", { name: "Type a command" }).fill("audit proof");
   await expect(page.getByRole("dialog").getByText("Open audit proof for this bill")).toBeVisible();
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: /Frontier telemetry/ }).click();
+  await page.getByRole("button", { name: /Changes over time/ }).click();
   const panel = page.getByTestId("frontier-panel");
   for (const title of ["Billing shape drift", "Sequential evidence", "Dispute timing", "Fee loops", "Fisher-Rao", "persistent homology"]) await expect(panel.getByRole("heading", { name: new RegExp(title) })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });

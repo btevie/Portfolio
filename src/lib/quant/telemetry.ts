@@ -1,6 +1,7 @@
 import { D, str2, sum } from "../audit/money";
 import { normalizeDescription } from "../audit/normalize";
 import { canonicalize } from "../canonical-json";
+import { currencyDigits } from "../engine/minor";
 import { isSimulated } from "../evidence";
 import type { AuditFinding, Invoice } from "../types";
 import { modifiedZ, robustBaseline } from "./robust";
@@ -18,7 +19,7 @@ export function outlierStats(inv: Invoice, invoices: Invoice[]) {
 /** Printed figure minus recalculated figure, plus repeated lines. */
 export function mathDeltas(inv: Invoice) {
   const of = (kind: "item" | "fee") => sum(inv.lineItems.filter((l) => l.kind === kind).map((l) => D(l.total)));
-  const off = inv.lineItems.filter((l) => !D(l.quantity).mul(l.unitPrice).toDecimalPlaces(2).eq(D(l.total))).length;
+  const off = inv.lineItems.filter((l) => !D(l.quantity).mul(l.unitPrice).toDecimalPlaces(currencyDigits(inv.currency)).eq(D(l.total))).length;
   const seen = new Set<string>();
   const repeats = inv.lineItems.filter((l) => {
     const key = JSON.stringify([normalizeDescription(l.description), str2(D(l.quantity)), str2(D(l.unitPrice))]);

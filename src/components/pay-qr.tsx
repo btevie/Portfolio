@@ -28,7 +28,7 @@ export function PayQr({ inv }: { inv: Invoice }) {
   const text = changed || !iban ? null : epcText({ name: d.payee ?? inv.vendorName, iban, amount: Number(inv.total), reference });
   return (
     <details className="open:w-full" data-testid="pay-qr" onToggle={(e) => setShow(e.currentTarget.open)}>
-        <summary className="mx-auto flex min-h-9 w-fit cursor-pointer list-none items-center rounded-full border border-line px-3 text-xs font-medium text-muted-foreground hover:bg-muted pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">Scan to pay</summary>
+        <summary className="mx-auto flex min-h-9 w-fit cursor-pointer list-none items-center rounded-full border border-line px-3 text-xs font-medium text-muted-foreground pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">Scan to pay</summary>
         <div className="mt-2 rounded-xl bg-muted/60 p-3">
         {!d.iban && <label className="block pb-2 text-sm">IBAN on the bill<input className={`${fieldClass} mt-1`} autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} /></label>}
         {!d.iban && typed.length > 14 && !iban && <p className="pb-2 text-xs text-bad">That IBAN does not add up. Check it against the bill.</p>}

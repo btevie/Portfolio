@@ -59,5 +59,5 @@ function Diagnostics({ inv }: { inv: Invoice }) {
 }
 
 export function Frontier2Panel({ inv }: { inv: Invoice }) {
-  return <Disclosure title="Forensic: paths, conformal range, kernel shift" subtitle="Billing path, expected range, worst case, unexplained drift, recent shift, price sensitivity" keepMounted lazy className="ring-1 ring-border"><Diagnostics inv={inv} /></Disclosure>;
+  return <Disclosure title="Expected range" keepMounted lazy flat><Diagnostics inv={inv} /></Disclosure>;
 }

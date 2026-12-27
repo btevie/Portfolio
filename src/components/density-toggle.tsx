@@ -15,6 +15,6 @@ export function DensityToggle() {
   const Icon = ICON[d];
   return (
     <button type="button" aria-label={`Row spacing: ${d}. Switch to ${next}`} title={`Row spacing: ${d}`} onClick={() => setDensity(next)}
-      className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"><Icon className="size-[18px]" aria-hidden /></button>
+      className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"><Icon className="size-[18px]" aria-hidden /></button>
   );
 }

@@ -28,7 +28,6 @@ import { CapCheck } from "@/components/quant/cap-check";
 import { XrayViewer } from "@/components/insights/xray-viewer";
 import { ProOnly } from "@/components/upgrade";
 import { ForensicToggle } from "@/components/forensic-setting";
-import { openAuditProof } from "@/components/quant/audit-proof-open";
 import { FindingExtras } from "@/components/insights/finding-extras";
 import { VendorMark } from "@/components/vendor-mark";
 import { findingsForLine } from "@/lib/engagement";
@@ -88,7 +87,6 @@ import { LineEditor } from "@/components/pro/line-editor";
 import { ApprovedPanel } from "@/components/pro/approved-panel";
 import { WhatIf } from "@/components/domain/what-if";
 import { QuantPanel } from "@/components/quant/quant-panel";
-import { OPEN_AUDIT_PROOF } from "@/components/quant/audit-proof-open";
 import { FindingTelemetry } from "@/components/quant/telemetry";
 import { RateCapInput } from "@/components/quant/limited-fix";
 import { SplitBill } from "@/components/split-bill";
@@ -121,13 +119,10 @@ export function InvoiceDetail({ id }: { id: string }) {
   const wantsNote = useSearchParams().get("dispute") === "1"; // "New dispute" links open the note straight away
   const [confirmDelete, setConfirmDelete] = useState(false);
   const wantsProof = useSearchParams().get("proof") === "1";
-  const [moreChoice, setMoreOpen] = useState<boolean | null>(wantsProof || null); // the audit-proof links and palette commands open it, since the proof lives inside
-  const [seenProof, setSeenProof] = useState(wantsProof); // a link to the proof from this same bill: adjusted while rendering, not in an effect
-  if (wantsProof !== seenProof) { setSeenProof(wantsProof); if (wantsProof) setMoreOpen(true); }
+  const [moreChoice, setMoreOpen] = useState<boolean | null>(null);
   const moreOpen = moreChoice ?? state.settings.details === "open"; // their own tap wins over the setting
   const [mountedMore, setMountedMore] = useState(moreOpen); // some twenty tools live in there: none is worked out until it is first opened
   if (moreOpen && !mountedMore) setMountedMore(true);
-  useEffect(() => { const show = () => setMoreOpen(true); window.addEventListener(OPEN_AUDIT_PROOF, show); return () => window.removeEventListener(OPEN_AUDIT_PROOF, show); }, []);
   const [tab, setTab] = useState("findings");
   const [activeLine, setActiveLine] = useState<string | null>(null); // the line being pointed at, mirrored on the original bill
   const [allLines, setAllLines] = useState(false); // long itemised bills render the first rows only, until asked
@@ -323,11 +318,11 @@ export function InvoiceDetail({ id }: { id: string }) {
       <LinkedCredits bill={inv} />
       {/* Outside "More details": its keyboard shortcuts must work from the moment the bill is open. */}
       {!simulated && audit.findings.length > 0 && <FindingKeys inv={inv} />}
-      {!simulated && !inv.isCredit && <div className="mb-4 rounded-xl border border-[var(--card-edge)] bg-card" data-testid="forensic-setting"><ForensicToggle onOn={() => {
-        setMoreOpen(true);
-        openAuditProof();
-        setTimeout(() => document.getElementById("forensic-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
-      }} /></div>}
+      {/* The checks open inside the switch's own card, so turning it on shows them right there. */}
+      {!simulated && <div className="mb-4 rounded-xl border border-[var(--card-edge)] bg-card" data-testid="forensic-setting">
+        <ForensicToggle />
+        {(forensic || wantsProof) && <div id="forensic-panel" className="border-t border-line px-4 py-4"><ProOnly feature="forensics"><QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} /></ProOnly></div>}
+      </div>}
       <details className="mb-4" data-testid="more-details" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
         <summary className="flex min-h-12 cursor-pointer items-center rounded-xl border border-[var(--card-edge)] bg-card px-5 text-sm font-semibold">More details<span className="ml-2 font-normal text-muted-foreground">totals, proof, tools</span></summary>
         {mountedMore && <div className="mt-3">
@@ -349,7 +344,6 @@ export function InvoiceDetail({ id }: { id: string }) {
       {!simulated && !inv.isCredit && <InvoiceVat inv={inv} />}
       {business && !simulated && !inv.isCredit && <><WhatIf key={`wi-${inv.id}`} inv={inv} /><ThreeWayPanel inv={inv} /><ApprovedPanel key={`ap-${inv.id}`} inv={inv} /><PayloadPanel key={`pl-${inv.id}`} inv={inv} /><LineEditor key={`le-${inv.id}`} inv={inv} /><EscalationGenerator key={`es-${inv.id}`} inv={inv} open={open} /><ShortPayCard key={`sp-${inv.id}`} inv={inv} /><InvoiceTimeline inv={inv} /></>}
       {business && !simulated && !inv.isCredit && <BillLab key={`lab-${inv.id}`} inv={inv} />}
-      {(forensic || wantsProof) && <div id="forensic-panel" className="scroll-mt-20"><ProOnly feature="forensics" className="mb-4"><QuantPanel inv={inv} invoices={state.invoices} settings={state.settings} open={open} /></ProOnly></div>}
       {!simulated && !inv.isCredit && !held && <>{business && <div className="mt-4"><Waterfall inv={inv} atRisk={exposure.toFixed(2)} /></div>}<div className="mt-4"><ProOnly feature="line-decide"><LineActions inv={inv} findings={open} /></ProOnly></div>{business && <><XrayViewer inv={inv} findings={open} /><Scenarios inv={inv} /></>}</>}
         </div>}
       </details>
@@ -567,7 +561,7 @@ function FindingCard({ f, inv, onNote, simulated, only }: { f: AuditFinding; inv
         {!simulated && !f.informational && decision === "open" && !dismissed && <Button size="sm" variant="secondary" className="mt-3 mr-2 min-h-11" onClick={() => { haptic([14, 40, 14]); actions.decideWithUndo(f.id, "confirmed"); }}><Check className="size-4" aria-hidden />Yes, this is wrong</Button>}
         {!simulated && !f.informational && !only && decision === "open" && !dismissed && D(f.amountAtRisk).gt(0) && <Button size="sm" variant="secondary" className="mt-3 mr-2 min-h-11" data-testid="push-back" onClick={onNote}><MailPlus className="size-4" aria-hidden />Dispute this charge</Button>}
         {!simulated && decision === "confirmed" && (stage === 0) && <ReadyMessage f={f} inv={inv} />}
-        <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-muted/50 px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" aria-expanded={expanded} aria-controls={panel} onClick={() => setExpanded(!expanded)} className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border/50 bg-muted/50 px-3 text-sm font-medium text-foreground transition-colors hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-ring">
           <Microscope className="size-4 text-primary" aria-hidden />{expanded ? "Hide the evidence" : "Show the evidence"}<ChevronDown className={cn("size-4 transition-transform duration-200", expanded && "rotate-180")} aria-hidden />
         </button>
       </div>
