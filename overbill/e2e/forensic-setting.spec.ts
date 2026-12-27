@@ -6,7 +6,7 @@ test("forensic analysis is off by default, switches on from a bill and stays in 
   await page.goto("/invoices/inv-northwind-7");
   await page.locator("html[data-hydrated]").waitFor();
   await page.getByTestId("forensic-setting").getByRole("switch").click();
-  await expect(page.getByRole("button", { name: /^Forensic analysis/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByTestId("forensic-setting").locator("#forensic-panel")).toBeVisible();
   await page.goto("/settings");
   await expect(page.getByRole("switch", { name: /Forensic analysis/ })).toBeChecked();
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Checks" }).click();

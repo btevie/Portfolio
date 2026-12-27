@@ -10,7 +10,7 @@ export function PrivacyToggle({ className }: { className?: string }) {
   const on = useRedact();
   return (
     <button type="button" aria-pressed={on} aria-label="Privacy mode" title={on ? "Privacy mode is on" : "Hide personal details for screen sharing"} onClick={() => setRedact(!on)}
-      className={cn("grid size-10 shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", className, on && "bg-selected text-background hover:bg-selected")}>
+      className={cn("grid size-10 shrink-0 cursor-pointer place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring", className, on && "bg-selected text-background hover:bg-selected")}>
       {on ? <EyeOff className="size-[18px]" aria-hidden /> : <Eye className="size-[18px]" aria-hidden />}
     </button>
   );

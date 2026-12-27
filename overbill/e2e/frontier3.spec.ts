@@ -7,7 +7,7 @@ test("forensic mode shows the level-3 frontier card", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/invoices/inv-northwind-7?proof=1");
   await page.waitForSelector("html[data-hydrated]");
-  await page.getByRole("button", { name: /Forensic: robust PCA/ }).click();
+  await page.getByRole("button", { name: /Unusual lines and fees/ }).click();
   const panel = page.getByTestId("frontier3-panel");
   for (const title of ["sparse overcharge", "Hawkes", "tail dependence", "hidden creep", "Cheeger", "Stackelberg"]) await expect(panel.getByRole("heading", { name: new RegExp(title) })).toBeVisible();
   await expect(panel).not.toContainText(/NaN|Infinity/);

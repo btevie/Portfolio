@@ -51,6 +51,6 @@ export function InlineValue({ inv, field, label, children, kind = "text", classN
     );
   }
   const mark = edit ? <span className="ml-1 text-xs text-muted-foreground" title={`Read as ${edit.from}`}>edited</span> : null;
-  if (pencilOnly) return <span className={className}>{children}{mark}<button type="button" data-inline-field={field} onClick={open} aria-label={`Edit ${label}`} className="ml-1 inline-grid size-7 cursor-pointer place-items-center rounded-md align-middle text-muted-foreground hover:bg-muted hover:text-foreground"><Pencil className="size-3.5" aria-hidden /></button></span>;
-  return <span className={className}><button type="button" data-inline-field={field} onClick={open} aria-label={`Edit ${label}: ${current}`} title="Click to edit" className="-mx-1 cursor-text rounded-md px-1 text-left decoration-dotted underline-offset-4 hover:bg-muted hover:underline focus-visible:outline-2">{children}</button>{mark}</span>;
+  if (pencilOnly) return <span className={className}>{children}{mark}<button type="button" data-inline-field={field} onClick={open} aria-label={`Edit ${label}`} className="ml-1 inline-grid size-7 cursor-pointer place-items-center rounded-md align-middle text-muted-foreground hover:text-foreground"><Pencil className="size-3.5" aria-hidden /></button></span>;
+  return <span className={className}><button type="button" data-inline-field={field} onClick={open} aria-label={`Edit ${label}: ${current}`} title="Click to edit" className="-mx-1 cursor-text rounded-md px-1 text-left decoration-dotted underline-offset-4 hover:underline focus-visible:outline-2">{children}</button>{mark}</span>;
 }

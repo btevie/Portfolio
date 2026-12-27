@@ -43,7 +43,7 @@ export function UserMenu({ size = 40, align = "right" }: { size?: number; align?
     router.push("/log-in");
   }
 
-  const item = "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-muted";
+  const item = "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm";
   return (
     <div ref={wrap} className="relative">
       <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label="Your profile menu" onClick={() => setOpen((o) => !o)}

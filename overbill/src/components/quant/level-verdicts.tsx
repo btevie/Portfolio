@@ -14,7 +14,7 @@ export function useLevelAudit(inv: Invoice) {
   return useMemo(() => auditLevels(inv, invoices.filter((i) => i.id === inv.id || isVerified(i)), new Set(vendors.filter((v) => v.billing === "variable").map((v) => v.id))), [inv, invoices, vendors]);
 }
 
-/** Plain-English verdicts only; the figures behind them are in the Technical Proof drawer. Nothing shows when there is nothing to say. */
+/** Plain-English verdicts only; the figures behind them are under Advanced analysis. Nothing shows when there is nothing to say. */
 export function LevelVerdicts({ inv }: { inv: Invoice }) {
   const list = verdicts(useLevelAudit(inv), (c) => formatMoney(centsToString(c), inv.currency), fmtDate);
   if (!list.length) return null;

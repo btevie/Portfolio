@@ -72,5 +72,5 @@ function Diagnostics({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
 }
 
 export function Frontier5Panel({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
-  return <Disclosure title="Price rules, make-up and dispute options" subtitle="Tariff receipt, composition drift, escalation value, fair split" className="ring-1 ring-border"><Diagnostics inv={inv} open={open} /></Disclosure>;
+  return <Disclosure title="Price rules, make-up and dispute options" flat><Diagnostics inv={inv} open={open} /></Disclosure>;
 }

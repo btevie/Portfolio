@@ -100,5 +100,5 @@ function Diagnostics({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
 }
 
 export function FrontierPanel({ inv, open }: { inv: Invoice; open: AuditFinding[] }) {
-  return <Disclosure title="Frontier telemetry" subtitle="Drift, sequential evidence, dispute timing, fee loops, geometry, topology" keepMounted lazy className="ring-1 ring-border"><Diagnostics inv={inv} open={open} /></Disclosure>;
+  return <Disclosure title="Changes over time" keepMounted lazy flat><Diagnostics inv={inv} open={open} /></Disclosure>;
 }

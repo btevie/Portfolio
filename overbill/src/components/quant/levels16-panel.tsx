@@ -64,5 +64,5 @@ function Diagnostics({ inv }: { inv: Invoice }) {
 }
 
 export function Levels16Panel({ inv }: { inv: Invoice }) {
-  return <Disclosure title="Technical Proof / Quant Audit: Levels 16 to 18" subtitle="Billing rhythm, other billing names, split charges, digit patterns" className="ring-1 ring-border"><Diagnostics inv={inv} /></Disclosure>;
+  return <Disclosure title="Billing rhythm and names" flat><Diagnostics inv={inv} /></Disclosure>;
 }

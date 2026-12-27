@@ -557,10 +557,7 @@ a, [role="tab"], summary, input, select, textarea { transition: color var(--dur-
 :root[data-calm] :is(a, [role="tab"], summary, input, select, textarea, [data-slot="card"]) { transition-duration: 0.01ms; }
 :root[data-calm] :is([data-slot="card"], [data-slot="button"]) { translate: none !important; }
 
-/* Tactile polish, calm: list rows warm up under a pointer and settle on press; dark cards lift with a neutral shadow; chart marks soften on hover. Movement stops for reduced motion and Calm. */
-@media (hover: hover) { .divide-y > :is(li, a):hover:has(:is(a, button)), a.divide-y-row:hover { background-color: color-mix(in oklch, var(--muted) 45%, transparent); } }
-.divide-y > :is(li, a) { transition: background-color 0.15s; }
-.divide-y > :is(li, a):active:has(:is(a, button)) { background-color: color-mix(in oklch, var(--muted) 70%, transparent); }
+/* Tactile polish, calm: dark cards lift with a neutral shadow; chart marks soften on hover. Movement stops for reduced motion and Calm. */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { :root:not([data-theme="light"]):not([data-calm]) :is(a[data-slot="card"], [data-slot="card"][class*="cursor-pointer"]):hover { box-shadow: 0 14px 28px -12px rgb(4 8 20 / 0.55); } }
 .recharts-bar-rectangle path, .recharts-rectangle { transition: opacity 0.15s, filter 0.15s; }
 @media (hover: hover) { .recharts-bar-rectangle:hover path { filter: brightness(1.06); } }

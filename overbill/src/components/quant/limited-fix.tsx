@@ -21,13 +21,13 @@ export function RateCapInput({ inv }: { inv: Invoice }) {
     actions.updateVendor(vendor!.id, { ...(a ? { expectedAmount: D(a).toFixed(2), expectedCurrency: inv.currency } : {}), ...(c ? { contract: { ...vendor!.contract, upliftCapPct: c } } : {}) });
     setError("");
   }
-  const field = (label: string, value: string, set: (v: string) => void) => <label className="w-36 text-xs text-muted-foreground">{label}<input inputMode="decimal" className={fieldClass} value={value} onChange={(e) => set(e.target.value)} /></label>;
+  const field = (label: string, value: string, set: (v: string) => void) => <label className="flex min-w-0 flex-col justify-end gap-2 text-sm font-medium text-foreground">{label}<input inputMode="decimal" className={`${fieldClass} h-11`} value={value} onChange={(e) => set(e.target.value)} /></label>;
   return (
-    <form onSubmit={save} className="mt-2 flex flex-wrap items-end gap-2">
+    <form onSubmit={save} className="mt-4 grid max-w-md grid-cols-2 gap-x-4 gap-y-4">
       {field(`Expected total (${inv.currency})`, amount, setAmount)}
       {field("Max price rise (%)", cap, setCap)}
-      <Button type="submit" className="min-h-11">Save cap</Button>
-      {error && <span role="alert" className="w-full text-xs text-bad">{error}</span>}
+      <Button type="submit" className="col-span-2 min-h-11 justify-self-start">Save cap</Button>
+      {error && <span role="alert" className="col-span-2 text-xs text-bad">{error}</span>}
     </form>
   );
 }

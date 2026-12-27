@@ -17,7 +17,6 @@ import { BUSINESS_ROUTES, ROUTES } from "@/lib/nav";
 import { setSearch } from "@/lib/search-intent";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCheck, Download, FileSpreadsheet, FileText, Filter, LayoutDashboard, ListChecks, Lock, PiggyBank, Search, Settings, Store, type LucideIcon, Upload, Wallet } from "lucide-react";
-import { openAuditProof } from "@/components/quant/audit-proof-open";
 import { openFrontier3 } from "@/components/quant/frontier3-open";
 import { openFrontier4 } from "@/components/quant/frontier4-open";
 import { useAppState } from "@/lib/data/store";
@@ -30,6 +29,9 @@ type Item = { id: string; label: string; hint?: string; /** Extra words that fin
 const OPEN = "overbill:palette";
 /** Opens search from a button, with any words already typed. */
 export const openPalette = (words = "") => window.dispatchEvent(new CustomEvent(OPEN, { detail: words }));
+
+/** A fresh address for each ask, so asking for the same proof twice opens it twice. */
+const again = () => `&at=${Date.now()}`;
 
 const ICONS: Record<string, LucideIcon | typeof CuteScan> = { check: CuteScan, home: LayoutDashboard, bills: FileText, todo: ListChecks, triage: ListChecks, findings: ListChecks, vendors: Store, disputes: PiggyBank, pay: Wallet, close: Wallet, settings: Settings, forensics: FileSpreadsheet, books: FileSpreadsheet };
 
@@ -97,7 +99,7 @@ export function CommandPalette() {
     const cases: Item[] = state.recovery.filter((r) => r.status !== "dismissed").map((r) => ({ id: `c-${r.id}`, label: `Dispute: ${r.vendorName} ${r.title}`, hint: "Dispute", icon: PiggyBank, run: go(`/disputes?case=${encodeURIComponent(r.id)}`) }));
     // Technical proof is always running; these commands open it on a bill.
     const target = bills.find((i) => i.paymentStatus !== "paid") ?? bills[0];
-    const forensic = (check?: "3" | "4") => { openAuditProof(); router.push(`/invoices/${target!.id}?proof=1${check ? `&check=${check}` : ""}`); };
+    const forensic = (check?: "3" | "4") => router.push(`/invoices/${target!.id}?proof=1${check ? `&check=${check}` : ""}${again()}`);
     if (target) pages.push(
       { id: "p-quant", label: "Open audit proof for this bill", hint: "Audit", icon: FileText, run: () => forensic() },
       { id: "p-quant3", label: "Open detailed line-pattern checks", hint: "Audit", icon: FileText, run: () => { openFrontier3(); forensic("3"); } },

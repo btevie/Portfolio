@@ -12,7 +12,7 @@ export function StarButton({ type, id, name }: Ref & { name: string }) {
   const on = usePins().pinned.some((p) => p.type === type && p.id === id);
   return (
     <button type="button" aria-pressed={on} aria-label={`Pin ${name}`} title={on ? "Unpin" : "Pin for quick access"} onClick={() => togglePin({ type, id })}
-      className="expand inline-flex h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card px-2.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 pointer-coarse:p-0">
+      className="expand inline-flex h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card px-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11 pointer-coarse:p-0">
       <PopStar on={on} /><span aria-hidden className="expand-label text-xs font-medium">{on ? "Pinned" : "Pin"}</span>
     </button>
   );
@@ -45,7 +45,7 @@ export function QuickStrip({ path }: { path: string }) {
     <Link key={`${r.type}:${r.id}`} href={`/${r.type === "vendor" ? "vendors" : "invoices"}/${encodeURIComponent(r.id)}`} draggable={false}
       onClick={(e) => { if (dragged.current) e.preventDefault(); }}
       onKeyDown={(e) => { if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && r.pinned) { e.preventDefault(); move(r, e.key === "ArrowLeft" ? -1 : 1); } }}
-      className={cn("inline-flex min-h-9 max-w-56 shrink-0 items-center gap-1.5 rounded-full bg-card px-3 text-xs font-medium outline-none border border-border hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11", !r.pinned && "max-sm:hidden")}>
+      className={cn("inline-flex min-h-9 max-w-56 shrink-0 items-center gap-1.5 rounded-full bg-card px-3 text-xs font-medium outline-none border border-border focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11", !r.pinned && "max-sm:hidden")}>
       {r.pinned ? <Star className="size-3.5 shrink-0 fill-[var(--chart-3)] text-[var(--chart-3)]" aria-label="Pinned" /> : r.type === "vendor" ? <Store className="size-3.5 shrink-0" aria-hidden /> : <FileText className="size-3.5 shrink-0" aria-hidden />}
       <span className="truncate">{label(r)}</span>
     </Link>

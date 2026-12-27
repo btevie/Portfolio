@@ -119,7 +119,7 @@ function SortMenu({ value, onChange }: { value: keyof typeof SORTS; onChange: (v
             {Object.entries(SORTS).map(([key, label]) => (
               <li key={key} role="option" aria-selected={key === value}>
                 <button type="button" onClick={() => { onChange(key); setOpen(false); }}
-                  className={cn("flex h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3 text-sm outline-none transition-colors hover:bg-muted focus-visible:bg-muted", key === value && "font-semibold")}>
+                  className={cn("flex h-11 w-full cursor-pointer items-center justify-between rounded-xl px-3 text-sm outline-none transition-colors focus-visible:bg-muted", key === value && "font-semibold")}>
                   {label}{key === value && <Check className="size-4 text-primary" aria-hidden />}
                 </button>
               </li>
@@ -429,7 +429,7 @@ export function InvoiceList() {
                               const Mark = invoice.isCredit ? ArrowDownLeft : overdue ? Clock3 : flagged || isSimulated(invoice) ? AlertCircle : Check;
                               const word = invoice.isCredit ? `Credit, ${credit === "settled" ? "settled" : credit === "unmatched" ? "unmatched" : "to confirm"}` : isSimulated(invoice) ? "Simulated" : overdue ? "Overdue" : flagged ? "Review" : invoice.paymentStatus === "paid" ? "Paid" : "Unpaid";
                               return (
-                                <Link href={`/invoices/${invoice.id}`} className="flex items-center gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted">
+                                <Link href={`/invoices/${invoice.id}`} className="flex items-center gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring">
                                   <span aria-hidden className={cn("grid size-12 shrink-0 place-items-center rounded-lg", overdue ? "bg-bad-bg text-bad" : flagged || isSimulated(invoice) || invoice.isCredit ? "bg-warn-bg text-warn" : "bg-ok-bg text-ok")}><Mark className="size-5" /></span>
                                   <span className="min-w-0 flex-1">
                                     <span className="block break-words text-[0.9375rem] font-semibold">{invoice.vendorName}{invoice.medical && <HeartPulse className="ml-1.5 inline size-3.5" aria-label="Medical" />}</span>

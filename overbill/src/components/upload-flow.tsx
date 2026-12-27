@@ -666,7 +666,7 @@ export function UploadFlow() {
               <p className="mb-2 text-xs text-muted-foreground">Email, receipt or note, in English or Dutch.</p>
               <Textarea id="paste" value={text} onChange={(e) => setText(e.target.value)} rows={11} placeholder={"Paste anything, for example:\n\nNorthwind Hosting, invoice 2026-0047\nServer 166.98\nBackup add-on 9.99\nTotal 176.97"} className="text-sm leading-relaxed" />
               <PastePreview text={text} />
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>Try a messy one:</span>{MESSY_EXAMPLES.map((x) => <button key={x.label} type="button" onClick={() => setText(x.text)} className="inline-flex min-h-9 cursor-pointer items-center rounded-full bg-muted px-3 font-medium text-foreground hover:bg-accent">{x.label}</button>)}</div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>Try a messy one:</span>{MESSY_EXAMPLES.map((x) => <button key={x.label} type="button" onClick={() => setText(x.text)} className="inline-flex min-h-9 cursor-pointer items-center rounded-full bg-muted px-3 font-medium text-foreground">{x.label}</button>)}</div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <button type="button" onClick={downloadCsvTemplate} className="mr-4 cursor-pointer text-sm font-medium text-primary hover:underline">Download CSV template</button><button type="button" onClick={downloadSampleCsv} className="mr-4 min-h-11 cursor-pointer text-sm font-medium text-primary hover:underline">Download sample overcharged CSV</button><button type="button" onClick={() => setText(SAMPLE_TEXT)} className="cursor-pointer text-sm font-medium text-primary hover:underline">Try a sample bill</button>
                 <Button variant="primary" disabled={!text.trim() || busy} onClick={addText}>Check pasted invoice</Button>
@@ -1002,7 +1002,7 @@ function Handoff({ jobs, onMore }: { jobs: Job[]; onMore: () => void }) {
     <div role="status" data-testid="handoff" className="flex flex-wrap items-center gap-3 rounded-xl bg-card p-3 text-sm ring-1 ring-border">
       <p className="min-w-0 flex-1 basis-48"><strong className="font-semibold">{done.length} bill{done.length === 1 ? "" : "s"} checked.</strong> {stake && <strong className="num font-semibold text-warn">Possible overcharge: {stake}. </strong>}{count ? `${count} finding${count === 1 ? " needs" : "s need"} your eye.` : done.length === 1 ? offBy ? "Unreconciled: the total does not match its lines. Needs review." : `All ${only?.lineItems.length ?? 0} lines add up. No overcharge found (not a guarantee). Open it to check the price against what you agreed.` : "Nothing to review right now (not a guarantee)."}</p>
       <Link href={href} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90">{count ? (withFindings.length === 1 ? "Open the bill" : "Review findings") : done.length === 1 ? "Open the bill" : "See your bills"}<ArrowRight className="size-4" aria-hidden /></Link>
-      <button type="button" onClick={onMore} className="min-h-11 cursor-pointer rounded-full px-3 font-medium text-muted-foreground hover:bg-muted">Add more files</button>
+      <button type="button" onClick={onMore} className="min-h-11 cursor-pointer rounded-full px-3 font-medium text-muted-foreground">Add more files</button>
     </div>
   );
 }
@@ -1151,7 +1151,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
             const clean = checkLine(l, reconciled).confidence === "high" && !foot.diagnoses.some((d) => d.line === i) && !swaps.some((s) => s.rows.includes(i)) && !(["quantity", "unitPrice", "total"] as const).some((f) => uncertain.has(fieldKey(i, f)));
             if (clean && !openLines.has(i)) return (
               <li key={i}>
-                <button type="button" aria-label={`Edit line ${i + 1}: ${l.description}, ${l.total}`} onClick={() => openLine(i)} className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl bg-muted/60 px-3 py-2 text-left hover:bg-muted">
+                <button type="button" aria-label={`Edit line ${i + 1}: ${l.description}, ${l.total}`} onClick={() => openLine(i)} className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl bg-muted/60 px-3 py-2 text-left">
                   <span className="min-w-0 flex-1"><span className="block break-words font-medium">{l.description}</span><span className="num block text-xs text-muted-foreground">{l.quantity} × {l.unitPrice}</span></span>
                   <span className="num font-semibold">{l.total}</span>
                   <Pencil className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -1162,7 +1162,7 @@ function ReviewForm({ e, onConfirm }: { e: ExtractedInvoice; onConfirm: (e: Extr
             <li key={i} onFocusCapture={() => openLine(i)} className="rounded-xl bg-muted/60 p-3">
               <div className="mb-1 flex items-center justify-between">
                 <span aria-hidden className="text-xs text-muted-foreground">Item {i + 1}</span>
-                <button type="button" aria-label={`Remove line ${i + 1}`} onClick={() => { setEdited(true); setOpenLines(new Set()); setRows(rows.filter((_, n) => n !== i)); }} className="-my-2 -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-bad"><X className="size-4" aria-hidden /></button>
+                <button type="button" aria-label={`Remove line ${i + 1}`} onClick={() => { setEdited(true); setOpenLines(new Set()); setRows(rows.filter((_, n) => n !== i)); }} className="-my-2 -mr-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground hover:text-bad"><X className="size-4" aria-hidden /></button>
               </div>
               <input aria-label={`Line ${i + 1} description`} className={fieldClass} maxLength={MAX_DESC_CHARS} value={l.description} onChange={(ev) => editRow(i, "description", ev.target.value)} />
               <div className="mt-2 grid grid-cols-3 gap-2 [&_input]:px-2.5">

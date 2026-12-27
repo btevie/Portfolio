@@ -50,7 +50,7 @@ export function BatchGroups() {
           {store.links.length === 0 && <li className="py-2 text-sm text-muted-foreground">None yet.</li>}
           {store.links.map((l) => { const st = stOf(l.statementId); if (!st) return null; const rows = st.lines.filter((x) => l.lineIds.includes(x.id)), bs = bills(l.invoiceIds);
             return <li key={l.id} className="flex items-center justify-between gap-3 py-2 text-sm"><span>{rows.length} row{rows.length === 1 ? "" : "s"} <span className="num">{m(fromCents(rowCents(rows)), st.currency)}</span> ↔ {bs.map((b) => b.number).join(", ")} <span className="num">{m(fromCents(billCents(bs)), st.currency)}</span>{l.manual ? " · by hand" : ""}</span>
-              <button type="button" aria-label="Remove group" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted" onClick={() => reconActions.removeLink(l.id)}><Trash2 className="size-4" aria-hidden /></button></li>; })}
+              <button type="button" aria-label="Remove group" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground" onClick={() => reconActions.removeLink(l.id)}><Trash2 className="size-4" aria-hidden /></button></li>; })}
         </ul>
       </div>
       <ManualGroup />
@@ -110,7 +110,7 @@ export function RateSchedule() {
       <ul className="divide-y divide-line px-4 sm:px-6" data-testid="rate-rules">
         {rules.length === 0 && <li className="py-4 text-sm text-muted-foreground">No dated rates yet.</li>}
         {rules.map((r) => <li key={r.id} className="flex items-center justify-between gap-3 py-2 text-sm"><span><strong>{state.vendors.find((x) => x.id === r.vendorId)?.name ?? "Vendor"}</strong> · {r.label || r.match} · <span className="num">{m(r.unitPrice, r.currency)}</span>{r.unit ? ` per ${r.unit}` : ""} · {r.effectiveFrom ? fmtDate(r.effectiveFrom) : "always"} to {r.effectiveTo ? fmtDate(r.effectiveTo) : "now"}</span>
-          <button type="button" aria-label="Remove rate" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted" onClick={() => reconActions.removeRate(r.id)}><Trash2 className="size-4" aria-hidden /></button></li>)}
+          <button type="button" aria-label="Remove rate" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground" onClick={() => reconActions.removeRate(r.id)}><Trash2 className="size-4" aria-hidden /></button></li>)}
       </ul>
       {scheduleIssues.length > 0 && <ul className="space-y-1 border-t border-border/50 px-4 py-3 text-sm text-warn sm:px-6" data-testid="rate-issues">{scheduleIssues.map((i) => <li key={`${i.a}-${i.b}`}>{i.text}</li>)}</ul>}
       <form onSubmit={add} noValidate className="grid gap-4 border-t border-border/50 p-4 sm:grid-cols-3 sm:p-6">

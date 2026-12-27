@@ -113,7 +113,7 @@ function Findings({ go }: { go: (t: Tab) => void }) {
     <Card>
       <SectionHeader title="Findings" description="Reconciliation, dispute-period fees, wash credits, unit slips, short windows and re-applied rates. Anomalies to check, not verdicts." action={totals.length ? <span className="num text-sm font-semibold" title="Money in question across open findings. Some findings can overlap.">In question: {totals.map(([c, v]) => m((v / 100).toFixed(2), c)).join(" · ")}</span> : undefined} />
       <div className="flex gap-2 overflow-x-auto px-4 pt-3 sm:flex-wrap sm:px-6">
-        {(["all", ...kinds] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`min-h-9 shrink-0 cursor-pointer rounded-full border px-3 text-xs font-medium ${kind === k ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground hover:bg-muted"}`}>{k === "all" ? "All" : KIND[k]}</button>)}
+        {(["all", ...kinds] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`min-h-9 shrink-0 cursor-pointer rounded-full border px-3 text-xs font-medium ${kind === k ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground"}`}>{k === "all" ? "All" : KIND[k]}</button>)}
       </div>
       <NearMatches />
       <p role="status" aria-live="polite" className="min-h-8 px-4 pt-3 text-sm text-muted-foreground sm:px-6" data-testid="recon-checking">{checking ? "Checking your bills against your statements. You can keep using the page." : ""}</p>
@@ -171,7 +171,7 @@ function Quotes() {
     <Card>
       <SectionHeader title="Quotes and contract baselines" description="What was agreed before billing. Each bill is compared on unit price and quantity; the overrun is split exactly between the two. Your saved contract rates are already checked by the main audit." />
       <ul className="divide-y divide-line px-4 sm:px-6">{store.quotes.map((q) => <li key={q.id} className="flex items-center justify-between gap-3 py-2 text-sm"><span><strong>{state.vendors.find((x) => x.id === q.vendorId)?.name ?? "Vendor"}</strong> · {q.label || q.match} · {m(q.unitPrice, q.currency)}{q.qty ? ` x ${q.qty}` : ""}{q.validTo ? ` until ${fmtDate(q.validTo)}` : ""}</span>
-        <button type="button" aria-label="Remove quote" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted" onClick={() => reconActions.removeQuote(q.id)}><Trash2 className="size-4" aria-hidden /></button></li>)}</ul>
+        <button type="button" aria-label="Remove quote" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground" onClick={() => reconActions.removeQuote(q.id)}><Trash2 className="size-4" aria-hidden /></button></li>)}</ul>
       <form onSubmit={add} noValidate className="grid gap-4 border-t border-border/50 p-4 sm:grid-cols-3 sm:p-6">
         <Field label="Vendor" htmlFor="qt-v"><VendorSelect id="qt-v" value={v.vendorId} onChange={(x) => setV({ ...v, vendorId: x })} /></Field>
         <CurrencyPick id="qt-c" vendorId={v.vendorId} value={picked} onChange={setPicked} />
@@ -200,7 +200,7 @@ function Statements() {
     <Card>
       <SectionHeader title="Vendor statements" description="Paste the lines of a statement or settlement record. Overbill matches them to your bills by reference, then by exact amount and date." />
       <ul className="divide-y divide-line px-4 sm:px-6">{store.statements.map((s) => <li key={s.id} className="flex items-center justify-between gap-3 py-2 text-sm"><span><strong>{state.vendors.find((x) => x.id === s.vendorId)?.name ?? "Vendor"}</strong> · {s.label} · {s.lines.length} lines</span>
-        <button type="button" aria-label="Remove statement" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted" onClick={() => reconActions.removeStatement(s.id)}><Trash2 className="size-4" aria-hidden /></button></li>)}</ul>
+        <button type="button" aria-label="Remove statement" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground" onClick={() => reconActions.removeStatement(s.id)}><Trash2 className="size-4" aria-hidden /></button></li>)}</ul>
       <form onSubmit={add} noValidate className="grid gap-4 border-t border-border/50 p-4 sm:grid-cols-2 sm:p-6">
         <Field label="Vendor" htmlFor="st-v"><VendorSelect id="st-v" value={v.vendorId} onChange={(x) => setV({ ...v, vendorId: x })} /></Field>
         <CurrencyPick id="st-c" vendorId={v.vendorId} value={picked} onChange={setPicked} />
@@ -233,7 +233,7 @@ function Holds() {
           <li key={h.hold.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm" data-testid="hold">
             <span><strong>{h.hold.vendorName}</strong> · {h.hold.match} · {m(h.hold.agreedUnit, h.hold.currency)} a unit <span className="text-xs text-muted-foreground">since {fmtDate(h.hold.start)}</span></span>
             <span className="flex items-center gap-2"><Pill tone={h.state === "breached" ? "bad" : h.state === "clear" ? "ok" : "neutral"}>{h.state === "breached" ? `${h.breaches.length} breach${h.breaches.length === 1 ? "" : "es"}` : h.state === "clear" ? "Held for 90 days" : h.state === "empty" ? "Ended, no bill seen" : h.state === "waiting" ? "Waiting for a bill" : `${h.daysLeft} days left`}</Pill>
-              <button type="button" aria-label="Remove hold" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted" onClick={() => reconActions.removeHold(h.hold.id)}><Trash2 className="size-4" aria-hidden /></button></span>
+              <button type="button" aria-label="Remove hold" className="grid size-9 cursor-pointer place-items-center rounded-full text-muted-foreground" onClick={() => reconActions.removeHold(h.hold.id)}><Trash2 className="size-4" aria-hidden /></button></span>
           </li>))}
       </ul>
       {cases.length > 0 && (

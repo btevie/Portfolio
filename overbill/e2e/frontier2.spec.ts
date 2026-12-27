@@ -7,7 +7,7 @@ test("forensic mode shows the level-2 frontier card", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/invoices/inv-northwind-7?proof=1");
   await page.waitForSelector("html[data-hydrated]");
-  await page.getByRole("button", { name: /Forensic: paths/ }).click();
+  await page.getByRole("button", { name: /Expected range/ }).click();
   const panel = page.getByTestId("frontier2-panel");
   for (const title of ["Lévy lead-lag", "Signature MMD", "conformal interval", "DRO worst-case", "off-martingale", "kernel MMD", "Delta / Gamma"]) await expect(panel.getByRole("heading", { name: new RegExp(title) })).toBeVisible();
   await expect(panel).not.toContainText(/NaN|Infinity/);

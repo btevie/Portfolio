@@ -89,7 +89,7 @@ export function NotificationBell({ className }: { className?: string }) {
     <div ref={wrap} className="relative">
       <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
         onClick={() => setOpen((v) => !v)}
-        className={cn("relative grid size-9 pointer-coarse:size-11 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}>
+        className={cn("relative grid size-9 pointer-coarse:size-11 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}>
         <Bell className="size-5" aria-hidden />
         {ready && unread > 0 && <span aria-hidden className="absolute -top-0.5 -right-0.5 grid min-h-[18px] min-w-[18px] place-items-center rounded-full bg-bad px-1 text-xs leading-none font-bold text-white ring-2 ring-background">{unread > 99 ? "99+" : unread}</span>}
       </button>
@@ -100,7 +100,7 @@ export function NotificationBell({ className }: { className?: string }) {
             className="fixed flex flex-col inset-x-3 top-[calc(4.75rem+env(safe-area-inset-top))] z-50 max-h-[min(32rem,calc(100dvh-6rem))] overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-xl sm:left-auto sm:w-[22rem] sm:origin-top-right lg:top-[4.25rem] lg:right-6">
             <header className="flex items-center justify-between border-b px-4 py-3">
               <div><h2 className="text-sm font-semibold">Notifications</h2><p className="mt-0.5 text-xs text-muted-foreground">Reminders from your invoices and cases</p></div>
-              {unread > 0 && <button type="button" onClick={markAllRead} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><CheckCheck className="size-4" aria-hidden />Mark all read</button>}
+              {unread > 0 && <button type="button" onClick={markAllRead} className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><CheckCheck className="size-4" aria-hidden />Mark all read</button>}
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {reminders.length === 0 ? (
@@ -111,7 +111,7 @@ export function NotificationBell({ className }: { className?: string }) {
                     const Icon = icon(n.kind);
                     const isUnread = ready && !readSet.has(n.id);
                     return <li key={n.id}>
-                      <Link href={n.href} onClick={() => { markRead(n.id); setOpen(false); }} className={cn("flex min-h-16 items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", isUnread && "bg-primary/5")}>
+                      <Link href={n.href} onClick={() => { markRead(n.id); setOpen(false); }} className={cn("flex min-h-16 items-start gap-3 px-4 py-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", isUnread && "bg-primary/5")}>
                         <span className={cn("mt-0.5 grid size-8 shrink-0 place-items-center rounded-full", isUnread ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}><Icon className="size-4" aria-hidden /></span>
                         <span className="min-w-0 flex-1 text-sm leading-snug">{n.text}</span>
                         {isUnread && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" aria-label="Unread" />}
@@ -122,7 +122,7 @@ export function NotificationBell({ className }: { className?: string }) {
               )}
             </div>
             <footer className="border-t px-4 py-2">
-              <button type="button" onClick={exportCalendar} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><CalendarPlus className="size-4" aria-hidden />Add deadlines to your calendar</button>
+              <button type="button" onClick={exportCalendar} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><CalendarPlus className="size-4" aria-hidden />Add deadlines to your calendar</button>
               <p className="px-2 text-xs text-muted-foreground">Your phone or Mac will remind you. Nothing is sent anywhere.</p>
             </footer>
           </motion.section>

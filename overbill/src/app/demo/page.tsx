@@ -50,8 +50,8 @@ export default function Demo() {
       <h1 className="text-2xl font-semibold tracking-tight">Replace your data with sample data?</h1>
       <p className="text-base text-muted-foreground">This browser holds your own invoices or recovery cases. Loading the sample set would replace them with fictional ones. Your profile and settings stay. Download a backup first if you want a copy.</p>
       <div className="grid gap-2 sm:flex sm:flex-wrap">
-        <Link href="/dashboard" className="inline-flex h-12 items-center justify-center rounded-full border px-6 text-base font-semibold hover:bg-muted">Keep my data</Link>
-        <Link href="/data" className="inline-flex h-12 items-center justify-center rounded-full border px-6 text-base font-semibold hover:bg-muted">Download a backup</Link>
+        <Link href="/dashboard" className="inline-flex h-12 items-center justify-center rounded-full border px-6 text-base font-semibold">Keep my data</Link>
+        <Link href="/data" className="inline-flex h-12 items-center justify-center rounded-full border px-6 text-base font-semibold">Download a backup</Link>
         <Button variant="primary" className="h-12 px-6 text-base" onClick={() => { actions.resetDemo(); setDemoLaunched(true); router.replace(landing()); }}>Replace with sample data</Button>
       </div>
     </main>

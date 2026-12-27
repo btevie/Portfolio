@@ -41,7 +41,7 @@ export function LifecyclePills({ f, inv, record, decision, className }: { f: Aud
           const look = cn("inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-xs font-medium ring-1 transition-colors motion-reduce:transition-none",
             s === "done" && "bg-muted text-foreground ring-border",
             s === "current" && (i === 2 ? "bg-ok-bg font-semibold text-ok ring-ok-line" : i === 0 ? "bg-warn-bg font-semibold text-warn ring-warn-line" : "bg-accent font-semibold text-accent-foreground ring-border"),
-            s === "next" && "cursor-pointer bg-card text-primary ring-primary/50 hover:bg-muted active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-ring",
+            s === "next" && "cursor-pointer bg-card text-primary ring-primary/50 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-ring",
             s === "later" && "text-muted-foreground ring-border");
           return (
             <li key={label} className="flex items-center gap-1">

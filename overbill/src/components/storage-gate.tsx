@@ -53,7 +53,7 @@ function RecoveryScreen() {
           {good && <Button onClick={() => void restoreRaw(good)}>Restore the last readable copy</Button>}
           {cut && <Button onClick={() => recover(cut)}>{`Recover the ${cut.state.invoices.length} bill${cut.state.invoices.length === 1 ? "" : "s"} that can be read`}</Button>}
           {cut && cut.lost.length > 0 && <p className="text-xs text-muted-foreground">The save was cut off. Not recoverable: {cut.lost.join(", ")}. The damaged copy stays in this browser.</p>}
-          <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border px-3.5 text-sm font-medium hover:bg-muted focus-within:ring-2 focus-within:ring-ring">Restore from backup file<input type="file" accept="application/json,.json" aria-label="Choose backup file" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(restoreRaw, () => setMsg("That file could not be read.")); e.target.value = ""; }} /></label>
+          <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border px-3.5 text-sm font-medium focus-within:ring-2 focus-within:ring-ring">Restore from backup file<input type="file" accept="application/json,.json" aria-label="Choose backup file" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(restoreRaw, () => setMsg("That file could not be read.")); e.target.value = ""; }} /></label>
           <Button variant="danger" onClick={() => { if (!sure) { setSure(true); return; } safeReset(); window.location.reload(); }}>{sure ? "Press again to start fresh" : "Start fresh"}</Button>
         </div>
         {msg && <p className="text-sm text-bad">{msg}</p>}
@@ -91,7 +91,7 @@ export function StorageGate({ children }: { children: ReactNode }) {
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="primary" onClick={retry}>Try again</Button>
           {damagedData() !== null && <Button onClick={downloadDamaged}>Download the damaged data</Button>}
-          <label className="inline-flex h-10 cursor-pointer items-center rounded-lg border border-border bg-background px-3.5 text-sm font-medium hover:bg-muted">Restore from backup file<input type="file" accept="application/json,.json" aria-label="Choose backup file" className="sr-only" onChange={(e) => { void restoreFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
+          <label className="inline-flex h-10 cursor-pointer items-center rounded-lg border border-border bg-background px-3.5 text-sm font-medium">Restore from backup file<input type="file" accept="application/json,.json" aria-label="Choose backup file" className="sr-only" onChange={(e) => { void restoreFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
         </div>
         {msg && <p className="text-sm text-bad">{msg}</p>}
       </div>

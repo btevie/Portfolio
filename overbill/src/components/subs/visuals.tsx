@@ -27,7 +27,7 @@ export function Mono({ name, size = 40, className }: { name: string; size?: numb
 
 /** "In December you have 7 subscriptions renewing, €124.25 total", with the two figures picked out. */
 export function MonthHero({ year, month, count, total, currency, onMove }: { year: number; month: number; count: number; total: number; currency: string; onMove: (d: -1 | 1) => void }) {
-  const nav = "inline-grid size-11 place-items-center rounded-full border border-line text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
+  const nav = "inline-grid size-11 place-items-center rounded-full border border-line text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
   return (
     <section aria-label="This month" className="mb-4 rounded-2xl bg-card px-5 pt-3 pb-5 sm:px-7 sm:pt-4 sm:pb-6">
       <div className="-mb-1 flex items-center justify-between gap-3">
@@ -77,7 +77,7 @@ export function Donut({ data, currency, active, onPick }: { data: { category: st
       <ul className="space-y-1" onMouseLeave={() => setOn(null)}>
         {rows.map((r, i) => (
           <li key={r.category}>
-            <button type="button" aria-pressed={active === r.category} disabled={r.category === "other"} onClick={() => onPick?.(r.category)} onMouseEnter={() => setOn(i)} onFocus={() => setOn(i)} onBlur={() => setOn(null)} className={cn("flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", active === r.category && "bg-muted font-semibold")}>
+            <button type="button" aria-pressed={active === r.category} disabled={r.category === "other"} onClick={() => onPick?.(r.category)} onMouseEnter={() => setOn(i)} onFocus={() => setOn(i)} onBlur={() => setOn(null)} className={cn("flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm focus-visible:ring-2 focus-visible:ring-ring", active === r.category && "bg-muted font-semibold")}>
               <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: TONES[i % TONES.length] }} />
               <span className="flex-1">{catLabel(r.category)}</span>
               <span className="num text-muted-foreground">{pct[i]}%</span>
@@ -118,7 +118,7 @@ export function MonthGrid({ year, month, today, items, cutoffs = [], currency, s
             <button key={d} type="button" role="gridcell" aria-selected={isSel} onClick={() => onSelect(isSel ? null : d)}
               aria-label={`${MONTHS[month]} ${Number(d.slice(8))}${isToday ? ", today" : ""}${list.length ? `: ${list.map((s) => `${s.name} ${money(s.amount, s.currency)}`).join(", ")}${heavy ? ", a heavy day" : ""}` : ", nothing renews"}${cuts.length ? `. Last day to cancel ${cuts.map((c) => c.sub.name).join(", ")}` : ""}`}
               style={wash ? { backgroundColor: `color-mix(in oklch, var(--primary) ${wash}%, transparent)` } : undefined}
-              className={cn("relative flex h-14 min-h-11 flex-col sm:h-16 items-center justify-between rounded-xl p-1 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring", !list.length && "text-muted-foreground hover:bg-muted", heavy && "border-b-[3px] border-warn", isToday && "ring-[1.5px] ring-foreground", isSel && "!bg-selected !text-background")}>
+              className={cn("relative flex h-14 min-h-11 flex-col sm:h-16 items-center justify-between rounded-xl p-1 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring", !list.length && "text-muted-foreground", heavy && "border-b-[3px] border-warn", isToday && "ring-[1.5px] ring-foreground", isSel && "!bg-selected !text-background")}>
               <span className="num leading-none font-medium">{Number(d.slice(8))}</span>
               <span className="flex h-3 items-center gap-0.5" aria-hidden>
                 {list.slice(0, 3).map((s) => <span key={s.key} className={cn("size-1.5 rounded-full", isSel ? "bg-background" : s.trialEnds === d ? "bg-warn" : "bg-primary")} />)}

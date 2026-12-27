@@ -31,7 +31,7 @@ export function AirlockPanel({ subs, asOf, sender }: { subs: Sub[]; asOf: string
             <p className="flex flex-wrap items-center gap-2"><strong>{sub.name}</strong><span className="num">{money(sub.amount, sub.currency)}</span><Pill tone="bad">{lock.hoursLeft === 0 ? "Charges today" : `Within ${lock.hoursLeft} hours`}</Pill>{lock.rail && <span className="hidden sm:inline-flex"><Pill>{lock.rail}</Pill></span>}</p>
             <p className="line-clamp-2 text-muted-foreground sm:line-clamp-none">{lock.window}</p>
           </div>
-          <button type="button" onClick={() => setKit(sub)} className={cn(chip, "border-line hover:bg-muted")}>{lock.rail === "SEPA / Direct Debit" ? "SEPA revocation kit" : "Stop renewal"}</button>
+          <button type="button" onClick={() => setKit(sub)} className={cn(chip, "border-line")}>{lock.rail === "SEPA / Direct Debit" ? "SEPA revocation kit" : "Stop renewal"}</button>
         </li>))}
       </ul>
       <Modal open={!!kit && !!k} onClose={() => setKit(null)} title={k ? `${k.title}: ${kit!.name}` : ""} wide>
@@ -54,7 +54,7 @@ export function UsageControl({ s }: { s: Sub }) {
   return (
     <div className="space-y-1.5">
       <div role="group" aria-label={`How often you use ${s.name}`} className="flex flex-wrap gap-2">
-        {(Object.keys(USAGE_LABEL) as Usage[]).map((u) => <button key={u} type="button" aria-pressed={s.usage === u} onClick={() => set(u)} className={cn(chip, s.usage === u ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground hover:bg-muted")}>{USAGE_LABEL[u]}</button>)}
+        {(Object.keys(USAGE_LABEL) as Usage[]).map((u) => <button key={u} type="button" aria-pressed={s.usage === u} onClick={() => set(u)} className={cn(chip, s.usage === u ? "border-transparent bg-selected text-background" : "border-line text-muted-foreground")}>{USAGE_LABEL[u]}</button>)}
       </div>
       <p className="text-sm text-muted-foreground">{c ? usageText(s, (n) => money(n, s.currency)) : "Tag how often you use it to see what each use costs."}{isLowValue(s) && c?.perUse !== null ? ` Over ${money(LOW_VALUE_PER_USE, s.currency)} a use counts as low value.` : ""}</p>
     </div>
@@ -78,7 +78,7 @@ export function Ladder({ s, sender, asOf }: { s: Sub; sender: string; asOf: stri
       {h && h.count12m > 0 && <p className="text-sm"><strong>{h.count12m} price rise{h.count12m === 1 ? "" : "s"} in 12 months</strong>, {money(h.from, s.currency)} to {money(h.to, s.currency)} ({h.cumulativePct > 0 ? "+" : ""}{h.cumulativePct}%).{h.offender && " Repeat offender: say so in your letter."}</p>}
       <div role="radiogroup" aria-label="How hard to push back" className="flex flex-col gap-2 sm:flex-row">
         {TIERS.map((t) => (
-          <button key={t.tier} type="button" role="radio" aria-checked={tier === t.tier} onClick={() => setTier(t.tier)} className={cn("flex-1 cursor-pointer rounded-xl border p-3 text-left text-sm", tier === t.tier ? "border-transparent bg-selected text-background" : "border-line hover:bg-muted")}>
+          <button key={t.tier} type="button" role="radio" aria-checked={tier === t.tier} onClick={() => setTier(t.tier)} className={cn("flex-1 cursor-pointer rounded-xl border p-3 text-left text-sm", tier === t.tier ? "border-transparent bg-selected text-background" : "border-line")}>
             <span className="block font-semibold">{t.label}</span><span className={cn("block text-xs", tier === t.tier ? "opacity-80" : "text-muted-foreground")}>{t.hint}</span>
           </button>))}
       </div>

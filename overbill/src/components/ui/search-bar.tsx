@@ -20,7 +20,7 @@ export function SearchBar({ value, onChange, placeholder = "Search", label = "Se
         className="h-11 w-full rounded-full border border-border bg-background pr-10 pl-10 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
-        <button type="button" aria-label="Clear search" onClick={() => { onChange(""); ref.current?.focus() }} className="absolute right-1.5 grid size-8 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+        <button type="button" aria-label="Clear search" onClick={() => { onChange(""); ref.current?.focus() }} className="absolute right-1.5 grid size-8 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
           <XIcon aria-hidden className="size-4" />
         </button>
       )}

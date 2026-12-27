@@ -35,7 +35,7 @@ export function DentalCheck({ inv }: { inv: Invoice }) {
 
   return (
     <details className="open:w-full" data-testid="dental-check">
-      <summary className="mx-auto flex min-h-9 w-fit cursor-pointer list-none items-center rounded-full border border-line px-3 text-xs font-medium text-muted-foreground hover:bg-muted pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">Dutch price check</summary>
+      <summary className="mx-auto flex min-h-9 w-fit cursor-pointer list-none items-center rounded-full border border-line px-3 text-xs font-medium text-muted-foreground pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">Dutch price check</summary>
       <div className="mx-auto mt-2 max-w-md space-y-2 rounded-xl bg-muted/60 p-3 text-xs">
         <ul className="space-y-1">{inv.lineItems.map((l, i) => {
           const r = results[i];

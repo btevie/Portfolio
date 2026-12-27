@@ -24,7 +24,7 @@ function GetStartedList({ steps }: { steps: { label: string; done: boolean; href
           </Link></li>
         ))}
       </ul>
-      <button type="button" aria-label="Hide get started" onClick={hideGetStarted} className="ml-auto grid size-11 sm:size-9 cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-muted"><X className="size-4" aria-hidden /></button>
+      <button type="button" aria-label="Hide get started" onClick={hideGetStarted} className="ml-auto grid size-11 sm:size-9 cursor-pointer place-items-center rounded-full text-muted-foreground"><X className="size-4" aria-hidden /></button>
     </section>
   );
 }

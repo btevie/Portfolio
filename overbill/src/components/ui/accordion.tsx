@@ -18,7 +18,7 @@ export function AccordionTrigger({ className, children, ...props }: A.Trigger.Pr
     <A.Header className="m-0">
       <A.Trigger
         data-slot="accordion-trigger"
-        className={cn("flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&[data-panel-open]>svg]:rotate-180", className)}
+        className={cn("flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 [&[data-panel-open]>svg]:rotate-180", className)}
         {...props}
       >
         {children}

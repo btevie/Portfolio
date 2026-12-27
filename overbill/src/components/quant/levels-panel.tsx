@@ -50,5 +50,5 @@ function Figures({ inv }: { inv: Invoice }) {
 }
 
 export function LevelsPanel({ inv }: { inv: Invoice }) {
-  return <Disclosure title="Technical Proof / Quant Audit" subtitle="State space, change points, tail risk, exact split, rounding proof, rise odds" className="ring-1 ring-border"><Figures inv={inv} /></Disclosure>;
+  return <Disclosure title="Price trend and rounding" flat><Figures inv={inv} /></Disclosure>;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, Search } from "lucide-react";
@@ -31,7 +31,7 @@ function MenuOptions({ label, value, shown, tabStop, searchable, query, setQuery
         {shown.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">Nothing matches</p>}
         {shown.map((o) => (
           <button key={o.value} type="button" role="option" aria-selected={o.value === value} tabIndex={o.value === tabStop ? 0 : -1} onClick={() => onChoose(o.value)}
-            className={cn("flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring", o.value === value && "font-semibold")}>
+            className={cn("flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 text-left text-sm outline-none transition-colors focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring", o.value === value && "font-semibold")}>
             <span className="min-w-0 truncate">{o.label}</span>
             {o.value === value ? <Check className="size-4 shrink-0 text-primary" aria-hidden /> : o.hint && <span className="shrink-0 text-xs text-muted-foreground">{o.hint}</span>}
           </button>
@@ -56,6 +56,7 @@ export function SelectMenu({ id, label, value, options, onChange, searchable = f
   const phone = useIsPhone();
   const current = options.find((o) => o.value === value);
   const trigger = useRef<HTMLButtonElement>(null);
+  const valueId = useId(); // the button is named by its field, so the chosen value is read as its description
   const list = useRef<HTMLDivElement>(null);
   const options_ = () => Array.from(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []);
   const close = () => { setOpen(false); setQuery(""); trigger.current?.focus(); }; // hand focus back to the button that opened the list
@@ -118,12 +119,12 @@ export function SelectMenu({ id, label, value, options, onChange, searchable = f
 
   return (
     <div ref={root} className={cn("relative", className)}>
-      <button ref={trigger} id={id} type="button" aria-label={label} disabled={disabled} title={title} aria-haspopup="listbox" aria-expanded={open}
+      <button ref={trigger} id={id} type="button" aria-label={label} aria-describedby={valueId} disabled={disabled} title={title} aria-haspopup="listbox" aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }}
         className={cn("flex w-full cursor-pointer items-center justify-between gap-2 text-left text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
           compact ? "h-10 rounded-full border-0 bg-muted px-4" : "h-10 rounded-xl border border-input bg-transparent px-3")}>
-        <span className="min-w-0 truncate">{current?.label ?? value}</span>
+        <span id={valueId} className="min-w-0 truncate">{current?.label ?? value}</span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       <AnimatePresence>

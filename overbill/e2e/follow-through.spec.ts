@@ -92,9 +92,9 @@ test("one dispute button per charge opens the editor, and the tools under More d
   await expect(page.getByRole("dialog", { name: "Dispute or clarification note" })).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByTestId("quant-held")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Forensic analysis/ })).toHaveCount(0);
   await page.getByTestId("more-details").locator("> summary").click();
-  await expect(page.getByRole("button", { name: /^Forensic analysis/ })).toBeVisible();
+  await expect(page.getByTestId("more-details")).toHaveAttribute("open", "");
+  await expect(page.getByRole("button", { name: /^Which checks ran/ })).toBeVisible();
 });
 
 test("leaving the upload page and coming back keeps a bill waiting for confirmation", async ({ page }) => {

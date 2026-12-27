@@ -89,7 +89,7 @@ function NextActions({ actions, compact = false }: { actions: NextAction[]; /** 
             const lead = i === 0;
             return (
               <li key={a.id} className={cn("rounded-2xl py-1", lead && "bg-muted/40 px-1")}>
-                <Link href={a.href} className="-mx-2 flex items-center gap-3 rounded-xl px-3 py-3 transition-colors active:bg-muted sm:hover:bg-muted/60">
+                <Link href={a.href} className="-mx-2 flex items-center gap-3 rounded-xl px-3 py-3 transition-colors sm:">
                   <VendorMark name={a.vendorName} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[0.9375rem] leading-snug font-semibold break-words">{a.vendorName}</span>
@@ -136,7 +136,7 @@ export function Dashboard() {
           <summary className="flex min-h-9 cursor-pointer items-center px-3 text-[11px] font-semibold">More ways to try it<span className="ml-2 font-normal text-muted-foreground max-sm:sr-only">messy examples, trend preview</span></summary>
           <div className="px-3 pb-3">
             <ul aria-label="Try a messy example" className="grid gap-1.5 sm:grid-cols-3">
-              {MESSY_EXAMPLES.map((x, i) => <li key={x.label}><Link href={`/invoices/new?example=${i}&run=1`} className="flex min-h-11 flex-col justify-center rounded-lg bg-muted/50 px-3 py-1 text-[11px] font-medium ring-1 ring-border transition-transform active:scale-[0.98] hover:bg-muted">{x.label}<span className="text-[10px] font-normal leading-tight text-muted-foreground">{x.hint}</span></Link></li>)}
+              {MESSY_EXAMPLES.map((x, i) => <li key={x.label}><Link href={`/invoices/new?example=${i}&run=1`} className="flex min-h-11 flex-col justify-center rounded-lg bg-muted/50 px-3 py-1 text-[11px] font-medium ring-1 ring-border transition-transform active:scale-[0.98]">{x.label}<span className="text-[10px] font-normal leading-tight text-muted-foreground">{x.hint}</span></Link></li>)}
             </ul>
             <EmptyTrend format={whole} />
           </div>

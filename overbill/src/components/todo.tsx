@@ -27,7 +27,7 @@ const GROUPS: { key: TodoGroup; title: string }[] = [
 const PAGE = 10;
 const TAG = "inline-flex rounded-md px-2 py-0.5 text-xs font-medium";
 const barButton = "inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const pageButton = "inline-flex size-11 cursor-pointer items-center justify-center rounded-xl border border-input outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-40";
+const pageButton = "inline-flex size-11 cursor-pointer items-center justify-center rounded-xl border border-input outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-40";
 
 /** Days from today to the day an item is waiting on. A quiet dispute has no date ahead of it, so it counts as late. */
 const offset = (a: NextAction) => (a.kind !== "followup" ? a.days : a.dated && a.days !== null ? -a.days : -1);
@@ -73,7 +73,7 @@ function DayStrip({ all, day, onPick }: { all: NextAction[]; day: Day | null; on
 function FilterMenu({ groups, picked, onToggle }: { groups: typeof GROUPS; picked: TodoGroup[]; onToggle: (g: TodoGroup) => void }) {
   return (
     <Menu.Root>
-      <Menu.Trigger className={cn(barButton, "border border-input hover:bg-muted/60")}><ListFilter className="size-4" aria-hidden />Filter{picked.length > 0 && <span className="num">({picked.length})</span>}</Menu.Trigger>
+      <Menu.Trigger className={cn(barButton, "border border-input")}><ListFilter className="size-4" aria-hidden />Filter{picked.length > 0 && <span className="num">({picked.length})</span>}</Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner sideOffset={6} align="start" className="z-50">
           <Menu.Popup className="min-w-60 divide-y divide-line rounded-xl border border-border bg-popover px-1 text-sm text-popover-foreground shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -95,7 +95,7 @@ function Row({ a, state }: { a: NextAction; state: AppState }) {
   const kind = a.id.startsWith("case:") ? "Dispute" : a.id.startsWith("med:") || a.reason.startsWith("Medical") ? "Medical" : "Bill";
   return (
     <li className="flex flex-wrap items-start">
-      <Link href={a.href} className="block min-w-0 flex-1 py-3.5 pl-4 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:pl-5">
+      <Link href={a.href} className="block min-w-0 flex-1 py-3.5 pl-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:pl-5">
         <span className="flex flex-wrap items-baseline justify-between gap-x-3">
           <span className="min-w-0 break-words text-[15px] font-semibold">{a.vendorName}</span>
           <span className={cn("flex items-center gap-1 text-xs", group === "overdue" ? "font-medium text-bad" : "text-muted-foreground")}><Clock3 className="size-3.5" aria-hidden />{whenText(a)}</span>
@@ -151,7 +151,7 @@ export function Todo() {
             </section>
           );
         })}
-        {filtered && <button type="button" onClick={clear} className="min-h-12 cursor-pointer border-t border-line text-sm font-semibold text-primary outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">Show all <span className="num">{all.length}</span></button>}
+        {filtered && <button type="button" onClick={clear} className="min-h-12 cursor-pointer border-t border-line text-sm font-semibold text-primary outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">Show all <span className="num">{all.length}</span></button>}
         {pages > 1 && (
           <nav aria-label="Pages" className="flex items-center justify-between border-t border-line px-4 py-3 sm:px-5">
             <button type="button" aria-label="Previous page" disabled={at === 0} onClick={() => setPage(at - 1)} className={pageButton}><ChevronLeft className="size-4" aria-hidden /></button>

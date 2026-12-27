@@ -9,7 +9,7 @@ import { isSnoozed, snoozeOptions } from "@/lib/polish";
 import { cn } from "@/lib/cn";
 import type { AppState } from "@/lib/types";
 
-const pill = "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full bg-muted px-3 text-xs font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9";
+const pill = "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full bg-muted px-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9";
 
 /** "Remind me later" for one bill or case. Once snoozed it shows a single pill with the day it comes back. */
 export function SnoozeControl({ itemKey, dueDate, what, className, iconOnly }: { itemKey: string; dueDate?: string; what: string; className?: string; /** A round button beside a row; the choices wrap onto their own line. */ iconOnly?: boolean }) {
